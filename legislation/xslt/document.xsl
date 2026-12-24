@@ -45,8 +45,12 @@
     </p>
   </xsl:template>
 
-  <xsl:template match="d:ref[@status = 'resolved']">
+  <xsl:template match="d:ref[@status = 'resolved' and @page]">
     <a class="xref" href="{$doc-base}{@document}/#page-{@page}"><xsl:value-of select="."/></a>
+  </xsl:template>
+
+  <xsl:template match="d:ref[@status = 'resolved' and not(@page)]">
+    <a class="xref" href="{$doc-base}{@document}/"><xsl:value-of select="."/></a>
   </xsl:template>
 
   <xsl:template match="d:ref">

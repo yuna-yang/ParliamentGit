@@ -123,7 +123,7 @@ class StageTests(ImportBase):
         self.assertEqual([t for _, t in bill.paragraphs("nl")][1], "De minister beslist binnen dertig dagen na de aanvraag.")
         self.assertEqual(plenary.paragraphs("fr"), committee.paragraphs("fr"))
         html = self.client.get("/d/55K9999/compare/?from=bill&to=committee&lang=nl").content.decode()
-        for part in ("1 paragraph changed, 0 added, 0 removed, 3 unchanged", "<ins><span class=\"vh\" lang=\"en\">added: </span>bevoegde ",
+        for part in ("1 paragraph changed, 0 added, 0 removed, 1 unchanged", "<ins><span class=\"vh\" lang=\"en\">added: </span>bevoegde ",
                      "<del><span class=\"vh\" lang=\"en\">removed: </span>dertig", "zestig", 'lang="nl" class="diff"', "htmx.min.js",
                      "/d/55K9999/doc/001/#p1-", "/d/55K9999/doc/002/#p1-", "an editor's choice"):
             self.assertIn(part, html)

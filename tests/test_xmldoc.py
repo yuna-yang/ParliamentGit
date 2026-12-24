@@ -89,6 +89,40 @@ class XmlImportTests(ImportBase):
         self.assertEqual(sorted(ReviewItem.objects.filter(kind="reference").values_list("key", flat=True)), ["55K9999003-p1-1-002-9", "55K9999003-p1-2-001-1"])
         call_command("check_case", str(c.manifest_path), stdout=open(__import__("os").devnull, "w"))
 
+    def test_whole_document_reference_links_and_can_back_a_pointer_stage(self):
+        from legislation.models import TextStage
+
+        c = CaseDir(fiche(), SOURCES.format(page=1).replace("to_page = 1\n", "")
+                    + """
+[[expect.reference]]
+document = "003"
+to_document = "002"
+status = "resolved"
+""")
+        whole = pdf([two_columns(["Le texte adopté est identique au texte", "adopté par la commission (DOC 55 9999/002)."],
+                                 ["De aangenomen tekst is dezelfde als de tekst", "aangenomen door de commissie (DOC 55 9999/002)."])])
+        (c.root / "pointer.pdf").write_bytes(whole)
+        (c.root / "plain.pdf").write_bytes(PLAIN)
+        text = c.manifest_path.read_text(encoding="utf-8").replace("[expect]", """[[text_stage]]
+key = "committee"
+label = "Committee"
+document = "002"
+from_anchor = "p1-1"
+to_anchor = "p1-1"
+[[text_stage]]
+key = "plenary"
+label = "Plenary"
+document = "003"
+same_as = "committee"
+evidence_anchor = "p1-2"
+[expect]""", 1)
+        c.manifest_path.write_text(text, encoding="utf-8")
+        import_case(c.manifest(), offline=True)
+        html = self.client.get("/d/55K9999/doc/003/").content.decode()
+        self.assertIn('<a class="xref" href="/d/55K9999/doc/002/">(DOC 55 9999/002)</a>', html)
+        self.assertEqual(TextStage.objects.get(key="plenary").same_as.key, "committee")
+        call_command("check_case", str(c.manifest_path), stdout=open(__import__("os").devnull, "w"))
+
     def test_reference_expectation_fails_when_not_resolved(self):
         c = case(page=9)
         import_case(c.manifest(), offline=True)

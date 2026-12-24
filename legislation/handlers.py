@@ -203,13 +203,13 @@ def check_references(manifest, dossier) -> tuple[int, list[str]]:
     problems, n = [], 0
     for i, item in enumerate(manifest.expect.get("reference", [])):
         where = f"expect.reference[{i}]"
-        if not isinstance(item, dict) or set(item) != {"document", "to_document", "to_page", "status"}:
-            raise ManifestError(f"{where}: needs 'document', 'to_document', 'to_page', 'status'")
+        if not isinstance(item, dict) or not {"document", "to_document", "status"} <= set(item) <= {"document", "to_document", "to_page", "status"}:
+            raise ManifestError(f"{where}: needs 'document', 'to_document', 'status' and may give 'to_page' (leave it out for a reference to a whole document)")
         n += 1
         x = DocumentXml.objects.filter(document__dossier=dossier, document__body=dossier.chamber, document__number=item["document"]).first()
         refs = x.references if x else []
-        if not any((r["document"], r["page"], r["status"]) == (item["to_document"], item["to_page"], item["status"]) for r in refs):
-            problems.append(f"{where}: document {item['document']} has no reference to {item['to_document']} page {item['to_page']} "
+        if not any((r["document"], r["page"], r["status"]) == (item["to_document"], item.get("to_page"), item["status"]) for r in refs):
+            problems.append(f"{where}: document {item['document']} has no reference to {item['to_document']} page {item.get('to_page', '(whole document)')} "
                             f"with status {item['status']} (found {[(r['document'], r['page'], r['status']) for r in refs]})")
     return n, problems
 
@@ -253,10 +253,11 @@ def build_text_stages(ctx: Context) -> None:
             src = target.source()
             pages = set(src.document.text.blocks.filter(anchor__in=[src.from_anchor, src.to_anchor]).values_list("page", flat=True))
             refs = [r for r in getattr(doc, "xml").references if r["from"] == st["evidence_anchor"]]
-            if not any(r["status"] == "resolved" and r["document"] == src.document.number and r["page"] in pages for r in refs):
+            # The reference may name a page of the target document or the document as a whole.
+            if not any(r["status"] == "resolved" and r["document"] == src.document.number and (r["page"] is None or r["page"] in pages) for r in refs):
                 raise ImportErrorReport(
                     f"{where}: block {st['evidence_anchor']} of document {doc.number} does not refer to document {src.document.number} "
-                    f"page {sorted(pages)}; a pointer stage needs the document's own statement as evidence")
+                    f"(as a whole, or page {sorted(pages)}); a pointer stage needs the document's own statement as evidence")
             stage.same_as, stage.evidence_anchor = target, str(st["evidence_anchor"])
         else:
             first, last = str(st.get("from_anchor", "")), str(st.get("to_anchor", ""))

@@ -1,0 +1,141 @@
+# Case B: bill amending the Electronic Communications Act of 13 June 2005 as regards jammers (dossier 55K3469).
+# The files were fetched from the official site by this application on 24 December 2026 (import without --offline)
+# and copied from its archive to var/inbox/ so that later imports do not fetch again.
+[case]
+jurisdiction = "BE"
+chamber = "K"
+legislature = 55
+dossier = "3469"
+
+[[source]]
+kind = "dossier-fiche"
+language = "nl"
+url = "https://www.dekamer.be/flwb/html/55/N/55K3469.html"
+file = "../var/inbox/55K3469.html"
+retrieved_at = 2026-12-24T11:34:43Z
+
+[[source]]
+kind = "pdf"
+document = "001"
+url = "https://www.dekamer.be/FLWB/PDF/55/3469/55K3469001.pdf"
+file = "../var/inbox/55K3469001.pdf"
+retrieved_at = 2026-12-24T11:34:49Z
+
+[[source]]
+kind = "pdf"
+document = "002"
+url = "https://www.dekamer.be/FLWB/PDF/55/3469/55K3469002.pdf"
+file = "../var/inbox/55K3469002.pdf"
+retrieved_at = 2026-12-24T11:35:06Z
+
+[[source]]
+kind = "pdf"
+document = "003"
+url = "https://www.dekamer.be/FLWB/PDF/55/3469/55K3469003.pdf"
+file = "../var/inbox/55K3469003.pdf"
+retrieved_at = 2026-12-24T11:35:11Z
+
+[[source]]
+kind = "pdf"
+document = "004"
+url = "https://www.dekamer.be/FLWB/PDF/55/3469/55K3469004.pdf"
+file = "../var/inbox/55K3469004.pdf"
+retrieved_at = 2026-12-24T11:35:16Z
+
+[[source]]
+kind = "pdf"
+document = "005"
+url = "https://www.dekamer.be/FLWB/PDF/55/3469/55K3469005.pdf"
+file = "../var/inbox/55K3469005.pdf"
+retrieved_at = 2026-12-24T11:35:21Z
+
+[[source]]
+kind = "plenary-report"
+url = "https://www.dekamer.be/doc/PCRI/html/55/ip272x.html"
+file = "../var/inbox/ip272x.html"
+retrieved_at = 2026-12-24T11:35:26Z
+
+[[decision_link]]
+sitting = 272
+vote = 14
+subject_contains = "wat het gebruik van stoorzenders betreft"
+whole_text = true
+note = "Vote 14 is printed under the agenda item headed with the bill's title, and the result sentence says the Chamber adopts the bill ('neemt de Kamer het wetsontwerp aan')."
+
+# Versions of the bill's text. Document 001 holds much else (explanatory memorandum, preliminary draft, Council of
+# State opinion, coordinated text); the bill itself runs from 'CHAPITRE 1er / HOOFDSTUK 1' after the royal formula
+# on page 29 to article 4 on page 35. Document 005 prints no text: it says it is identical to document 004.
+[[text_stage]]
+key = "bill"
+label = "Bill as introduced by the government (document 001)"
+document = "001"
+from_anchor = "p29-17"
+to_anchor = "p35-10"
+
+[[text_stage]]
+key = "committee"
+label = "Text adopted in committee (document 004)"
+document = "004"
+from_anchor = "p3-1"
+to_anchor = "p9-18"
+
+[[text_stage]]
+key = "plenary"
+label = "Text adopted in plenary (document 005)"
+document = "005"
+same_as = "committee"
+evidence_anchor = "p1-14"
+
+[expect]
+chamber_document_count = 5
+
+[[expect.document]]
+number = "001"
+type_label = "WETSONTWERP - KAMER"
+
+[[expect.document]]
+number = "002"
+type_label = "AMENDEMENT"
+authors = ["Creemers", "Leoni", "Reuter", "Dierick", "Verhelst", "Verduyckt", "Vicaire"]
+
+[[expect.document]]
+number = "004"
+type_label = "AANGENOMEN TEKST"
+
+[[expect.text]]
+document = "004"
+page = 3
+language = "nl"
+contains = "Deze wet regelt een aangelegenheid als bedoeld in"
+
+[[expect.reference]]
+document = "005"
+to_document = "004"
+status = "resolved"
+
+[[expect.amendment]]
+document = "002"
+number = 1
+sponsor = "Creemers"
+withdrawn = false
+target_nl = "Art. 2"
+proposed_nl_contains = "Op het einde van de testperiode"
+
+[[expect.vote]]
+sitting = 272
+number = 14
+yes = 126
+no = 0
+abstain = 0
+
+[[expect.ballot]]
+sitting = 272
+vote = 14
+member = "Anseeuw Björn"
+choice = "yes"
+
+[[expect.decision]]
+sitting = 272
+kind = "roll-call"
+vote = 14
+whole_text = true

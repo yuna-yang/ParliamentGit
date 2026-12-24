@@ -37,6 +37,49 @@ def _keys(text: str) -> list[str]:
     return [k for k in (key(t) for t in tokens(text)) if k != " " and k != ""]
 
 
+_ARTICLE_ONLY = re.compile(r"^Art(?:icle|ikel|ikel\.|\.)?\s*\d+(?:er|[a-z]+)?(?:/\d+)?\.?$", re.IGNORECASE)
+
+
+def join_article_headings(paragraphs: list[tuple[str, str]]) -> list[tuple[str, str]]:
+    """One printing sets "Art. 2" on a line of its own, another runs it into the paragraph ("Art. 2. In ...").
+    Join a paragraph that is only an article number to the one after it, so both printings segment alike."""
+    out: list[tuple[str, str]] = []
+    pending: tuple[str, str] | None = None
+    for anchor, text in paragraphs:
+        if pending is not None:
+            out.append((pending[0], f"{pending[1]} {text}"))
+            pending = None
+        elif _ARTICLE_ONLY.match(text.strip()):
+            pending = (anchor, text.strip())
+        else:
+            out.append((anchor, text))
+    if pending is not None:
+        out.append(pending)
+    return out
+
+
+_OPEN_END = re.compile(r"[^\s.;:!?”\"»)…]$")
+
+
+def join_continuations(paragraphs: list[tuple[str, str]]) -> list[tuple[str, str]]:
+    """A paragraph cut by a page or column break arrives as two blocks. Join a block that ends without closing
+    punctuation to a following block that starts with a lower-case letter. Applied to both versions alike."""
+    out: list[tuple[str, str]] = []
+    for anchor, text in paragraphs:
+        text = text.strip()
+        if out and text[:1].islower() and _OPEN_END.search(out[-1][1]):
+            previous = out[-1][1]
+            joiner = "" if previous.endswith("-") else " "
+            out[-1] = (out[-1][0], previous + joiner + text)
+        else:
+            out.append((anchor, text))
+    return out
+
+
+def normalise_paragraphs(paragraphs: list[tuple[str, str]]) -> list[tuple[str, str]]:
+    return join_article_headings(join_continuations(paragraphs))
+
+
 @dataclass
 class Segment:
     op: str  # equal | insert | delete

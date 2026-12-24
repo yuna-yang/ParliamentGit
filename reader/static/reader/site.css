@@ -33,3 +33,4 @@ span.xref { border-bottom: 1px dotted var(--warn); } @media (max-width: 44rem) {
 p.blk { margin: .35rem 0; scroll-margin-top: 1rem; } p.blk:target { outline: 3px solid var(--accent); outline-offset: 3px; }
 a.anchor { font-size: .7rem; color: var(--mute); text-decoration: none; margin-right: .35rem; vertical-align: 1px; }
 .diff p { margin: .5rem 0; padding-left: .6rem; border-left: 3px solid transparent; } .diff .row-changed { border-color: var(--warn); } .diff .row-inserted { border-color: var(--ins-fg); } .diff .row-deleted { border-color: var(--del-fg); }
+ol.timeline { list-style: none; padding: 0; border-left: 2px solid var(--line, #ccc); margin-left: .4rem; } ol.timeline > li { padding-left: 1rem; margin-bottom: 1rem; } ol.timeline h2 { font-size: 1rem; margin: 0 0 .25rem; } ol.timeline ul { margin: 0; padding-left: 1.1rem; }

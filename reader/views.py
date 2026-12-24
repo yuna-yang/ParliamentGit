@@ -206,7 +206,7 @@ def plenary_record(request, code: str, number: str):
 
 def compare_context(dossier: Dossier, params) -> dict:
     """Everything the comparison shows, for the page, the HTMX fragment and the JSON API alike."""
-    from legislation.diffing import ENGINE_VERSION, compare as run_compare
+    from legislation.diffing import ENGINE_VERSION, compare as run_compare, normalise_paragraphs
 
     stages = list(dossier.text_stages.select_related("document", "same_as"))
     ctx = {"dossier": dossier, "stages": stages, "error": "", "result": None, "engine": ENGINE_VERSION}
@@ -225,7 +225,7 @@ def compare_context(dossier: Dossier, params) -> dict:
     if lang not in common:
         ctx["error"] = "The two versions have no text in that language."
         return ctx
-    result = run_compare(left.paragraphs(lang), right.paragraphs(lang))
+    result = run_compare(normalise_paragraphs(left.paragraphs(lang)), normalise_paragraphs(right.paragraphs(lang)))
     pointer = None
     for a, b in ((left, right), (right, left)):
         if a.source().pk == b.source().pk and a.pk != b.pk:
@@ -242,3 +242,50 @@ def compare(request, code: str):
     response = render(request, template, ctx, status=404 if ctx["error"] and ctx.get("stages") and len(ctx["stages"]) >= 2 else 200)
     response["Vary"] = "HX-Request"
     return response
+
+
+def timeline_entries(dossier: Dossier) -> list[dict]:
+    """One dated list from three kinds of record. Entries are never merged: two sources giving the same day stay two lines."""
+    from django.urls import reverse
+
+    entries = []
+    page = "the dossier page"
+    for label, value in (("Submitted", dossier.submitted_on), ("Chamber vote, date as listed on the dossier page", dossier.chamber_vote_on),
+                         ("Senate vote, date as listed on the dossier page", dossier.senate_vote_on), ("Date of the law", dossier.law_dated_on),
+                         ("Published in the Official Gazette", dossier.gazette_published_on)):
+        if value:
+            entries.append({"on": value, "rank": 0, "kind": "Milestone", "text": label, "lang": "", "href": "", "source": page})
+    for doc in dossier.documents.all():
+        if doc.filed_on:
+            own = doc.body == dossier.chamber
+            entries.append({"on": doc.filed_on, "rank": 1, "kind": "Document", "lang": "nl",
+                            "text": f"{doc.code_raw if own else 'Senate document ' + doc.code_raw}: {doc.type_label}",
+                            "href": reverse("document", args=[dossier.code, doc.number]) if own else "", "source": page})
+    for e in dossier.stage_events.all():
+        entries.append({"on": e.on, "rank": 2, "kind": "Procedure", "lang": "nl", "text": f"{e.stage_label} · {e.organ}: {e.label}" if e.organ else f"{e.stage_label}: {e.label}",
+                        "href": "", "source": "the procedure calendar on the dossier page"})
+    for d in dossier.decisions.select_related("sitting", "roll_call", "amendment__document").order_by("index"):
+        if d.kind == "statement":
+            what = f"The chair states that amendment {d.amendment.number} is withdrawn" if d.amendment else "Statement by the chair"
+        else:
+            rc = d.roll_call
+            target = (f"amendment {d.amendment.number} (document {d.amendment.document.number})" if d.amendment
+                      else "the whole text" if d.whole_text else "a question not linked to an amendment")
+            what = (f"Vote {rc.number} on {target}: {rc.yes} yes, {rc.no} no, {rc.abstain} abstained"
+                    + (" (result of the previous vote applied)" if d.kind == "carried-over" else ""))
+        entries.append({"on": d.sitting.held_on, "rank": 3, "kind": "Plenary", "lang": "", "text": what,
+                        "href": reverse("plenary", args=[dossier.code, d.sitting.number]) + f"#p{d.index}",
+                        "source": f"the report of plenary sitting {d.sitting.number}, paragraph {d.index}; the link to an amendment or to the whole text is an editor's"})
+    entries.sort(key=lambda e: (e["on"], e["rank"]))
+    return entries
+
+
+def timeline(request, code: str):
+    dossier = get_dossier(code)
+    entries = timeline_entries(dossier)
+    days = []
+    for e in entries:
+        if not days or days[-1]["on"] != e["on"]:
+            days.append({"on": e["on"], "entries": []})
+        days[-1]["entries"].append(e)
+    return render(request, "reader/timeline.html", {"dossier": dossier, "days": days, "count": len(entries)})

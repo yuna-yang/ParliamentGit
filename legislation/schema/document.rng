@@ -47,7 +47,7 @@
                 <attribute name="status"><choice><value>resolved</value><value>not-imported</value><value>other-dossier</value><value>no-such-page</value></choice></attribute>
                 <attribute name="dossier"/>
                 <attribute name="document"/>
-                <attribute name="page"><data type="positiveInteger"/></attribute>
+                <optional><attribute name="page"><data type="positiveInteger"/></attribute></optional>
                 <text/>
               </element>
             </choice>

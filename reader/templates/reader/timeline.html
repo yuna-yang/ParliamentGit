@@ -1,0 +1,15 @@
+{% extends "reader/base.html" %}
+{% block title %}Timeline · {{ dossier.code }} · Parliament Git{% endblock %}
+{% block main %}
+  <p class="code">Belgian Chamber of Representatives · dossier {{ dossier.code }}</p>
+  <h1>Timeline</h1>
+  {% include "reader/_tabs.html" with current="timeline" %}
+  {% if not days %}<p class="gap">Nothing dated has been read for this dossier yet.</p>{% endif %}
+  <ol class="timeline">
+  {% for day in days %}<li><h2><time datetime="{{ day.on|date:'Y-m-d' }}">{{ day.on|date:"j F Y" }}</time></h2>
+    <ul>{% for e in day.entries %}<li><span class="tag">{{ e.kind }}</span> {% if e.href %}<a href="{{ e.href }}"{% if e.lang %} lang="{{ e.lang }}"{% endif %}>{{ e.text }}</a>{% else %}<span{% if e.lang %} lang="{{ e.lang }}"{% endif %}>{{ e.text }}</span>{% endif %}
+      <span class="small">· from {{ e.source }}</span></li>{% endfor %}</ul></li>
+  {% endfor %}
+  </ol>
+  <p class="note">{{ count }} dated entr{{ count|pluralize:"y,ies" }} from three kinds of record: the dossier page (milestones, documents, procedure calendar) and the plenary reports (votes and statements). Entries are listed side by side and not merged: when two records give the same day, both are shown. Committee meetings appear only as the calendar prints them; committee votes are not read.</p>
+{% endblock %}

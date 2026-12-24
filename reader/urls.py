@@ -9,6 +9,7 @@ urlpatterns = [
     path("healthz", views.healthz, name="healthz"),
     re_path(rf"^d/{CODE}/$", views.dossier_overview, name="dossier"),
     re_path(rf"^d/{CODE}/amendments/$", views.amendments, name="amendments"),
+    re_path(rf"^d/{CODE}/timeline/$", views.timeline, name="timeline"),
     re_path(rf"^d/{CODE}/compare/$", views.compare, name="compare"),
     re_path(rf"^d/{CODE}/votes/$", views.votes, name="votes"),
     re_path(rf"^d/{CODE}/plenary/(?P<number>\d{{1,4}})/$", views.plenary_record, name="plenary"),

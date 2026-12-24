@@ -16,7 +16,7 @@ from lxml import etree
 SCHEMA_VERSION = "document-1"
 NS = "urn:parliamentgit:document:1"
 _HERE = Path(__file__).resolve().parent
-_REF = re.compile(r"\(\s*DOC\s+(\d{1,3})\s+(\d{3,4})/(\d{3})\s*,\s*(?:p\.|blz\.|S\.)\s*(\d{1,4})\s*\)")
+_REF = re.compile(r"\(\s*DOC\s+(\d{1,3})\s+(\d{3,4})/(\d{3})\s*(?:,\s*(?:p\.|blz\.|S\.)\s*(\d{1,4})\s*)?\)")
 _CONTROL = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\ufffe\uffff]")
 
 
@@ -39,9 +39,10 @@ def _stylesheet() -> etree.XSLT:
 
 
 def find_references(text: str):
-    """Yield (start, end, legislature, dossier number, document number, page) for printed document references."""
+    """Yield (start, end, legislature, dossier number, document number, page) for printed document references.
+    page is None when the reference names a whole document: "(DOC 55 3469/004)"."""
     for m in _REF.finditer(text):
-        yield m.start(), m.end(), int(m.group(1)), m.group(2).lstrip("0") or "0", m.group(3), int(m.group(4))
+        yield m.start(), m.end(), int(m.group(1)), m.group(2).lstrip("0") or "0", m.group(3), int(m.group(4)) if m.group(4) else None
 
 
 def _clean(text: str) -> str:
@@ -91,11 +92,13 @@ def build_xml(document, text, page_counts: dict) -> tuple[bytes, list[dict]]:
                     status = "other-dossier"
                 elif doc_no not in page_counts:
                     status = "not-imported"
-                elif page > page_counts[doc_no]:
+                elif page is not None and page > page_counts[doc_no]:
                     status = "no-such-page"
                 else:
                     status = "resolved"
-                last = etree.SubElement(line, f"{{{NS}}}ref", status=status, dossier=f"{leg}{dossier.chamber}{dos}", document=doc_no, page=str(page))
+                last = etree.SubElement(line, f"{{{NS}}}ref", status=status, dossier=f"{leg}{dossier.chamber}{dos}", document=doc_no)
+                if page is not None:
+                    last.set("page", str(page))
                 last.text = raw_line[start:end]
                 references.append({"from": b.anchor, "printed": raw_line[start:end], "document": doc_no, "page": page, "status": status})
                 pos = end

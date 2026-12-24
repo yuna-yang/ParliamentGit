@@ -86,7 +86,7 @@ Order revised after the review: the first item is hardened before anything is bu
 | 6 | `add-xml-reader` | Project XML per document, schema-checked, rendered by XSLT; "same text as document 001" resolved | 10–14 | Done |
 | 7 | `add-compare` | Word-level comparison of two text stages with insertions and deletions marked accessibly | 10–14 | Done |
 | 8 | `add-releases-and-api` | Numbered releases with permanent links; read-only JSON | 6–9 | Done |
-| 9 | `add-timeline-and-case-b` | One timeline per dossier from all sources; second dossier 55K3469 through the same pipeline | 8–12 | Planned |
+| 9 | `add-timeline-and-case-b` | One timeline per dossier from all sources; second dossier 55K3469 through the same pipeline | 8–12 | Done |
 | 10 | `add-compare-island` | Optional React enhancement of the comparison panel; deployment notes | 6–10 | Planned |
 | – | `add-denmark-adapter` | Gated: the Folketing's terms are unread and its PDF host refuses scripts | 15–25 | Gated |
 

@@ -7,7 +7,7 @@ Belgium-or-Denmark decision and the work-item table: `docs/DEVELOPMENT-PLAN.md`.
 ## Status
 
 Built so far (see the table in the plan): the evidence foundation, its hardening, document text,
-amendments with an editor's review desk, plenary votes, an XML form of each document rendered by XSLT, a comparison of text versions, and numbered releases with a read-only JSON interface (`/review/`, create a login with `manage.py createsuperuser`). The
+amendments with an editor's review desk, plenary votes, an XML form of each document rendered by XSLT, a comparison of text versions, numbered releases with a read-only JSON interface, a timeline, and a second case (`/review/`, create a login with `manage.py createsuperuser`). The
 application imports a Chamber dossier page and the PDFs of its documents into immutable snapshots and records,
 reads the PDF text into language columns with citable anchors, checks a case against expectations declared by
 an editor, reads each amendment on an amendment sheet into its own record, and serves an overview page per
@@ -89,3 +89,11 @@ on generated test documents. The page was checked through the test client, not i
 pilot case in the local development database (37 kB of JSON: 6 documents, 2 amendments, votes 71 and 72 with all
 names, 3 decisions); its page `/r/1/d/55K3719/` and `/api/v1/releases/1/` were read back through the test client.
 Releases live in the database: a real deployment publishes its own.
+
+2026-12-24, work item 9: 129 tests pass. The second case, dossier 55K3469, was imported live from dekamer.be by
+the application's own fetcher (seven requests, five seconds apart, 46 seconds; first live run of that route) and
+passes its nine expectations. Its comparison of the bill as introduced with the text adopted in committee shows,
+in Dutch, 31 paragraphs changed, 9 added, none removed and 23 unchanged; the nine added paragraphs are the nine
+paragraphs proposed by amendment 1. Vote 14 of plenary sitting 272 (126 yes, 0 no, 0 abstentions) is linked to
+the whole text. No speaker was read for this bill in that report. Hyphens at line ends stay visible in compared
+text ("ge-bruik").
