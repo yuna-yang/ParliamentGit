@@ -135,3 +135,7 @@ is kept is stated on the form; old reports are deleted by `purge_reports`; the r
 settled report, enforced by the database; oversized posts are refused unread; errors are tied to their fields).
 Checked: 176 tests pass on SQLite. Not checked: the form in a browser with a screen reader, the notice by a
 lawyer, the daily job on a server. The form stays closed until `SITE_CONTACT` is set.
+
+2026-12-24, timeline in lanes: one row per day, one column per place of the procedure. Checked: 178 tests pass on
+SQLite; in Chrome the real bill 55K3719 shows Senate, committee and plenary entries in their columns. Not checked:
+a narrow screen in a real phone browser, a screen reader.

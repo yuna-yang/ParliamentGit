@@ -27,7 +27,40 @@ class TimelineTests(ImportBase):
         for part in ("<h1>Timeline</h1>", 'aria-current="page">Timeline</a>', "/d/55K9999/plenary/77/#p", "from the procedure calendar on the dossier page",
                      "not merged", f"{len(entries)} dated entries"):
             self.assertIn(part, html)
-        self.assertEqual(html.count("<time "), len({e["on"] for e in entries}))  # one heading per day
+        self.assertEqual(html.count("<time "), len({e["on"] for e in entries}))  # one row per day
+        self.assertEqual(html.count("<li><span class=\"tag lane-name\">"), len(entries))  # every entry once, none merged or lost
+
+    def test_entries_stand_in_the_lane_of_their_place(self):
+        from reader.views import stage_lane
+
+        for label, lane in (("COMMISSIE KAMER", "committee"), ("COMMISSION CHAMBRE", "committee"), ("PLENAIRE VERGADERING KAMER", "plenary"),
+                            ("SÉANCE PLÉNIÈRE CHAMBRE", "plenary"), ("PLENAIRE VERGADERING SENAAT", "senate"), ("COMMISSIE SENAAT", "senate"),
+                            ("COMMISSION SÉNAT", "senate"), ("OVERLEGCOMMISSIE", "other"), ("", "other"), ("RAAD VAN STATE", "other")):
+            with self.subTest(label=label):
+                self.assertEqual(stage_lane(label), lane)
+        import_case(vote_case().manifest(), offline=True)
+        dossier = Dossier.objects.get()
+        entries = timeline_entries(dossier)
+        self.assertTrue(all(e["lane"] == "plenary" for e in entries if e["kind"] == "Plenary"))
+        self.assertEqual({e["lane"] for e in entries if e["kind"] == "Procedure"}, {stage_lane(s.stage_label) for s in dossier.stage_events.all()})
+        html = self.client.get("/d/55K9999/timeline/").content.decode()
+        used = {e["lane"] for e in entries}
+        self.assertEqual(html.count('<th scope="col" class="lane-'), len(used))  # only lanes that hold something
+        self.assertIn('<th scope="row"><time datetime="', html)
+        self.assertIn('<caption class="vh">', html)
+        for lane in used:
+            self.assertIn(f'<td class="lane-{lane}">', html)
+
+    def test_empty_timeline_has_no_table(self):
+        from sources.models import Dossier as D
+
+        import_case(vote_case().manifest(), offline=True)
+        dossier = D.objects.get()
+        dossier.documents.all().delete(); dossier.stage_events.all().delete(); dossier.decisions.all().delete()
+        D.objects.filter(pk=dossier.pk).update(submitted_on=None, chamber_vote_on=None, senate_vote_on=None, law_dated_on=None, gazette_published_on=None)
+        html = self.client.get("/d/55K9999/timeline/").content.decode()
+        self.assertIn("Nothing dated has been read", html)
+        self.assertNotIn("<table", html)
 
     def test_same_day_records_stay_separate(self):
         import_case(vote_case().manifest(), offline=True)
