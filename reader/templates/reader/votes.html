@@ -1,0 +1,55 @@
+{% extends "reader/base.html" %}
+{% block title %}Votes · {{ dossier.code }} · Parliament Git{% endblock %}
+{% block main %}
+  <p class="code">Belgian Chamber of Representatives · dossier {{ dossier.code }}</p>
+  <h1>Decisions in plenary</h1>
+  {% include "reader/_tabs.html" with current="votes" %}
+  <p class="note">Each decision is shown with the report's own sentences. Counts and names come from the annex of the report; the count printed at the moment of the vote is compared with it. Which amendment a vote decided is a link made by an editor and is marked as such. A vote shows how a member voted on that question, not why.</p>
+  {% if open_reviews %}<p class="gap">{{ open_reviews }} point{{ open_reviews|pluralize }} on this page wait{{ open_reviews|pluralize:"s," }} for an editor.</p>{% endif %}
+  {% for c in cards %}
+  <article class="panel" id="s{{ c.sitting.number }}-p{{ c.d.index }}">
+    {% if c.d.kind == "statement" %}
+      <h2>Withdrawal announced by the chair <span class="small">· <time datetime="{{ c.sitting.held_on|date:'Y-m-d' }}">{{ c.sitting.held_on|date:"j F Y" }}</time>, plenary sitting {{ c.sitting.number }}</span></h2>
+      <blockquote class="src">{{ c.d.quote }} <a class="anchor" href="{% url 'plenary' dossier.code c.sitting.number %}#p{{ c.d.index }}">report ¶{{ c.d.index }}</a></blockquote>
+      {% if c.d.amendment %}<p>Concerns <a href="{% url 'amendments' dossier.code %}#a-{{ c.d.amendment.document.number }}-{{ c.d.amendment.number }}">amendment {{ c.d.amendment.number }}</a> (sheet {{ c.d.amendment.document.code_raw }}). It was withdrawn and not put to a vote; that is not a rejection.
+      <span class="small">Link made by an editor: {{ c.d.link_note }}</span></p>{% endif %}
+    {% else %}
+      <h2>{% if c.d.kind == "carried-over" %}Result of roll-call vote {{ c.roll.number }} applied to a further question{% else %}Roll-call vote {{ c.roll.number }}{% endif %}
+        <span class="small">· <time datetime="{{ c.sitting.held_on|date:'Y-m-d' }}">{{ c.sitting.held_on|date:"j F Y" }}</time>, plenary sitting {{ c.sitting.number }}</span></h2>
+      <p><strong>Question as printed{% if c.d.subject_from_heading %} (agenda heading; no separate sentence was printed){% endif %}:</strong>
+        {% if c.d.subject_nl %}<span lang="nl">{{ c.d.subject_nl }}</span>{% endif %}{% if c.d.subject_fr %} / <span lang="fr">{{ c.d.subject_fr }}</span>{% endif %}
+        {% if c.d.subject_index != None %}<a class="anchor" href="{% url 'plenary' dossier.code c.sitting.number %}#p{{ c.d.subject_index }}">report ¶{{ c.d.subject_index }}</a>{% endif %}</p>
+      {% if c.d.amendment %}<p><strong>Concerns</strong> <a href="{% url 'amendments' dossier.code %}#a-{{ c.d.amendment.document.number }}-{{ c.d.amendment.number }}">amendment {{ c.d.amendment.number }}</a> (sheet {{ c.d.amendment.document.code_raw }}). <span class="small">Link made by an editor: {{ c.d.link_note }}</span></p>
+      {% elif c.d.whole_text %}<p><strong>Concerns</strong> the text as a whole. <span class="small">Link made by an editor: {{ c.d.link_note }}</span></p>
+      {% else %}<p class="gap">No editor has yet linked this decision to an amendment or to the whole text; read the question as printed.</p>{% endif %}
+      <table>
+        <caption class="vh">Counts of roll-call vote {{ c.roll.number }}</caption>
+        <thead><tr><th scope="col">Yes</th><th scope="col">No</th><th scope="col">Abstained</th><th scope="col">Votes cast</th></tr></thead>
+        <tbody><tr><td>{{ c.roll.yes }}</td><td>{{ c.roll.no }}</td><td>{{ c.roll.abstain }}</td><td>{{ c.roll.total }}</td></tr></tbody>
+      </table>
+      {% if c.roll.totals_agree %}<p class="small">The count printed at the vote, the count in the annex and the number of names agree. <a class="anchor" href="{% url 'plenary' dossier.code c.sitting.number %}#p{{ c.roll.annex_index }}">annex ¶{{ c.roll.annex_index }}</a></p>
+      {% else %}<p class="gap">The report prints {{ c.roll.body_yes }}/{{ c.roll.body_no }}/{{ c.roll.body_abstain }} at the vote and {{ c.roll.yes }}/{{ c.roll.no }}/{{ c.roll.abstain }} in the annex. The annex figures are shown.</p>{% endif %}
+      {% if c.d.kind == "carried-over" %}<p class="small">The house agreed that the result of the previous vote also holds for this question; no separate vote was taken.</p>{% endif %}
+      {% if c.d.outcome_nl or c.d.outcome_fr %}<p><strong>Result as printed:</strong> <span lang="nl">{{ c.d.outcome_nl }}</span>{% if c.d.outcome_fr %} / <span lang="fr">{{ c.d.outcome_fr }}</span>{% endif %}
+        {% if c.d.outcome_index != None %}<a class="anchor" href="{% url 'plenary' dossier.code c.sitting.number %}#p{{ c.d.outcome_index }}">report ¶{{ c.d.outcome_index }}</a>{% endif %}</p>
+      {% else %}<p class="gap">No sentence stating the result was found after this vote.</p>{% endif %}
+      {% if c.tablers %}
+      <h3>How members who tabled amendments in this dossier voted here</h3>
+      <ul class="plain">
+        {% for t in c.tablers %}<li>{{ t.author.name_raw }}{% if t.author.party_raw %} ({{ t.author.party_raw }}){% endif %}{% if t.of_this %}, who tabled this amendment,{% else %}, who tabled amendment {{ t.amendment.number }},{% endif %}
+          {% if t.ballot %}<strong>{{ t.words }}</strong> <span class="small">(annex name: {{ t.ballot.member.name_printed }})</span>{% elif t.matches == 0 %}is not among the names recorded for this vote{% else %}cannot be told apart among {{ t.matches }} recorded names{% endif %}.</li>{% endfor %}
+      </ul>
+      <p class="small">A listed author and an annex name are treated as the same person only when all their name words are equal.</p>
+      {% endif %}
+      <details><summary>All {{ c.roll.total }} names as printed in the annex</summary>
+        {% for g in c.groups %}<h3>{{ g.label }} ({{ g.count }})</h3><p>{{ g.names|join:", " }}{% if not g.names %}–{% endif %}</p>{% endfor %}
+      </details>
+      {% if c.speakers %}<details><summary>Speakers under this agenda item ({{ c.speakers|length }})</summary>
+        <ul class="plain">{% for s in c.speakers %}<li>{{ s.ref }} {{ s.speaker_printed }}{% if s.party_printed %} ({{ s.party_printed }}){% endif %} <a class="anchor" href="{% url 'plenary' dossier.code c.sitting.number %}#p{{ s.index }}">report ¶{{ s.index }}</a></li>{% endfor %}</ul>
+        <p class="small">A speaker's position in the debate is in their own words in the report; it is not summarised here.</p></details>{% endif %}
+    {% endif %}
+  </article>
+  {% empty %}
+  <p>No plenary report has been imported for this dossier.</p>
+  {% endfor %}
+{% endblock %}

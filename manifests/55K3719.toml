@@ -49,6 +49,37 @@ url = "https://www.dekamer.be/FLWB/PDF/55/3719/55K3719005.pdf"
 file = "../var/inbox/55K3719005.pdf"
 retrieved_at = 2026-12-24T02:10:00Z
 
+[[source]]
+kind = "plenary-report"
+url = "https://www.dekamer.be/doc/PCRI/html/55/ip304x.html"
+file = "../var/inbox/ip304x.html"
+retrieved_at = 2026-12-24T02:05:00Z
+
+# Links made by the editor. The report prints what was voted in a sentence; it does not carry a machine-readable
+# link to the amendment. Each link must fit exactly one decision, otherwise the import stops.
+[[decision_link]]
+sitting = 304
+vote = 71
+subject_contains = "amendement nr. 2 van Sander Loones op het enig artikel"
+document = "004"
+amendment = 2
+note = "The report cites (3719/2) for this amendment; amendments 1 and 2 are printed in document 004, and the sheet's amendment 2 is by Loones on the single article."
+
+[[decision_link]]
+sitting = 304
+vote = 72
+subject_contains = "Geheel van het ontwerp van herziening van artikel 7bis"
+whole_text = true
+note = "Agenda item 71 is headed 'Geheel van het ontwerp' (the bill as a whole) and the result sentence says the Chamber adopts the draft revision."
+
+[[statement]]
+sitting = 304
+kind = "withdrawal"
+quote = "On me signale que M. Van Quickenborne a retiré son amendement n° 1."
+document = "004"
+amendment = 1
+note = "Said by the chair before the vote on amendment 2; the sheet prints '(retiré)' on amendment 1, the only amendment by Van Quickenborne."
+
 [expect]
 chamber_document_count = 5
 
@@ -125,3 +156,49 @@ sponsor = "Loones"
 withdrawn = false
 target_nl = "Enig artikel"
 proposed_fr_contains = "sans justification raisonnable"
+
+[[expect.vote]]
+sitting = 304
+number = 71
+yes = 0
+no = 99
+abstain = 27
+
+[[expect.vote]]
+sitting = 304
+number = 72
+yes = 70
+no = 23
+abstain = 29
+
+# The sponsor of amendment 2 voted against it, then abstained on the whole text.
+[[expect.ballot]]
+sitting = 304
+vote = 71
+member = "Loones Sander"
+choice = "no"
+
+[[expect.ballot]]
+sitting = 304
+vote = 72
+member = "Loones Sander"
+choice = "abstain"
+
+[[expect.decision]]
+sitting = 304
+kind = "roll-call"
+vote = 71
+amendment = 2
+outcome_nl_contains = "Bijgevolg is het amendement verworpen."
+
+[[expect.decision]]
+sitting = 304
+kind = "roll-call"
+vote = 72
+whole_text = true
+outcome_nl_contains = "neemt de Kamer het ontwerp tot herziening van artikel 7bis van de Grondwet aan"
+
+[[expect.decision]]
+sitting = 304
+kind = "statement"
+amendment = 1

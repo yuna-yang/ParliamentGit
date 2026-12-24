@@ -78,7 +78,7 @@ checks.CHECKS.append(check_text)
 
 # ---------------------------------------------------------------- amendments on amendment sheets
 
-from sources.importer import POST_APPLY  # noqa: E402
+from sources.importer import register_post_apply  # noqa: E402
 from sources.review import raise_item  # noqa: E402
 
 from .amendments import PARSER_VERSION as AMENDMENT_PARSER, parse_amendments, sponsor_names  # noqa: E402
@@ -131,7 +131,7 @@ def build_amendments(ctx: Context) -> None:
                                listed=[a.name_raw for a in authors])
 
 
-POST_APPLY.append(build_amendments)
+register_post_apply(build_amendments, order=10)
 register_expect_keys(amendment=list)
 _AM_KEYS = {"document", "number", "sponsor", "withdrawn", "target_nl", "proposed_nl_contains", "proposed_fr_contains"}
 

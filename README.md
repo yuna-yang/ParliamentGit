@@ -6,12 +6,14 @@ Belgium-or-Denmark decision and the work-item table: `docs/DEVELOPMENT-PLAN.md`.
 
 ## Status
 
-Built so far (see the table in the plan): the evidence foundation, its hardening, document text, and
-amendments with an editor's review desk (`/review/`, create a login with `manage.py createsuperuser`). The
+Built so far (see the table in the plan): the evidence foundation, its hardening, document text,
+amendments with an editor's review desk, and plenary votes (`/review/`, create a login with `manage.py createsuperuser`). The
 application imports a Chamber dossier page and the PDFs of its documents into immutable snapshots and records,
 reads the PDF text into language columns with citable anchors, checks a case against expectations declared by
 an editor, reads each amendment on an amendment sheet into its own record, and serves an overview page per
-dossier, a text page per document and an amendments page.
+dossier, a text page per document, an amendments page and a votes page. From the plenary report it stores each
+roll call with every member's ballot, and each decision with the report's own sentences; an editor links
+decisions to amendments in the manifest.
 
 ## Run it (Windows, uv)
 
@@ -66,3 +68,9 @@ and a print number), as intended.
 printed "(retiré)" / "(ingetrokken)") and amendment 2 (Loones) are read with target, instruction, proposed text
 and justification in both languages, both sponsors link to the authors listed on the dossier page, and no
 review item is raised. The review desk was exercised only through tests, not in a browser.
+
+2026-12-24, work item 5: 95 tests pass; the saved report of plenary sitting 304 (2 May 2024) is read with 172 vote
+markers and 72 annex blocks, all counts agreeing; for dossier 55K3719 the application stores vote 71 (0 yes, 99
+no, 27 abstentions) on amendment 2 and vote 72 (70, 23, 29) on the whole text, records Sander Loones under "no"
+in vote 71 and under "abstained" in vote 72, and records the chair's sentence that amendment 1 was withdrawn. The
+report of sitting 272 also parses (16 votes). Not read: votes by show of hands and adoptions without a vote.

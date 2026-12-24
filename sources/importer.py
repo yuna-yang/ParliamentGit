@@ -51,7 +51,13 @@ class Handler:
 
 
 HANDLERS: dict[str, Handler] = {}
-POST_APPLY: list[Callable] = []  # (ctx) -> None, run inside the transaction after all sources (curated manifest tables)
+POST_APPLY: list[tuple[int, Callable]] = []  # (order, hook(ctx)); run inside the transaction after all sources
+
+
+def register_post_apply(hook: Callable, order: int) -> None:
+    """Hooks run in ascending order: records that others link to (amendments) must be built first."""
+    POST_APPLY.append((order, hook))
+    POST_APPLY.sort(key=lambda pair: pair[0])
 
 
 def register(kind: str, handler: Handler) -> None:
@@ -114,7 +120,7 @@ def import_case(manifest: CaseManifest, *, offline: bool, policy: FetchPolicy | 
         ctx = Context(manifest=manifest, run=run, result=result)
         for spec, snapshot, item in parsed:
             HANDLERS[spec.kind].apply(item, spec, snapshot, ctx)
-        for hook in POST_APPLY:
+        for _, hook in POST_APPLY:
             hook(ctx)
         from .review import close_stale
 

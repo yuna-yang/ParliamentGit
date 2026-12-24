@@ -127,3 +127,77 @@ def amendments(request, code: str):
         "sheets": sheets,
         "open_reviews": dossier.review_items.filter(status="open", kind__startswith="amendment").count(),
     })
+
+
+CHOICE_WORDS = {"yes": "voted yes", "no": "voted no", "abstain": "abstained"}
+
+
+def decision_cards(dossier: Dossier) -> list[dict]:
+    from legislation.models import AmendmentSponsor
+    from proceedings.models import Decision
+    from proceedings.names import name_key
+
+    sponsors = list(AmendmentSponsor.objects.filter(amendment__document__dossier=dossier, listed_author__isnull=False)
+                    .select_related("amendment", "listed_author"))
+    cards = []
+    decisions = (Decision.objects.filter(dossier=dossier)
+                 .select_related("sitting", "roll_call", "amendment__document").order_by("sitting__held_on", "sitting__number", "index"))
+    for d in decisions:
+        card = {"d": d, "sitting": d.sitting, "roll": d.roll_call, "tablers": [], "groups": [], "speakers": []}
+        if d.roll_call is not None:
+            ballots = list(d.roll_call.ballots.select_related("member"))
+            by_key: dict = {}
+            for b in ballots:
+                by_key.setdefault(name_key(b.member.name_printed), []).append(b)
+            seen = set()
+            for s in sponsors:
+                author = s.listed_author
+                if author.pk in seen and not (d.amendment_id and s.amendment_id == d.amendment_id):
+                    continue
+                seen.add(author.pk)
+                hits = by_key.get(name_key(author.name_raw), [])
+                card["tablers"].append({
+                    "author": author, "amendment": s.amendment, "of_this": bool(d.amendment_id and s.amendment_id == d.amendment_id),
+                    "ballot": hits[0] if len(hits) == 1 else None, "matches": len(hits),
+                    "words": CHOICE_WORDS[hits[0].choice] if len(hits) == 1 else "",
+                })
+            card["tablers"].sort(key=lambda t: (not t["of_this"], t["author"].name_raw))
+            # one row per person per decision: a sponsor of several amendments is listed once, for the linked one first
+            unique, out = set(), []
+            for t in card["tablers"]:
+                if t["author"].pk not in unique:
+                    unique.add(t["author"].pk)
+                    out.append(t)
+            card["tablers"] = out
+            for choice, label in (("yes", "Yes"), ("no", "No"), ("abstain", "Abstained")):
+                names = sorted(b.member.name_printed for b in ballots if b.choice == choice)
+                card["groups"].append({"label": label, "count": len(names), "names": names})
+            item = d.sitting.passages.filter(index=d.index).values_list("item_number", flat=True).first()
+            if item:
+                idx = set(d.sitting.passages.filter(item_number=item).values_list("index", flat=True))
+                card["speakers"] = [i for i in dossier.interventions.filter(sitting=d.sitting) if i.index in idx]
+        cards.append(card)
+    return cards
+
+
+def votes(request, code: str):
+    dossier = get_dossier(code)
+    return render(request, "reader/votes.html", {
+        "dossier": dossier, "cards": decision_cards(dossier),
+        "open_reviews": dossier.review_items.filter(status="open", kind__in=["decision-link", "vote-totals", "vote-outcome"]).count(),
+    })
+
+
+def plenary_record(request, code: str, number: str):
+    from proceedings.models import Sitting
+
+    dossier = get_dossier(code)
+    sitting = Sitting.objects.filter(jurisdiction=dossier.jurisdiction, chamber=dossier.chamber, legislature=dossier.legislature,
+                                     number=int(number), decisions__dossier=dossier).select_related("snapshot").distinct().first()
+    if sitting is None:
+        raise Http404("No report of that sitting is stored for this dossier.")
+    snap = sitting.snapshot
+    return render(request, "reader/plenary.html", {
+        "dossier": dossier, "sitting": sitting, "passages": sitting.passages.all(), "snapshot": snap,
+        "report_href": snap.url if is_safe_link(snap.url) else "",
+    })

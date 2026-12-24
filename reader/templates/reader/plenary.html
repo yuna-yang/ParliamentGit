@@ -1,0 +1,10 @@
+{% extends "reader/base.html" %}
+{% block title %}Plenary sitting {{ sitting.number }} · {{ dossier.code }} · Parliament Git{% endblock %}
+{% block main %}
+  <p class="code"><a href="{% url 'votes' dossier.code %}">Decisions on dossier {{ dossier.code }}</a></p>
+  <h1>Plenary sitting {{ sitting.number }}, <time datetime="{{ sitting.held_on|date:'Y-m-d' }}">{{ sitting.held_on|date:"j F Y" }}</time>{% if sitting.part_printed %} <span class="small" lang="nl">{{ sitting.part_printed }}</span>{% endif %}</h1>
+  <p class="note">Only the paragraphs of the integral report that belong to agenda items citing dossier {{ dossier.number }}, and the annex of its votes, are kept here, numbered by their position in the report (¶).
+  {% if report_href %}<a href="{{ report_href }}">Open the full official report.</a>{% endif %}
+  {% if snapshot.origin == "offline" %}Copy supplied by an editor, taken from the official site on {{ snapshot.retrieved_at|date:"j F Y" }}{% else %}Retrieved on {{ snapshot.retrieved_at|date:"j F Y" }}{% endif %}; digest <code title="{{ snapshot.sha256 }}">{{ snapshot.sha256|slice:":12" }}</code>.</p>
+  {% for p in passages %}{% if p.kind == "heading" %}<h2 id="p{{ p.index }}" class="blk">{{ p.text }}</h2>{% else %}<p id="p{{ p.index }}" class="blk"{% if p.language %} lang="{{ p.language }}"{% endif %}><a class="anchor" href="#p{{ p.index }}">¶{{ p.index }}</a> {{ p.text }}</p>{% endif %}{% endfor %}
+{% endblock %}
