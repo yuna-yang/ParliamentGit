@@ -15,7 +15,7 @@ from urllib.parse import urljoin
 
 from lxml import html as lxml_html
 
-PARSER_VERSION = "fiche-nl-0.3"
+PARSER_VERSION = "fiche-nl-0.4"
 DEFAULT_ENCODING = "iso-8859-1"  # dekamer.be serves this without a charset header (observed 2026-12-24)
 END_MARKER = "Chronologisch overzicht"  # last link of every fiche seen; its absence means a truncated page
 
@@ -83,7 +83,7 @@ _FULL_CODE_RE = re.compile(r"\b(\d{1,3})([KS])(\d{4})(\d{3})\b")
 _SIZE_RE = re.compile(r"(\d+)\s*Kb", re.I)
 _PDF_RE = re.compile(r"(\d{1,3})K(\d{4})(\d{3})\.pdf$", re.I)
 _ROLE_RE = re.compile(r"\(([^()]{2,30})\)\s*$")
-_MEMBER_RE = re.compile(r"[?&]key=(\w+)")
+_MEMBER_RE = re.compile(r"[?&]key=([0-9A-Za-z_]{1,20})(?=[&#]|$)", re.ASCII)  # the whole value, or no key at all
 _STAGE_RE = re.compile(r"^(\d+)\.\s*(.+)$")
 
 _HEADER_DATES = {
@@ -140,7 +140,7 @@ def _parse_authors(cell) -> list[AuthorRec]:
         link = frag.find(".//a")
         member_key = ""
         if link is not None:
-            m = _MEMBER_RE.search(link.get("href", ""))
+            m = _MEMBER_RE.search(link.get("href", "").strip())
             member_key = m.group(1) if m else ""
         role = ""
         rm = _ROLE_RE.search(printed)

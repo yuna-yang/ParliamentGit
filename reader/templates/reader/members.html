@@ -1,0 +1,19 @@
+{% extends "reader/base.html" %}
+{% block title %}Members · Parliament Git{% endblock %}
+{% block main %}
+<h1>Members</h1>
+<p class="note">{{ total }} member{{ total|pluralize }} of the Chamber are printed, with a link to their profile, as author of at least one document in this collection. The Chamber puts that link only on people who are a member when its page is read. An author printed without it (someone who has left the Chamber or has become a minister, the government, a committee, the Senate) has no page here, and their documents are not counted: {{ unlinked }} of {{ lines }} author lines are printed without a link. Names and parties are shown as the Chamber prints them; figures count documents.</p>
+<form class="inline" method="get" action="{% url 'members' %}" role="search">
+  <div><label for="q">Name</label><input type="search" id="q" name="q" value="{{ query }}" maxlength="100" size="32"></div>
+  <button type="submit">Show</button>
+</form>
+<p role="status">{% if query %}{{ members|length }} of {{ total }} member{{ total|pluralize }} match. <a href="{% url 'members' %}">Show all</a>{% else %}{{ total }} member{{ total|pluralize }}, by family name.{% endif %}</p>
+{% if members %}<table class="members">
+  <caption>Members and the number of documents they are printed on as author</caption>
+  <thead><tr><th scope="col">Member</th><th scope="col">Party as printed</th><th scope="col" class="num">Bills and proposals</th><th scope="col" class="num">All documents</th></tr></thead>
+  <tbody>
+  {% for m in members %}<tr><th scope="row"><a href="{% url 'member' m.key %}">{{ m.name }}</a></th><td>{{ m.parties|join:", " }}</td><td class="num">{{ m.bills }}</td><td class="num">{{ m.documents }}</td></tr>
+  {% endfor %}</tbody>
+</table>
+<p class="small">A report is counted under “all documents” only, also when it is the main document of a dossier: on a report the Chamber prints the rapporteur as author.</p>{% else %}<p>{% if query %}No member matches. Someone the Chamber prints without a profile link has no page here.{% else %}No document with a member as author has been imported yet.{% endif %}</p>{% endif %}
+{% endblock %}

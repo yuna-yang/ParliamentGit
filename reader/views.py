@@ -69,11 +69,14 @@ def index(request):
         dossiers = dossiers.filter(compared=True)
     paginator = Paginator(dossiers.order_by("-legislature", "-n"), PER_PAGE)
     page = paginator.get_page(request.GET.get("page"))  # an unknown or out-of-range page number gives the nearest page
+    from .members import matching
+
+    people = matching(query, limit=5) if query else []
     keep = "&".join(f"{k}={v}" for k, v in (("q", quote(query)), ("legislature", legislature or ""), ("compared", "1" if compared_only else "")) if v)
     return render(request, "reader/index.html", {
         "page": page, "found": paginator.count, "total": total, "query": query, "legislatures": legislatures, "legislature": legislature,
         "compared_only": compared_only, "keep": keep, "filtered": bool(query or legislature is not None or compared_only),
-        "compared_total": TextStage.objects.values("dossier").distinct().count(),
+        "compared_total": TextStage.objects.values("dossier").distinct().count(), "people": people,
     })
 
 

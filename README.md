@@ -149,3 +149,11 @@ again on every run (about 100 requests, 8 minutes, for a full re-run). The start
 filter. Checked: 201 tests pass on SQLite; two independent review rounds raised 31 points, all handled. Not checked: the
 command inside the containers, the list on PostgreSQL with this many rows, whether a number "without a page" has
 a French page only. Votes, text versions and members' pages for these dossiers are not built yet.
+
+2026-12-24, members: a list of members and a page per member, built only from the author lines of dossier pages
+and identified by the Chamber's own key. In legislature 56: 150 members; 912 of 11,079 author lines are printed
+without a profile link (the Chamber links only people who are a member when the page is read), so former members
+and ministers have no page. Reports are listed as reports (the Chamber prints the rapporteur as author), parties as
+printed without dates, every figure counts documents. Checked: 211 tests pass on SQLite; the pages on the real
+data in Chrome; the profile link for two kinds of key. Not checked: the pages on PostgreSQL with this many rows, a
+screen reader, a phone.

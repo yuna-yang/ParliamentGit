@@ -133,7 +133,14 @@ class DocumentAuthor(models.Model):
     name_raw = models.TextField()
     party_raw = models.TextField(blank=True, default="")
     role_raw = models.TextField(blank=True, default="")
-    member_key = models.CharField(max_length=20, blank=True, default="", help_text="Chamber member key from the profile link, if any")
+    member_key = models.CharField(max_length=20, blank=True, default="", db_index=True, help_text="Chamber member key from the profile link, if any")
+
+    @property
+    def member_page_key(self) -> str:
+        """The key when it has the form member pages accept; rows stored by an older parser may hold anything."""
+        import re
+
+        return self.member_key if re.fullmatch(r"[0-9A-Za-z_]{1,20}", self.member_key, re.ASCII) else ""
 
     class Meta:
         ordering = ["document_id", "position"]

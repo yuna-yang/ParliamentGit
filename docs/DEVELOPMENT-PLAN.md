@@ -91,7 +91,8 @@ Order revised after the review: the first item is hardened before anything is bu
 | 11 | `add-change-inspector` | Select a change in the comparison: wording before and after, where printed, amendment proposing it, plenary decisions, the paragraph in every version | 4–6 | Done |
 | 12 | `add-corrections-and-reports` | Public corrections log; "report an error" form on every page; retention job (idea taken from taiwanmemo-kit, no code copied) | 4–6 | Done |
 | 13 | `add-timeline-lanes` | Timeline as a table with a column per place of the procedure | 2–3 | Done |
-| 14 | `add-legislature-import` | Read the dossier page of every number of a legislature at the site's pace; filtered, paged start page | 4–6 | Done (pull request) |
+| 14 | `add-legislature-import` | Read the dossier page of every number of a legislature at the site's pace; filtered, paged start page | 4–6 | Done |
+| 15 | `add-member-pages` | List of members and a page per member from the printed author lines; links from bills and from search | 3–5 | Done (pull request) |
 
 Sum for the Belgian pilot (items 1–10): 85–122 hours. Dates: no cut date is planned.
 
