@@ -1,0 +1,93 @@
+from django.http import Http404, JsonResponse
+from django.shortcuts import redirect, render
+from django.views.decorators.http import require_GET
+
+from reader.views import get_dossier
+from sources.models import Dossier
+
+from .export import FORMAT, export_dossier
+from .models import Release
+
+JSON = {"ensure_ascii": False, "indent": 1}
+
+
+def _json(data, **headers) -> JsonResponse:
+    response = JsonResponse(data, json_dumps_params=JSON)
+    response["Access-Control-Allow-Origin"] = "*"  # public, read-only, no credentials
+    for key, value in headers.items():
+        response[key.replace("_", "-")] = value
+    return response
+
+
+def _meta(r: Release) -> dict:
+    return {"number": r.number, "dossier": r.dossier_code, "published_at": r.created_at.isoformat(), "note": r.note, "sha256": r.sha256,
+            "open_review_items": r.open_review_items, "page": f"/r/{r.number}/d/{r.dossier_code}/", "json": f"/api/v1/releases/{r.number}/"}
+
+
+def _release(number) -> Release:
+    try:
+        return Release.objects.get(number=int(number))
+    except (Release.DoesNotExist, ValueError):
+        raise Http404("No such release.") from None
+
+
+@require_GET
+def api_index(request):
+    return _json({
+        "format": FORMAT,
+        "about": "Read-only. A release never changes and is the form to cite; a working copy is the current state and may change.",
+        "endpoints": {"dossiers": "/api/v1/dossiers/", "dossier working copy": "/api/v1/dossiers/<code>/",
+                      "releases": "/api/v1/releases/", "release": "/api/v1/releases/<number>/"},
+    })
+
+
+@require_GET
+def api_dossiers(request):
+    latest = {}
+    for r in Release.objects.order_by("number"):
+        latest[r.dossier_code] = r.number
+    return _json({"dossiers": [{"code": d.code, "title": d.title, "working_copy": f"/api/v1/dossiers/{d.code}/", "latest_release": latest.get(d.code)}
+                               for d in sorted(Dossier.objects.all(), key=lambda d: d.code)]})
+
+
+@require_GET
+def api_dossier(request, code: str):
+    dossier = get_dossier(code)
+    return _json({"state": "working copy: the current state, which may change; cite a release instead",
+                  "releases": [_meta(r) for r in Release.objects.filter(dossier_code=dossier.code)], **export_dossier(dossier)},
+                 Cache_Control="no-cache")
+
+
+@require_GET
+def api_releases(request):
+    return _json({"releases": [_meta(r) for r in Release.objects.all()]})
+
+
+@require_GET
+def api_release(request, number: str):
+    r = _release(number)
+    etag = f'"{r.sha256}"'
+    if request.headers.get("If-None-Match") == etag:
+        response = JsonResponse({}, status=304)
+        response.content = b""
+        return response
+    return _json({"release": _meta(r), **r.payload}, ETag=etag, Cache_Control="public, max-age=31536000, immutable")
+
+
+@require_GET
+def release_redirect(request, number: str):
+    r = _release(number)
+    return redirect("release", number=r.number, code=r.dossier_code)
+
+
+@require_GET
+def release_page(request, number: str, code: str):
+    r = _release(number)
+    if r.dossier_code != code:
+        raise Http404("That release is of another dossier.")
+    p = r.payload
+    calls = {(s["number"], c["number"]): c for s in p["sittings"] for c in s["roll_calls"]}
+    decisions = [{**d, "call": calls.get((d["sitting"], d["roll_call"]))} for d in p["decisions"]]
+    newer = Release.objects.filter(dossier_code=code, number__gt=r.number).first()
+    return render(request, "releases/release.html", {"r": r, "p": p, "decisions": decisions, "newer": newer,
+                                                     "current": Dossier.objects.filter(legislature=p["dossier"]["legislature"], chamber=p["dossier"]["chamber"], number=p["dossier"]["number"]).exists()})

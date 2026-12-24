@@ -1,0 +1,109 @@
+"""The export of one dossier: every stated fact with the place it was read from, as plain JSON-able data.
+
+The same function feeds the working-copy API and the frozen payload of a release, so the two cannot drift.
+Layout version FORMAT changes when a field is renamed or removed; adding a field does not change it.
+"""
+from __future__ import annotations
+
+import hashlib
+import json
+
+from legislation.models import Amendment
+from proceedings.models import RollCall, Sitting
+from sources.models import Dossier, SourceSnapshot
+
+FORMAT = "parliamentgit-dossier-1"
+
+
+def _d(value):
+    return value.isoformat() if value else None
+
+
+def _source(snap: SourceSnapshot | None):
+    if snap is None:
+        return None
+    return {"url": snap.url, "kind": snap.kind, "sha256": snap.sha256, "content_sha256": snap.content_sha256,
+            "retrieved_at": snap.retrieved_at.isoformat(), "origin": snap.origin}
+
+
+def canonical(payload: dict) -> bytes:
+    return json.dumps(payload, sort_keys=True, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+
+
+def digest(payload: dict) -> str:
+    return hashlib.sha256(canonical(payload)).hexdigest()
+
+
+def export_dossier(dossier: Dossier) -> dict:
+    documents = []
+    for doc in dossier.documents.select_related("text__snapshot", "xml").prefetch_related("authors").order_by("body", "number"):
+        text = getattr(doc, "text", None)
+        xml = getattr(doc, "xml", None)
+        documents.append({
+            "code": doc.code_raw, "body": doc.body, "number": doc.number, "is_main": doc.is_main, "type_label": doc.type_label,
+            "filed_on": _d(doc.filed_on), "distributed_on": _d(doc.distributed_on), "pdf_url": doc.pdf_url, "notes": doc.notes,
+            "authors": [{"printed": a.printed, "name": a.name_raw, "party": a.party_raw, "role": a.role_raw} for a in doc.authors.all()],
+            "text": None if text is None else {
+                "pages": text.page_count, "extractor": text.extractor_version, "source": _source(text.snapshot),
+                "xml_sha256": hashlib.sha256(xml.xml.encode("utf-8")).hexdigest() if xml else None,
+                "references": xml.references if xml else [],
+            },
+        })
+    amendments = []
+    for am in (Amendment.objects.filter(document__dossier=dossier).select_related("document")
+               .prefetch_related("parts", "sponsors__listed_author").order_by("document__number", "number")):
+        amendments.append({
+            "document": am.document.number, "number": am.number,
+            "sponsor_printed": {"fr": am.sponsor_printed_fr, "nl": am.sponsor_printed_nl},
+            "withdrawn_printed": {"fr": am.withdrawn_printed_fr, "nl": am.withdrawn_printed_nl},
+            "sponsors": [{"name_printed": s.name_printed, "listed_author": s.listed_author.printed if s.listed_author else None}
+                         for s in am.sponsors.all()],
+            "parts": [{"language": p.language, "role": p.role, "anchor": p.anchor, "text": p.text} for p in am.parts.all()],
+            "parser": am.parser_version,
+        })
+    stages = []
+    for st in dossier.text_stages.select_related("document", "same_as"):
+        stages.append({
+            "key": st.key, "label": st.label, "document": st.document.number, "from_anchor": st.from_anchor, "to_anchor": st.to_anchor,
+            "same_as": st.same_as.key if st.same_as else None, "evidence_anchor": st.evidence_anchor, "note": st.note,
+            "text": {lang: [{"anchor": a, "text": t} for a, t in st.paragraphs(lang)] for lang in st.languages()},
+        })
+    decisions = list(dossier.decisions.select_related("sitting", "roll_call", "amendment__document").order_by("sitting__held_on", "index"))
+    sittings = []
+    for sitting in Sitting.objects.filter(pk__in={d.sitting_id for d in decisions}).select_related("snapshot").order_by("held_on", "number"):
+        calls = []
+        for rc in RollCall.objects.filter(pk__in={d.roll_call_id for d in decisions if d.sitting_id == sitting.pk and d.roll_call_id}).order_by("number"):
+            names = {"yes": [], "no": [], "abstain": []}
+            for ballot in rc.ballots.select_related("member").order_by("member__name_printed"):
+                names[ballot.choice].append(ballot.member.name_printed)
+            calls.append({"number": rc.number, "yes": rc.yes, "no": rc.no, "abstain": rc.abstain,
+                          "body": {"yes": rc.body_yes, "no": rc.body_no, "abstain": rc.body_abstain, "total": rc.body_total},
+                          "totals_agree": rc.totals_agree, "annex_paragraph": rc.annex_index, "names": names})
+        sittings.append({"number": sitting.number, "held_on": _d(sitting.held_on), "source": _source(sitting.snapshot), "roll_calls": calls,
+                         "speakers": [{"paragraph": i.index, "speaker_printed": i.speaker_printed, "party_printed": i.party_printed}
+                                      for i in dossier.interventions.filter(sitting=sitting).order_by("index")]})
+    return {
+        "format": FORMAT,
+        "dossier": {
+            "code": dossier.code, "jurisdiction": dossier.jurisdiction, "chamber": dossier.chamber, "legislature": dossier.legislature,
+            "number": dossier.number, "title": dossier.title, "submitted_on": _d(dossier.submitted_on),
+            "chamber_vote_on": _d(dossier.chamber_vote_on), "senate_vote_on": _d(dossier.senate_vote_on), "law_dated_on": _d(dossier.law_dated_on),
+            "gazette_published_on": _d(dossier.gazette_published_on), "status_labels": dossier.status_labels,
+            "source": _source(dossier.latest_snapshot),
+            "parser_versions": dossier.last_run.parser_versions if dossier.last_run else {},
+        },
+        "calendar": [{"on": _d(e.on), "stage": e.stage_label, "organ": e.organ, "label": e.label} for e in dossier.stage_events.all()],
+        "documents": documents,
+        "amendments": amendments,
+        "text_stages": stages,
+        "sittings": sittings,
+        "decisions": [{
+            "sitting": d.sitting.number, "paragraph": d.index, "kind": d.kind, "roll_call": d.roll_call.number if d.roll_call else None,
+            "subject": {"fr": d.subject_fr, "nl": d.subject_nl, "from_heading": d.subject_from_heading},
+            "outcome": {"fr": d.outcome_fr, "nl": d.outcome_nl}, "cited_refs": d.cited_refs,
+            "statement_kind": d.statement_kind, "quote": d.quote,
+            "editor_link": {"amendment": {"document": d.amendment.document.number, "number": d.amendment.number} if d.amendment else None,
+                            "whole_text": d.whole_text, "note": d.link_note},
+        } for d in decisions],
+        "open_review_items": [{"kind": r.kind, "message": r.message} for r in dossier.review_items.filter(status="open").order_by("kind", "key")],
+    }

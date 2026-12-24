@@ -3,6 +3,7 @@ from datetime import date
 
 from django.db import connection
 from django.http import Http404, HttpResponse
+from django.apps import apps
 from django.shortcuts import render
 from django.utils.safestring import mark_safe
 
@@ -58,6 +59,7 @@ def dossier_overview(request, code: str):
         "dossier": dossier, "rows": rows, "milestones": [(k, v) for k, v in milestones if v],
         "stages": dossier.stage_events.all(), "snapshot": snap,
         "snapshot_href": snap.url if snap and is_safe_link(snap.url) else "",
+        "releases": apps.get_model("releases", "Release").objects.filter(dossier_code=dossier.code),
     })
 
 

@@ -46,6 +46,7 @@ INSTALLED_APPS = [
     "proceedings",
     "legislation",
     "reader",
+    "releases",
 ]
 
 MIDDLEWARE = [

@@ -7,7 +7,7 @@ Belgium-or-Denmark decision and the work-item table: `docs/DEVELOPMENT-PLAN.md`.
 ## Status
 
 Built so far (see the table in the plan): the evidence foundation, its hardening, document text,
-amendments with an editor's review desk, plenary votes, an XML form of each document rendered by XSLT, and a comparison of text versions (`/review/`, create a login with `manage.py createsuperuser`). The
+amendments with an editor's review desk, plenary votes, an XML form of each document rendered by XSLT, a comparison of text versions, and numbered releases with a read-only JSON interface (`/review/`, create a login with `manage.py createsuperuser`). The
 application imports a Chamber dossier page and the PDFs of its documents into immutable snapshots and records,
 reads the PDF text into language columns with citable anchors, checks a case against expectations declared by
 an editor, reads each amendment on an amendment sheet into its own record, and serves an overview page per
@@ -84,3 +84,8 @@ printed lines would not be recognised.
 edit. For 55K3719 the three versions (transmitted, adopted in committee, adopted in plenary) are one text by the
 documents' own statements, and the page says so; a real difference between versions has so far been shown only
 on generated test documents. The page was checked through the test client, not in a browser.
+
+2026-12-24, work item 8: 121 tests pass. `manage.py publish_release 55K3719 --note "..."` froze release 1 of the
+pilot case in the local development database (37 kB of JSON: 6 documents, 2 amendments, votes 71 and 72 with all
+names, 3 decisions); its page `/r/1/d/55K3719/` and `/api/v1/releases/1/` were read back through the test client.
+Releases live in the database: a real deployment publishes its own.

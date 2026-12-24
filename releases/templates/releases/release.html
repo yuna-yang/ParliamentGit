@@ -1,0 +1,48 @@
+{% extends "reader/base.html" %}
+{% block title %}Release {{ r.number }} · {{ r.dossier_code }} · Parliament Git{% endblock %}
+{% block main %}
+  <p class="code">Release {{ r.number }} · dossier {{ r.dossier_code }}</p>
+  <h1 lang="nl">{{ p.dossier.title }}</h1>
+  <p class="panel">This is release {{ r.number }}, published on {{ r.created_at|date:"j F Y" }}. This page and its data do not change, so it can be cited.
+    {% if newer %}<strong>A newer release exists:</strong> <a href="{% url 'release' newer.number newer.dossier_code %}">release {{ newer.number }}</a>.{% else %}It is the latest release of this dossier.{% endif %}
+    {% if current %}The <a href="{% url 'dossier' r.dossier_code %}">working pages</a> show the current state, with the full texts, and may differ.{% endif %}</p>
+  <p>{{ r.note }}</p>
+  <p class="small">Data: <a href="{% url 'api-release' r.number %}">JSON of this release</a> · digest <code title="{{ r.sha256 }}">{{ r.sha256|slice:":12" }}</code>
+    {% if r.open_review_items %} · published with {{ r.open_review_items }} point{{ r.open_review_items|pluralize }} still under an editor's review, listed below{% endif %}</p>
+
+  <h2>Documents</h2>
+  <table>
+    <thead><tr><th scope="col">Document</th><th scope="col">Type as printed</th><th scope="col">Filed</th><th scope="col">Listed authors</th><th scope="col">Text read</th></tr></thead>
+    <tbody>{% for d in p.documents %}<tr><td>{% if d.pdf_url %}<a href="{{ d.pdf_url }}">{{ d.code }}</a>{% else %}{{ d.code }}{% endif %}</td><td lang="nl">{{ d.type_label }}</td><td>{{ d.filed_on|default:"" }}</td>
+      <td>{% for a in d.authors %}{{ a.name }}{% if a.party %} ({{ a.party }}){% endif %}{% if not forloop.last %}; {% endif %}{% endfor %}</td>
+      <td>{% if d.text %}{{ d.text.pages }} page{{ d.text.pages|pluralize }}, PDF digest <code title="{{ d.text.source.sha256 }}">{{ d.text.source.sha256|slice:":12" }}</code>{% else %}no{% endif %}</td></tr>{% endfor %}</tbody>
+  </table>
+
+  {% if p.amendments %}<h2>Amendments</h2>
+  <table>
+    <thead><tr><th scope="col">Amendment</th><th scope="col">Tabled by, as printed</th><th scope="col">Marked in the heading</th></tr></thead>
+    <tbody>{% for a in p.amendments %}<tr><td>No. {{ a.number }} in document {{ a.document }}</td><td>{% for s in a.sponsors %}{{ s.name_printed }}{% if not forloop.last %}; {% endif %}{% endfor %}</td>
+      <td>{{ a.withdrawn_printed.fr }} {{ a.withdrawn_printed.nl }}</td></tr>{% endfor %}</tbody>
+  </table>{% endif %}
+
+  {% if decisions %}<h2>Decisions in plenary</h2>
+  {% for d in decisions %}<div class="panel">
+    <p><strong>{% if d.kind == "statement" %}Statement by the chair{% elif d.kind == "carried-over" %}Result of vote {{ d.roll_call }} applied{% else %}Vote {{ d.roll_call }}{% endif %}</strong>
+      · sitting {{ d.sitting }}, paragraph {{ d.paragraph }} of the report
+      · {% if d.editor_link.amendment %}linked by an editor to amendment {{ d.editor_link.amendment.number }} in document {{ d.editor_link.amendment.document }}{% elif d.editor_link.whole_text %}linked by an editor to the whole text{% else %}not linked to an amendment{% endif %}</p>
+    {% if d.quote %}<blockquote lang="fr">{{ d.quote }}</blockquote>{% endif %}
+    {% if d.kind == "statement" %}<p class="small">Paragraph as printed: <span lang="nl">{{ d.subject.nl }}</span> <span lang="fr">{{ d.subject.fr }}</span></p>{% elif d.subject.nl or d.subject.fr %}<p><span lang="nl">{{ d.subject.nl }}</span> <span lang="fr">{{ d.subject.fr }}</span></p>{% endif %}
+    {% if d.call %}<p>{{ d.call.yes }} yes, {{ d.call.no }} no, {{ d.call.abstain }} abstention{{ d.call.abstain|pluralize }}{% if not d.call.totals_agree %} (the report's own counts disagree with each other){% endif %}.
+      <span lang="nl">{{ d.outcome.nl }}</span> <span lang="fr">{{ d.outcome.fr }}</span></p>{% endif %}
+    {% if d.editor_link.note %}<p class="small">Editor's note: {{ d.editor_link.note }}</p>{% endif %}
+  </div>{% endfor %}
+  <p class="small">The names under each vote are in the JSON of this release.</p>{% endif %}
+
+  {% if p.open_review_items %}<h2>Points under review when this was published</h2>
+  <ul>{% for i in p.open_review_items %}<li>{{ i.message }}</li>{% endfor %}</ul>{% endif %}
+
+  <h2>Sources</h2>
+  <p class="small">Dossier page <a href="{{ p.dossier.source.url }}">{{ p.dossier.source.url }}</a>, taken {{ p.dossier.source.retrieved_at|slice:":10" }}, digest <code title="{{ p.dossier.source.sha256 }}">{{ p.dossier.source.sha256|slice:":12" }}</code>.
+  {% for s in p.sittings %}Report of plenary sitting {{ s.number }} ({{ s.held_on }}) <a href="{{ s.source.url }}">{{ s.source.url }}</a>, digest <code title="{{ s.source.sha256 }}">{{ s.source.sha256|slice:":12" }}</code>. {% endfor %}
+  The official documents are the authority; this release is a reading of them.</p>
+{% endblock %}

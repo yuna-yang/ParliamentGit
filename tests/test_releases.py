@@ -1,0 +1,119 @@
+import json
+
+from django.core.management import CommandError, call_command
+from django.test import Client
+
+from releases.export import digest, export_dossier
+from releases.models import Release
+from sources.importer import import_case
+from sources.models import Dossier, ImmutableError, ReviewItem
+
+from .test_compare import case
+from .test_import_and_reader import ImportBase
+
+EXPECT = """
+[expect]
+[[expect.document]]
+number = "001"
+"""
+
+
+def publish(c, *extra, note="First release"):
+    import io
+
+    out = io.StringIO()
+    call_command("publish_release", str(c.manifest_path), "--note", note, *extra, stdout=out)
+    return out.getvalue()
+
+
+class ReleaseTests(ImportBase):
+    def setUp(self):
+        super().setUp()
+        from .test_compare import STAGES
+
+        self.case = case(STAGES + EXPECT)
+        import_case(self.case.manifest(), offline=True)
+        # The generated case has an amendment sheet without amendments, which is rightly sent to review; settle it here.
+        ReviewItem.objects.filter(status="open").update(status="dismissed", note="generated test document")
+
+    def test_publish_freezes_the_state(self):
+        self.assertIn("release 1 published", publish(self.case))
+        r = Release.objects.get()
+        self.assertEqual((r.number, r.dossier_code, r.sha256), (1, "55K9999", digest(r.payload)))
+        self.assertEqual(r.payload["format"], "parliamentgit-dossier-1")
+        self.assertEqual([s["key"] for s in r.payload["text_stages"]], ["bill", "committee", "plenary"])
+        frozen_title = r.payload["dossier"]["title"]
+        Dossier.objects.update(title="Changed afterwards")
+        page = self.client.get("/r/1/d/55K9999/")
+        self.assertContains(page, frozen_title)
+        self.assertNotContains(page, "Changed afterwards")
+        self.assertContains(page, "It is the latest release of this dossier.")
+        api = self.client.get("/api/v1/releases/1/")
+        self.assertEqual(api.json()["dossier"]["title"], frozen_title)
+        self.assertEqual(api["ETag"], f'"{r.sha256}"')
+        self.assertIn("immutable", api["Cache-Control"])
+        self.assertEqual(api["Access-Control-Allow-Origin"], "*")
+        self.assertEqual(self.client.get("/api/v1/releases/1/", headers={"If-None-Match": api["ETag"]}).status_code, 304)
+        self.assertEqual(self.client.get("/api/v1/dossiers/55K9999/").json()["dossier"]["title"], "Changed afterwards")
+        self.assertRedirects(self.client.get("/r/1/"), "/r/1/d/55K9999/")
+        self.assertContains(self.client.get("/d/55K9999/"), "Release 1</a>")
+
+    def test_second_release_only_when_something_changed(self):
+        publish(self.case)
+        with self.assertRaisesMessage(CommandError, "nothing changed since release 1"):
+            publish(self.case, note="again")
+        Dossier.objects.update(title="Corrected title")
+        self.assertIn("release 2 published", publish(self.case, note="Title corrected"))
+        self.assertContains(self.client.get("/r/1/d/55K9999/"), "A newer release exists")
+        self.assertEqual([r["number"] for r in self.client.get("/api/v1/releases/").json()["releases"]], [2, 1])
+        self.assertEqual(self.client.get("/api/v1/dossiers/").json()["dossiers"][0]["latest_release"], 2)
+
+    def test_refusals(self):
+        with self.assertRaisesMessage(CommandError, "--note must say"):
+            publish(self.case, note="  ")
+        item = ReviewItem.objects.filter(status="open").first()
+        if item is None:
+            from django.utils import timezone
+
+            d = Dossier.objects.get()
+            item = ReviewItem.objects.create(dossier=d, kind="test", key="k", message="An unsettled point", first_seen=timezone.now(),
+                                             last_seen=timezone.now(), last_run=d.last_run)
+        with self.assertRaisesMessage(CommandError, "review item(s) are open"):
+            publish(self.case)
+        publish(self.case, "--allow-open-review")
+        r = Release.objects.get()
+        self.assertGreaterEqual(r.open_review_items, 1)
+        self.assertContains(self.client.get("/r/1/d/55K9999/"), "Points under review when this was published")
+        self.assertEqual(Release.objects.count(), 1)
+
+    def test_failed_case_check_blocks_publication(self):
+        bad = case(__import__("tests.test_compare", fromlist=["STAGES"]).STAGES + EXPECT.replace('"001"', '"042"'))
+        import_case(bad.manifest(), offline=True)
+        with self.assertRaisesMessage(CommandError, "the case check failed"):
+            publish(bad)
+        self.assertEqual(Release.objects.count(), 0)
+
+    def test_release_cannot_be_changed_or_deleted(self):
+        publish(self.case)
+        r = Release.objects.get()
+        r.note = "rewritten"
+        for action in (r.save, r.delete, lambda: Release.objects.all().delete(), lambda: Release.objects.update(note="x")):
+            with self.assertRaises(ImmutableError):
+                action()
+        self.assertEqual(Release.objects.get().note, "First release")
+
+    def test_api_is_read_only_and_reports_unknown(self):
+        publish(self.case)
+        c = Client()
+        for url in ("/api/v1/", "/api/v1/dossiers/", "/api/v1/dossiers/55K9999/", "/api/v1/releases/", "/api/v1/releases/1/", "/r/1/d/55K9999/"):
+            self.assertEqual(c.get(url).status_code, 200, url)
+            self.assertEqual(c.post(url).status_code, 405, url)
+        for url in ("/api/v1/releases/7/", "/api/v1/dossiers/55K1/", "/r/7/", "/r/1/d/55K1234/"):
+            self.assertEqual(c.get(url).status_code, 404, url)
+        self.assertIn("working copy", c.get("/api/v1/dossiers/55K9999/").json()["state"])
+
+    def test_export_is_stable_json(self):
+        d = Dossier.objects.get()
+        a, b = export_dossier(d), export_dossier(d)
+        self.assertEqual(digest(a), digest(b))
+        json.dumps(a)
