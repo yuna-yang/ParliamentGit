@@ -1,0 +1,50 @@
+{% if error %}<p class="gap">{{ error }}</p>{% else %}
+<section class="change-card">
+  <h2 tabindex="-1">How this was changed</h2>
+  <p class="small">{{ left.label }} → {{ right.label }} · {{ lang_name }}</p>
+
+  <h3>The words</h3>
+  <dl class="beforeafter" lang="{{ lang }}">
+    {% if row.kind == "inserted" %}<dt lang="en">Earlier version</dt><dd><span lang="en" class="small">This paragraph is not in the earlier version.</span></dd>
+    {% else %}<dt lang="en">Earlier version</dt><dd>{% if change.removed %}<del>{{ change.removed }}</del>{% else %}<span lang="en" class="small">nothing at this place</span>{% endif %}</dd>{% endif %}
+    {% if row.kind == "deleted" %}<dt lang="en">Later version</dt><dd><span lang="en" class="small">This paragraph is not in the later version.</span></dd>
+    {% else %}<dt lang="en">Later version</dt><dd>{% if change.added %}<ins>{{ change.added }}</ins>{% else %}<span lang="en" class="small">removed, nothing in its place</span>{% endif %}</dd>{% endif %}
+  </dl>
+  {% if row.kind == "changed" %}<details><summary>The whole paragraph, before and after</summary>
+    <p lang="{{ lang }}"><span class="tag" lang="en">before</span> {{ row.left_text }}</p>
+    <p lang="{{ lang }}"><span class="tag" lang="en">after</span> {{ row.right_text }}</p></details>{% endif %}
+
+  <h3>Where it is printed</h3>
+  <ul class="plain">
+    {% if row.left_ref %}<li>Earlier: <a href="{% url 'document' dossier.code left_doc.number %}#{{ row.left_ref }}">{{ left_doc.code_raw }}, block {{ row.left_ref }}</a></li>{% endif %}
+    {% if row.right_ref %}<li>Later: <a href="{% url 'document' dossier.code right_doc.number %}#{{ row.right_ref }}">{{ right_doc.code_raw }}, block {{ row.right_ref }}</a></li>{% endif %}
+  </ul>
+
+  <h3>Which amendment proposes this wording</h3>
+  {% for card in cards %}
+  <div class="panel">
+    <p><strong><a href="{% url 'amendments' dossier.code %}#a-{{ card.amendment.document.number }}-{{ card.amendment.number }}">Amendment {{ card.amendment.number }}</a></strong> in document {{ card.amendment.document.code_raw }},
+      tabled by {% for s in card.sponsors %}{% if s.listed_author %}{{ s.listed_author.name_raw }}{% if s.listed_author.party_raw %} ({{ s.listed_author.party_raw }}){% endif %}{% else %}{{ s.name_printed }}{% endif %}{% if not forloop.last %}, {% endif %}{% empty %}<span lang="{{ lang }}">{{ card.amendment.sponsor_printed_nl|default:card.amendment.sponsor_printed_fr }}</span>{% endfor %}{% if card.amendment.sponsor_printed_nl or card.amendment.sponsor_printed_fr %} <span class="small">(heading as printed: <span lang="nl">{{ card.amendment.sponsor_printed_nl }}</span>{% if card.amendment.sponsor_printed_fr %} / <span lang="fr">{{ card.amendment.sponsor_printed_fr }}</span>{% endif %})</span>{% endif %}.</p>
+    <p>{% if card.match.kind == "contains" %}The added words stand word for word in the text this amendment proposes{% else %}The later paragraph is {{ card.percent }}% the same as a paragraph this amendment proposes{% endif %}
+      (<a href="{% url 'document' dossier.code card.amendment.document.number %}#{{ card.match.part.anchor }}">{{ card.amendment.document.code_raw }}, block {{ card.match.part.anchor }}</a>).</p>
+    <details><summary>The amendment's proposed text</summary><p lang="{{ lang }}">{{ card.match.part.text }}</p></details>
+    {% if card.withdrawn %}<p>The amendment sheet marks this amendment as withdrawn.</p>{% endif %}
+    {% for d in card.decisions %}<p>{% if d.kind == "statement" %}Plenary sitting {{ d.sitting.number }}: announced by the chair, as printed: <q lang="nl">{{ d.quote }}</q>{% elif d.roll_call %}Plenary vote {{ d.roll_call.number }} of sitting {{ d.sitting.number }}{% if d.kind == "carried-over" %} (result of the previous roll call applied){% endif %}: {{ d.roll_call.yes }} yes, {{ d.roll_call.no }} no, {{ d.roll_call.abstain }} abstained. <span lang="nl">{{ d.outcome_nl }}</span>{% else %}Plenary sitting {{ d.sitting.number }}: <span lang="nl">{{ d.outcome_nl }}</span>{% endif %}
+      (<a href="{% url 'votes' dossier.code %}">votes</a>, <a href="{% url 'plenary' dossier.code d.sitting.number %}#p{{ d.index }}">report ¶{{ d.index }}</a>)</p>
+    {% empty %}<p class="small">No plenary decision on this amendment is stored. Votes in committee are not read by this site.</p>{% endfor %}
+  </div>
+  {% empty %}
+  <p>{% if not change.added %}Words were removed here and none added, so there is no wording to look for in the amendments.{% elif has_amendments %}No amendment tabled in this dossier proposes these words.{% else %}No amendment has been read for this dossier.{% endif %}
+    {% if committee_reports %}The committee report may say why the text changed: {% for d in committee_reports %}<a href="{% url 'document' dossier.code d.number %}">{{ d.code_raw }}</a>{% if not forloop.last %}, {% endif %}{% endfor %}.{% endif %}</p>
+  {% endfor %}
+  <p class="note">A match is a comparison of texts made by software ({{ matcher }}). The documents do not say which amendment produced a change, and this site does not read committee votes; a match shows where the wording was proposed, not that the proposal was adopted.</p>
+
+  <h3>This paragraph in every version</h3>
+  <ol class="history">
+    {% for h in history %}<li><strong>{{ h.stage.label }}</strong>:
+      {% if h.state == "same" %}{% if h.stage.label == reference %}the wording shown above{% else %}same wording as in “{{ reference }}”{% endif %}{% elif h.state == "punctuation" %}same words, different punctuation or spacing{% elif h.state == "other-wording" %}different wording{% elif h.state == "differs" %}closest paragraph has different wording{% elif h.state == "absent" %}no such paragraph{% else %}no text in this language{% endif %}{% if h.stage.same_as_id %} <span class="small">(this version is, by its document's own statement, the text of {{ h.stage.source.document.code_raw }})</span>{% endif %}
+      {% if h.anchor %}<a class="anchor" href="{% url 'document' dossier.code h.document.number %}#{{ h.anchor }}">{{ h.document.code_raw }} {{ h.anchor }}</a>
+      {% if h.state == "differs" or h.state == "punctuation" or h.state == "other-wording" %}<details><summary>Show</summary><p lang="{{ lang }}">{{ h.text }}</p></details>{% endif %}{% endif %}</li>{% endfor %}
+  </ol>
+</section>
+{% endif %}

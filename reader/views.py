@@ -119,7 +119,7 @@ def amendment_cards(dossier: Dossier) -> list[dict]:
 
 def amendments(request, code: str):
     dossier = get_dossier(code)
-    sheets = [d for d in dossier.documents.filter(body=dossier.chamber).select_related("text")
+    sheets = [d for d in dossier.documents.filter(body="K").select_related("text")
               if d.type_label.upper().startswith("AMENDEMENT")]
     return render(request, "reader/amendments.html", {
         "dossier": dossier, "cards": amendment_cards(dossier),
@@ -309,3 +309,59 @@ def timeline(request, code: str):
             days.append({"on": e["on"], "entries": []})
         days[-1]["entries"].append(e)
     return render(request, "reader/timeline.html", {"dossier": dossier, "days": days, "count": len(entries)})
+
+
+def change_context(dossier: Dossier, params) -> dict:
+    """One change of a comparison, with everything the records say about it: the words before and after, where
+    they are printed, which tabled amendment proposes them, what was decided on that amendment, and the same
+    paragraph in every version."""
+    from legislation.diffing import normalise_paragraphs
+    from legislation.matching import MATCHER_VERSION, find_matches, trace
+    from legislation.models import Amendment
+
+    ctx = compare_context(dossier, params)
+    ctx["matcher"] = MATCHER_VERSION
+    if ctx["error"]:
+        return ctx
+    try:
+        index = int(params.get("row", ""))
+        if index < 0:
+            raise IndexError(index)  # a negative number would silently count from the end
+        row = ctx["result"].rows[index]
+        change = row.change(int(params.get("change", "0")))
+    except (ValueError, IndexError):
+        row = change = None
+    if row is None or change is None or row.kind == "equal":
+        ctx["error"] = "That change is not part of this comparison. The versions may have been imported again; pick the change on the comparison page."
+        return ctx
+    lang = ctx["lang"]
+    amendments = list(Amendment.objects.filter(document__dossier=dossier).select_related("document")
+                      .prefetch_related("parts", "sponsors__listed_author", "decisions__roll_call", "decisions__sitting"))
+    added = change["added"]
+    matches = find_matches(amendments, lang, added, row.right_text) if added else []
+    cards = []
+    for m in matches:
+        decisions = sorted(m.amendment.decisions.all(), key=lambda d: (d.sitting.held_on, d.sitting.number, d.index))
+        cards.append({"match": m, "amendment": m.amendment, "sponsors": list(m.amendment.sponsors.all()), "decisions": decisions,
+                      "withdrawn": bool(m.amendment.withdrawn_printed_fr or m.amendment.withdrawn_printed_nl),
+                      "percent": round(m.similarity * 100)})
+    reports = [d for d in dossier.documents.filter(body="K") if "VERSLAG" in d.type_label.upper() or "RAPPORT" in d.type_label.upper()]
+    ctx.update(
+        row=row, change=change, row_index=index, cards=cards, has_amendments=bool(amendments), committee_reports=reports,
+        history=trace(ctx["stages"], lang, row.right_text or row.left_text, lambda st, lg: normalise_paragraphs(st.paragraphs(lg)),
+                      known={ctx["left"].key: (row.left_ref, row.left_text), ctx["right"].key: (row.right_ref, row.right_text)}),
+        reference=ctx["right"].label if row.right_text else ctx["left"].label,
+        back=f"?from={ctx['left'].key}&to={ctx['right'].key}&lang={lang}",
+    )
+    return ctx
+
+
+def compare_change(request, code: str):
+    dossier = get_dossier(code)
+    ctx = change_context(dossier, request.GET)
+    hx = bool(request.headers.get("HX-Request"))
+    ctx["hx"] = hx
+    response = render(request, "reader/_change_detail.html" if hx else "reader/change.html", ctx,
+                      status=404 if ctx["error"] and not hx else 200)
+    response["Vary"] = "HX-Request"
+    return response

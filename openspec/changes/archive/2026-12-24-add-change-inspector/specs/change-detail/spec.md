@@ -1,0 +1,41 @@
+## ADDED Requirements
+
+### Requirement: Every change can be selected
+Each change shown in a comparison SHALL be a link to a detail of that change. A removal directly followed by an addition SHALL count as one change. The link SHALL work without scripts; with scripts the detail SHALL appear beside the comparison without leaving the page.
+
+#### Scenario: A replaced word
+- **WHEN** the comparison shows "dertig" removed and "zestig" added at the same place
+- **THEN** both are inside one link, and its detail gives "dertig" as the earlier and "zestig" as the later wording
+
+#### Scenario: Scripts disabled
+- **WHEN** the reader follows the link of a change without JavaScript
+- **THEN** a page shows the same detail with a link back to the comparison
+
+### Requirement: The detail cites the record
+The detail SHALL show the wording before and after, a link to the block of each document where it is printed, and the same paragraph in every version of the text. For the two versions compared, what it says SHALL agree with the comparison.
+
+#### Scenario: Added paragraph
+- **WHEN** the selected change is a paragraph present only in the later version
+- **THEN** the detail says the earlier version has no such paragraph and links to the later document's block
+
+### Requirement: Amendments are matched by text and never presented as cause
+The detail SHALL list the tabled amendments of the dossier whose proposed text, in the language shown, contains the added words (additions of at least 24 letters and digits) or is at least 90% the same as the later paragraph, each with its sponsors as printed, a link to the proposed text, and the plenary decisions stored for it. It SHALL state that a match shows where wording was proposed and not that it was adopted. Differences of line-end hyphens, spacing and quotation marks SHALL NOT prevent a match.
+
+#### Scenario: Wording taken from an amendment
+- **WHEN** an added paragraph stands word for word in the proposed text of amendment 1
+- **THEN** amendment 1 is listed with a link to that proposed text
+
+#### Scenario: A short added word
+- **WHEN** the only addition is one short word that also occurs in an amendment
+- **THEN** no amendment is listed on that ground
+
+#### Scenario: Nothing matches
+- **WHEN** no amendment proposes the wording
+- **THEN** the detail says so and points to the committee report documents of the dossier, if any
+
+### Requirement: Addresses that name no change are explained
+A request for a change that is not part of the comparison (unknown or negative position, an unchanged paragraph, unknown versions) SHALL get an explanation instead of another change's detail; as a page it SHALL answer 404.
+
+#### Scenario: Stale address
+- **WHEN** the row number is larger than the comparison
+- **THEN** the answer explains that the change is not part of this comparison

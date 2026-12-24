@@ -101,6 +101,29 @@ class Row:
     segments: list[Segment] = field(default_factory=list)
     left_ref: str = ""  # anchor of the paragraph in the earlier version
     right_ref: str = ""
+    left_text: str = ""  # the whole paragraph in the earlier version ("" when it has none)
+    right_text: str = ""
+
+    @property
+    def parts(self) -> list[dict]:
+        """Segments grouped for display: runs of unchanged text, and changes. One change is a maximal run of
+        removed and added segments, so a replacement ("dertig" -> "zestig") is one thing a reader can select."""
+        out: list[dict] = []
+        for seg in self.segments:
+            if seg.op == "equal":
+                out.append({"change": None, "text": seg.text})
+            elif out and out[-1]["change"] is not None:
+                out[-1]["segments"].append(seg)
+            else:
+                out.append({"change": sum(1 for p in out if p["change"] is not None), "segments": [seg]})
+        for part in out:
+            if part["change"] is not None:
+                part["removed"] = "".join(s.text for s in part["segments"] if s.op == "delete").strip()
+                part["added"] = "".join(s.text for s in part["segments"] if s.op == "insert").strip()
+        return out
+
+    def change(self, index: int) -> dict | None:
+        return next((p for p in self.parts if p["change"] == index), None)
 
 
 @dataclass
@@ -167,15 +190,15 @@ def compare(left: list[tuple[str, str]], right: list[tuple[str, str]]) -> Compar
     rows: list[Row] = []
 
     def deleted(i):
-        rows.append(Row("deleted", [Segment("delete", left[i][1])], left_ref=left[i][0]))
+        rows.append(Row("deleted", [Segment("delete", left[i][1])], left_ref=left[i][0], left_text=left[i][1]))
 
     def inserted(j):
-        rows.append(Row("inserted", [Segment("insert", right[j][1])], right_ref=right[j][0]))
+        rows.append(Row("inserted", [Segment("insert", right[j][1])], right_ref=right[j][0], right_text=right[j][1]))
 
     for op, i1, i2, j1, j2 in SequenceMatcher(None, lk, rk, autojunk=False).get_opcodes():
         if op == "equal":
             for i, j in zip(range(i1, i2), range(j1, j2)):
-                rows.append(Row("equal", [Segment("equal", right[j][1])], left[i][0], right[j][0]))
+                rows.append(Row("equal", [Segment("equal", right[j][1])], left[i][0], right[j][0], left[i][1], right[j][1]))
         elif op == "delete":
             for i in range(i1, i2):
                 deleted(i)
@@ -191,7 +214,7 @@ def compare(left: list[tuple[str, str]], right: list[tuple[str, str]]) -> Compar
                     continue
                 for jj in range(j, best):
                     inserted(jj)
-                rows.append(Row("changed", diff_words(left[i][1], right[best][1]), left[i][0], right[best][0]))
+                rows.append(Row("changed", diff_words(left[i][1], right[best][1]), left[i][0], right[best][0], left[i][1], right[best][1]))
                 j = best + 1
             for jj in range(j, j2):
                 inserted(jj)

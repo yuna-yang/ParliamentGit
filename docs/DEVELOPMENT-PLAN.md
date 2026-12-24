@@ -88,6 +88,7 @@ Order revised after the review: the first item is hardened before anything is bu
 | 8 | `add-releases-and-api` | Numbered releases with permanent links; read-only JSON | 6–9 | Done |
 | 9 | `add-timeline-and-case-b` | One timeline per dossier from all sources; second dossier 55K3469 through the same pipeline | 8–12 | Done |
 | 10 | `add-compare-island` | Optional React enhancement of the comparison panel; deployment notes | 6–10 | Done |
+| 11 | `add-change-inspector` | Select a change in the comparison: wording before and after, where printed, amendment proposing it, plenary decisions, the paragraph in every version | 4–6 | Done (pull request) |
 
 Sum for the Belgian pilot (items 1–10): 85–122 hours. Dates: no cut date is planned.
 
