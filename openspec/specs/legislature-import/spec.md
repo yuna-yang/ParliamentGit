@@ -13,11 +13,15 @@ A command SHALL read the dossier page of each number in a range of one legislatu
 - **THEN** 4 and 5 are imported
 
 ### Requirement: A dossier built by an editor is never touched
-The bulk import SHALL skip a dossier that has a case file, that holds texts, text versions, votes, statements or speeches, or of which any earlier import read a source other than the dossier page. It SHALL repeat this check inside the transaction that writes, and write nothing when it fails there.
+The bulk import SHALL skip a dossier that has a case file, that holds text versions, votes, statements or speeches, or of which any earlier import read a source other than the dossier page. It SHALL repeat this check inside the transaction that writes, and write nothing when it fails there. A text stored by the bulk text command SHALL NOT by itself protect a dossier: its page is still refreshed and its texts are kept.
 
 #### Scenario: Curated dossier
 - **WHEN** the range contains a dossier with text versions
 - **THEN** no request is made for it and its records are unchanged
+
+#### Scenario: Bulk dossier with texts
+- **WHEN** the range contains a dossier whose texts came from the bulk text command
+- **THEN** its page is read again and its texts are still there
 
 ### Requirement: The run stops by itself and can be resumed
 The run SHALL stop after a set number, each counted in a row, of missing numbers, of failed requests, and of pages that are not readable dossier pages; zero disables a rule. It SHALL end with a report on Ctrl-C and on a lost database connection. A dossier read within the refresh period, counted from its last read, SHALL NOT be requested again.
@@ -36,3 +40,10 @@ A page the parser cannot read, for any reason, SHALL be kept as evidence, report
 #### Scenario: Unknown page shape
 - **WHEN** the parser raises an unexpected error on one page
 - **THEN** that number is reported as unreadable and the next number is read
+
+### Requirement: Bulk reading opens no review items
+An import of a dossier page by the bulk import SHALL NOT open review items.
+
+#### Scenario: Reference to a document that was not fetched
+- **WHEN** a stored text refers to a document whose text is not held and the dossier's page is refreshed in bulk
+- **THEN** no review item is opened and the document's page still lists the reference as not opened

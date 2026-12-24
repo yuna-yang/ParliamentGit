@@ -43,10 +43,13 @@ def parse_database_url(url: str | None, base_dir: Path) -> dict:
         raw = unquote(parsed.path)[1:]  # drop the single leading slash of the URL path
         if not raw:
             raise ImproperlyConfigured("DATABASE_URL for SQLite needs a path, e.g. sqlite:///db.sqlite3.")
+        # A transaction takes the write lock when it begins, so a second writer (two import commands at once) waits its
+        # turn instead of failing with "database is locked" when it first writes after reading.
+        options = {"transaction_mode": "IMMEDIATE"}
         if raw == ":memory:":
-            return {"ENGINE": "django.db.backends.sqlite3", "NAME": ":memory:"}
+            return {"ENGINE": "django.db.backends.sqlite3", "NAME": ":memory:", "OPTIONS": options}
         path = Path(raw)
         if not path.is_absolute():
             path = base_dir / path
-        return {"ENGINE": "django.db.backends.sqlite3", "NAME": str(path)}
+        return {"ENGINE": "django.db.backends.sqlite3", "NAME": str(path), "OPTIONS": options}
     raise ImproperlyConfigured(f"Unsupported DATABASE_URL scheme {scheme!r}; use postgres or sqlite.")

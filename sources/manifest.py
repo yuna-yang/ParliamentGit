@@ -52,6 +52,7 @@ class CaseManifest:
     sources: tuple[SourceSpec, ...]
     expect: dict = field(default_factory=dict)
     data: dict = field(default_factory=dict)  # whole parsed file, for curated tables read by later handlers
+    bulk: bool = False  # made by the bulk import from a dossier number, not written by an editor
 
     @property
     def code(self) -> str:

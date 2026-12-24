@@ -21,7 +21,7 @@ import re
 import statistics
 from dataclasses import dataclass
 
-EXTRACTOR_VERSION = "pdftext-0.1"
+EXTRACTOR_VERSION = "pdftext-0.2"  # 0.2: control characters are removed from the words
 GUTTER_MIN = 8.0  # points
 MAX_PAGES = 600
 LANGUAGES = ("fr", "nl", "de")
@@ -32,6 +32,7 @@ _STOP = {
     "de": set("der die das und ist sind den dem des ein eine einer eines mit für von zu nicht auf wird werden durch bei als auch oder nach ihrer ihre im zur zum".split()),
 }
 _TOKEN = re.compile(r"[^\W\d_]+", re.UNICODE)
+_CONTROL = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\ufffe\uffff]")  # the characters XML 1.0 cannot hold
 
 
 class PdfTextError(ValueError):
@@ -232,7 +233,11 @@ def extract_blocks(raw: bytes) -> tuple[int, list[BlockRec]]:
                 raise PdfTextError(f"PDF has {len(pages)} pages; the limit is {MAX_PAGES}")
             blocks: list[BlockRec] = []
             for i, page in enumerate(pages, start=1):
-                words = [w for w in page.extract_words(x_tolerance=2, y_tolerance=3) if w["text"].strip()]
+                words = []
+                for w in page.extract_words(x_tolerance=2, y_tolerance=3):
+                    w["text"] = _CONTROL.sub("", w["text"])  # a font may map a glyph to NUL, which PostgreSQL text refuses
+                    if w["text"].strip():
+                        words.append(w)
                 blocks.extend(_page_blocks(i, words, float(page.height)))
                 page.flush_cache()
             count = len(pages)

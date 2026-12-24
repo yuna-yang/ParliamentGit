@@ -19,17 +19,9 @@ def _parse_pdf(raw, spec, snapshot, manifest):
         raise ImportErrorReport(f"{spec.url} (snapshot {snapshot.sha256[:12]} kept as evidence): {exc}") from exc
 
 
-def _apply_pdf(parsed, spec, snapshot, ctx: Context) -> None:
+def store_text(doc: Document, snapshot, parsed) -> DocumentText:
+    """Replace the document's text with the blocks extracted from one PDF snapshot. Call inside a transaction."""
     page_count, blocks = parsed
-    dossier = ctx.dossier
-    try:
-        doc = Document.objects.get(dossier=dossier, body=dossier.chamber, number=spec.document)
-    except Document.DoesNotExist:
-        raise ImportErrorReport(f"{spec.url}: the dossier page lists no document {spec.document}") from None
-    if doc.pdf_url != spec.url:
-        raise ImportErrorReport(
-            f"{spec.url}: the dossier page gives a different address for document {spec.document} ({doc.pdf_url})"
-        )
     DocumentText.objects.filter(document=doc).delete()
     text = DocumentText.objects.create(document=doc, snapshot=snapshot, page_count=page_count, extractor_version=EXTRACTOR_VERSION)
     per_page: dict[int, int] = {}
@@ -41,6 +33,30 @@ def _apply_pdf(parsed, spec, snapshot, ctx: Context) -> None:
             columns=b.columns, language=b.language, role=b.role, text=b.text, x0=b.x0, top=b.top, x1=b.x1, bottom=b.bottom,
         ))
     TextBlock.objects.bulk_create(rows)
+    return text
+
+
+def _apply_pdf(parsed, spec, snapshot, ctx: Context) -> None:
+    dossier = ctx.dossier
+    try:
+        doc = Document.objects.get(dossier=dossier, body=dossier.chamber, number=spec.document)
+    except Document.DoesNotExist:
+        raise ImportErrorReport(f"{spec.url}: the dossier page lists no document {spec.document}") from None
+    if doc.pdf_url != spec.url:
+        raise ImportErrorReport(
+            f"{spec.url}: the dossier page gives a different address for document {spec.document} ({doc.pdf_url})"
+        )
+    store_text(doc, snapshot, parsed)
+
+
+def drop_texts_outside_case(ctx: Context) -> None:
+    """A case file is the whole list of a dossier's sources: a text the bulk text step stored earlier for a document the
+    file does not name is removed, so the same case file gives the same records whatever ran before it."""
+    if ctx.manifest.bulk:
+        return
+    named = {s.document for s in ctx.manifest.sources if s.kind == "pdf"}
+    dossier = ctx.dossier
+    DocumentText.objects.filter(document__dossier=dossier).exclude(document__body=dossier.chamber, document__number__in=named).delete()
 
 
 register("pdf", Handler(parser_version=EXTRACTOR_VERSION, parse=_parse_pdf, apply=_apply_pdf, order=20))
@@ -131,6 +147,7 @@ def build_amendments(ctx: Context) -> None:
                                listed=[a.name_raw for a in authors])
 
 
+register_post_apply(drop_texts_outside_case, order=5)
 register_post_apply(build_amendments, order=10)
 register_expect_keys(amendment=list)
 _AM_KEYS = {"document", "number", "sponsor", "withdrawn", "target_nl", "proposed_nl_contains", "proposed_fr_contains"}
@@ -176,23 +193,33 @@ from .models import DocumentXml  # noqa: E402
 from .xmldoc import SCHEMA_VERSION, XmlBuildError, build_xml, render_html  # noqa: E402
 
 
-def build_xml_documents(ctx: Context) -> None:
-    dossier = ctx.dossier
+def rebuild_xml(dossier) -> list[tuple[Document, dict]]:
+    """Rebuild the XML and HTML of every text of the dossier (a reference's status depends on which other texts are
+    held). Returns the references that cannot be opened. Raises XmlBuildError naming the document. Call inside a transaction."""
     texts = {d.number: d for d in dossier.documents.filter(body=dossier.chamber, text__isnull=False).select_related("text__snapshot", "dossier")}
     page_counts = {number: d.text.page_count for number, d in texts.items()}
     DocumentXml.objects.filter(document__dossier=dossier).delete()
     base = reverse("document", args=[dossier.code, "000"])[: -len("000/")]
+    unopened = []
     for number, doc in texts.items():
         try:
             xml, references = build_xml(doc, doc.text, page_counts)
             html = render_html(xml, base)
         except XmlBuildError as exc:
-            raise ImportErrorReport(f"{doc.code_raw}: {exc}") from exc
+            raise XmlBuildError(f"{doc.code_raw}: {exc}") from exc
         DocumentXml.objects.create(document=doc, xml=xml.decode("utf-8"), html=html, references=references, schema_version=SCHEMA_VERSION)
-        for ref in references:
-            if ref["status"] in ("not-imported", "no-such-page"):
-                raise_item(ctx, "reference", f"{doc.code_raw}-{ref['from']}-{ref['document']}-{ref['page']}",
-                           f"{doc.code_raw} {ref['from']}: the reference {ref['printed']} cannot be opened ({ref['status']})")
+        unopened.extend((doc, ref) for ref in references if ref["status"] in ("not-imported", "no-such-page"))
+    return unopened
+
+
+def build_xml_documents(ctx: Context) -> None:
+    try:
+        unopened = rebuild_xml(ctx.dossier)
+    except XmlBuildError as exc:
+        raise ImportErrorReport(str(exc)) from exc
+    for doc, ref in unopened:
+        raise_item(ctx, "reference", f"{doc.code_raw}-{ref['from']}-{ref['document']}-{ref['page']}",
+                   f"{doc.code_raw} {ref['from']}: the reference {ref['printed']} cannot be opened ({ref['status']})")
 
 
 register_post_apply(build_xml_documents, order=20)

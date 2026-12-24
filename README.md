@@ -7,8 +7,8 @@ Scope (Belgian federal parliament only) and the work-item table: `docs/DEVELOPME
 ## Status
 
 Built so far (see the table in the plan): the evidence foundation, its hardening, document text,
-amendments with an editor's review desk, plenary votes, an XML form of each document rendered by XSLT, a comparison of text versions, numbered releases with a read-only JSON interface, a timeline, a second case, and the dossier pages of the whole current legislature (`manage.py import_legislature 56`; `/review/`, create a login with `manage.py createsuperuser`). The
-application imports a Chamber dossier page and the PDFs of its documents into immutable snapshots and records,
+amendments with an editor's review desk, plenary votes, an XML form of each document rendered by XSLT, a comparison of text versions, numbered releases with a read-only JSON interface, a timeline, a second case, the dossier pages of the whole current legislature (`manage.py import_legislature 56`), and the text of the bill and of each adopted text for the dossiers of that legislature that have one (`manage.py import_texts 56`). The editor's review desk is at `/review/` (create a login with `manage.py createsuperuser`). The
+application imports a Chamber dossier page and the PDFs of its documents into immutable snapshots and records (for a dossier read in bulk, only the PDFs of the main document and the adopted texts),
 reads the PDF text into language columns with citable anchors, checks a case against expectations declared by
 an editor, reads each amendment on an amendment sheet into its own record, and serves an overview page per
 dossier, a text page per document, an amendments page and a votes page. From the plenary report it stores each
@@ -49,7 +49,7 @@ None of this has been executed yet: Docker and PostgreSQL are not installed here
 ## Layout
 
 `sources/` manifest, bounded fetcher, snapshot archive, dossier-page parser, importer, commands ·
-`legislation/` document text and amendments · `proceedings/` plenary reports and votes · `reader/` pages ·
+`legislation/` document text, amendments, and the bulk text step (`import_texts`) · `proceedings/` plenary reports and votes · `reader/` pages ·
 `manifests/` curated cases (TOML) · `tests/` · `docs/` · `openspec/` specifications and change history.
 
 ## Verified
@@ -157,3 +157,15 @@ and ministers have no page. Reports are listed as reports (the Chamber prints th
 printed without dates, every figure counts documents. Checked: 211 tests pass on SQLite; the pages on the real
 data in Chrome; the profile link for two kinds of key. Not checked: the pages on PostgreSQL with this many rows, a
 screen reader, a phone.
+
+2026-12-24, texts of bulk dossiers: `manage.py import_texts 56 --limit 50` fetched, from the live site at one request
+per five seconds, the PDF of the main document and of every adopted text of the first 50 dossiers of legislature 56
+that list an adopted text: 159 documents in 21 minutes, 158 stored (2,731 pages), 1 refused because it has 645 pages
+(the limit is 600; its PDF is kept), no failed request. After the extractor changed (0.2 removes control characters)
+a second run rebuilt all 158 from the archive without a request. The pages of 56K129 and its three texts answer on
+the local SQLite copy. 248 tests pass on SQLite in memory; an independent review raised 29 points, each checked by a second reviewer and all handled. Eight of the 158 texts are mostly budget tables whose
+cells have no determinable language. Not checked: the command inside the containers and on PostgreSQL; two
+commands writing at once on PostgreSQL (the row lock that orders them was reasoned, not run); the remaining 330
+dossiers with an adopted text (about 1,100 PDFs); the local database grew from 9 MB to 90 MB for these 50 dossiers,
+so expect several hundred MB for the legislature. No text versions or comparison exist yet for these dossiers:
+which part of each document is the bill's text is the next work item.
