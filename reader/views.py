@@ -264,6 +264,22 @@ def compare(request, code: str):
     return response
 
 
+LANES = [("dossier", "Dossier and documents"), ("committee", "Committee"), ("plenary", "Plenary"), ("senate", "Senate"), ("other", "Other procedure")]
+
+
+def stage_lane(stage_label: str) -> str:
+    """The lane of a procedure-calendar line, read from the stage name the dossier page prints (Dutch or French).
+    A name that says none of the three goes to "other": nothing is guessed."""
+    label = stage_label.upper()
+    if "SENAAT" in label or "SÉNAT" in label or "SENAT" in label:
+        return "senate"
+    if label.startswith(("COMMISSIE", "COMMISSION")):
+        return "committee"
+    if label.startswith(("PLENAIRE", "PLENUM", "SÉANCE PLÉNIÈRE", "SEANCE PLENIERE")):
+        return "plenary"
+    return "other"
+
+
 def timeline_entries(dossier: Dossier) -> list[dict]:
     """One dated list from three kinds of record. Entries are never merged: two sources giving the same day stay two lines."""
     from django.urls import reverse
@@ -274,15 +290,16 @@ def timeline_entries(dossier: Dossier) -> list[dict]:
                          ("Senate vote, date as listed on the dossier page", dossier.senate_vote_on), ("Date of the law", dossier.law_dated_on),
                          ("Published in the Official Gazette", dossier.gazette_published_on)):
         if value:
-            entries.append({"on": value, "rank": 0, "kind": "Milestone", "text": label, "lang": "", "href": "", "source": page})
+            entries.append({"on": value, "rank": 0, "kind": "Milestone", "text": label, "lang": "", "href": "", "source": page,
+                            "lane": "senate" if label.startswith("Senate vote") else "plenary" if label.startswith("Chamber vote") else "dossier"})
     for doc in dossier.documents.all():
         if doc.filed_on:
             own = doc.body == dossier.chamber
-            entries.append({"on": doc.filed_on, "rank": 1, "kind": "Document", "lang": "nl",
+            entries.append({"on": doc.filed_on, "rank": 1, "kind": "Document", "lang": "nl", "lane": "dossier" if own else "senate",
                             "text": f"{doc.code_raw if own else 'Senate document ' + doc.code_raw}: {doc.type_label}",
                             "href": reverse("document", args=[dossier.code, doc.number]) if own else "", "source": page})
     for e in dossier.stage_events.all():
-        entries.append({"on": e.on, "rank": 2, "kind": "Procedure", "lang": "nl", "text": f"{e.stage_label} · {e.organ}: {e.label}" if e.organ else f"{e.stage_label}: {e.label}",
+        entries.append({"on": e.on, "rank": 2, "kind": "Procedure", "lang": "nl", "lane": stage_lane(e.stage_label), "text": f"{e.stage_label} · {e.organ}: {e.label}" if e.organ else f"{e.stage_label}: {e.label}",
                         "href": "", "source": "the procedure calendar on the dossier page"})
     for d in dossier.decisions.select_related("sitting", "roll_call", "amendment__document").order_by("sitting__held_on", "sitting__number", "index"):
         if d.kind == "statement":
@@ -293,7 +310,7 @@ def timeline_entries(dossier: Dossier) -> list[dict]:
                       else "the whole text" if d.whole_text else "a question not linked to an amendment")
             what = (f"Vote {rc.number} on {target}: {rc.yes} yes, {rc.no} no, {rc.abstain} abstained"
                     + (" (result of the previous vote applied)" if d.kind == "carried-over" else ""))
-        entries.append({"on": d.sitting.held_on, "rank": 3, "kind": "Plenary", "lang": "", "text": what, "seq": (d.sitting.number, d.index),
+        entries.append({"on": d.sitting.held_on, "rank": 3, "kind": "Plenary", "lane": "plenary", "lang": "", "text": what, "seq": (d.sitting.number, d.index),
                         "href": reverse("plenary", args=[dossier.code, d.sitting.number]) + f"#p{d.index}",
                         "source": f"the report of plenary sitting {d.sitting.number}, paragraph {d.index}; the link to an amendment or to the whole text is an editor's"})
     entries.sort(key=lambda e: (e["on"], e["rank"], e.get("seq", (0, 0))))
@@ -303,12 +320,16 @@ def timeline_entries(dossier: Dossier) -> list[dict]:
 def timeline(request, code: str):
     dossier = get_dossier(code)
     entries = timeline_entries(dossier)
+    used = {e["lane"] for e in entries}
+    lanes = [(key, name) for key, name in LANES if key in used]
+    names = dict(LANES)
     days = []
     for e in entries:
         if not days or days[-1]["on"] != e["on"]:
-            days.append({"on": e["on"], "entries": []})
-        days[-1]["entries"].append(e)
-    return render(request, "reader/timeline.html", {"dossier": dossier, "days": days, "count": len(entries)})
+            days.append({"on": e["on"], "cells": [{"lane": key, "name": name, "entries": []} for key, name in lanes]})
+        e["lane_name"] = names[e["lane"]]
+        next(c for c in days[-1]["cells"] if c["lane"] == e["lane"])["entries"].append(e)
+    return render(request, "reader/timeline.html", {"dossier": dossier, "days": days, "lanes": lanes, "count": len(entries)})
 
 
 def change_context(dossier: Dossier, params) -> dict:
