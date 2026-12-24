@@ -1,0 +1,45 @@
+# Case A of Who-Wrote-the-Law.md: animal welfare in Article 7bis of the Constitution.
+[case]
+jurisdiction = "BE"
+chamber = "K"
+legislature = 55
+dossier = "3719"
+
+[[source]]
+kind = "dossier-fiche"
+language = "nl"
+url = "https://www.dekamer.be/flwb/html/55/N/55K3719.html"
+# Offline import reads this file. It is the Chamber page as retrieved on 2026-12-24 (copy kept outside the repository
+# by default; put your copy here or pass another manifest). Official acts carry no copyright; the web page itself
+# may not be redistributed, so it is not committed.
+file = "../var/inbox/55K3719.html"
+
+[expect]
+document_count = 5
+
+[expect.dossier]
+gazette_number = "110"
+law_dated_on = "2024-05-15"
+chamber_vote_on = "2024-05-02"
+
+[[expect.document]]
+number = "001"
+type_label = "OVERGEZONDEN ONTWERP"
+
+[[expect.document]]
+number = "002"
+type_label = "VERSLAG"
+
+[[expect.document]]
+number = "003"
+type_label = "AANGENOMEN TEKST"
+
+[[expect.document]]
+number = "004"
+type_label = "AMENDEMENT"
+filed_on = "2024-04-25"
+authors = ["Van Quickenborne", "Loones"]
+
+[[expect.document]]
+number = "005"
+type_label = "AANGENOMEN TEKST"

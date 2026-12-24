@@ -1,0 +1,31 @@
+# Spec Delta
+
+## Purpose
+Let a reader see what is known about one dossier, in order, with a way back to each official source, without overstating what the record shows.
+
+## ADDED Requirements
+
+### Requirement: Dossier overview page
+The system SHALL serve `/d/<dossier>/` rendering the dossier title, milestone dates with their labels, and a chronological list of documents showing number, printed type label, filing date, distribution date, authors with party, a link to the official PDF and the digest of the snapshot it came from. The page SHALL be server-rendered HTML that works without JavaScript.
+
+#### Scenario: Known dossier
+- **WHEN** a reader opens `/d/55K3719/` after import
+- **THEN** documents 001 to 005 appear in chronological order with their official links
+
+#### Scenario: Unknown dossier
+- **WHEN** a reader opens a dossier that is not imported
+- **THEN** the response is 404 with a plain message and no stack trace
+
+### Requirement: No unsupported inference
+The page SHALL label authors as listed authors of a document and SHALL NOT display words such as "supports", "opposes" or "influence". It SHALL state that votes and text comparison are not yet part of this view.
+
+#### Scenario: Sponsor display
+- **WHEN** an amendment lists an author
+- **THEN** the author is shown as "listed author" with no voting stance
+
+### Requirement: Safe rendering
+All imported text SHALL be escaped on output, and external links SHALL point only to allowlisted official hosts.
+
+#### Scenario: Hostile title
+- **WHEN** an imported title contains HTML markup
+- **THEN** the markup is displayed as text, not interpreted

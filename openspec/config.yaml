@@ -1,0 +1,9 @@
+schema: spec-driven
+
+context: |
+  Parliament Git: a Django + PostgreSQL web app that reconstructs how a bill changes through a parliament, with every
+  statement tied to an inspectable source anchor. First jurisdiction: Belgian federal Chamber (see
+  docs/DEVELOPMENT-PLAN.md and Who-Wrote-the-Law.md). Later jurisdictions plug in through an adapter.
+  Hard constraints: official sources are fetched only from an allowlist, politely (robots.txt crawl delay 5 s);
+  source snapshots are immutable; never infer authorship, support or influence from sponsorship or wording alone;
+  keep proposal, adoption, vote and publication as separate facts; docs and code change together.

@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{ dossier.code }} · Parliament Git</title>
+<style>
+  :root { color-scheme: light dark; --fg:#1b1b1f; --bg:#fbfbfa; --mute:#5b5b66; --line:#d6d6db; --accent:#0b5cad; }
+  @media (prefers-color-scheme: dark) { :root { --fg:#ececf0; --bg:#17171b; --mute:#a0a0ad; --line:#34343c; --accent:#7db4f0; } }
+  body { font: 16px/1.5 system-ui, sans-serif; color: var(--fg); background: var(--bg); margin: 0; }
+  main { max-width: 62rem; margin: 0 auto; padding: 1.5rem 1rem 4rem; }
+  h1 { font-size: 1.4rem; margin: 0 0 .25rem; } .code { color: var(--mute); font-size: .95rem; }
+  a { color: var(--accent); } a:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+  table { border-collapse: collapse; width: 100%; margin-top: 1rem; }
+  th, td { text-align: left; vertical-align: top; padding: .5rem .6rem; border-bottom: 1px solid var(--line); }
+  th { font-size: .8rem; text-transform: uppercase; letter-spacing: .04em; color: var(--mute); }
+  dl.ms { display: grid; grid-template-columns: max-content 1fr; gap: .15rem 1rem; margin: 1rem 0; }
+  dl.ms dt { color: var(--mute); } dl.ms dd { margin: 0; }
+  .note { border-left: 4px solid var(--line); padding: .4rem .8rem; color: var(--mute); margin: 1rem 0; }
+  .small { font-size: .85rem; color: var(--mute); }
+  @media (max-width: 40rem) { th:nth-child(4), td:nth-child(4) { display: none; } }
+</style>
+</head>
+<body>
+<main>
+  <p class="code">Belgian Chamber of Representatives · dossier {{ dossier.code }}</p>
+  <h1>{{ dossier.title }}</h1>
+
+  {% if milestones %}
+  <h2 class="small">Dates listed on the dossier page</h2>
+  <dl class="ms">
+    {% for label, value in milestones %}<dt>{{ label }}</dt><dd><time datetime="{{ value|date:'Y-m-d' }}">{{ value|date:"j F Y" }}</time></dd>{% endfor %}
+    {% if dossier.gazette_number %}<dt>Official Gazette number</dt><dd>{{ dossier.gazette_number }}</dd>{% endif %}
+  </dl>
+  {% endif %}
+
+  <p class="note">This view lists documents and their listed authors in filing order. It does not yet show votes, debate or text comparison.
+  An author listed on a document tabled that document; it does not show how that person voted.</p>
+
+  <table>
+    <caption class="small">Documents of dossier {{ dossier.code }}</caption>
+    <thead><tr><th scope="col">Document</th><th scope="col">Type as printed</th><th scope="col">Filed</th><th scope="col">Distributed</th><th scope="col">Listed authors</th></tr></thead>
+    <tbody>
+    {% for row in rows %}
+      <tr>
+        <td>{% if row.href %}<a href="{{ row.href }}">{{ row.label }}</a>{% else %}{{ row.label }}{% endif %}{% if row.doc.size_kb %}<br><span class="small">{{ row.doc.size_kb }} kB PDF</span>{% endif %}<br><span class="small" title="{{ row.doc.snapshot.sha256 }}">snapshot {{ row.doc.snapshot.sha256|slice:":8" }}</span></td>
+        <td>{{ row.doc.type_label|default:"–" }}{% for n in row.doc.notes %}<br><span class="small">{{ n }}</span>{% endfor %}</td>
+        <td>{% if row.doc.filed_on %}<time datetime="{{ row.doc.filed_on|date:'Y-m-d' }}">{{ row.doc.filed_on|date:"j M Y" }}</time>{% else %}–{% endif %}</td>
+        <td>{% if row.doc.distributed_on %}<time datetime="{{ row.doc.distributed_on|date:'Y-m-d' }}">{{ row.doc.distributed_on|date:"j M Y" }}</time>{% else %}–{% endif %}</td>
+        <td>{% for a in row.authors %}{{ a.name_raw }}{% if a.party_raw %} ({{ a.party_raw }}){% endif %}{% if not forloop.last %}<br>{% endif %}{% empty %}–{% endfor %}</td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+
+  <p class="small">Source: {% if snapshot_href %}<a href="{{ snapshot_href }}">official dossier page</a>{% else %}dossier page{% endif %},
+  retrieved {{ snapshot.retrieved_at|date:"j F Y" }}; content digest <code title="{{ snapshot.sha256 }}">{{ snapshot.sha256|slice:":12" }}</code>.
+  Preview build; no published release yet.</p>
+</main>
+</body>
+</html>

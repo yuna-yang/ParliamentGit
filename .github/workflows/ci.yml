@@ -1,0 +1,28 @@
+name: ci
+on: [push, pull_request]
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: parliament
+          POSTGRES_PASSWORD: parliament
+          POSTGRES_DB: parliament
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U parliament" --health-interval 5s --health-timeout 3s --health-retries 10
+    env:
+      DJANGO_SECRET_KEY: ci-only-not-secret
+      DATABASE_URL: postgres://parliament:parliament@localhost:5432/parliament
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+      - run: uv sync --frozen
+      - name: Migrations apply on a clean PostgreSQL
+        run: uv run python manage.py migrate --noinput
+      - name: No schema drift
+        run: uv run python manage.py makemigrations --check --dry-run
+      - name: Tests (offline; no live network)
+        run: uv run python manage.py test tests

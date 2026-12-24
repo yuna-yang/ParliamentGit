@@ -1,0 +1,104 @@
+from django.db import models
+
+
+class Dossier(models.Model):
+    """One parliamentary dossier (e.g. Belgian Chamber legislature 55, dossier 3719 = 55K3719)."""
+
+    jurisdiction = models.CharField(max_length=8, help_text="ISO country code, e.g. BE")
+    chamber = models.CharField(max_length=8, help_text="K = Chamber of Representatives")
+    legislature = models.PositiveSmallIntegerField()
+    number = models.CharField(max_length=8, help_text="Dossier number as a string, e.g. 3719")
+    title = models.TextField()
+    # Milestone dates exactly as the fiche lists them. They are different facts; never merge them.
+    submitted_on = models.DateField(null=True, blank=True)
+    chamber_vote_on = models.DateField(null=True, blank=True)
+    senate_vote_on = models.DateField(null=True, blank=True)
+    law_dated_on = models.DateField(null=True, blank=True)
+    gazette_published_on = models.DateField(null=True, blank=True)
+    gazette_number = models.CharField(max_length=32, blank=True, default="")
+    status_labels = models.JSONField(default=list, help_text="Status lines as printed")
+    extra = models.JSONField(default=dict, help_text="Other labelled fiche rows, kept as printed")
+    latest_snapshot = models.ForeignKey(
+        "SourceSnapshot", null=True, blank=True, on_delete=models.PROTECT, related_name="+"
+    )
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=["jurisdiction", "chamber", "legislature", "number"], name="uniq_dossier_identity"
+            )
+        ]
+
+    @property
+    def code(self) -> str:
+        """Public code such as 55K3719."""
+        return f"{self.legislature}{self.chamber}{self.number}"
+
+    def __str__(self) -> str:
+        return self.code
+
+
+class SourceSnapshot(models.Model):
+    """Immutable record of the exact bytes retrieved from a source. Never updated, never deleted by import."""
+
+    url = models.URLField(max_length=500, help_text="Canonical URL or file: URI of the source")
+    sha256 = models.CharField(max_length=64)
+    retrieved_at = models.DateTimeField()
+    content_type = models.CharField(max_length=100, blank=True, default="")
+    encoding = models.CharField(max_length=40, blank=True, default="")
+    byte_length = models.PositiveIntegerField()
+    parser_version = models.CharField(max_length=40)
+    origin = models.CharField(max_length=10, choices=[("live", "live"), ("offline", "offline file")])
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=["url", "sha256"], name="uniq_snapshot_url_digest")]
+        ordering = ["retrieved_at", "id"]
+
+    def save(self, *args, **kwargs):
+        if self.pk is not None:
+            raise ValueError("SourceSnapshot is immutable; create a new snapshot instead of updating one.")
+        super().save(*args, **kwargs)
+
+    def delete(self, *args, **kwargs):
+        raise ValueError("SourceSnapshot is immutable evidence and cannot be deleted by the application.")
+
+    def __str__(self) -> str:
+        return f"{self.url} @ {self.sha256[:12]}"
+
+
+class Document(models.Model):
+    """A numbered parliamentary document of a dossier (e.g. 55K3719004 = an amendment sheet)."""
+
+    dossier = models.ForeignKey(Dossier, on_delete=models.CASCADE, related_name="documents")
+    body = models.CharField(max_length=1, help_text="K = Chamber document, S = Senate document listed on the fiche")
+    number = models.CharField(max_length=8, help_text="Document number as printed, e.g. 004")
+    type_label = models.CharField(max_length=120, blank=True, default="", help_text="Type label exactly as printed")
+    filed_on = models.DateField(null=True, blank=True, help_text="Indieningsdatum / printed date next to the document")
+    distributed_on = models.DateField(null=True, blank=True, help_text="Datum ronddeling")
+    size_kb = models.PositiveIntegerField(null=True, blank=True)
+    pdf_url = models.URLField(max_length=500, blank=True, default="")
+    notes = models.JSONField(default=list, help_text="Extra printed lines, e.g. 'APRES RAPPORT / NA VERSLAG'")
+    extra = models.JSONField(default=dict)
+    snapshot = models.ForeignKey(SourceSnapshot, on_delete=models.PROTECT, related_name="documents")
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=["dossier", "body", "number"], name="uniq_document_number")]
+        ordering = ["filed_on", "body", "number"]
+
+    def __str__(self) -> str:
+        return f"{self.dossier.code}{self.body}/{self.number}"
+
+
+class DocumentAuthor(models.Model):
+    """An author as listed on the fiche. Strings are kept as printed; no person identity is resolved here."""
+
+    document = models.ForeignKey(Document, on_delete=models.CASCADE, related_name="authors")
+    position = models.PositiveSmallIntegerField()
+    name_raw = models.CharField(max_length=200)
+    party_raw = models.CharField(max_length=80, blank=True, default="")
+    role_raw = models.CharField(max_length=40, blank=True, default="")
+    member_key = models.CharField(max_length=20, blank=True, default="", help_text="Chamber member key from the profile link, if any")
+
+    class Meta:
+        ordering = ["document_id", "position"]
+        constraints = [models.UniqueConstraint(fields=["document", "position"], name="uniq_author_position")]
