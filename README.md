@@ -7,7 +7,7 @@ Scope (Belgian federal parliament only) and the work-item table: `docs/DEVELOPME
 ## Status
 
 Built so far (see the table in the plan): the evidence foundation, its hardening, document text,
-amendments with an editor's review desk, plenary votes, an XML form of each document rendered by XSLT, a comparison of text versions, numbered releases with a read-only JSON interface, a timeline, and a second case (`/review/`, create a login with `manage.py createsuperuser`). The
+amendments with an editor's review desk, plenary votes, an XML form of each document rendered by XSLT, a comparison of text versions, numbered releases with a read-only JSON interface, a timeline, a second case, and the dossier pages of the whole current legislature (`manage.py import_legislature 56`; `/review/`, create a login with `manage.py createsuperuser`). The
 application imports a Chamber dossier page and the PDFs of its documents into immutable snapshots and records,
 reads the PDF text into language columns with citable anchors, checks a case against expectations declared by
 an editor, reads each amendment on an amendment sheet into its own record, and serves an overview page per
@@ -139,3 +139,12 @@ lawyer, the daily job on a server. The form stays closed until `SITE_CONTACT` is
 2026-12-24, timeline in lanes: one row per day, one column per place of the procedure. Checked: 178 tests pass on
 SQLite; in Chrome the real bill 55K3719 shows Senate, committee and plenary entries in their columns. Not checked:
 a narrow screen in a real phone browser, a screen reader.
+
+2026-12-24, whole legislature: `manage.py import_legislature 56` read the dossier page of every number of the
+current legislature from the Chamber's site, one request per five seconds, in 2 h 48 min. Result: 1,961 dossiers
+with about 5,300 documents; 59 numbers have no page (the last dossier is 56K1980). Four pages were first unreadable,
+all for one reason (the main document is printed as "(niet beschikbaar)" with no PDF); the parser now accepts
+that, and a second run read those four and fetched nothing else. The start page lists them fifty to a page with a
+filter. Checked: 199 tests pass on SQLite; an independent review raised 26 points, all handled. Not checked: the
+command inside the containers, the list on PostgreSQL with this many rows, whether a number "without a page" has
+a French page only. Votes, text versions and members' pages for these dossiers are not built yet.

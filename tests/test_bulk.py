@@ -132,6 +132,13 @@ class BulkImportTests(ImportBase):
         report = run(gaps, last=9, stop_after_missing=0, refresh_days=0)
         self.assertEqual((report.stopped, report.counts["missing"], report.counts["imported"]), ("", 7, 2))
 
+    def test_gaps_between_stored_dossiers_do_not_add_up_to_the_end(self):
+        pages = {n: page(n) for n in (1, 3, 5, 7)}
+        run(Site(pages), last=7, stop_after_missing=3)
+        again = Site(pages)
+        report = run(again, last=7, stop_after_missing=3)  # 2, 4 and 6 are missing, but never three numbers in a row
+        self.assertEqual((report.stopped, report.counts["fresh"], report.counts["missing"], again.requested), ("", 4, 3, [2, 4, 6]))
+
     def test_a_site_that_answers_with_something_else_stops_the_run(self):
         site = Site({}, garbled=set(range(1, 60)))
         report = run(site, last=59, stop_after_unreadable=4)

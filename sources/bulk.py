@@ -99,9 +99,10 @@ def import_legislature(legislature: int, first: int, last: int, *, refresh_days:
         if outcome in ("unreadable", "failed"):
             report.problems.append((code, outcome, message))
         log({"code": code, "outcome": outcome, "message": message, "at": timezone.now().isoformat(timespec="seconds")})
-        # Each counter is of one kind of answer "in a row"; skipped dossiers (fresh, curated) make no request and count for nothing.
+        # Missing numbers are counted in a row of numbers: a stored dossier, even one skipped, shows the numbering goes on.
+        # Failures and unreadable pages are counted in a row of requests: skipped dossiers make none and change nothing.
         answered = outcome in ("imported", "missing", "unreadable", "failed")
-        missing_run = missing_run + 1 if outcome == "missing" else 0 if answered else missing_run
+        missing_run = missing_run + 1 if outcome == "missing" else 0
         failure_run = failure_run + 1 if outcome == "failed" else 0 if answered else failure_run
         unreadable_run = unreadable_run + 1 if outcome == "unreadable" else 0 if answered else unreadable_run
         if stop_after_missing and missing_run >= stop_after_missing:
