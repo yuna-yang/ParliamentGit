@@ -9,6 +9,7 @@
   <button type="submit">Show</button>
 </form>
 <p role="status">{% if filtered %}{{ found }} of {{ total }} dossier{{ total|pluralize }} match. <a href="{% url 'index' %}">Show all</a>{% else %}{{ total }} dossier{{ total|pluralize }}, newest first.{% endif %}{% if page.paginator.num_pages > 1 %} Page {{ page.number }} of {{ page.paginator.num_pages }}.{% endif %}</p>
+{% if people %}<p class="people">Members whose name matches: {% for m in people %}<a href="{% url 'member' m.key %}">{{ m.name }}</a>{% if not forloop.last %}, {% endif %}{% endfor %} · <a href="{% url 'members' %}?q={{ query|urlencode:'' }}">all matching members</a></p>{% endif %}
 <ul class="plain dossiers">
 {% for d in page %}<li><a href="{% url 'dossier' d.code %}">{{ d.code }}</a> <span lang="nl">{{ d.title }}</span>{% if d.compared %} <span class="tag">text compared</span>{% endif %}{% if d.submitted_on %} <span class="small">· submitted <time datetime="{{ d.submitted_on|date:'Y-m-d' }}">{{ d.submitted_on|date:"j M Y" }}</time></span>{% endif %}</li>{% empty %}<li>{% if filtered %}No dossier matches.{% else %}No dossier has been imported yet.{% endif %}</li>{% endfor %}
 </ul>

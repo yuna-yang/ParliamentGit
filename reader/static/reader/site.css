@@ -47,3 +47,7 @@ footer.site { border-top: 1px solid var(--line); padding: .8rem 1rem 2rem; font-
 form.stack { display: grid; gap: 1rem; max-width: 40rem; } form.stack input[type=text], form.stack input[type=email], form.stack textarea { font: inherit; width: 100%; padding: .4rem .5rem; color: var(--fg); background: var(--bg); border: 1px solid var(--mute); border-radius: .25rem; } form.stack textarea { resize: vertical; } form.stack button { justify-self: start; }
 input:focus-visible, textarea:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
 ul.dossiers li { margin: .35rem 0; } nav.pages { display: flex; gap: 1.5rem; align-items: center; margin: 1.5rem 0; } input[type=search] { font: inherit; padding: .3rem .5rem; color: var(--fg); background: var(--bg); border: 1px solid var(--mute); border-radius: .25rem; max-width: 100%; }
+header.site nav { display: inline-flex; gap: 1rem; margin-left: 1.5rem; } header.site nav a { font-weight: 400; text-decoration: underline; }
+td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; } table.members th[scope=row] { font-weight: 400; text-align: left; text-transform: none; letter-spacing: 0; font-size: inherit; color: inherit; }
+nav.kinds ul { display: flex; flex-wrap: wrap; gap: .4rem 1.25rem; margin: .5rem 0 1rem; } table.member-docs caption { text-align: left; color: var(--mute); padding-bottom: .4rem; }
+p.people { border-left: 3px solid var(--line); padding-left: .75rem; }

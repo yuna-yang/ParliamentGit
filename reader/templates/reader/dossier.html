@@ -27,7 +27,7 @@
         <td lang="nl">{{ row.doc.type_label|default:"–" }}{% for n in row.doc.notes %}<br><span class="small">{{ n }}</span>{% endfor %}</td>
         <td>{% if row.doc.filed_on %}<time datetime="{{ row.doc.filed_on|date:'Y-m-d' }}">{{ row.doc.filed_on|date:"j M Y" }}</time>{% else %}–{% endif %}</td>
         <td class="hide-narrow">{% if row.doc.distributed_on %}<time datetime="{{ row.doc.distributed_on|date:'Y-m-d' }}">{{ row.doc.distributed_on|date:"j M Y" }}</time>{% else %}–{% endif %}</td>
-        <td>{% for a in row.authors %}{{ a.name_raw }}{% if a.party_raw %} ({{ a.party_raw }}){% endif %}{% if not forloop.last %}<br>{% endif %}{% empty %}–{% endfor %}</td>
+        <td>{% for a in row.authors %}{% if a.member_page_key %}<a href="{% url 'member' a.member_page_key %}">{{ a.name_raw }}</a>{% else %}{{ a.name_raw }}{% endif %}{% if a.party_raw %} ({{ a.party_raw }}){% endif %}{% if not forloop.last %}<br>{% endif %}{% empty %}–{% endfor %}</td>
       </tr>
     {% endfor %}
     </tbody>
