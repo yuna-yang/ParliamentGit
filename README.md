@@ -119,3 +119,11 @@ behind the plan.
 first time the migrations and the 138 tests ran on PostgreSQL, the first build of the container image, and the
 first start of the compose stack (the site answered on `/healthz`). Importing a case inside the containers and
 the public profile with TLS remain untried.
+
+2026-12-24, selecting a change: every marked change on the comparison page is a link; selecting it shows the wording
+before and after, where both are printed, which tabled amendment proposes the added wording, the plenary decisions
+stored for that amendment, and the same paragraph in every version. Checked: 150 tests pass on SQLite; on the real
+bill 55K3469 (Dutch, bill to plenary text) all 121 changes open, and 7 of them match amendment 1 by text; in Chrome
+the detail opens beside the comparison, the selected change is outlined, focus moves to the detail, no console
+errors. Not checked: other browsers, a screen reader, French. Limit by design: a match shows where wording was
+proposed; the site does not read committee votes and never says an amendment caused a change.

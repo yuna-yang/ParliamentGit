@@ -1,0 +1,9 @@
+{% extends "reader/base.html" %}
+{% block title %}A change · {{ dossier.code }} · Parliament Git{% endblock %}
+{% block main %}
+  <p class="code">Belgian Chamber of Representatives · dossier {{ dossier.code }}</p>
+  <h1>One change in the text</h1>
+  {% include "reader/_tabs.html" with current="compare" %}
+  {% if back %}<p><a href="{% url 'compare' dossier.code %}{{ back }}">Back to the comparison</a></p>{% else %}<p><a href="{% url 'compare' dossier.code %}">Back to the comparison</a></p>{% endif %}
+  {% include "reader/_change_detail.html" %}
+{% endblock %}

@@ -13,8 +13,12 @@
     <button type="submit">Compare</button>
   </form>
   {% endif %}
+  <p class="small">Select any marked word to see how it was changed: the wording before and after, where it is printed, which tabled amendment proposes it, and how that amendment was decided.</p>
   <div id="compare-tools"></div>
-  <div id="compare-result" aria-live="polite">{% include "reader/_compare_result.html" %}</div>
+  <div class="compare-layout">
+    <div id="compare-result" aria-live="polite">{% include "reader/_compare_result.html" %}</div>
+    <aside id="change-detail" aria-label="The selected change" aria-live="polite"><p class="small hint">No change selected.</p></aside>
+  </div>
   <p class="note">Which blocks of which document make up a version is an editor's choice, recorded in the case file. The comparison is made word by word by software ({{ engine }}); differences that consist only of a hyphen or of the style of quotation marks are not shown, because reading text out of a PDF produces such differences by itself. Before comparing, an article number printed on a line of its own is joined to the paragraph after it, and a paragraph cut by a page or column break is joined to its continuation, because printings differ in this. Hyphens at line ends are shown as printed. Moved text appears as removed in one place and added in another.</p>
 {% endblock %}
-{% block scripts %}<meta name="htmx-config" content='{"includeIndicatorStyles": false, "allowEval": false}'><script src="{% static 'reader/vendor/htmx.min.js' %}" defer></script><script src="{% static 'reader/island/compare-island.js' %}" defer></script>{% endblock %}
+{% block scripts %}<meta name="htmx-config" content='{"includeIndicatorStyles": false, "allowEval": false}'><script src="{% static 'reader/vendor/htmx.min.js' %}" defer></script><script src="{% static 'reader/change.js' %}" defer></script><script src="{% static 'reader/island/compare-island.js' %}" defer></script>{% endblock %}
