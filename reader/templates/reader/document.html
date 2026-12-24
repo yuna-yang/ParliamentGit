@@ -1,0 +1,24 @@
+{% extends "reader/base.html" %}
+{% block title %}{{ doc.code_raw }} · Parliament Git{% endblock %}
+{% block main %}
+  <p class="code"><a href="{% url 'dossier' dossier.code %}">Dossier {{ dossier.code }}</a> · document {{ doc.number }}</p>
+  <h1>{{ doc.code_raw }} <span class="small" lang="nl">{{ doc.type_label }}</span></h1>
+  {% if text %}
+  <p class="note">Text read by software from the official PDF{% if pdf_href %} (<a href="{{ pdf_href }}">open the PDF</a>){% endif %}; {{ text.page_count }} page{{ text.page_count|pluralize }}.
+  Columns are shown side by side as printed. Words split at a line end keep their hyphen. The PDF is the authority; each block has an anchor (such as p3-7) that statements on this site cite.</p>
+  {% for page in pages %}
+  <section aria-labelledby="page-{{ page.number }}">
+    <h2 id="page-{{ page.number }}">Page {{ page.number }}</h2>
+    {% for band in page.bands %}
+    <div class="band" style="grid-template-columns: repeat({{ band.n }}, 1fr)">
+      {% for column in band.columns %}<div>{% for b in column %}<p id="{{ b.anchor }}" lang="{% if b.language != 'und' %}{{ b.language }}{% endif %}" class="blk"><a class="anchor" href="#{{ b.anchor }}" title="{{ b.language_name }}">{{ b.anchor }}</a> {% for line in b.lines %}{{ line }}{% if not forloop.last %}<br>{% endif %}{% endfor %}</p>{% endfor %}</div>{% endfor %}
+    </div>
+    {% endfor %}
+  </section>
+  {% endfor %}
+  <p class="small">PDF snapshot <code title="{{ text.snapshot.sha256 }}">{{ text.snapshot.sha256|slice:":12" }}</code>,
+  {% if text.snapshot.origin == "offline" %}copy supplied by an editor, taken from the official site on {{ text.snapshot.retrieved_at|date:"j F Y" }}{% else %}retrieved on {{ text.snapshot.retrieved_at|date:"j F Y" }}{% endif %}; read with {{ text.extractor_version }}.</p>
+  {% else %}
+  <p class="gap">The text of this document has not been imported.{% if pdf_href %} <a href="{{ pdf_href }}">Open the official PDF.</a>{% endif %}</p>
+  {% endif %}
+{% endblock %}

@@ -8,4 +8,5 @@ urlpatterns = [
     path("", views.index, name="index"),
     path("healthz", views.healthz, name="healthz"),
     re_path(rf"^d/{CODE}/$", views.dossier_overview, name="dossier"),
+    re_path(rf"^d/{CODE}/doc/(?P<number>\d{{3}})/$", views.document_text, name="document"),
 ]

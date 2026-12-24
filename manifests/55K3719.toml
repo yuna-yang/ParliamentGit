@@ -14,6 +14,41 @@ url = "https://www.dekamer.be/flwb/html/55/N/55K3719.html"
 file = "../var/inbox/55K3719.html"
 retrieved_at = 2026-12-24T01:40:05Z
 
+[[source]]
+kind = "pdf"
+document = "001"
+url = "https://www.dekamer.be/FLWB/PDF/55/3719/55K3719001.pdf"
+file = "../var/inbox/55K3719001.pdf"
+retrieved_at = 2026-12-24T02:10:00Z
+
+[[source]]
+kind = "pdf"
+document = "002"
+url = "https://www.dekamer.be/FLWB/PDF/55/3719/55K3719002.pdf"
+file = "../var/inbox/55K3719002.pdf"
+retrieved_at = 2026-12-24T02:10:00Z
+
+[[source]]
+kind = "pdf"
+document = "003"
+url = "https://www.dekamer.be/FLWB/PDF/55/3719/55K3719003.pdf"
+file = "../var/inbox/55K3719003.pdf"
+retrieved_at = 2026-12-24T02:10:00Z
+
+[[source]]
+kind = "pdf"
+document = "004"
+url = "https://www.dekamer.be/FLWB/PDF/55/3719/55K3719004.pdf"
+file = "../var/inbox/55K3719004.pdf"
+retrieved_at = 2026-12-24T02:10:00Z
+
+[[source]]
+kind = "pdf"
+document = "005"
+url = "https://www.dekamer.be/FLWB/PDF/55/3719/55K3719005.pdf"
+file = "../var/inbox/55K3719005.pdf"
+retrieved_at = 2026-12-24T02:10:00Z
+
 [expect]
 chamber_document_count = 5
 
@@ -43,3 +78,34 @@ authors = ["Van Quickenborne", "Loones"]
 [[expect.document]]
 number = "005"
 type_label = "AANGENOMEN TEKST"
+
+# Passages that must be found where the PDF prints them (checks column and language assignment).
+[[expect.text]]
+document = "001"
+page = 3
+language = "nl"
+contains = "dieren als wezens met gevoel"
+
+[[expect.text]]
+document = "001"
+page = 3
+language = "de"
+contains = "fühlende Wesen"
+
+[[expect.text]]
+document = "004"
+page = 2
+language = "fr"
+contains = "N° 1 de M. Van Quickenborne"
+
+[[expect.text]]
+document = "004"
+page = 3
+language = "nl"
+contains = "Nr. 2 van de heer Loones"
+
+[[expect.text]]
+document = "005"
+page = 2
+language = "nl"
+contains = "(DOC 55 3719/001, blz. 3)"

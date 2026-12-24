@@ -6,9 +6,10 @@ Belgium-or-Denmark decision and the work-item table: `docs/DEVELOPMENT-PLAN.md`.
 
 ## Status
 
-Built so far (see the table in the plan): the evidence foundation and its hardening. The application imports a
-Chamber dossier page into immutable snapshots and records, checks a case against expectations declared by an
-editor, and serves an overview page per dossier.
+Built so far (see the table in the plan): the evidence foundation, its hardening, and document text. The
+application imports a Chamber dossier page and the PDFs of its documents into immutable snapshots and records,
+reads the PDF text into language columns with citable anchors, checks a case against expectations declared by
+an editor, and serves an overview page per dossier and a text page per document.
 
 ## Run it (Windows, uv)
 
@@ -53,3 +54,8 @@ None of this has been executed yet: Docker and PostgreSQL are not installed here
 5 Chamber documents and 1 Senate document with 10 calendar lines, `check_case` passes, and a second import reuses
 the snapshot; the saved page of 55K3469 parses (5 documents, 7 authors on the amendment sheet); Django's
 deployment checks pass in public mode.
+
+2026-12-24, work item 3: 73 tests pass; the five saved PDFs of 55K3719 are read (French, Dutch and, on document
+001 page 3, German columns) and the five passages pinned in the manifest are found on the stated page and in
+the stated language. Three blocks of the amendment sheet stay "language not determined" (two signature lines
+and a print number), as intended.

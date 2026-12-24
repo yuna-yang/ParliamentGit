@@ -23,7 +23,7 @@
     <tbody>
     {% for row in rows %}
       <tr>
-        <td>{% if row.href %}<a href="{{ row.href }}">{{ row.label }}</a>{% else %}{{ row.label }}{% endif %}{% if row.doc.size_kb %}<br><span class="small">{{ row.doc.size_kb }} kB PDF</span>{% endif %}<br><span class="small" title="{{ row.doc.snapshot.sha256 }}">listed in snapshot {{ row.doc.snapshot.sha256|slice:":8" }}</span></td>
+        <td>{% if row.href %}<a href="{{ row.href }}">{{ row.label }}</a>{% else %}{{ row.label }}{% endif %}{% if row.doc.size_kb %}<br><span class="small">{{ row.doc.size_kb }} kB PDF</span>{% endif %}{% if row.has_text %}<br><a href="{% url 'document' dossier.code row.doc.number %}">read the text</a>{% endif %}<br><span class="small" title="{{ row.doc.snapshot.sha256 }}">listed in snapshot {{ row.doc.snapshot.sha256|slice:":8" }}</span></td>
         <td lang="nl">{{ row.doc.type_label|default:"–" }}{% for n in row.doc.notes %}<br><span class="small">{{ n }}</span>{% endfor %}</td>
         <td>{% if row.doc.filed_on %}<time datetime="{{ row.doc.filed_on|date:'Y-m-d' }}">{{ row.doc.filed_on|date:"j M Y" }}</time>{% else %}–{% endif %}</td>
         <td class="hide-narrow">{% if row.doc.distributed_on %}<time datetime="{{ row.doc.distributed_on|date:'Y-m-d' }}">{{ row.doc.distributed_on|date:"j M Y" }}</time>{% else %}–{% endif %}</td>

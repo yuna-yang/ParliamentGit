@@ -80,7 +80,7 @@ Order revised after the review: the first item is hardened before anything is bu
 |---|---|---|---:|---|
 | 1 | `add-evidence-foundation` | Import a Chamber dossier page into immutable snapshots; `check_case`; overview page | 9–13 | Done |
 | 2 | `harden-evidence-foundation` | Review fixes: truncated pages refused, nothing printed dropped, content digest, strict manifest, public-mode security, container smoke test in CI | 6–8 | Done |
-| 3 | `add-document-text` | PDF snapshots; per-page text in language columns; quotable anchors | 8–12 | Planned |
+| 3 | `add-document-text` | PDF snapshots; per-page text in language columns; quotable anchors | 8–12 | Done |
 | 4 | `add-amendments-and-review` | Each amendment as its own record (number, sponsor as printed, target, text, justification, withdrawn marker); review items for the editor | 10–14 | Planned |
 | 5 | `add-plenary-votes` | Roll calls with every member's ballot, totals cross-checked between the two places the report prints them; decisions linked to amendments by the editor with the quoted passage | 12–16 | Planned |
 | 6 | `add-xml-reader` | Project XML per document, schema-checked, rendered by XSLT; "same text as document 001" resolved | 10–14 | Planned |
