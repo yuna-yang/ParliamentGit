@@ -45,7 +45,7 @@ The overview SHALL say whether the source was fetched by the application or supp
 - **THEN** the overview says it is a copy supplied by an editor and gives the manifest's retrieval date
 
 ### Requirement: The list of dossiers is filtered and paged
-The start page SHALL list dossiers newest first (by legislature, then by number as a number), fifty to a page, and SHALL filter by words of the title, by dossier number, by a whole dossier code including its legislature, by legislature, and by whether text versions exist. It SHALL mark dossiers whose text versions an editor established, and say how many dossiers match.
+The start page SHALL list dossiers newest first (by legislature, then by number as a number), fifty to a page, and SHALL filter by words of the title, by dossier number, by a whole dossier code including its legislature, by legislature, and by whether at least two text versions exist. It SHALL mark dossiers that have at least two text versions, whether an editor declared them or software found them, and say how many dossiers match.
 
 #### Scenario: Code of another legislature
 - **WHEN** the query is the code of a dossier that is not stored
@@ -54,6 +54,10 @@ The start page SHALL list dossiers newest first (by legislature, then by number 
 #### Scenario: Out-of-range page or malformed parameter
 - **WHEN** the page or legislature parameter is not a usable number
 - **THEN** the page answers normally with the nearest page or without that filter
+
+#### Scenario: One version only
+- **WHEN** only one version of a dossier's text was found
+- **THEN** the dossier is not marked as compared
 
 ### Requirement: Bills and search lead to members
 On a dossier's page an author printed with a member key SHALL link to that member's page; an author without one SHALL be plain text. When the query on the start page matches printed names of members, the page SHALL name up to five of them with links and link to the full list of matches.

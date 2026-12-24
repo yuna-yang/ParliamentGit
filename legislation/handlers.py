@@ -257,6 +257,11 @@ _STAGE_KEYS = {"key", "label", "document", "from_anchor", "to_anchor", "same_as"
 def build_text_stages(ctx: Context) -> None:
     """[[text_stage]] tables: which blocks are the text of the bill at each stage. Anything that does not fit stops the import."""
     dossier = ctx.dossier
+    if ctx.manifest.bulk:  # no editor: the versions are whatever the finder locates in the stored texts
+        from .stagefinder import rebuild_detected
+
+        rebuild_detected(dossier)
+        return
     TextStage.objects.filter(dossier=dossier).delete()
     made: dict[str, TextStage] = {}
     for i, st in enumerate(ctx.manifest.data.get("text_stage", [])):

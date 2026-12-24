@@ -3,7 +3,7 @@
 For a dossier that lists at least one adopted text, the PDF of the main document and of each adopted text is obtained
 (from the archive when it is already there, otherwise from the official site at the pace it asks for), its text is
 extracted with the same extractor as case imports, and stored one document at a time. Which part of a document is the
-bill's text is not decided here.
+bill's text is then looked for by legislation.stagefinder.
 """
 from __future__ import annotations
 
@@ -24,6 +24,7 @@ from sources.models import Document, Dossier, SourceSnapshot
 from .handlers import _parse_pdf, rebuild_xml, store_text
 from .models import DocumentText
 from .pdftext import EXTRACTOR_VERSION
+from .stagefinder import rebuild_detected
 from .xmldoc import XmlBuildError
 
 # Type labels as printed on the Dutch dossier page: text adopted in committee or in plenary; articles adopted at the
@@ -165,6 +166,7 @@ def _one(doc: Document, policy: FetchPolicy, refetch_unreadable: bool) -> tuple[
                 raise _Skip(f"the dossier {reason}")
             store_text(current, snapshot, parsed)
             unopened = sum(1 for d, _ in rebuild_xml(dossier) if d.pk == current.pk)
+            unfound = [why for code, why in rebuild_detected(dossier)[1] if code == current.code_raw]
     except _Skip as exc:
         return "skipped", f"{code}: {exc}", requested
     except FetchTooLarge as exc:
@@ -180,6 +182,7 @@ def _one(doc: Document, policy: FetchPolicy, refetch_unreadable: bool) -> tuple[
     except archive.ArchiveError as exc:
         return "failed", f"{code}: {type(exc).__name__}: {exc}", requested
     notes = ([] if requested else ["from the archive"]) + ([f"{unopened} reference(s) to other documents cannot be opened"] if unopened else [])
+    notes += [f"no version of the text found: {why}" for why in unfound]
     return "stored", "; ".join(notes), requested
 
 

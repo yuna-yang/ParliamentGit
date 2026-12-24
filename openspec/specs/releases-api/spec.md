@@ -58,3 +58,10 @@ The release page SHALL link only to official hosts, as the working pages do, and
 #### Scenario: Unknown layout
 - **WHEN** a release's stored data lacks parts the page needs
 - **THEN** the page says so and links to the JSON of the release instead of failing
+
+### Requirement: The JSON says who located each text version
+Each text version in the working copy and in a release SHALL state its origin (declared by an editor, or detected by software) and, for a detected one, the finder version.
+
+#### Scenario: Working copy of a bulk dossier
+- **WHEN** the working copy of a dossier with detected versions is requested
+- **THEN** each of its text versions has origin "detected" and names the finder

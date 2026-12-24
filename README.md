@@ -7,7 +7,7 @@ Scope (Belgian federal parliament only) and the work-item table: `docs/DEVELOPME
 ## Status
 
 Built so far (see the table in the plan): the evidence foundation, its hardening, document text,
-amendments with an editor's review desk, plenary votes, an XML form of each document rendered by XSLT, a comparison of text versions, numbered releases with a read-only JSON interface, a timeline, a second case, the dossier pages of the whole current legislature (`manage.py import_legislature 56`), and the text of the bill and of each adopted text for the dossiers of that legislature that have one (`manage.py import_texts 56`). The editor's review desk is at `/review/` (create a login with `manage.py createsuperuser`). The
+amendments with an editor's review desk, plenary votes, an XML form of each document rendered by XSLT, a comparison of text versions, numbered releases with a read-only JSON interface, a timeline, a second case, the dossier pages of the whole current legislature (`manage.py import_legislature 56`), the text of the bill and of each adopted text for the dossiers of that legislature that have one (`manage.py import_texts 56`), and for those dossiers a comparison of versions that software locates in the texts and marks as not checked by an editor (`manage.py find_versions 56`). The editor's review desk is at `/review/` (create a login with `manage.py createsuperuser`). The
 application imports a Chamber dossier page and the PDFs of its documents into immutable snapshots and records (for a dossier read in bulk, only the PDFs of the main document and the adopted texts),
 reads the PDF text into language columns with citable anchors, checks a case against expectations declared by
 an editor, reads each amendment on an amendment sheet into its own record, and serves an overview page per
@@ -167,5 +167,19 @@ the local SQLite copy. 248 tests pass on SQLite in memory; an independent review
 cells have no determinable language. Not checked: the command inside the containers and on PostgreSQL; two
 commands writing at once on PostgreSQL (the row lock that orders them was reasoned, not run); the remaining 330
 dossiers with an adopted text (about 1,100 PDFs); the local database grew from 9 MB to 90 MB for these 50 dossiers,
-so expect several hundred MB for the legislature. No text versions or comparison exist yet for these dossiers:
-which part of each document is the bill's text is the next work item.
+so expect several hundred MB for the legislature. Text versions for these dossiers came with the next entry.
+
+2026-12-24, versions found by software: `manage.py find_versions 56` on the 177 stored texts of 57 dossiers stored
+164 versions in 55 dossiers (44 of them a document's own statement that its text is the same as another's); 52
+dossiers have two or more versions and a comparison page, each marked as found by software and not checked by an
+editor. Every one of those pages was opened in Dutch and in French on the local SQLite copy (none failed, the
+slowest took half a second). No version for 13 documents: four pointing to a document in which none was found, four
+main documents of kinds not handled (two budgets, a committee of inquiry, a revision of the Constitution), four
+adopted texts that are tables or too long, one statement naming no single document. An independent review read the
+found versions against the documents and raised 34 points, all confirmed by second reviewers and handled: among
+them a French last article dropped in seven government bills and one bill that started at its third title; the 14
+government bills held now start and end at the same articles in both languages. 287 tests pass on SQLite in memory.
+Known and stated on the page: footnotes at the foot of a page are compared with the text, annexes are left out, a
+date printed in one block with the last sentence stays in. Not checked: the command inside the containers and on
+PostgreSQL; the roughly 330 dossiers whose PDFs are not downloaded yet, where document layouts not seen so far may
+be refused or bounded wrongly; no person has read all 52 comparisons from start to end.

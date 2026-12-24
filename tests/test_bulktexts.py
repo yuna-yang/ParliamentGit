@@ -151,7 +151,7 @@ class BulkTextTests(BulkTextBase):
         self.assertEqual({e["requested"] for e in entries}, {False})
         self.assertFalse(DocumentText.objects.filter(extractor_version="older").exists())
         self.assertEqual(SourceSnapshot.objects.filter(kind="pdf").count(), 3)
-        self.assertEqual(entries[0]["message"], "from the archive")
+        self.assertEqual(entries[0]["message"].split("; ")[0], "from the archive")  # then: why no version of the text was found
 
     def test_unreadable_pdf_is_kept_as_evidence_and_the_others_are_stored(self):
         blank = pdf([[(50, 100, "x")]])  # a PDF without usable text, as a scan would be
@@ -379,7 +379,8 @@ class BulkTextTests(BulkTextBase):
         self.read_pages(site)
         entries = []
         self.texts(site, log=entries.append)
-        self.assertEqual([e["message"] for e in entries], ["", "2 reference(s) to other documents cannot be opened", ""])  # one in each language column
+        opened = [[n for n in e["message"].split("; ") if not n.startswith("no version of the text found")] for e in entries]
+        self.assertEqual(opened, [[], ["2 reference(s) to other documents cannot be opened"], []])  # one in each language column
         self.read_pages(site)
         self.assertEqual(ReviewItem.objects.count(), 0)
         self.assertEqual({r["status"] for r in DocumentXml.objects.get(document__number="004").references}, {"not-imported"})
