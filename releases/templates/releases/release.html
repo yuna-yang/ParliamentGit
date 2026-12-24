@@ -42,7 +42,7 @@
   <ul>{% for i in p.open_review_items %}<li>{{ i.message }}</li>{% endfor %}</ul>{% endif %}
 
   <h2>Sources</h2>
-  <p class="small">Dossier page <a href="{{ p.dossier.source.url }}">{{ p.dossier.source.url }}</a>, taken {{ p.dossier.source.retrieved_at|slice:":10" }}, digest <code title="{{ p.dossier.source.sha256 }}">{{ p.dossier.source.sha256|slice:":12" }}</code>.
-  {% for s in p.sittings %}Report of plenary sitting {{ s.number }} ({{ s.held_on }}) <a href="{{ s.source.url }}">{{ s.source.url }}</a>, digest <code title="{{ s.source.sha256 }}">{{ s.source.sha256|slice:":12" }}</code>. {% endfor %}
+  <p class="small">Dossier page {% if p.dossier.source.href %}<a href="{{ p.dossier.source.href }}">{{ p.dossier.source.url }}</a>{% else %}{{ p.dossier.source.url }}{% endif %}, taken {{ p.dossier.source.retrieved_at|slice:":10" }}, digest <code title="{{ p.dossier.source.sha256 }}">{{ p.dossier.source.sha256|slice:":12" }}</code>.
+  {% for s in p.sittings %}Report of plenary sitting {{ s.number }} ({{ s.held_on }}) {% if s.source.href %}<a href="{{ s.source.href }}">{{ s.source.url }}</a>{% else %}{{ s.source.url }}{% endif %}, digest <code title="{{ s.source.sha256 }}">{{ s.source.sha256|slice:":12" }}</code>. {% endfor %}
   The official documents are the authority; this release is a reading of them.</p>
 {% endblock %}

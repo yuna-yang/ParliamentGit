@@ -196,6 +196,33 @@ class VoteImportTests(ImportBase):
         self.assertEqual(Sitting.objects.get().snapshot, SourceSnapshot.objects.filter(kind="plenary-report").order_by("id").last())
 
 
+    def test_republished_report_leaves_a_trace_on_other_dossiers(self):
+        from sources.models import Dossier
+
+        c = case()
+        import_case(c.manifest(), offline=True)
+        other = Dossier.objects.create(jurisdiction="BE", chamber="K", legislature=55, number="1234", title="Ander ontwerp")
+        Decision.objects.create(dossier=other, sitting=Sitting.objects.get(), index=1, kind="statement")
+        (c.root / "report.html").write_bytes(rb.report().replace(b"om 20.17 uur", b"om 20.18 uur"))
+        import_case(c.manifest(), offline=True)
+        self.assertEqual(other.decisions.count(), 0)
+        item = ReviewItem.objects.get(dossier=other, kind="report-changed")
+        self.assertEqual(item.status, "open")
+        page = self.client.get("/d/55K1234/votes/").content.decode()
+        self.assertIn("changed at the source while dossier 55K9999 was imported", page)
+        self.assertNotIn("No plenary votes are stored", page)
+        self.assertFalse(ReviewItem.objects.filter(dossier__number="9999", kind="report-changed").exists())
+
+    def test_plenary_page_shows_only_this_dossiers_paragraphs(self):
+        c = case()
+        import_case(c.manifest(), offline=True)
+        sitting = Sitting.objects.get()
+        Passage.objects.create(sitting=sitting, index=99990, kind="para", item_number="7", text="Paragraaf van een ander dossier")
+        html = self.client.get("/d/55K9999/plenary/77/").content.decode()
+        self.assertNotIn("Paragraaf van een ander dossier", html)
+        self.assertIn("Naamstemming", html)  # the annex of its own votes is still shown
+
+
 class VotePageTests(ImportBase):
     def setUp(self):
         super().setUp()
@@ -222,4 +249,4 @@ class VotePageTests(ImportBase):
 
     def test_page_without_reports(self):
         Sitting.objects.all().delete()
-        self.assertContains(self.client.get("/d/55K9999/votes/"), "No plenary report has been imported")
+        self.assertContains(self.client.get("/d/55K9999/votes/"), "No plenary votes are stored for this dossier.")

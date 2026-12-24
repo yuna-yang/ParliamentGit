@@ -53,7 +53,10 @@ class ReleaseTests(ImportBase):
         self.assertEqual(api["ETag"], f'"{r.sha256}"')
         self.assertIn("immutable", api["Cache-Control"])
         self.assertEqual(api["Access-Control-Allow-Origin"], "*")
-        self.assertEqual(self.client.get("/api/v1/releases/1/", headers={"If-None-Match": api["ETag"]}).status_code, 304)
+        for asked in (api["ETag"], "W/" + api["ETag"], '"other", ' + api["ETag"], "*"):
+            not_modified = self.client.get("/api/v1/releases/1/", headers={"If-None-Match": asked})
+            self.assertEqual((not_modified.status_code, not_modified["ETag"], not_modified["Access-Control-Allow-Origin"]), (304, api["ETag"], "*"), asked)
+        self.assertEqual(self.client.get("/api/v1/releases/1/", headers={"If-None-Match": '"other"'}).status_code, 200)
         self.assertEqual(self.client.get("/api/v1/dossiers/55K9999/").json()["dossier"]["title"], "Changed afterwards")
         self.assertRedirects(self.client.get("/r/1/"), "/r/1/d/55K9999/")
         self.assertContains(self.client.get("/d/55K9999/"), "Release 1</a>")
@@ -111,6 +114,23 @@ class ReleaseTests(ImportBase):
         for url in ("/api/v1/releases/7/", "/api/v1/dossiers/55K1/", "/r/7/", "/r/1/d/55K1234/"):
             self.assertEqual(c.get(url).status_code, 404, url)
         self.assertIn("working copy", c.get("/api/v1/dossiers/55K9999/").json()["state"])
+
+    def test_release_page_links_only_to_official_hosts_and_survives_an_old_layout(self):
+        publish(self.case)
+        r = Release.objects.get()
+        payload = r.payload
+        payload["documents"][0]["pdf_url"] = "https://evil.example/x.pdf"
+        from django.db import connection
+        import json as _json
+
+        with connection.cursor() as cur:  # going around the model on purpose: a release cannot be changed through it
+            cur.execute("UPDATE releases_release SET payload = %s WHERE id = %s", [_json.dumps(payload), r.pk])
+        self.assertNotContains(self.client.get("/r/1/d/55K9999/"), "evil.example")
+        with connection.cursor() as cur:
+            cur.execute("UPDATE releases_release SET payload = %s WHERE id = %s", [_json.dumps({"format": "older"}), r.pk])
+        page = self.client.get("/r/1/d/55K9999/")
+        self.assertContains(page, "can no longer display")
+        self.assertContains(page, "/api/v1/releases/1/")
 
     def test_export_is_stable_json(self):
         d = Dossier.objects.get()

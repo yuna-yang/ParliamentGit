@@ -1,8 +1,11 @@
-from django.http import Http404, JsonResponse
+import copy
+
+from django.http import Http404, HttpResponseNotModified, JsonResponse
 from django.shortcuts import redirect, render
+from django.utils.http import parse_etags
 from django.views.decorators.http import require_GET
 
-from reader.views import get_dossier
+from reader.views import get_dossier, is_safe_link
 from sources.models import Dossier
 
 from .export import FORMAT, export_dossier
@@ -67,11 +70,11 @@ def api_releases(request):
 def api_release(request, number: str):
     r = _release(number)
     etag = f'"{r.sha256}"'
-    if request.headers.get("If-None-Match") == etag:
-        response = JsonResponse({}, status=304)
-        response.content = b""
-        return response
-    return _json({"release": _meta(r), **r.payload}, ETag=etag, Cache_Control="public, max-age=31536000, immutable")
+    headers = {"ETag": etag, "Cache-Control": "public, max-age=31536000, immutable", "Access-Control-Allow-Origin": "*"}
+    asked = parse_etags(request.headers.get("If-None-Match", ""))
+    if "*" in asked or etag in [tag.removeprefix("W/") for tag in asked]:
+        return HttpResponseNotModified(headers=headers)
+    return _json({"release": _meta(r), **r.payload}, ETag=etag, Cache_Control=headers["Cache-Control"])
 
 
 @require_GET
@@ -85,7 +88,17 @@ def release_page(request, number: str, code: str):
     r = _release(number)
     if r.dossier_code != code:
         raise Http404("That release is of another dossier.")
-    p = r.payload
+    p = copy.deepcopy(r.payload)
+    try:
+        # Links are shown only when they point to an official host, exactly as on the working pages.
+        for d in p["documents"]:
+            d["pdf_url"] = d["pdf_url"] if is_safe_link(d["pdf_url"]) else ""
+        for source in [p["dossier"]["source"], *[s["source"] for s in p["sittings"]]]:
+            if source is not None:
+                source["href"] = source["url"] if is_safe_link(source["url"]) else ""
+        p["decisions"], p["amendments"], p["open_review_items"]
+    except (KeyError, TypeError):
+        return render(request, "releases/unreadable.html", {"r": r}, status=200)
     calls = {(s["number"], c["number"]): c for s in p["sittings"] for c in s["roll_calls"]}
     decisions = [{**d, "call": calls.get((d["sitting"], d["roll_call"]))} for d in p["decisions"]]
     newer = Release.objects.filter(dossier_code=code, number__gt=r.number).first()

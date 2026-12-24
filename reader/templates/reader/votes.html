@@ -50,6 +50,6 @@
     {% endif %}
   </article>
   {% empty %}
-  <p>No plenary report has been imported for this dossier.</p>
+  {% if report_changed %}<p class="gap">{{ report_changed.message }}</p>{% else %}<p>No plenary votes are stored for this dossier.</p>{% endif %}
   {% endfor %}
 {% endblock %}

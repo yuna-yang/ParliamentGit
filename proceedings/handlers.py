@@ -32,6 +32,10 @@ def _parse(raw, spec, snapshot, manifest):
     return rec
 
 
+# In the two reports measured (sittings 272 and 304) the question stands at most 6 paragraphs before its vote marker.
+SUBJECT_MAX_DISTANCE = 8
+
+
 def _apply(rec, spec, snapshot, ctx: Context) -> None:
     dossier, manifest = ctx.dossier, ctx.manifest
     prefix = f"{dossier.number}/"
@@ -44,7 +48,15 @@ def _apply(rec, spec, snapshot, ctx: Context) -> None:
     )
     if not created and sitting.snapshot_id != snapshot.id:
         # The report was republished: paragraph positions may have moved, so everything read from the old copy goes.
-        others = set(sitting.decisions.exclude(dossier=dossier).values_list("dossier__number", flat=True))
+        from sources.models import Dossier as _Dossier
+
+        affected = list(_Dossier.objects.filter(decisions__sitting=sitting).exclude(pk=dossier.pk).distinct())
+        others = {d.number for d in affected}
+        for other in affected:
+            raise_item(ctx, "report-changed", f"s{sitting.number}",
+                       f"The report of plenary sitting {sitting.number} changed at the source while dossier {dossier.code} was imported. "
+                       f"The votes and statements of this dossier were read from the earlier copy and have been removed; import this case again.",
+                       on_dossier=other)
         sitting.passages.all().delete()
         sitting.roll_calls.all().delete()
         sitting.decisions.all().delete()
@@ -95,6 +107,10 @@ def _apply(rec, spec, snapshot, ctx: Context) -> None:
             dossier=dossier, sitting=sitting, index=v.index, kind="carried-over" if v.carried_over else "roll-call", roll_call=roll,
             subject_fr=v.subject_fr, subject_nl=v.subject_nl, subject_index=v.subject_index, subject_from_heading=v.subject_from_heading,
             outcome_fr=v.outcome_fr, outcome_nl=v.outcome_nl, outcome_index=v.outcome_index, cited_refs=v.refs)
+        if v.subject_index is not None and not v.subject_from_heading and v.index - v.subject_index > SUBJECT_MAX_DISTANCE:
+            raise_item(ctx, "vote-subject", f"s{sitting.number}-p{v.index}",
+                       f"sitting {sitting.number} vote {v.number}: the question printed for this vote stands {v.index - v.subject_index} paragraphs "
+                       f"before the vote (¶{v.subject_index}); check that it is the question of this vote and not of an earlier one")
         if not (v.outcome_fr or v.outcome_nl):
             raise_item(ctx, "vote-outcome", f"s{sitting.number}-p{v.index}",
                        f"sitting {sitting.number} vote {v.number}: no sentence stating the result was found after the vote")

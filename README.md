@@ -104,3 +104,10 @@ text only" hid what they should, switching the language replaced the result with
 counted again (38 changed paragraphs in French), and the console showed no errors. This is the first check in a
 real browser; other pages and other browsers were not opened. Deployment procedure and its unverified parts:
 `docs/DEPLOYMENT.md`.
+
+2026-12-24, after an independent review of work items 5 to 10: twelve reproduced defects fixed, eight tests
+added, 138 Python tests pass. The local database was rebuilt from empty; both cases import and pass their checks,
+21 pages answer, no review item is open. Known and not fixed: when a parser is corrected, ballots already stored
+from an unchanged report are not re-read; removing a report from a manifest leaves its decisions in place; a
+review item an editor settled keeps that status when its message later changes. In all three cases, empty the
+case's records before importing again.

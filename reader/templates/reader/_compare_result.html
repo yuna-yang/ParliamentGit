@@ -1,7 +1,9 @@
 {% if error %}<p class="gap">{{ error }}</p>{% else %}
 <h2>{{ left.label }} → {{ right.label }} <span class="small">· {{ lang_name }}</span></h2>
-{% if pointer %}<p class="panel">These two versions are the same text by the document's own statement: {{ pointer.document.code_raw }} says its text is identical to the one printed in {{ pointer.source.document.code_raw }}
-  (<a href="{% url 'document' dossier.code pointer.document.number %}#{{ pointer.evidence_anchor }}">{{ pointer.document.code_raw }} {{ pointer.evidence_anchor }}</a>). Nothing was compared word by word.</p>
+{% if pointers %}<p class="panel">These two versions are the same text by {% if pointers|length == 1 %}the document's own statement{% else %}two statements, one in each document{% endif %}:
+  {% for pointer in pointers %}{{ pointer.document.code_raw }} says its text is identical to the one printed in {{ pointer.same_as.document.code_raw }}
+  (<a href="{% url 'document' dossier.code pointer.document.number %}#{{ pointer.evidence_anchor }}">{{ pointer.document.code_raw }} {{ pointer.evidence_anchor }}</a>){% if not forloop.last %}; {% else %}.{% endif %}{% endfor %}
+  Nothing was compared word by word.</p>
 {% elif result.identical %}<p class="panel">No difference found between these two versions ({{ result.counts.equal }} paragraph{{ result.counts.equal|pluralize }} compared).</p>
 {% else %}<p class="panel">{{ result.counts.changed }} paragraph{{ result.counts.changed|pluralize }} changed, {{ result.counts.inserted }} added, {{ result.counts.deleted }} removed, {{ result.counts.equal }} unchanged.</p>{% endif %}
 <div lang="{{ lang }}" class="diff">
@@ -10,3 +12,4 @@
 {% endfor %}
 </div>
 {% endif %}
+{% if hx and languages %}<select id="lang" name="lang" hx-swap-oob="true">{% for c, name in languages %}<option value="{{ c }}"{% if c == lang %} selected{% endif %}>{{ name }}</option>{% endfor %}</select>{% endif %}

@@ -1,0 +1,8 @@
+{% extends "reader/base.html" %}
+{% block title %}Release {{ r.number }} · Parliament Git{% endblock %}
+{% block main %}
+  <p class="code">Release {{ r.number }} · dossier {{ r.dossier_code }}</p>
+  <h1>Release {{ r.number }}</h1>
+  <p class="gap">This release was published on {{ r.created_at|date:"j F Y" }} in a data layout this page can no longer display. Its data is unchanged and complete:
+    <a href="{% url 'api-release' r.number %}">JSON of this release</a>, digest <code>{{ r.sha256 }}</code>.</p>
+{% endblock %}

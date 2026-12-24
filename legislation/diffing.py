@@ -14,6 +14,7 @@ not shown. Moved text appears as a deletion and an insertion.
 from __future__ import annotations
 
 import re
+import unicodedata
 from dataclasses import dataclass, field
 from difflib import SequenceMatcher
 
@@ -23,14 +24,22 @@ _TOKEN = re.compile(r"\s+|[^\W_]+(?:[-’'][^\W_]+)*-?|[^\w\s]|_", re.UNICODE)
 _QUOTES = str.maketrans({"’": "'", "‘": "'", "“": '"', "”": '"', "«": '"', "»": '"', "\u00a0": " ", "\u202f": " "})
 
 
+_LETTER = r"[^\W\d_]"
+_SOFT_HYPHEN = re.compile(rf"(?<={_LETTER})-(?={_LETTER})|(?<={_LETTER})-$")
+
+
 def tokens(text: str) -> list[str]:
+    # Same characters, one encoding: composed accents, no invisible soft hyphens, one kind of hyphen.
+    text = unicodedata.normalize("NFC", text).replace("\u00ad", "").replace("\u2011", "-").replace("\u2010", "-")
     return _TOKEN.findall(text)
 
 
 def key(token: str) -> str:
+    """Comparison key. A hyphen is ignored only between two letters or after a letter at the end of a token
+    (a word split at a line end); between digits ("10-12") and on its own ("-5") it is kept, so numbers never merge."""
     if token.isspace():
         return " "
-    return token.translate(_QUOTES).replace("-", "")
+    return _SOFT_HYPHEN.sub("", token.translate(_QUOTES))
 
 
 def _keys(text: str) -> list[str]:

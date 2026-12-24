@@ -34,6 +34,18 @@ class DiffEngineTests(SimpleTestCase):
         self.assertEqual([o for o, _ in ops("l’article  7bis", "l'article 7bis")], ["equal"])
         self.assertEqual([o for o, _ in ops("“Der Staat”", "\"Der Staat\"")], ["equal"])
 
+    def test_hyphens_between_digits_and_signs_are_never_ignored(self):
+        for a, b in (("in de artikelen 10-12 bedoelde gevallen.", "in de artikelen 1012 bedoelde gevallen."),
+                     ("een bedrag van -5 euro.", "een bedrag van 5 euro."), ("de leden 1-3 en 5", "de leden 13 en 5")):
+            with self.subTest(a=a):
+                self.assertFalse(compare([("x", a)], [("y", b)]).identical)
+                self.assertNotEqual([o for o, _ in ops(a, b)], ["equal"])
+
+    def test_encoding_differences_are_not_changes(self):
+        self.assertEqual([o for o, _ in ops("co\u00adoperatie", "cooperatie")], ["equal"])
+        self.assertEqual([o for o, _ in ops("cafe\u0301", "caf\u00e9")], ["equal"])
+        self.assertEqual([o for o, _ in ops("niet\u2011bindend", "niet-bindend")], ["equal"])
+
     def test_case_and_accents_are_changes(self):
         self.assertIn(("delete", "staat"), ops("de staat", "de Staat"))
         self.assertIn(("insert", "été"), ops("a ete", "a été"))
@@ -144,6 +156,35 @@ class StageTests(ImportBase):
         self.assertNotIn("<script>", html)  # no inline script: the content security policy would block it
         for name in ("reader/island/compare-island.js", "reader/vendor/htmx.min.js"):
             self.assertIsNotNone(finders.find(name), name)
+
+    def test_block_of_undetermined_language_is_part_of_every_language(self):
+        from legislation.models import TextBlock
+
+        import_case(case().manifest(), offline=True)
+        bill = TextStage.objects.get(key="bill")
+        before = len(bill.paragraphs("nl"))
+        block = TextBlock.objects.filter(doc_text__document=bill.document, language="fr", role="body").first()
+        TextBlock.objects.filter(pk=block.pk).update(language="und")
+        self.assertEqual(len(bill.paragraphs("nl")), before + 1)
+        self.assertIn(block.anchor, [a for a, _ in bill.paragraphs("fr")])
+
+    def test_htmx_gets_the_explanation_and_the_new_language_list(self):
+        import_case(case().manifest(), offline=True)
+        hx = {"HX-Request": "true"}
+        bad = self.client.get("/d/55K9999/compare/?from=bill&to=committee&lang=de", headers=hx)
+        self.assertEqual(bad.status_code, 200)  # HTMX would not show a 404 body
+        self.assertContains(bad, "no text in that language")
+        self.assertContains(bad, '<select id="lang" name="lang" hx-swap-oob="true">')
+        self.assertEqual(self.client.get("/d/55K9999/compare/?from=bill&to=committee&lang=de").status_code, 404)
+        self.assertNotContains(self.client.get("/d/55K9999/compare/?from=bill&to=committee&lang=nl"), "hx-swap-oob")
+
+    def test_missing_anchor_is_explained_not_a_crash(self):
+        from legislation.models import TextBlock
+
+        import_case(case().manifest(), offline=True)
+        bill = TextStage.objects.get(key="bill")
+        TextBlock.objects.filter(doc_text__document=bill.document, anchor=bill.to_anchor).delete()
+        self.assertContains(self.client.get("/d/55K9999/compare/?from=bill&to=committee"), "can no longer be located", status_code=404)
 
     def test_pointer_stage_says_so_instead_of_comparing(self):
         import_case(case().manifest(), offline=True)

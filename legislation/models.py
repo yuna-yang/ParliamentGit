@@ -147,7 +147,8 @@ class TextStage(models.Model):
         blocks = list(src.document.text.blocks.filter(role="body"))
         anchors = [b.anchor for b in blocks]
         start, end = anchors.index(src.from_anchor), anchors.index(src.to_anchor)
-        return [(b.anchor, flow(b.text)) for b in blocks[start : end + 1] if b.language == language]
+        # A block whose language could not be determined (a centred "Art. 3", a number) belongs to every language's text.
+        return [(b.anchor, flow(b.text)) for b in blocks[start : end + 1] if b.language in (language, "und")]
 
     def languages(self) -> list[str]:
         src = self.source()

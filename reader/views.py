@@ -185,7 +185,8 @@ def votes(request, code: str):
     dossier = get_dossier(code)
     return render(request, "reader/votes.html", {
         "dossier": dossier, "cards": decision_cards(dossier),
-        "open_reviews": dossier.review_items.filter(status="open", kind__in=["decision-link", "vote-totals", "vote-outcome"]).count(),
+        "open_reviews": dossier.review_items.filter(status="open", kind__in=["decision-link", "vote-totals", "vote-outcome", "vote-subject", "report-changed"]).count(),
+        "report_changed": dossier.review_items.filter(status="open", kind="report-changed").first(),
     })
 
 
@@ -198,8 +199,21 @@ def plenary_record(request, code: str, number: str):
     if sitting is None:
         raise Http404("No report of that sitting is stored for this dossier.")
     snap = sitting.snapshot
+    # A sitting can hold paragraphs kept for several dossiers; show only this dossier's items and the annexes of its votes.
+    mine = set(dossier.decisions.filter(sitting=sitting).values_list("index", flat=True)) | set(
+        dossier.interventions.filter(sitting=sitting).values_list("index", flat=True))
+    stored = list(sitting.passages.all())
+    items = {p.item_number for p in stored if p.index in mine and p.item_number}
+    starts = sorted(sitting.roll_calls.values_list("annex_index", flat=True))
+    own_starts = set(sitting.roll_calls.filter(decisions__dossier=dossier).values_list("annex_index", flat=True))
+
+    def in_own_annex(index: int) -> bool:
+        before = [s for s in starts if s <= index]
+        return bool(before) and before[-1] in own_starts
+
+    passages = [p for p in stored if (p.kind == "annex" and in_own_annex(p.index)) or (p.kind != "annex" and p.item_number in items)]
     return render(request, "reader/plenary.html", {
-        "dossier": dossier, "sitting": sitting, "passages": sitting.passages.all(), "snapshot": snap,
+        "dossier": dossier, "sitting": sitting, "passages": passages, "snapshot": snap,
         "report_href": snap.url if is_safe_link(snap.url) else "",
     })
 
@@ -219,18 +233,20 @@ def compare_context(dossier: Dossier, params) -> dict:
     if left is None or right is None:
         ctx["error"] = "That version is not known for this dossier."
         return ctx
-    common = [lang for lang in left.languages() if lang in right.languages()]
+    try:
+        common = [lang for lang in left.languages() if lang in right.languages()]
+    except ValueError:  # a version's first or last block is no longer among the stored blocks
+        ctx["error"] = "One of these versions can no longer be located in the stored documents; the case has to be imported again."
+        return ctx
     lang = params.get("lang") or (common[0] if common else "")
     ctx.update(left=left, right=right, languages=[(c, LANGUAGE_NAMES[c]) for c in common], lang=lang)
     if lang not in common:
         ctx["error"] = "The two versions have no text in that language."
         return ctx
     result = run_compare(normalise_paragraphs(left.paragraphs(lang)), normalise_paragraphs(right.paragraphs(lang)))
-    pointer = None
-    for a, b in ((left, right), (right, left)):
-        if a.source().pk == b.source().pk and a.pk != b.pk:
-            pointer = next((s for s in (a, b) if s.same_as_id), None)
-    ctx.update(result=result, pointer=pointer, lang_name=LANGUAGE_NAMES[lang],
+    # Same text by statement: every pointer on either side is one document's own sentence, and each is cited.
+    pointers = [s for s in (left, right) if s.same_as_id] if left.pk != right.pk and left.source().pk == right.source().pk else []
+    ctx.update(result=result, pointers=pointers, lang_name=LANGUAGE_NAMES[lang],
                left_doc=left.source().document, right_doc=right.source().document)
     return ctx
 
@@ -238,8 +254,12 @@ def compare_context(dossier: Dossier, params) -> dict:
 def compare(request, code: str):
     dossier = get_dossier(code)
     ctx = compare_context(dossier, request.GET)
-    template = "reader/_compare_result.html" if request.headers.get("HX-Request") else "reader/compare.html"
-    response = render(request, template, ctx, status=404 if ctx["error"] and ctx.get("stages") and len(ctx["stages"]) >= 2 else 200)
+    hx = bool(request.headers.get("HX-Request"))
+    ctx["hx"] = hx
+    template = "reader/_compare_result.html" if hx else "reader/compare.html"
+    # HTMX does not show the body of a "not found" answer, so a fragment always goes out as 200 and carries the explanation.
+    not_found = bool(ctx["error"]) and len(ctx.get("stages", [])) >= 2
+    response = render(request, template, ctx, status=404 if not_found and not hx else 200)
     response["Vary"] = "HX-Request"
     return response
 
@@ -264,7 +284,7 @@ def timeline_entries(dossier: Dossier) -> list[dict]:
     for e in dossier.stage_events.all():
         entries.append({"on": e.on, "rank": 2, "kind": "Procedure", "lang": "nl", "text": f"{e.stage_label} · {e.organ}: {e.label}" if e.organ else f"{e.stage_label}: {e.label}",
                         "href": "", "source": "the procedure calendar on the dossier page"})
-    for d in dossier.decisions.select_related("sitting", "roll_call", "amendment__document").order_by("index"):
+    for d in dossier.decisions.select_related("sitting", "roll_call", "amendment__document").order_by("sitting__held_on", "sitting__number", "index"):
         if d.kind == "statement":
             what = f"The chair states that amendment {d.amendment.number} is withdrawn" if d.amendment else "Statement by the chair"
         else:
@@ -273,10 +293,10 @@ def timeline_entries(dossier: Dossier) -> list[dict]:
                       else "the whole text" if d.whole_text else "a question not linked to an amendment")
             what = (f"Vote {rc.number} on {target}: {rc.yes} yes, {rc.no} no, {rc.abstain} abstained"
                     + (" (result of the previous vote applied)" if d.kind == "carried-over" else ""))
-        entries.append({"on": d.sitting.held_on, "rank": 3, "kind": "Plenary", "lang": "", "text": what,
+        entries.append({"on": d.sitting.held_on, "rank": 3, "kind": "Plenary", "lang": "", "text": what, "seq": (d.sitting.number, d.index),
                         "href": reverse("plenary", args=[dossier.code, d.sitting.number]) + f"#p{d.index}",
                         "source": f"the report of plenary sitting {d.sitting.number}, paragraph {d.index}; the link to an amendment or to the whole text is an editor's"})
-    entries.sort(key=lambda e: (e["on"], e["rank"]))
+    entries.sort(key=lambda e: (e["on"], e["rank"], e.get("seq", (0, 0))))
     return entries
 
 

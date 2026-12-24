@@ -68,7 +68,7 @@ def export_dossier(dossier: Dossier) -> dict:
             "same_as": st.same_as.key if st.same_as else None, "evidence_anchor": st.evidence_anchor, "note": st.note,
             "text": {lang: [{"anchor": a, "text": t} for a, t in st.paragraphs(lang)] for lang in st.languages()},
         })
-    decisions = list(dossier.decisions.select_related("sitting", "roll_call", "amendment__document").order_by("sitting__held_on", "index"))
+    decisions = list(dossier.decisions.select_related("sitting", "roll_call", "amendment__document").order_by("sitting__held_on", "sitting__number", "index"))
     sittings = []
     for sitting in Sitting.objects.filter(pk__in={d.sitting_id for d in decisions}).select_related("snapshot").order_by("held_on", "number"):
         calls = []

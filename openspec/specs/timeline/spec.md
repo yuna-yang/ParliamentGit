@@ -18,3 +18,10 @@ Entries from different records SHALL stay separate even when they carry the same
 #### Scenario: Two records, one day
 - **WHEN** the dossier page lists the Chamber vote on the day a plenary report records the vote
 - **THEN** both entries appear under that day
+
+### Requirement: Stable order within a day
+Plenary entries SHALL be ordered by date, then sitting number, then paragraph, on the timeline, on the votes page and in the export alike.
+
+#### Scenario: Two sittings on one day
+- **WHEN** an afternoon sitting and an evening sitting of the same date both hold votes of the dossier
+- **THEN** the afternoon sitting's entries come first everywhere
