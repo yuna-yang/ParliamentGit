@@ -1,8 +1,20 @@
 {% extends "reader/base.html" %}
 {% block main %}
 <h1>Dossiers</h1>
-<p class="note">Each dossier below was imported from the official pages of the Belgian Chamber of Representatives. Coverage is a curated pilot, not the whole parliament.</p>
-<ul class="plain">
-{% for d in dossiers %}<li><a href="{% url 'dossier' d.code %}">{{ d.code }}</a> — <span lang="nl">{{ d.title }}</span></li>{% empty %}<li>No dossier has been imported yet.</li>{% endfor %}
+<p class="note">{{ total }} dossier{{ total|pluralize }} of the Belgian Chamber of Representatives, each read from the Chamber's own dossier page: title, dates, documents, authors and the procedure calendar. For {{ compared_total }} of them an editor has also established the versions of the text, so that the versions can be compared and votes traced; these are marked “text compared”.</p>
+<form class="inline" method="get" action="{% url 'index' %}" role="search">
+  <div><label for="q">Words of the title, or a dossier number</label><input type="search" id="q" name="q" value="{{ query }}" maxlength="100" size="32"></div>
+  {% if legislatures|length > 1 %}<div><label for="legislature">Legislature</label><select id="legislature" name="legislature"><option value="">All</option>{% for l in legislatures %}<option value="{{ l }}"{% if l == legislature %} selected{% endif %}>{{ l }}</option>{% endfor %}</select></div>{% endif %}
+  <div><label for="compared"><input type="checkbox" id="compared" name="compared" value="1"{% if compared_only %} checked{% endif %}> Only with text compared</label></div>
+  <button type="submit">Show</button>
+</form>
+<p role="status">{% if filtered %}{{ found }} of {{ total }} dossier{{ total|pluralize }} match. <a href="{% url 'index' %}">Show all</a>{% else %}{{ total }} dossier{{ total|pluralize }}, newest first.{% endif %}{% if page.paginator.num_pages > 1 %} Page {{ page.number }} of {{ page.paginator.num_pages }}.{% endif %}</p>
+<ul class="plain dossiers">
+{% for d in page %}<li><a href="{% url 'dossier' d.code %}">{{ d.code }}</a> <span lang="nl">{{ d.title }}</span>{% if d.compared %} <span class="tag">text compared</span>{% endif %}{% if d.submitted_on %} <span class="small">· submitted <time datetime="{{ d.submitted_on|date:'Y-m-d' }}">{{ d.submitted_on|date:"j M Y" }}</time></span>{% endif %}</li>{% empty %}<li>{% if filtered %}No dossier matches.{% else %}No dossier has been imported yet.{% endif %}</li>{% endfor %}
 </ul>
+{% if page.paginator.num_pages > 1 %}<nav class="pages" aria-label="Pages of the list">
+  {% if page.has_previous %}<a href="?{% if keep %}{{ keep }}&amp;{% endif %}page={{ page.previous_page_number }}" rel="prev">Previous page</a>{% endif %}
+  <span>Page {{ page.number }} of {{ page.paginator.num_pages }}</span>
+  {% if page.has_next %}<a href="?{% if keep %}{{ keep }}&amp;{% endif %}page={{ page.next_page_number }}" rel="next">Next page</a>{% endif %}
+</nav>{% endif %}
 {% endblock %}

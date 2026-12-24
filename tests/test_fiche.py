@@ -7,6 +7,10 @@ from sources.fiche import FicheParseError, parse_fiche
 
 from .fiche_builder import author_row_b, fiche, sub_doc
 
+
+def RAW(raw: bytes):
+    return parse_fiche(raw, base_url="https://www.dekamer.be/flwb/html/55/N/55K9999.html", encoding="iso-8859-1")
+
 BASE = "https://www.dekamer.be/flwb/html/55/N/55K9999.html"
 INBOX = Path(__file__).resolve().parent.parent / "var" / "inbox"
 
@@ -113,6 +117,20 @@ class SyntheticFicheTests(SimpleTestCase):
         bad = sub_doc("002", "VERSLAG", "04/04/2024", "04/04/2024", dossier="1111")
         with self.assertRaisesMessage(FicheParseError, "does not belong"):
             self.parse(subdocs=[bad])
+
+    def test_main_document_printed_as_not_available_has_no_link(self):
+        import re
+
+        page = fiche(subdocs=[]).decode("iso-8859-1")
+        without = re.sub(r'<a href="/FLWB/PDF/55/9999/55K9999001\.pdf"><img[^>]*></a>&nbsp; <a href="[^"]*">55K9999001</a>\s*&nbsp;&nbsp;173 Kb',
+                         "55K9999001 <i><small>(niet beschikbaar)</small></i>", page)
+        self.assertNotEqual(page, without)
+        (doc,) = [d for d in RAW(without.encode("iso-8859-1")).documents if d.is_main and d.body == "K"]
+        self.assertEqual((doc.code_raw, doc.pdf_url, doc.size_kb, doc.type_label), ("55K9999001", "", None, "OVERGEZONDEN ONTWERP"))
+        self.assertIn("(niet beschikbaar)", doc.notes)
+        unlinked = without.replace("(niet beschikbaar)", "")
+        with self.assertRaises(FicheParseError):  # no link and no printed reason is still refused
+            RAW(unlinked.encode("iso-8859-1"))
 
     def test_duplicate_document(self):
         s = sub_doc("002", "VERSLAG", "04/04/2024", "04/04/2024")

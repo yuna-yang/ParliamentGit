@@ -93,8 +93,12 @@ class FetchTests(SimpleTestCase):
             fetch("https://127.0.0.1:notaport/x", self.policy())
 
     def test_http_error_is_reported(self):
-        with self.assertRaisesMessage(FetchError, "404"):
+        with self.assertRaisesMessage(FetchError, "404") as raised:
             fetch(self.url("/missing"), self.policy())
+        self.assertEqual(raised.exception.status, 404)  # callers tell "no such page" from trouble by this
+        with self.assertRaises(FetchError) as refused:
+            fetch("http://127.0.0.1:1/nothing-listens-here", self.policy())
+        self.assertIsNone(refused.exception.status)
 
     def test_spacing_between_requests_to_same_site(self):
         slept, t = [], [0.0]
