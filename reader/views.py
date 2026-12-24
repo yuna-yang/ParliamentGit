@@ -94,3 +94,36 @@ def document_text(request, code: str, number: str):
         "dossier": dossier, "doc": doc, "text": text, "pages": pages,
         "pdf_href": doc.pdf_url if is_safe_link(doc.pdf_url) else "",
     })
+
+
+def amendment_cards(dossier: Dossier) -> list[dict]:
+    from legislation.models import Amendment
+    from legislation.pdftext import flow
+
+    cards = []
+    for am in (Amendment.objects.filter(document__dossier=dossier)
+               .select_related("document").prefetch_related("parts", "sponsors__listed_author")):
+        sides = {}
+        for lang in ("fr", "nl"):
+            parts = [p for p in am.parts.all() if p.language == lang]
+            sides[lang] = {role: [{"text": flow(p.text), "anchor": p.anchor} for p in parts if p.role == role]
+                           for role in ("target", "instruction", "proposed", "justification")}
+        cards.append({
+            "am": am, "doc": am.document, "sides": [("fr", "French", sides["fr"]), ("nl", "Dutch", sides["nl"])],
+            "sponsors": list(am.sponsors.all()),
+            "withdrawn": " / ".join(x for x in (am.withdrawn_printed_fr, am.withdrawn_printed_nl) if x),
+        })
+    return cards
+
+
+def amendments(request, code: str):
+    dossier = get_dossier(code)
+    sheets = [d for d in dossier.documents.filter(body=dossier.chamber).select_related("text")
+              if d.type_label.upper().startswith("AMENDEMENT")]
+    return render(request, "reader/amendments.html", {
+        "dossier": dossier, "cards": amendment_cards(dossier),
+        "unread": [d for d in sheets if not hasattr(d, "text")],
+        "unparsed": [d for d in sheets if hasattr(d, "text") and not d.amendments.exists()],
+        "sheets": sheets,
+        "open_reviews": dossier.review_items.filter(status="open", kind__startswith="amendment").count(),
+    })

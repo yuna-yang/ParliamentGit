@@ -1,0 +1,30 @@
+## ADDED Requirements
+
+### Requirement: Unsettled points become review items
+When import cannot settle a point, it SHALL open a review item identified by dossier, kind and key, with a message a person can act on. Re-import SHALL refresh the item rather than duplicate it, SHALL NOT change an item an editor resolved or dismissed, and SHALL mark an open item as gone when the point no longer arises. Review items SHALL NOT be deleted by import.
+
+#### Scenario: Editor's decision survives
+- **WHEN** an editor dismisses an item and the case is imported again with the same sources
+- **THEN** the item stays dismissed
+
+#### Scenario: Issue disappears
+- **WHEN** a later import no longer raises an open item
+- **THEN** the item is marked as gone and kept
+
+### Requirement: Review desk
+The system SHALL provide a login-protected desk where an editor resolves or dismisses review items, a note being required. Source snapshots and imported records SHALL be read-only there.
+
+#### Scenario: Not logged in
+- **WHEN** an anonymous visitor opens the desk
+- **THEN** they are sent to the login page
+
+#### Scenario: Evidence cannot be edited
+- **WHEN** a logged-in editor tries to add or delete a source snapshot at the desk
+- **THEN** the request is refused
+
+### Requirement: Readers are told about open points
+A reader page that shows records with open review items SHALL say that points await an editor.
+
+#### Scenario: Unmatched sponsor
+- **WHEN** an amendment has an open review item
+- **THEN** the amendments page says how many points wait for an editor

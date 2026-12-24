@@ -155,3 +155,28 @@ class StageEvent(models.Model):
     class Meta:
         ordering = ["dossier_id", "position"]
         constraints = [models.UniqueConstraint(fields=["dossier", "position"], name="uniq_stage_event_position")]
+
+
+class ReviewItem(models.Model):
+    """Something the software could not settle and an editor must look at. Never deleted by an import."""
+
+    STATUS = [("open", "open"), ("resolved", "resolved by an editor"), ("dismissed", "dismissed by an editor"),
+              ("gone", "no longer raised by the import")]
+
+    dossier = models.ForeignKey(Dossier, on_delete=models.CASCADE, related_name="review_items")
+    kind = models.CharField(max_length=40)
+    key = models.CharField(max_length=120, help_text="Stable identity of the issue within the dossier")
+    message = models.TextField()
+    detail = models.JSONField(default=dict)
+    status = models.CharField(max_length=10, choices=STATUS, default="open")
+    note = models.TextField(blank=True, default="", help_text="The editor's reasoning")
+    first_seen = models.DateTimeField()
+    last_seen = models.DateTimeField()
+    last_run = models.ForeignKey(ImportRun, on_delete=models.PROTECT, related_name="+")
+
+    class Meta:
+        ordering = ["dossier_id", "status", "kind", "key"]
+        constraints = [models.UniqueConstraint(fields=["dossier", "kind", "key"], name="uniq_review_item")]
+
+    def __str__(self) -> str:
+        return f"{self.dossier} {self.kind} {self.key}"

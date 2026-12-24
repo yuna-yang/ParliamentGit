@@ -39,6 +39,7 @@ class Context:
     run: ImportRun
     result: ImportResult
     dossier: Dossier | None = None
+    raised: set = field(default_factory=set)  # (kind, key) of review items raised in this run
 
 
 @dataclass
@@ -115,6 +116,12 @@ def import_case(manifest: CaseManifest, *, offline: bool, policy: FetchPolicy | 
             HANDLERS[spec.kind].apply(item, spec, snapshot, ctx)
         for hook in POST_APPLY:
             hook(ctx)
+        from .review import close_stale
+
+        close_stale(ctx)
+        open_items = ctx.dossier.review_items.filter(status="open").count()
+        if open_items:
+            result.messages.append(f"{open_items} item(s) need an editor's review (see /review/)")
     return result
 
 

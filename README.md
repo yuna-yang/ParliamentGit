@@ -6,10 +6,12 @@ Belgium-or-Denmark decision and the work-item table: `docs/DEVELOPMENT-PLAN.md`.
 
 ## Status
 
-Built so far (see the table in the plan): the evidence foundation, its hardening, and document text. The
+Built so far (see the table in the plan): the evidence foundation, its hardening, document text, and
+amendments with an editor's review desk (`/review/`, create a login with `manage.py createsuperuser`). The
 application imports a Chamber dossier page and the PDFs of its documents into immutable snapshots and records,
 reads the PDF text into language columns with citable anchors, checks a case against expectations declared by
-an editor, and serves an overview page per dossier and a text page per document.
+an editor, reads each amendment on an amendment sheet into its own record, and serves an overview page per
+dossier, a text page per document and an amendments page.
 
 ## Run it (Windows, uv)
 
@@ -59,3 +61,8 @@ deployment checks pass in public mode.
 001 page 3, German columns) and the five passages pinned in the manifest are found on the stated page and in
 the stated language. Three blocks of the amendment sheet stay "language not determined" (two signature lines
 and a print number), as intended.
+
+2026-12-24, work item 4: 83 tests pass; on the saved amendment sheet 55K3719004, amendment 1 (Van Quickenborne,
+printed "(retiré)" / "(ingetrokken)") and amendment 2 (Loones) are read with target, instruction, proposed text
+and justification in both languages, both sponsors link to the authors listed on the dossier page, and no
+review item is raised. The review desk was exercised only through tests, not in a browser.

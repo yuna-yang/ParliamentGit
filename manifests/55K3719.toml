@@ -109,3 +109,19 @@ document = "005"
 page = 2
 language = "nl"
 contains = "(DOC 55 3719/001, blz. 3)"
+
+[[expect.amendment]]
+document = "004"
+number = 1
+sponsor = "Van Quickenborne"
+withdrawn = true
+target_nl = "Enig artikel"
+proposed_nl_contains = "Dit lid valt niet onder toezicht van het Grondwettelijk Hof"
+
+[[expect.amendment]]
+document = "004"
+number = 2
+sponsor = "Loones"
+withdrawn = false
+target_nl = "Enig artikel"
+proposed_fr_contains = "sans justification raisonnable"

@@ -74,3 +74,95 @@ def check_text(manifest, dossier) -> tuple[int, list[str]]:
 
 
 checks.CHECKS.append(check_text)
+
+
+# ---------------------------------------------------------------- amendments on amendment sheets
+
+from sources.importer import POST_APPLY  # noqa: E402
+from sources.review import raise_item  # noqa: E402
+
+from .amendments import PARSER_VERSION as AMENDMENT_PARSER, parse_amendments, sponsor_names  # noqa: E402
+from .models import Amendment, AmendmentPart, AmendmentSponsor  # noqa: E402
+
+AMENDMENT_TYPE_PREFIXES = ("AMENDEMENT",)  # type label on the dossier page, as printed (Dutch page)
+
+
+def _family_name(listed: str) -> str:
+    """The dossier page prints authors as 'Given, Family'."""
+    return listed.split(",", 1)[1].strip() if "," in listed else listed.strip()
+
+
+def build_amendments(ctx: Context) -> None:
+    dossier = ctx.dossier
+    for doc in dossier.documents.filter(body=dossier.chamber).select_related("text").prefetch_related("authors"):
+        if not doc.type_label.upper().startswith(AMENDMENT_TYPE_PREFIXES):
+            continue
+        doc.amendments.all().delete()
+        if not hasattr(doc, "text"):
+            continue  # the sheet's PDF is not part of this case; nothing to read
+        recs, issues = parse_amendments(list(doc.text.blocks.all()))
+        if not recs:
+            raise_item(ctx, "amendment-sheet", f"{doc.code_raw}-none", f"{doc.code_raw} is listed as an amendment sheet but no amendment heading was found in its text")
+        for issue in issues:
+            raise_item(ctx, "amendment-sheet", f"{doc.code_raw}-{issue.key}", f"{doc.code_raw}: {issue.message}", anchor=issue.anchor)
+        authors = list(doc.authors.all())
+        for rec in recs:
+            am = Amendment.objects.create(
+                document=doc, number=rec.number,
+                sponsor_printed_fr=rec.sponsors_printed.get("fr", ""), sponsor_printed_nl=rec.sponsors_printed.get("nl", ""),
+                withdrawn_printed_fr=rec.withdrawn_printed.get("fr", ""), withdrawn_printed_nl=rec.withdrawn_printed.get("nl", ""),
+                signatures=[{"text": t, "anchor": a} for t, a in rec.signatures], parser_version=AMENDMENT_PARSER,
+            )
+            AmendmentPart.objects.bulk_create(
+                AmendmentPart(amendment=am, order=i, language=p.language, role=p.role, text=p.text, anchor=p.anchor)
+                for i, p in enumerate(rec.parts))
+            fr, nl = sponsor_names(rec.sponsors_printed.get("fr", "")), sponsor_names(rec.sponsors_printed.get("nl", ""))
+            if fr and nl and [n.casefold() for n in fr] != [n.casefold() for n in nl]:
+                raise_item(ctx, "amendment-sponsor", f"{doc.code_raw}-{rec.number}-languages",
+                           f"{doc.code_raw} amendment {rec.number}: the French and Dutch headings name different sponsors ({fr} / {nl})")
+            for pos, name in enumerate(nl or fr):
+                # Exact family-name match within the authors listed for this very sheet; anything else goes to an editor.
+                matches = [a for a in authors if _family_name(a.name_raw).casefold() == name.casefold()]
+                AmendmentSponsor.objects.create(amendment=am, position=pos, name_printed=name,
+                                                listed_author=matches[0] if len(matches) == 1 else None)
+                if len(matches) != 1:
+                    raise_item(ctx, "amendment-sponsor", f"{doc.code_raw}-{rec.number}-{pos}",
+                               f"{doc.code_raw} amendment {rec.number}: sponsor {name!r} matches {len(matches)} of the authors listed for the sheet",
+                               listed=[a.name_raw for a in authors])
+
+
+POST_APPLY.append(build_amendments)
+register_expect_keys(amendment=list)
+_AM_KEYS = {"document", "number", "sponsor", "withdrawn", "target_nl", "proposed_nl_contains", "proposed_fr_contains"}
+
+
+def check_amendments(manifest, dossier) -> tuple[int, list[str]]:
+    problems, n = [], 0
+    for i, item in enumerate(manifest.expect.get("amendment", [])):
+        where = f"expect.amendment[{i}]"
+        if not isinstance(item, dict) or set(item) - _AM_KEYS or not {"document", "number"} <= set(item):
+            raise ManifestError(f"{where}: needs 'document' and 'number'; optional {sorted(_AM_KEYS - {'document', 'number'})}")
+        n += 1
+        am = Amendment.objects.filter(document__dossier=dossier, document__body=dossier.chamber,
+                                      document__number=item["document"], number=item["number"]).first()
+        label = f"document {item['document']} amendment {item['number']}"
+        if am is None:
+            problems.append(f"{where}: {label} not found")
+            continue
+        if "sponsor" in item and item["sponsor"].casefold() not in [s.name_printed.casefold() for s in am.sponsors.all()]:
+            problems.append(f"{where}: {label} sponsor {[s.name_printed for s in am.sponsors.all()]}, expected {item['sponsor']!r}")
+        if "withdrawn" in item and am.marked_withdrawn != item["withdrawn"]:
+            problems.append(f"{where}: {label} withdrawal marker printed: {am.marked_withdrawn}, expected {item['withdrawn']}")
+        texts = {(p.language, p.role): [] for p in am.parts.all()}
+        for p in am.parts.all():
+            texts[(p.language, p.role)].append(flow(p.text))
+        if "target_nl" in item and texts.get(("nl", "target"), [""])[0] != item["target_nl"]:
+            problems.append(f"{where}: {label} target {texts.get(('nl', 'target'))}, expected {item['target_nl']!r}")
+        for lang in ("nl", "fr"):
+            wanted = item.get(f"proposed_{lang}_contains")
+            if wanted and " ".join(wanted.split()) not in " ".join(texts.get((lang, "proposed"), [])):
+                problems.append(f"{where}: {label} proposed text ({lang}) does not contain {wanted[:50]!r}")
+    return n, problems
+
+
+checks.CHECKS.append(check_amendments)

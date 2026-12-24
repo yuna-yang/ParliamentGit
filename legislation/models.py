@@ -47,3 +47,56 @@ class TextBlock(models.Model):
         from .pdftext import flow
 
         return flow(self.text)
+
+
+class Amendment(models.Model):
+    """One numbered amendment printed on an amendment sheet. Everything is as printed; no outcome is stored here."""
+
+    document = models.ForeignKey(Document, on_delete=models.CASCADE, related_name="amendments")
+    number = models.PositiveIntegerField()
+    sponsor_printed_fr = models.TextField(blank=True, default="")
+    sponsor_printed_nl = models.TextField(blank=True, default="")
+    withdrawn_printed_fr = models.TextField(blank=True, default="", help_text="Marker in the heading, e.g. (retiré)")
+    withdrawn_printed_nl = models.TextField(blank=True, default="")
+    signatures = models.JSONField(default=list, help_text="[{text, anchor}] signature lines as printed")
+    parser_version = models.CharField(max_length=40)
+
+    class Meta:
+        ordering = ["document_id", "number"]
+        constraints = [models.UniqueConstraint(fields=["document", "number"], name="uniq_amendment_number")]
+
+    @property
+    def marked_withdrawn(self) -> bool:
+        return bool(self.withdrawn_printed_fr or self.withdrawn_printed_nl)
+
+    def __str__(self) -> str:
+        return f"{self.document} amendment {self.number}"
+
+
+class AmendmentPart(models.Model):
+    ROLES = [("heading", "heading"), ("target", "provision targeted"), ("instruction", "amending instruction"),
+             ("proposed", "proposed text"), ("justification", "justification")]
+
+    amendment = models.ForeignKey(Amendment, on_delete=models.CASCADE, related_name="parts")
+    order = models.PositiveIntegerField()
+    language = models.CharField(max_length=3)
+    role = models.CharField(max_length=14, choices=ROLES)
+    text = models.TextField()
+    anchor = models.CharField(max_length=20, help_text="Anchor of the text block this was read from")
+
+    class Meta:
+        ordering = ["amendment_id", "order"]
+        constraints = [models.UniqueConstraint(fields=["amendment", "order"], name="uniq_part_order")]
+
+
+class AmendmentSponsor(models.Model):
+    """A sponsor named in an amendment heading, linked to an author listed for the sheet when exactly one matches."""
+
+    amendment = models.ForeignKey(Amendment, on_delete=models.CASCADE, related_name="sponsors")
+    position = models.PositiveSmallIntegerField()
+    name_printed = models.TextField(help_text="Name as printed in the heading, without the title (M., de heer)")
+    listed_author = models.ForeignKey("sources.DocumentAuthor", null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
+
+    class Meta:
+        ordering = ["amendment_id", "position"]
+        constraints = [models.UniqueConstraint(fields=["amendment", "position"], name="uniq_sponsor_position")]
