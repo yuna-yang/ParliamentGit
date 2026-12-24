@@ -1,6 +1,12 @@
 .venv
 var
 .git
+.github
 __pycache__
 *.pyc
 .env
+docs
+tests
+openspec
+staticfiles
+*.md

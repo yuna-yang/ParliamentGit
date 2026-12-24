@@ -4,6 +4,8 @@
 
 Belgian federal legislation · English interface · Dutch and French evidence · Solo development
 
+> **Note added 24 December 2026 (after an independent review).** This file is the original product design and stays as written. Where the build differs, `docs/DEVELOPMENT-PLAN.md` section 3–4 is the current statement: the case manifest is TOML, PDF text is read with pdfplumber (PyMuPDF's AGPL licence would bind the whole project), there are four Django apps, the comparison panel works without React, the Official Gazette site is link-only because its robots file forbids automated fetching, and the milestones in §09 are replaced by the work-item table there.
+
 ## 01 / Product decision
 
 **Build a reader that lets someone select a passage and reconstruct the decisions behind it.** Start with two Belgian Chamber dossiers. One contains a proposal whose author voted against it. The other shows how three new paragraphs entered a bill in committee. These cases test whether the software can tell the difference between writing a proposal, arguing for it, voting on it and changing the law.

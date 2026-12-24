@@ -15,6 +15,12 @@ class DatabaseUrlTests(SimpleTestCase):
         cfg = parse_database_url("postgres://u:p%40ss@db:5433/pg", BASE)
         self.assertEqual((cfg["HOST"], cfg["PORT"], cfg["NAME"], cfg["USER"], cfg["PASSWORD"]), ("db", "5433", "pg", "u", "p@ss"))
 
+    def test_postgres_options_are_passed_or_refused_never_dropped(self):
+        cfg = parse_database_url("postgres://u@db/pg?sslmode=require", BASE)
+        self.assertEqual(cfg["OPTIONS"], {"sslmode": "require"})
+        with self.assertRaisesMessage(ImproperlyConfigured, "target_session_attrs"):
+            parse_database_url("postgres://u@db/pg?target_session_attrs=any", BASE)
+
     def test_sqlite_relative_and_memory(self):
         self.assertEqual(parse_database_url("sqlite:///x.db", BASE)["NAME"], str(BASE / "x.db"))
         self.assertEqual(parse_database_url("sqlite:///:memory:", BASE)["NAME"], ":memory:")
@@ -27,8 +33,19 @@ class DatabaseUrlTests(SimpleTestCase):
         with self.assertRaises(ImproperlyConfigured):
             parse_database_url("postgres://u@/", BASE)
 
+    def run_check(self, **env):
+        base = {"PATH": "", "SYSTEMROOT": "C:/Windows", "DJANGO_SECRET_KEY": "x", "DATABASE_URL": "sqlite:///:memory:"}
+        base.update(env)
+        base = {k: v for k, v in base.items() if v is not None}
+        return subprocess.run([sys.executable, "manage.py", "check"], cwd=BASE, env=base, capture_output=True, text=True)
+
     def test_application_refuses_to_start_without_database_url(self):
-        env = {"DJANGO_SECRET_KEY": "x", "PATH": "", "SYSTEMROOT": "C:/Windows"}
-        proc = subprocess.run([sys.executable, "manage.py", "check"], cwd=BASE, env=env, capture_output=True, text=True)
+        proc = self.run_check(DATABASE_URL=None)
         self.assertNotEqual(proc.returncode, 0)
         self.assertIn("DATABASE_URL", proc.stderr)
+
+    def test_public_mode_refuses_a_placeholder_secret(self):
+        proc = self.run_check(DJANGO_HTTPS="1", DJANGO_SECRET_KEY="change-me")
+        self.assertNotEqual(proc.returncode, 0)
+        self.assertIn("DJANGO_SECRET_KEY", proc.stderr)
+        self.assertEqual(self.run_check().returncode, 0)

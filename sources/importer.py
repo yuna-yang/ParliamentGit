@@ -1,8 +1,13 @@
-"""Import one case: retrieve (or read) each source, snapshot it immutably, parse it, upsert records atomically."""
+"""Import one case: obtain each source, snapshot it immutably, parse everything, then write all records in one transaction.
+
+Source kinds are handled by registered handlers (see `register`). A handler parses bytes into plain records (no database)
+and then applies them inside the shared transaction. Evidence (snapshots, archived bytes) is kept even when parsing
+fails; dossier records change only when every source of the case parsed.
+"""
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from pathlib import Path
+from typing import Callable
 
 from django.conf import settings
 from django.db import transaction
@@ -12,11 +17,11 @@ from . import archive
 from .fetch import FetchPolicy, fetch
 from .fiche import PARSER_VERSION, FicheParseError, detect_encoding, parse_fiche
 from .manifest import CaseManifest, SourceSpec
-from .models import Document, DocumentAuthor, Dossier, SourceSnapshot
+from .models import Document, DocumentAuthor, Dossier, ImportRun, SourceSnapshot, StageEvent
 
 
 class ImportErrorReport(RuntimeError):
-    """Import stopped for one source; nothing in the dossier tables was changed for it."""
+    """Import stopped; no dossier record was changed. The message names the source and the reason."""
 
 
 @dataclass
@@ -28,113 +33,148 @@ class ImportResult:
     messages: list[str] = field(default_factory=list)
 
 
-def _read_offline(spec: SourceSpec) -> tuple[bytes, str | None]:
-    if spec.file is None:
-        raise ImportErrorReport(f"{spec.url}: offline import needs a 'file' entry in the manifest source")
-    try:
-        size = spec.file.stat().st_size
-        if size > settings.SOURCE_FETCH_MAX_BYTES:
-            raise ImportErrorReport(f"{spec.file}: {size} bytes exceeds the limit of {settings.SOURCE_FETCH_MAX_BYTES}")
-        return spec.file.read_bytes(), None
-    except OSError as exc:
-        raise ImportErrorReport(f"cannot read {spec.file}: {exc}") from exc
+@dataclass
+class Context:
+    manifest: CaseManifest
+    run: ImportRun
+    result: ImportResult
+    dossier: Dossier | None = None
+
+
+@dataclass
+class Handler:
+    parser_version: str
+    parse: Callable  # (raw, spec, snapshot, manifest) -> parsed ; raises ImportErrorReport
+    apply: Callable  # (parsed, spec, snapshot, ctx) -> None ; runs inside the transaction
+    order: int = 50
+
+
+HANDLERS: dict[str, Handler] = {}
+POST_APPLY: list[Callable] = []  # (ctx) -> None, run inside the transaction after all sources (curated manifest tables)
+
+
+def register(kind: str, handler: Handler) -> None:
+    HANDLERS[kind] = handler
+
+
+def acquire(spec: SourceSpec, *, offline: bool, policy: FetchPolicy | None, result: ImportResult) -> tuple[SourceSnapshot, bytes]:
+    """Obtain the bytes of one source and return its snapshot (existing when the content is unchanged)."""
+    if offline:
+        if spec.file is None:
+            raise ImportErrorReport(f"{spec.url}: offline import needs a 'file' entry in the manifest source")
+        try:
+            size = spec.file.stat().st_size
+            if size > settings.SOURCE_FETCH_MAX_BYTES:
+                raise ImportErrorReport(f"{spec.file}: {size} bytes exceeds the limit of {settings.SOURCE_FETCH_MAX_BYTES}")
+            raw = spec.file.read_bytes()
+        except OSError as exc:
+            raise ImportErrorReport(f"cannot read {spec.file}: {exc}") from exc
+        charset, content_type, final_url, origin, when = None, "", "", "offline", spec.retrieved_at
+    else:
+        fetched = fetch(spec.url, policy)
+        raw, charset, content_type, final_url = fetched.body, fetched.charset, fetched.content_type, fetched.final_url
+        origin, when = "live", timezone.now()
+    if not raw:
+        raise ImportErrorReport(f"{spec.url}: empty source")
+    content_digest = archive.sha256_hex(archive.normalise(raw, spec.kind))
+    existing = SourceSnapshot.objects.filter(url=spec.url, content_sha256=content_digest).order_by("-retrieved_at", "-id").first()
+    if existing is not None:
+        result.snapshots_reused += 1
+        return existing, archive.load(existing.sha256)
+    digest = archive.sha256_hex(raw)
+    archive.store(raw)
+    snapshot = SourceSnapshot.objects.create(
+        url=spec.url, final_url=final_url, kind=spec.kind, sha256=digest, content_sha256=content_digest,
+        retrieved_at=when, content_type=content_type,
+        encoding=detect_encoding(raw, charset) if spec.kind != "pdf" else "",
+        byte_length=len(raw), origin=origin, rights_note=spec.rights_note,
+    )
+    result.snapshots_created += 1
+    return snapshot, raw
 
 
 def import_case(manifest: CaseManifest, *, offline: bool, policy: FetchPolicy | None = None) -> ImportResult:
     result = ImportResult(code=manifest.code)
     if not offline:
         policy = policy or FetchPolicy.from_settings()  # one policy per run so request spacing holds across sources
-    for spec in manifest.sources:
-        _import_source(manifest, spec, offline=offline, policy=policy, result=result)
+    specs = sorted(manifest.sources, key=lambda s: HANDLERS[s.kind].order if s.kind in HANDLERS else 99)
+    for spec in specs:
+        if spec.kind not in HANDLERS:
+            raise ImportErrorReport(f"{spec.url}: no handler installed for source kind {spec.kind!r}")
+    parsed = []
+    for spec in specs:
+        snapshot, raw = acquire(spec, offline=offline, policy=policy, result=result)
+        parsed.append((spec, snapshot, HANDLERS[spec.kind].parse(raw, spec, snapshot, manifest)))
+    with transaction.atomic():
+        run = ImportRun.objects.create(
+            case_code=manifest.code, started_at=timezone.now(), origin="offline" if offline else "live",
+            parser_versions={s.kind: HANDLERS[s.kind].parser_version for s in specs},
+        )
+        ctx = Context(manifest=manifest, run=run, result=result)
+        for spec, snapshot, item in parsed:
+            HANDLERS[spec.kind].apply(item, spec, snapshot, ctx)
+        for hook in POST_APPLY:
+            hook(ctx)
     return result
 
 
-def _import_source(manifest, spec, *, offline, policy, result) -> None:
-    if offline:
-        raw, charset = _read_offline(spec)
-        content_type, origin = "text/html", "offline"
-    else:
-        fetched = fetch(spec.url, policy)
-        raw, charset, content_type, origin = fetched.body, fetched.charset, fetched.content_type, "live"
-    encoding = detect_encoding(raw, charset)
-    digest = archive.sha256_hex(raw)
-    archive.store(raw)
+# ---------------------------------------------------------------- dossier page handler
 
-    snapshot, created = SourceSnapshot.objects.get_or_create(
-        url=spec.url,
-        sha256=digest,
-        defaults=dict(
-            retrieved_at=timezone.now(),
-            content_type=content_type,
-            encoding=encoding,
-            byte_length=len(raw),
-            parser_version=PARSER_VERSION,
-            origin=origin,
-        ),
-    )
-    result.snapshots_created += int(created)
-    result.snapshots_reused += int(not created)
 
+def _parse_fiche(raw, spec, snapshot, manifest):
     try:
-        rec = parse_fiche(raw, base_url=spec.url, encoding=encoding)
+        rec = parse_fiche(raw, base_url=spec.url, encoding=snapshot.encoding or "iso-8859-1")
     except FicheParseError as exc:
-        raise ImportErrorReport(f"{spec.url} (snapshot {digest[:12]} kept as evidence): {exc}") from exc
-
+        raise ImportErrorReport(f"{spec.url} (snapshot {snapshot.sha256[:12]} kept as evidence): {exc}") from exc
     if (rec.legislature, rec.chamber, rec.number) != (manifest.legislature, manifest.chamber, manifest.number):
         raise ImportErrorReport(
             f"{spec.url}: page is dossier {rec.legislature}{rec.chamber}{rec.number} but the manifest says {manifest.code}"
         )
+    return rec
 
-    with transaction.atomic():
-        dossier, _ = Dossier.objects.update_or_create(
-            jurisdiction=manifest.jurisdiction,
-            chamber=rec.chamber,
-            legislature=rec.legislature,
-            number=rec.number,
+
+def _apply_fiche(rec, spec, snapshot, ctx: Context) -> None:
+    manifest = ctx.manifest
+    dossier, _ = Dossier.objects.update_or_create(
+        jurisdiction=manifest.jurisdiction, chamber=rec.chamber, legislature=rec.legislature, number=rec.number,
+        defaults=dict(
+            title=rec.title, submitted_on=rec.submitted_on, chamber_vote_on=rec.chamber_vote_on,
+            senate_vote_on=rec.senate_vote_on, law_dated_on=rec.law_dated_on,
+            gazette_published_on=rec.gazette_published_on, gazette_number=rec.gazette_number,
+            status_labels=rec.status_labels, extra=rec.extra, latest_snapshot=snapshot, last_run=ctx.run,
+        ),
+    )
+    ctx.dossier = dossier
+    keep = set()
+    for d in rec.documents:
+        doc, _ = Document.objects.update_or_create(
+            dossier=dossier, code_raw=d.code_raw,
             defaults=dict(
-                title=rec.title,
-                submitted_on=rec.submitted_on,
-                chamber_vote_on=rec.chamber_vote_on,
-                senate_vote_on=rec.senate_vote_on,
-                law_dated_on=rec.law_dated_on,
-                gazette_published_on=rec.gazette_published_on,
-                gazette_number=rec.gazette_number,
-                status_labels=rec.status_labels,
-                extra=rec.extra,
-                latest_snapshot=snapshot,
+                body=d.body, number=d.number, is_main=d.is_main, type_label=d.type_label, filed_on=d.filed_on,
+                distributed_on=d.distributed_on, size_kb=d.size_kb, pdf_url=d.pdf_url, notes=d.notes, extra=d.extra,
+                snapshot=snapshot,
             ),
         )
-        keep = set()
-        for d in rec.documents:
-            doc, _ = Document.objects.update_or_create(
-                dossier=dossier,
-                body=d.body,
-                number=d.number,
-                defaults=dict(
-                    type_label=d.type_label,
-                    filed_on=d.filed_on,
-                    distributed_on=d.distributed_on,
-                    size_kb=d.size_kb,
-                    pdf_url=d.pdf_url,
-                    notes=d.notes,
-                    extra=d.extra,
-                    snapshot=snapshot,
-                ),
-            )
-            keep.add(doc.pk)
-            doc.authors.all().delete()
-            DocumentAuthor.objects.bulk_create(
-                DocumentAuthor(
-                    document=doc,
-                    position=i,
-                    name_raw=a.name_raw,
-                    party_raw=a.party_raw,
-                    role_raw=a.role_raw,
-                    member_key=a.member_key,
-                )
-                for i, a in enumerate(d.authors)
-            )
-        removed = dossier.documents.exclude(pk__in=keep).delete()[0]
-        if removed:
-            result.messages.append(f"{removed} record(s) no longer listed on the page were removed from the current view (earlier snapshot still holds them)")
-    result.documents = len(rec.documents)
+        keep.add(doc.pk)
+        doc.authors.all().delete()
+        DocumentAuthor.objects.bulk_create(
+            DocumentAuthor(document=doc, position=i, printed=a.printed, name_raw=a.name_raw, party_raw=a.party_raw,
+                           role_raw=a.role_raw, member_key=a.member_key)
+            for i, a in enumerate(d.authors)
+        )
+    removed = dossier.documents.exclude(pk__in=keep).delete()[0]
+    if removed:
+        ctx.result.messages.append(
+            f"{removed} record(s) no longer listed on the dossier page were removed from the current view "
+            "(earlier snapshots still hold them)"
+        )
+    dossier.stage_events.all().delete()
+    StageEvent.objects.bulk_create(
+        StageEvent(dossier=dossier, position=i, stage_no=e.stage_no, stage_label=e.stage_label, organ=e.organ,
+                   on=e.on, label=e.label, snapshot=snapshot)
+        for i, e in enumerate(rec.events)
+    )
+    ctx.result.documents = len(rec.documents)
+
+
+register("dossier-fiche", Handler(parser_version=PARSER_VERSION, parse=_parse_fiche, apply=_apply_fiche, order=10))

@@ -1,7 +1,7 @@
-"""Builds synthetic Chamber-style fiche HTML (same table structure as the real page) for tests.
+"""Builds synthetic Chamber-style dossier pages (same table structure as the real page) for tests.
 
-Synthetic on purpose: the real page is a website, not an official act, so it is not committed. A separate test
-parses the real saved page when it is present under var/inbox/.
+Synthetic on purpose: the real page is a website, not an official act, so it is not committed. Tests marked
+"real page" run only when copies exist under var/inbox/.
 """
 from html import escape
 
@@ -15,10 +15,11 @@ def author_row_b(name, party, role="AUTEUR"):
     return f'<img src="/images/user_grey.jpg"> {escape(name)}&emsp;{escape(party)}&emsp;<small><i>({role})</i></small>&nbsp;'
 
 
-def sub_doc(num, kind, filed, dist, authors=(), dossier="9999", leg="55", note=None, size=50):
+def sub_doc(num, kind, filed, dist, authors=(), dossier="9999", leg="55", note=None, size=50, pdf=True):
+    link = (f'<a href="/FLWB/PDF/{leg}/{dossier}/{leg}K{dossier}{num}.pdf"><img src="/i.gif"></a>'
+            f' <a href="/FLWB/PDF/{leg}/{dossier}/{leg}K{dossier}{num}.pdf">{num}</a>') if pdf else num
     rows = [
-        f'<tr><td class="td0xs"><a href="/FLWB/PDF/{leg}/{dossier}/{leg}K{dossier}{num}.pdf"><img src="/i.gif"></a>'
-        f' <a href="/FLWB/PDF/{leg}/{dossier}/{leg}K{dossier}{num}.pdf">{num}</a> <small>&nbsp;[{size} Kb]</small></td>'
+        f'<tr><td class="td0xs">{link} <small>&nbsp;[{size} Kb]</small></td>'
         f'<td class="td0xs">{filed} <font color="#006600">{escape(kind)} </font></td></tr>',
         f'<tr><td class="td0xs1"> Datum ronddeling</td><td class="td0xs">{dist}</td></tr>',
     ]
@@ -31,8 +32,19 @@ def sub_doc(num, kind, filed, dist, authors=(), dossier="9999", leg="55", note=N
     return "\n".join(rows)
 
 
+SENATE = """<tr><td class="td1x" valign="top"><b>Document Senaat </b></td><td class="td0x">
+ <a href="//www.senate.be/www/?MIval=dossier&LEG=7&NR=481&LANG=nl"><img src="/i.gif"></a>&nbsp; <a href="//www.senate.be/www/?MIval=dossier&LEG=7&NR=481&LANG=nl">55S0481001</a>
+ <br>OVERGEZONDEN ONTWERP <br>Zittingsperiode : 55 &nbsp;-&nbsp; Zitting : 2022/2023-0 </td></tr>
+<tr><td class="td1x"><img src="/s.gif"> Indieningsdatum</td><td class="td0x">05/10/2023</td></tr>
+<tr><td class="td1x" valign="top"><img src="/s.gif"> Auteur(s)</td><td class="td0x">Sénat/Senaat (AUTEUR)<br></td></tr>"""
+
+LINKED = """<tr><td class="td1x" valign="top"><img src="/s.gif"> Gekoppeld(e)/verbonden document(en)</td>
+<td class="td0x">(GEKOPPELDE DOCUMENTEN)<br><a href="/FLWB/PDF/55/3333/55K3333001.pdf">55K3333001</a> (151 Kb)</td></tr>"""
+
+
 def fiche(code="55K9999", title="Test dossier about something", subdocs=None, voted="02/05/2024",
-          law="15/05/2024", gazette_no="110", dossier="9999", leg="55", with_title=True, extra_header=""):
+          law="15/05/2024", gazette_no="110", dossier="9999", leg="55", with_title=True, extra_header="",
+          main_authors="Sénat/Senaat (AUTEUR)<br>", after_main="", senate=False, linked=False, end=True):
     subdocs = subdocs if subdocs is not None else [
         sub_doc("002", "VERSLAG", "04/04/2024", "04/04/2024",
                 [author_row_b("Ann, Example", "cd&v"), author_row_a("Bea, Sample", "Ecolo-Groen", key="07108")]),
@@ -41,6 +53,7 @@ def fiche(code="55K9999", title="Test dossier about something", subdocs=None, vo
                 note="APRÈS RAPPORT / NA VERSLAG"),
     ]
     h4 = f"<h4><center>{title}</center></h4>" if with_title else ""
+    tail = ('<p><a href="showpage.cfm?x=chrono">Chronologisch overzicht van de vergaderingen</a></p>' if end else "")
     body = f"""<div id="Story"><h3><center>Parlementair Document {code}</center></h3>{h4}
 <table>
 <tr><td class="td0x"></td><td class="td0x"><A HREF="showpage.cfm?x=1">Volledige Fiche</A></td></tr>
@@ -55,13 +68,17 @@ def fiche(code="55K9999", title="Test dossier about something", subdocs=None, vo
  &nbsp;&nbsp;173 Kb<br>OVERGEZONDEN ONTWERP <br>Zittingsperiode : 55 &nbsp;-&nbsp; Zitting : 2023/2024-0 </td></tr>
 <tr><td class="td1x"><img src="/s.gif"> Indieningsdatum</td><td class="td0x">24/11/2023</td></tr>
 <tr><td class="td1x"><img src="/s.gif"> Datum ronddeling</td><td class="td0x">28/11/2023</td></tr>
-<tr><td class="td1x" valign="top"><img src="/s.gif"> Auteur(s)</td><td class="td0x">Sénat/Senaat (AUTEUR)<br></td></tr>
+<tr><td class="td1x" valign="top"><img src="/s.gif"> Auteur(s)</td><td class="td0x">{main_authors}</td></tr>
+{after_main}
 <tr><td class="td1x" valign="top"><img src="/s.gif"> Subdocumenten </td><td class="td0x"><table>
 {''.join(subdocs)}
 </table></td></tr>
+{LINKED if linked else ''}
+{SENATE if senate else ''}
 <tr><td class="td1x" valign="top"><b>1. COMMISSIE KAMER </b></td><td class="td0x">GRONDWET (OPENBAAR)<br></td></tr>
-<tr><td class="td1x"><img src="/s.gif"> Kalender</td><td class="td0x">13/12/2023 &nbsp; IN BESPREKING <br>
+<tr><td class="td1x"><img src="/s.gif"> Rapporteur</td><td class="td0x">Example, Ann cd&v<br></td></tr>
+<tr><td class="td1x"><img src="/s.gif"> Kalender</td><td class="td0x">13/12/2023 &nbsp; IN BESPREKING <br>20/03/2024 &nbsp; AANGENOMEN <br>
 <tr><td class="td1x"><b></b></td><td class="td0x"></td></tr>
 <tr><td class="td1x"><b>Eurovoc descriptoren</b></td><td class="td0x">ONE | TWO</td></tr>
-</table></div>"""
+</table>{tail}</div>"""
     return f'<html><head><meta http-equiv="Content-Type" content="text/html; charset=iso-8859-1"></head><body>{body}</body></html>'.encode("iso-8859-1", "replace")

@@ -1,8 +1,9 @@
 """Parser for the Belgian Chamber dossier fiche (Dutch layout), e.g. https://www.dekamer.be/flwb/html/55/N/55K3719.html.
 
 Pure: bytes in, dataclasses out. No Django, no network. Every value is kept as printed; absent optional values are
-None. Anything that makes the page unusable (no dossier code, no title, no documents, a malformed date) raises
-FicheParseError naming what is wrong, so layout drift is loud instead of silently producing an empty dossier.
+None or empty. Anything that makes the page unusable (no dossier code, no title, no documents, a malformed date, a page
+cut off before its end) raises FicheParseError naming what is wrong. Rows the parser does not understand are kept in
+`extra` under their printed label, never dropped.
 """
 from __future__ import annotations
 
@@ -14,16 +15,18 @@ from urllib.parse import urljoin
 
 from lxml import html as lxml_html
 
-PARSER_VERSION = "fiche-nl-0.1"
+PARSER_VERSION = "fiche-nl-0.2"
 DEFAULT_ENCODING = "iso-8859-1"  # dekamer.be serves this without a charset header (observed 2026-12-24)
+END_MARKER = "Chronologisch overzicht"  # last link of every fiche seen; its absence means a truncated page
 
 
 class FicheParseError(ValueError):
-    """The page does not look like a Chamber dossier fiche we can read."""
+    """The page does not look like a complete Chamber dossier fiche we can read."""
 
 
 @dataclass
 class AuthorRec:
+    printed: str  # the whole entry as printed
     name_raw: str
     party_raw: str = ""
     role_raw: str = ""
@@ -32,8 +35,10 @@ class AuthorRec:
 
 @dataclass
 class DocRec:
-    body: str  # "K" or "S"
+    body: str  # "K" (Chamber) or "S" (Senate)
     number: str  # as printed, "001"
+    code_raw: str  # full printed code, "55K3719001" / "55S0481001"
+    is_main: bool = False
     type_label: str = ""
     filed_on: date | None = None
     distributed_on: date | None = None
@@ -42,6 +47,15 @@ class DocRec:
     notes: list[str] = field(default_factory=list)
     extra: dict = field(default_factory=dict)
     authors: list[AuthorRec] = field(default_factory=list)
+
+
+@dataclass
+class StageEvent:
+    stage_no: str  # "1"
+    stage_label: str  # "COMMISSIE KAMER"
+    organ: str  # "GRONDWET EN INSTITUTIONELE VERNIEUWING (OPENBAAR)"
+    on: date
+    label: str  # "IN BESPREKING"
 
 
 @dataclass
@@ -59,15 +73,18 @@ class FicheRec:
     status_labels: list[str] = field(default_factory=list)
     extra: dict = field(default_factory=dict)
     documents: list[DocRec] = field(default_factory=list)
+    events: list[StageEvent] = field(default_factory=list)
 
 
 _DATE_RE = re.compile(r"^(\d{2})/(\d{2})/(\d{4})$")
 _DATE_PREFIX_RE = re.compile(r"^(\d{2}/\d{2}/\d{4})\b\s*(.*)$", re.S)
 _CODE_RE = re.compile(r"(\d{1,3})\s*([A-Z])\s*(\d{1,5})")
+_FULL_CODE_RE = re.compile(r"\b(\d{1,3})([KS])(\d{4})(\d{3})\b")
 _SIZE_RE = re.compile(r"(\d+)\s*Kb", re.I)
 _PDF_RE = re.compile(r"(\d{1,3})K(\d{4})(\d{3})\.pdf$", re.I)
 _ROLE_RE = re.compile(r"\(([^()]{2,30})\)\s*$")
-_MEMBER_RE = re.compile(r"[?&]key=(\d+)")
+_MEMBER_RE = re.compile(r"[?&]key=(\w+)")
+_STAGE_RE = re.compile(r"^(\d+)\.\s*(.+)$")
 
 _HEADER_DATES = {
     "Indieningsdatum": "submitted_on",
@@ -76,7 +93,6 @@ _HEADER_DATES = {
     "Datum wet": "law_dated_on",
     "Staatsblad datum": "gazette_published_on",
 }
-_TRAILING_EXTRA = ("Eurovoc-hoofddescriptor", "Eurovoc descriptoren", "Bevoegdheid", "Artikel Grondwet")
 
 
 def detect_encoding(raw: bytes, header_charset: str | None = None) -> str:
@@ -107,14 +123,10 @@ def _parse_date(text: str, what: str) -> date | None:
 def _fragments(cell) -> list:
     """Split a table cell on <br> into small element trees (one per printed line)."""
     inner = escape(cell.text or "") + "".join(lxml_html.tostring(ch, encoding="unicode") for ch in cell)
-    return [
-        lxml_html.fragment_fromstring(f"<div>{chunk}</div>")
-        for chunk in re.split(r"<br\s*/?>", inner, flags=re.I)
-    ]
+    return [lxml_html.fragment_fromstring(f"<div>{chunk}</div>") for chunk in re.split(r"</?br\s*/?>", inner, flags=re.I)]
 
 
 def _lines(cell) -> list[str]:
-    """Cell text split on <br>, normalised, empty lines dropped."""
     return [t for t in (_norm(f.text_content()) for f in _fragments(cell)) if t]
 
 
@@ -122,7 +134,8 @@ def _parse_authors(cell) -> list[AuthorRec]:
     authors: list[AuthorRec] = []
     for frag in _fragments(cell):
         raw_text = frag.text_content().replace("\xa0", " ")
-        if not _norm(raw_text):
+        printed = _norm(raw_text)
+        if not printed:
             continue
         link = frag.find(".//a")
         member_key = ""
@@ -130,20 +143,23 @@ def _parse_authors(cell) -> list[AuthorRec]:
             m = _MEMBER_RE.search(link.get("href", ""))
             member_key = m.group(1) if m else ""
         role = ""
-        rm = _ROLE_RE.search(_norm(raw_text))
+        rm = _ROLE_RE.search(printed)
         if rm:
             role = rm.group(1).strip()
             raw_text = raw_text[: raw_text.rfind("(")]
         if link is not None:
             name = _norm(link.text_content())
             party = _norm(raw_text).replace(name, "", 1).strip()
-        else:
+        elif "\u2003" in raw_text:
             parts = [_norm(p) for p in raw_text.split("\u2003") if _norm(p)]
             name = parts[0] if parts else ""
             party = parts[1] if len(parts) > 1 else ""
+        else:
+            # No profile link and no separator: name and party cannot be told apart. Keep the entry whole.
+            name, party = _norm(raw_text), ""
         if not name:
-            raise FicheParseError(f"author entry without a name: {_norm(raw_text)!r}")
-        authors.append(AuthorRec(name_raw=name, party_raw=party, role_raw=role, member_key=member_key))
+            raise FicheParseError(f"author entry without a name: {printed!r}")
+        authors.append(AuthorRec(printed=printed, name_raw=name, party_raw=party, role_raw=role, member_key=member_key))
     return authors
 
 
@@ -152,9 +168,10 @@ def _absolute(href: str, base_url: str) -> str:
     return "https://" + url[len("http://") :] if url.startswith("http://") else url
 
 
-def _check_pdf_belongs(pm: re.Match, rec: FicheRec, href: str) -> None:
-    if int(pm.group(1)) != rec.legislature or pm.group(2).lstrip("0") != rec.number:
-        raise FicheParseError(f"document link {href!r} belongs to another dossier than {rec.legislature}{rec.chamber}{rec.number}")
+def _put(extra: dict, label: str, value: str) -> None:
+    """Keep every printed value; a repeated label is joined, never overwritten."""
+    if value:
+        extra[label] = f"{extra[label]} | {value}" if label in extra else value
 
 
 def parse_fiche(raw: bytes, *, base_url: str, encoding: str = DEFAULT_ENCODING) -> FicheRec:
@@ -171,6 +188,8 @@ def parse_fiche(raw: bytes, *, base_url: str, encoding: str = DEFAULT_ENCODING) 
     if not story:
         raise FicheParseError("no <div id='Story'> container: not a Chamber dossier fiche (layout changed?)")
     story = story[0]
+    if END_MARKER not in text:
+        raise FicheParseError(f"page ends before the {END_MARKER!r} link: truncated download or layout change")
 
     h3 = story.xpath(".//h3")
     code = _CODE_RE.search(_norm(h3[0].text_content())) if h3 else None
@@ -184,17 +203,18 @@ def parse_fiche(raw: bytes, *, base_url: str, encoding: str = DEFAULT_ENCODING) 
     rec = FicheRec(
         legislature=int(code.group(1)), chamber=code.group(2), number=code.group(3).lstrip("0") or "0", title=title
     )
+    own_code = f"{rec.legislature}{rec.chamber}{rec.number.zfill(4)}"
 
-    mode = "header"  # header -> main_doc -> sub -> linked/main_doc (senate) -> procedure
-    current: DocRec | None = None
+    mode = "header"  # header -> main_doc <-> sub / linked -> stage
+    main: DocRec | None = None
     sub: DocRec | None = None
-    seen: set[tuple[str, str]] = set()
+    stage: tuple[str, str, str] | None = None
+    seen: set[str] = set()
 
     def add_doc(d: DocRec) -> None:
-        key = (d.body, d.number)
-        if key in seen:
-            raise FicheParseError(f"document {d.body}/{d.number} is listed twice")
-        seen.add(key)
+        if d.code_raw in seen:
+            raise FicheParseError(f"document {d.code_raw} is listed twice")
+        seen.add(d.code_raw)
         rec.documents.append(d)
 
     for tr in story.iter("tr"):
@@ -205,107 +225,134 @@ def parse_fiche(raw: bytes, *, base_url: str, encoding: str = DEFAULT_ENCODING) 
         cls0 = c0.get("class", "")
         label = _norm(c0.text_content())
         value = tds[1] if len(tds) > 1 else None
+        vtext = _norm(value.text_content()) if value is not None else ""
 
         # ---- nested sub-document table (classes td0xs / td0xs1) ----
-        if mode == "sub" and cls0.startswith("td0xs"):
-            link = c0.xpath(".//a[contains(@href,'.pdf')]")
-            if link and re.match(r"^\d{3}\b", label):
-                href = link[0].get("href", "")
-                pm = _PDF_RE.search(href)
-                if not pm:
-                    raise FicheParseError(f"sub-document link {href!r} does not look like a Chamber PDF")
-                _check_pdf_belongs(pm, rec, href)
-                sub = DocRec(body="K", number=pm.group(3), pdf_url=_absolute(href, base_url))
+        if cls0.startswith("td0xs"):
+            if mode != "sub" or main is None:
+                raise FicheParseError(f"sub-document row outside a 'Subdocumenten' block: {label!r}")
+            if re.match(r"^\d{3}\b", label):  # a new sub-document starts, with or without a PDF link
+                number = label[:3]
+                link = c0.xpath(".//a[@href]")
+                href = link[-1].get("href", "") if link else ""
+                if main.body == "K":
+                    pm = _PDF_RE.search(href)
+                    if href and not pm:
+                        raise FicheParseError(f"sub-document link {href!r} does not look like a Chamber PDF")
+                    if pm and (f"{int(pm.group(1))}K{pm.group(2)}" != own_code or pm.group(3) != number):
+                        raise FicheParseError(f"document link {href!r} does not belong to {own_code}/{number}")
+                sub = DocRec(
+                    body=main.body,
+                    number=number,
+                    code_raw=main.code_raw[:-3] + number,
+                    pdf_url=_absolute(href, base_url) if href else "",
+                )
                 sm = _SIZE_RE.search(label)
                 sub.size_kb = int(sm.group(1)) if sm else None
-                if value is not None:
-                    vt = _norm(value.text_content())
-                    dm = _DATE_PREFIX_RE.match(vt)
-                    if dm:
-                        sub.filed_on = _parse_date(dm.group(1), f"document {sub.number} date")
-                        sub.type_label = dm.group(2).strip()
-                    else:
-                        sub.type_label = vt
+                dm = _DATE_PREFIX_RE.match(vtext)
+                if dm:
+                    sub.filed_on = _parse_date(dm.group(1), f"document {sub.code_raw} date")
+                    sub.type_label = dm.group(2).strip()
+                else:
+                    sub.type_label = vtext
                 add_doc(sub)
-            elif sub is not None and label == "Datum ronddeling" and value is not None:
-                sub.distributed_on = _parse_date(value.text_content(), f"document {sub.number} distribution date")
-            elif sub is not None and label.startswith("Auteur") and value is not None:
+            elif not label and not vtext:
+                continue  # spacer row
+            elif sub is None:
+                raise FicheParseError(f"sub-document detail row before any sub-document: {label!r} {vtext!r}")
+            elif label == "Datum ronddeling":
+                sub.distributed_on = _parse_date(vtext, f"document {sub.code_raw} distribution date")
+            elif label.startswith("Auteur") or (not label and value is not None and value.xpath(".//img")):
                 sub.authors.extend(_parse_authors(value))
-            elif sub is not None and label == "" and value is not None:
-                vt = _norm(value.text_content())
-                if vt:
-                    if "(" in vt and ")" in vt and value.xpath(".//img") :
-                        sub.authors.extend(_parse_authors(value))
-                    else:
-                        sub.notes.append(vt)
+            elif not label:
+                sub.notes.append(vtext)
+            else:
+                _put(sub.extra, label, vtext)
             continue
 
-        # ---- top-level rows ----
-        if label.startswith("Document") and c0.xpath(".//b"):
+        # ---- a main document row ("Document Kamer" / "Document Senaat") ----
+        if label.startswith("Document") and c0.xpath(".//b") and label != "Document type":
             body = "S" if "Senaat" in label else "K" if "Kamer" in label else ""
             if not body or value is None:
                 raise FicheParseError(f"unrecognised document row {label!r}")
-            link = value.xpath(".//a[@href][last()]")
-            href = link[0].get("href", "") if link else ""
-            lines = _lines(value)
-            pm = _PDF_RE.search(href)
+            cm = _FULL_CODE_RE.search(vtext)
+            if not cm or cm.group(2) != body:
+                raise FicheParseError(f"{label!r} row without a printed document code: {vtext[:80]!r}")
+            link = value.xpath(".//a[@href]")
+            href = link[-1].get("href", "") if link else ""
             if body == "K":
-                if not pm:
-                    raise FicheParseError(f"main document link {href!r} does not look like a Chamber PDF")
-                _check_pdf_belongs(pm, rec, href)
-                number = pm.group(3)
-            else:
-                mm = re.search(r"(\d{3})\s*$", link[0].text_content().strip()) if link else None
-                number = mm.group(1) if mm else ""
-                if not number:
-                    raise FicheParseError("Senate document row without a document number")
-            current = DocRec(body=body, number=number, pdf_url=_absolute(href, base_url) if href else "")
+                pm = _PDF_RE.search(href)
+                if not pm or f"{int(pm.group(1))}K{pm.group(2)}" != own_code:
+                    raise FicheParseError(f"main document link {href!r} is not a PDF of {own_code}")
+            main = DocRec(
+                body=body, number=cm.group(4), code_raw=cm.group(0), is_main=True,
+                pdf_url=_absolute(href, base_url) if href else "",
+            )
+            sub = None
+            lines = _lines(value)
             sm = _SIZE_RE.search(" ".join(lines))
-            current.size_kb = int(sm.group(1)) if sm else None
+            main.size_kb = int(sm.group(1)) if sm else None
             for line in lines[1:]:  # line 0 is the link + size; then the type label; then the session line
                 if line.startswith("Zittingsperiode"):
-                    current.extra["session"] = line
-                elif not current.type_label:
-                    current.type_label = line
-            add_doc(current)
+                    main.extra["session"] = line
+                elif not main.type_label:
+                    main.type_label = line
+                else:
+                    main.notes.append(line)
+            add_doc(main)
             mode = "main_doc"
             continue
 
         if mode == "header":
             if label in _HEADER_DATES and value is not None:
-                setattr(rec, _HEADER_DATES[label], _parse_date(value.text_content(), label))
-            elif label == "Staatsblad nr." and value is not None:
-                rec.gazette_number = _norm(value.text_content())
+                setattr(rec, _HEADER_DATES[label], _parse_date(vtext, label))
+            elif label == "Staatsblad nr.":
+                rec.gazette_number = vtext
             elif label == "" and value is not None:
                 if not value.xpath(".//a"):  # the "Volledige Fiche" link row is navigation, not a status
                     rec.status_labels.extend(_lines(value))
             elif value is not None and label:
-                rec.extra[label] = " | ".join(_lines(value))
+                _put(rec.extra, label, " | ".join(_lines(value)))
             continue
 
         if label.startswith("Subdocumenten"):
-            mode = "sub"
+            mode, sub = "sub", None
             continue
         if label.startswith("Gekoppeld"):
-            mode = "linked"
+            links = [
+                {"code": _norm(a.text_content()), "url": _absolute(a.get("href", ""), base_url)}
+                for a in (value.xpath(".//a[@href]") if value is not None else [])
+                if _norm(a.text_content())
+            ]
+            rec.extra.setdefault("linked_documents", []).extend(links)
             continue
-        if re.match(r"^\d+\.", label):  # "1. COMMISSIE KAMER": procedure section, parsed in a later change
-            mode = "procedure"
+        sm = _STAGE_RE.match(label)
+        if sm and c0.xpath(".//b"):
+            stage = (sm.group(1), sm.group(2).strip(), vtext)
+            mode = "stage"
             continue
 
-        if mode == "main_doc" and current is not None and value is not None:
+        if mode == "stage":
+            if label == "Kalender" and value is not None and stage is not None:
+                for line in _lines(value):
+                    dm = _DATE_PREFIX_RE.match(line)
+                    if not dm:
+                        raise FicheParseError(f"calendar line without a date in stage {stage[0]}: {line!r}")
+                    rec.events.append(StageEvent(stage[0], stage[1], stage[2], _parse_date(dm.group(1), "calendar"), dm.group(2).strip()))
+            elif label and vtext:
+                key = f"{stage[0]}. {stage[1]} / {label}" if stage and label in ("Rapporteur", "Verslag", "Incident") else label
+                _put(rec.extra, key, " | ".join(_lines(value)))
+            continue
+
+        if mode in ("main_doc", "sub") and main is not None and value is not None and label:
             if label == "Indieningsdatum":
-                current.filed_on = _parse_date(value.text_content(), f"document {current.number} filing date")
+                main.filed_on = _parse_date(vtext, f"document {main.code_raw} filing date")
             elif label == "Datum ronddeling":
-                current.distributed_on = _parse_date(value.text_content(), f"document {current.number} distribution date")
+                main.distributed_on = _parse_date(vtext, f"document {main.code_raw} distribution date")
             elif label.startswith("Auteur"):
-                current.authors.extend(_parse_authors(value))
-            elif label in ("Document type", "Verzendingsdatum", "Einddatum", "Status"):
-                current.extra[label] = _norm(value.text_content())
-            continue
-
-        if mode in ("procedure", "main_doc", "sub", "linked") and label in _TRAILING_EXTRA and value is not None:
-            rec.extra[label] = _norm(value.text_content())
+                main.authors.extend(_parse_authors(value))
+            else:
+                _put(main.extra, label, vtext)
 
     if not rec.documents:
         raise FicheParseError("no documents found on the page (layout changed?)")

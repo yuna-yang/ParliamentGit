@@ -5,10 +5,10 @@ from django.test import SimpleTestCase
 
 from sources.fiche import FicheParseError, parse_fiche
 
-from .fiche_builder import author_row_a, author_row_b, fiche, sub_doc
+from .fiche_builder import author_row_b, fiche, sub_doc
 
 BASE = "https://www.dekamer.be/flwb/html/55/N/55K9999.html"
-REAL = Path(__file__).resolve().parent.parent / "var" / "inbox" / "55K3719.html"
+INBOX = Path(__file__).resolve().parent.parent / "var" / "inbox"
 
 
 class SyntheticFicheTests(SimpleTestCase):
@@ -26,17 +26,56 @@ class SyntheticFicheTests(SimpleTestCase):
 
     def test_documents_and_authors(self):
         r = self.parse()
-        kam = [d for d in r.documents if d.body == "K"]
-        self.assertEqual([d.number for d in kam], ["001", "002", "003"])
-        d1 = kam[0]
+        self.assertEqual([d.code_raw for d in r.documents], ["55K9999001", "55K9999002", "55K9999003"])
+        d1 = r.documents[0]
+        self.assertTrue(d1.is_main)
         self.assertEqual((d1.type_label, d1.size_kb, str(d1.filed_on)), ("OVERGEZONDEN ONTWERP", 173, "2023-11-24"))
         self.assertEqual(d1.pdf_url, "https://www.dekamer.be/FLWB/PDF/55/9999/55K9999001.pdf")
-        amend = kam[2]
+        amend = r.documents[2]
         self.assertEqual(amend.type_label, "AMENDEMENT")
         self.assertEqual(amend.notes, ["APRÈS RAPPORT / NA VERSLAG"])
         self.assertEqual([(a.name_raw, a.party_raw, a.role_raw, a.member_key) for a in amend.authors],
                          [("Cor, Tester", "Open Vld", "AUTEUR", "00972"), ("Dan, Mock", "N-VA", "AUTEUR", "")])
-        self.assertEqual(kam[1].authors[1].party_raw, "Ecolo-Groen")
+        self.assertEqual(r.documents[1].authors[1].party_raw, "Ecolo-Groen")
+
+    def test_author_without_link_or_separator_is_kept_whole(self):
+        r = self.parse(main_authors="Jan, Jansen cd&v (AUTEUR)<br>")
+        a = r.documents[0].authors[0]
+        self.assertEqual((a.name_raw, a.party_raw, a.role_raw), ("Jan, Jansen cd&v", "", "AUTEUR"))
+        self.assertEqual(a.printed, "Jan, Jansen cd&v (AUTEUR)")
+
+    def test_senate_document_keeps_its_printed_code_and_does_not_leak_rows(self):
+        r = self.parse(senate=True)
+        sen = r.documents[-1]
+        self.assertEqual((sen.body, sen.code_raw, sen.number, str(sen.filed_on)), ("S", "55S0481001", "001", "2023-10-05"))
+        self.assertTrue(sen.pdf_url.startswith("https://www.senate.be/"))
+        self.assertEqual(len(r.documents[2].authors), 2)  # Senate author row did not land on the last sub-document
+
+    def test_linked_documents_are_recorded(self):
+        r = self.parse(linked=True)
+        self.assertEqual(r.extra["linked_documents"][0]["code"], "55K3333001")
+
+    def test_sub_document_without_pdf_gets_its_own_rows(self):
+        subs = [sub_doc("002", "VERSLAG", "04/04/2024", "04/04/2024", [author_row_b("Ann, Example", "cd&v")]),
+                sub_doc("003", "ERRATUM", "05/04/2024", "06/04/2024", [author_row_b("Dan, Mock", "N-VA")], pdf=False)]
+        r = self.parse(subdocs=subs)
+        self.assertEqual([(d.number, d.pdf_url != "", str(d.distributed_on), len(d.authors)) for d in r.documents[1:]],
+                         [("002", True, "2024-04-04", 1), ("003", False, "2024-04-06", 1)])
+
+    def test_unknown_rows_are_kept_not_dropped(self):
+        r = self.parse(
+            extra_header='<tr><td class="td1x"> Nieuw veld</td><td class="td0x">a</td></tr><tr><td class="td1x"> Nieuw veld</td><td class="td0x">b</td></tr>',
+            after_main='<tr><td class="td1x"><img src="/s.gif"> Onbekend label</td><td class="td0x">waarde</td></tr>',
+        )
+        self.assertEqual(r.extra["Nieuw veld"], "a | b")
+        self.assertEqual(r.documents[0].extra["Onbekend label"], "waarde")
+        self.assertEqual(r.extra["Eurovoc descriptoren"], "ONE | TWO")
+        self.assertEqual(r.extra["1. COMMISSIE KAMER / Rapporteur"], "Example, Ann cd&v")
+
+    def test_procedure_calendar(self):
+        r = self.parse()
+        self.assertEqual([(e.stage_no, e.stage_label, str(e.on), e.label) for e in r.events],
+                         [("1", "COMMISSIE KAMER", "2023-12-13", "IN BESPREKING"), ("1", "COMMISSIE KAMER", "2024-03-20", "AANGENOMEN")])
 
     def test_unknown_type_label_preserved_as_printed(self):
         r = self.parse(subdocs=[sub_doc("002", "NOUVEAU TYPE INCONNU", "01/01/2024", "02/01/2024")])
@@ -47,6 +86,13 @@ class SyntheticFicheTests(SimpleTestCase):
         self.assertEqual(r.title, "<script>alert(1)</script> law")
 
     # ---- failure paths ----
+    def test_truncated_page_is_refused(self):
+        with self.assertRaisesMessage(FicheParseError, "truncated"):
+            self.parse(end=False)
+        whole = fiche()
+        with self.assertRaisesMessage(FicheParseError, "truncated"):
+            parse_fiche(whole[: whole.index(b"003.pdf")], base_url=BASE)
+
     def test_missing_title(self):
         with self.assertRaisesMessage(FicheParseError, "title"):
             self.parse(with_title=False)
@@ -65,7 +111,7 @@ class SyntheticFicheTests(SimpleTestCase):
 
     def test_pdf_link_of_another_dossier(self):
         bad = sub_doc("002", "VERSLAG", "04/04/2024", "04/04/2024", dossier="1111")
-        with self.assertRaisesMessage(FicheParseError, "another dossier"):
+        with self.assertRaisesMessage(FicheParseError, "does not belong"):
             self.parse(subdocs=[bad])
 
     def test_duplicate_document(self):
@@ -84,19 +130,28 @@ class SyntheticFicheTests(SimpleTestCase):
 
 
 class RealPageRegression(SimpleTestCase):
-    """Runs only when the real 55K3719 page was saved under var/inbox (not committed)."""
+    """Local only: runs when real pages were saved under var/inbox (they are not committed)."""
+
+    def real(self, code):
+        path = INBOX / f"{code}.html"
+        if not path.exists():
+            self.skipTest(f"real page {code} not present (local-only test)")
+        return parse_fiche(path.read_bytes(), base_url=f"https://www.dekamer.be/flwb/html/55/N/{code}.html")
 
     def test_real_55K3719(self):
-        if not REAL.exists():
-            self.skipTest("real page not present")
-        r = parse_fiche(REAL.read_bytes(), base_url="https://www.dekamer.be/flwb/html/55/N/55K3719.html")
-        self.assertEqual((r.legislature, r.chamber, r.number), (55, "K", "3719"))
+        r = self.real("55K3719")
         kam = {d.number: d for d in r.documents if d.body == "K"}
         self.assertEqual(sorted(kam), ["001", "002", "003", "004", "005"])
-        self.assertEqual(kam["004"].type_label, "AMENDEMENT")
-        self.assertEqual(kam["004"].filed_on, date(2024, 4, 25))
+        self.assertEqual((kam["004"].type_label, kam["004"].filed_on), ("AMENDEMENT", date(2024, 4, 25)))
         names = " ".join(a.name_raw for a in kam["004"].authors)
         self.assertIn("Van Quickenborne", names)
         self.assertIn("Loones", names)
-        self.assertEqual(r.chamber_vote_on, date(2024, 5, 2))
-        self.assertEqual(r.gazette_number, "110")
+        self.assertEqual((r.chamber_vote_on, r.gazette_number), (date(2024, 5, 2), "110"))
+        self.assertEqual([d.code_raw for d in r.documents if d.body == "S"], ["55S0481001"])
+        self.assertEqual(len(r.events), 10)
+
+    def test_real_55K3469(self):
+        r = self.real("55K3469")
+        self.assertEqual([d.number for d in r.documents], ["001", "002", "003", "004", "005"])
+        self.assertEqual(len(r.documents[1].authors), 7)
+        self.assertEqual(r.documents[0].authors[0].name_raw, "Gouvernement/Regering")

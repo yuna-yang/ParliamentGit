@@ -1,4 +1,6 @@
 # Case A of Who-Wrote-the-Law.md: animal welfare in Article 7bis of the Constitution.
+# Offline files are copies taken from the official site (kept in var/inbox/, not committed: official acts carry no
+# copyright, but the web pages themselves may not be redistributed).
 [case]
 jurisdiction = "BE"
 chamber = "K"
@@ -9,13 +11,11 @@ dossier = "3719"
 kind = "dossier-fiche"
 language = "nl"
 url = "https://www.dekamer.be/flwb/html/55/N/55K3719.html"
-# Offline import reads this file. It is the Chamber page as retrieved on 2026-12-24 (copy kept outside the repository
-# by default; put your copy here or pass another manifest). Official acts carry no copyright; the web page itself
-# may not be redistributed, so it is not committed.
 file = "../var/inbox/55K3719.html"
+retrieved_at = 2026-12-24T01:40:05Z
 
 [expect]
-document_count = 5
+chamber_document_count = 5
 
 [expect.dossier]
 gazette_number = "110"

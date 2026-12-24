@@ -1,14 +1,14 @@
 # Parliament Git
 
 Reconstructs how a bill changes through a parliament, with every statement tied to a source you can open.
-First jurisdiction: the Belgian federal Chamber. Product design: `Who-Wrote-the-Law.md`. Plan, evidence and the
-Belgium-vs-Denmark decision: `docs/DEVELOPMENT-PLAN.md`. Specs and change history: `openspec/`.
+First jurisdiction: the Belgian federal Chamber. Original product design: `Who-Wrote-the-Law.md`. Current plan, the
+Belgium-or-Denmark decision and the work-item table: `docs/DEVELOPMENT-PLAN.md`. Specifications: `openspec/specs/`.
 
 ## Status
 
-Work item 1 (`add-evidence-foundation`) is built and waiting for review. It imports a Chamber dossier page into
-immutable source snapshots and records, verifies a case against expectations, and serves a plain overview page.
-It does **not** yet read PDFs, votes, debates or compare texts (later items).
+Built so far (see the table in the plan): the evidence foundation and its hardening. The application imports a
+Chamber dossier page into immutable snapshots and records, checks a case against expectations declared by an
+editor, and serves an overview page per dossier.
 
 ## Run it (Windows, uv)
 
@@ -16,28 +16,40 @@ It does **not** yet read PDFs, votes, debates or compare texts (later items).
 uv sync
 $env:DJANGO_SECRET_KEY = "dev-only"; $env:DATABASE_URL = "sqlite:///var/dev.sqlite3"   # SQLite only for local trials
 uv run python manage.py migrate
-# Case A. The manifest reads var/inbox/55K3719.html (saved copy of the Chamber page; not committed).
+# The manifests read copies of the official pages from var/inbox/ (not committed; see "Source files").
 uv run python manage.py import_case 55K3719 --offline
 uv run python manage.py check_case 55K3719
-uv run python manage.py runserver        # then open http://localhost:8000/d/55K3719/
-uv run python manage.py test tests       # 48 tests
+uv run python manage.py runserver        # then open http://localhost:8000/
+uv run python manage.py test tests
 ```
 
-Live import (one polite request per page, 5 s spacing, allowlisted hosts only): `import_case 55K3719` without `--offline`.
+Live import (allowlisted Chamber hosts only, one request per 5 seconds): `import_case 55K3719` without `--offline`.
 Production uses PostgreSQL: `DATABASE_URL=postgres://user:pass@host:5432/name`. A missing or unsupported value stops
-startup; there is no fallback database.
+startup; there is no fallback database. For anything reachable from the internet set `DJANGO_HTTPS=1` and a long
+random `DJANGO_SECRET_KEY` (see `.env.example`).
 
-## Container and CI (not run on the authoring machine)
+## Source files
 
-`docker compose up --build` needs a `.env` copied from `.env.example`. `.github/workflows/ci.yml` runs migrations on a
-clean PostgreSQL, checks for schema drift and runs the offline tests. Neither has been executed yet.
+Official acts carry no copyright in Belgium, but the web pages are not redistributed here. `var/` is ignored by git.
+Each manifest in `manifests/` names the official URL of every source and the local copy under `var/inbox/` with the
+time it was taken. To rebuild `var/inbox/`, download each URL named in the manifest once, by hand or with a live import.
+
+## Container and CI (never run on the authoring machine)
+
+`docker compose up --build` needs a `.env` copied from `.env.example`. `docker compose run --rm import import_case
+55K3719 --offline` imports from `./var/inbox`. `.github/workflows/ci.yml` runs migrations on a clean PostgreSQL,
+checks for schema drift, runs the tests, runs Django's deployment checks, builds the image and starts the stack.
+None of this has been executed yet: Docker and PostgreSQL are not installed here and the repository has no remote.
 
 ## Layout
 
-`sources/` importer, manifest, bounded fetcher, snapshot archive, fiche parser, commands · `reader/` pages ·
-`manifests/` curated cases (TOML) · `tests/` · `docs/` · `openspec/` specs and changes.
+`sources/` manifest, bounded fetcher, snapshot archive, dossier-page parser, importer, commands ·
+`legislation/` document text and amendments · `proceedings/` plenary reports and votes · `reader/` pages ·
+`manifests/` curated cases (TOML) · `tests/` · `docs/` · `openspec/` specifications and change history.
 
-## Verified on 2026-12-24
+## Verified
 
-48 tests pass; the real 55K3719 page imports to 5 Chamber documents (+1 Senate transmission) and `check_case`
-passes; re-import creates no duplicates. Details and limits: `docs/DEVELOPMENT-PLAN.md` section 5.
+2026-12-24, work items 1–2: 64 tests pass on SQLite in memory; the saved official page of 55K3719 imports to
+5 Chamber documents and 1 Senate document with 10 calendar lines, `check_case` passes, and a second import reuses
+the snapshot; the saved page of 55K3469 parses (5 documents, 7 authors on the amendment sheet); Django's
+deployment checks pass in public mode.

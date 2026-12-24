@@ -1,0 +1,3 @@
+<nav class="tabs" aria-label="Views of this dossier">
+  <a href="{% url 'dossier' dossier.code %}"{% if current == "overview" %} aria-current="page"{% endif %}>Overview</a>
+</nav>

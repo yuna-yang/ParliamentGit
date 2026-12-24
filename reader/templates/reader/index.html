@@ -1,0 +1,8 @@
+{% extends "reader/base.html" %}
+{% block main %}
+<h1>Dossiers</h1>
+<p class="note">Each dossier below was imported from the official pages of the Belgian Chamber of Representatives. Coverage is a curated pilot, not the whole parliament.</p>
+<ul class="plain">
+{% for d in dossiers %}<li><a href="{% url 'dossier' d.code %}">{{ d.code }}</a> — <span lang="nl">{{ d.title }}</span></li>{% empty %}<li>No dossier has been imported yet.</li>{% endfor %}
+</ul>
+{% endblock %}

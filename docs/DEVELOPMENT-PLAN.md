@@ -57,49 +57,51 @@ Architecture references to copy: legislation.gov.uk (work / expression structure
 
 ---
 
-## 3. Architecture
+## 3. Architecture (revised 2026-12-24 after an independent review)
 
-One Django project, PostgreSQL, server-rendered pages first, HTMX for search/filters/evidence drawer, one React component for the comparison panel (as in `Who-Wrote-the-Law.md` §04). New in this plan:
+One Django project on PostgreSQL. Pages are rendered on the server; HTMX swaps fragments (comparison panel, evidence); one small React component is an optional enhancement of the comparison panel and the page works without it.
 
-- **Jurisdiction adapter boundary.** Everything country-specific (host allowlist, fiche/page parsers, vote parsers, label maps, legal-text source) lives in one adapter module per jurisdiction. Core models carry `jurisdiction` and `chamber`. Belgium is adapter #1 (`sources/fiche.py` today); Denmark would be #2.
-- **Evidence first.** Every stored fact points to an immutable source snapshot (digest, URL, parser version). The first work item builds exactly this and nothing more.
-- **Never infer.** Listed author ≠ support ≠ vote ≠ influence; proposal ≠ adoption ≠ publication. The reader page already enforces this wording and the OpenSpec specs make it a requirement.
-- **Fail loudly.** Layout drift, bad dates, another dossier's PDF link → parse error naming the problem; snapshot kept; no half-written rows.
+- **Apps.** `sources` (manifests, fetching, snapshots, dossier page), `legislation` (document text, amendments, project XML, comparison), `proceedings` (sittings, roll calls, decisions, members), `reader` (pages, API), plus Django admin as the editor's review desk under `/review/`.
+- **Evidence first.** Every stored fact points to an immutable snapshot of the exact bytes (raw digest, content digest, URL, who obtained it and when). Parser versions are recorded per import run.
+- **Never infer.** Listed author ≠ support ≠ vote ≠ influence; proposal ≠ adoption ≠ publication. Links between records that the sources do not state in a machine-readable way (which roll call decided which amendment) are made by an editor in the manifest, shown as such, and backed by a quoted passage.
+- **Fail loudly.** Layout drift, a truncated page, totals that do not add up, a name that matches two members → the import stops or a review item is opened; nothing is guessed.
+- **Source kinds plug in.** `sources.importer.register(kind, handler)`; each handler parses without the database and writes inside one transaction per case.
+- **Jurisdiction boundary.** Everything Belgian (hosts, page and report parsers, labels) sits in parser modules; core models carry `jurisdiction` and `chamber`. Denmark would be a second set of parsers.
 
-Stack fit: Python/Django/PostgreSQL/Docker/HTML-CSS are in use now. XML + XSLT arrive with work item 2 (project XML, lxml XSLT 1.0). HTMX and React arrive with items 5–6. Deviations from the earlier spec, all deliberate: manifest in TOML (stdlib, no dependency) instead of YAML; tests under `tests/` at the repository root; SQLite is allowed *only* for local test runs and requires an explicit setting.
+Deliberate deviations from `Who-Wrote-the-Law.md` (that file is the original design and is now historical where it differs): manifest in TOML (standard library) instead of YAML; `pdfplumber` (MIT licence) instead of PyMuPDF (AGPL, which would oblige this project to publish under AGPL); four apps instead of five; React is optional rather than required; SQLite only for local test runs. Tests live under `tests/`.
 
 ---
 
-## 4. Work items (each = one OpenSpec change = one pull request, reviewed before the next)
+## 4. Work items (each = one OpenSpec change = one commit on `main`)
 
-| # | OpenSpec change | Outcome you can see | Est. hours | State |
+Order revised after the review: the first item is hardened before anything is built on it, votes come after amendments (a vote must be linked to something), and the former "compare and permalinks" item is split.
+
+| # | OpenSpec change | Outcome you can see | Est. hours (one developer) | State |
 |---|---|---|---:|---|
-| 1 | `add-evidence-foundation` | Import a Chamber dossier page into immutable snapshots and records; `check_case` verifies expectations; overview page `/d/55K3719/`; CI and container definitions | 9–13 | **Built, awaiting your review** (48 tests pass) |
-| 2 | `add-plenary-votes` | Parse plenary roll calls (votes 071 and 072 of case A); sponsor of amendment 2 shown voting *no* then *abstaining*; withdrawal ≠ rejection; totals checked (0+99+27=126; 70+23+29=122) | 10–14 | Proposed (planning only) |
-| 3 | `add-pdf-text-and-xml` | Extract bill/amendment PDF text to project XML, bilingual columns, resolve "same text as /001" references; XSLT reader with stable paragraph IDs. **Starts with a measured spike on PDF extraction quality (not tested for either country yet).** | 13–18 | Not started |
-| 4 | `add-amendment-targets` | Link each amendment to the bill article it targets; adopted / rejected / withdrawn status | 8–12 | Not started |
-| 5 | `add-compare-and-permalinks` | Diff engine, releases, permalinks, HTMX evidence drawer, React compare panel, accessibility pass | 12–18 | Not started |
-| 6 | `add-case-b-committee-insertion` | Third use of the pipeline: 55K3469 (committee insertion, published law via Justel) — tests reuse on a new dossier | 9–14 | Not started |
-| 7 | `add-denmark-adapter` | Only after the Folketinget terms are read and PDF access is settled | 15–25 | Gated |
-| 8 | `add-release-and-deploy` | Usability test with 3 people, backup/restore test, deployment | 8–12 | Not started |
+| 1 | `add-evidence-foundation` | Import a Chamber dossier page into immutable snapshots; `check_case`; overview page | 9–13 | Done |
+| 2 | `harden-evidence-foundation` | Review fixes: truncated pages refused, nothing printed dropped, content digest, strict manifest, public-mode security, container smoke test in CI | 6–8 | Done |
+| 3 | `add-document-text` | PDF snapshots; per-page text in language columns; quotable anchors | 8–12 | Planned |
+| 4 | `add-amendments-and-review` | Each amendment as its own record (number, sponsor as printed, target, text, justification, withdrawn marker); review items for the editor | 10–14 | Planned |
+| 5 | `add-plenary-votes` | Roll calls with every member's ballot, totals cross-checked between the two places the report prints them; decisions linked to amendments by the editor with the quoted passage | 12–16 | Planned |
+| 6 | `add-xml-reader` | Project XML per document, schema-checked, rendered by XSLT; "same text as document 001" resolved | 10–14 | Planned |
+| 7 | `add-compare` | Word-level comparison of two text stages with insertions and deletions marked accessibly | 10–14 | Planned |
+| 8 | `add-releases-and-api` | Numbered releases with permanent links; read-only JSON | 6–9 | Planned |
+| 9 | `add-timeline-and-case-b` | One timeline per dossier from all sources; second dossier 55K3469 through the same pipeline | 8–12 | Planned |
+| 10 | `add-compare-island` | Optional React enhancement of the comparison panel; deployment notes | 6–10 | Planned |
+| – | `add-denmark-adapter` | Gated: the Folketing's terms are unread and its PDF host refuses scripts | 15–25 | Gated |
 
+Sum for the Belgian pilot (items 1–10): 85–122 hours. Dates: no cut date is planned.
 
-
-**Rule used for every item:** OpenSpec propose → apply → verify (`openspec validate`, tests, real-data check) → one reviewable diff → you review → merge on your word → next item. Item 1 is done up to the review step. The folder is not yet a git repository, so the "diff" is the working tree; the decision file asks how you want version control started.
+**Rule used for every item:** OpenSpec propose → apply → verify (`openspec validate`, tests, check against the saved official pages) → archive → commit. The owner approved building all items without a review stop between them (2026-12-24); nothing is pushed to a remote.
 
 ---
 
 ## 5. What was verified, and what was not
 
-Verified (item 1, run on this machine): 48 automated tests pass (parser, manifest, bounded fetcher against a local server, import idempotence, immutability, failure paths, reader page, escaping); the real 55K3719 dossier page (saved copy from 2026-12-24) imports into 5 Chamber documents + 1 Senate transmission, `check_case` passes (document types, amendment 004 authors Van Quickenborne and Loones, law date 2024-05-15, Gazette no. 110), and re-import creates no duplicate snapshot or rows; `openspec validate` passes; the page renders and an unknown dossier gives a plain 404.
+See `README.md` ("Verified") for the current list; it is updated with every work item.
 
-**Not verified:**
-- Docker image and compose were not built or run (Docker is not installed here); CI file parses but has not run. PostgreSQL was not run locally (tests use SQLite); the same models and migrations are meant to run on PostgreSQL in CI.
-- Live fetching of a Chamber page through the project's own fetcher was not run (only the saved page and a local test server); the 5-second spacing and host allowlist are unit-tested.
-- PDF text extraction quality, bilingual column layout and scanned amendments: untested.
-- Senate site (blocks scripts), French-language dossier labels, procedure/calendar sections: not parsed yet.
-- Denmark: licence terms unread; `ft.dk` unopened; amendment adoption outcome per amendment unchecked.
-- "No existing project found" is limited by the search tools used.
+**Never verified on this machine:** the Docker image, the compose stack, the CI workflow, PostgreSQL (including the trigger that protects snapshots), and a live fetch through the project's own fetcher. Tests run on SQLite in memory; pages and PDFs were saved from the official site once, politely, and are read from `var/inbox/`.
+**Out of scope so far:** French page labels, the Senate site (it blocks scripts), scanned PDFs, Denmark.
 
 ## 6. Source index (for the claims above)
 

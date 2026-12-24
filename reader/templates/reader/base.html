@@ -1,0 +1,16 @@
+{% load static %}<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{% block title %}Parliament Git{% endblock %}</title>
+<link rel="stylesheet" href="{% static 'reader/site.css' %}">
+</head>
+<body>
+<header class="site"><a href="{% url 'index' %}">Parliament Git</a> <span class="small">· how a bill changed, with the record behind every statement</span></header>
+<main id="main">
+{% block main %}{% endblock %}
+</main>
+{% block scripts %}{% endblock %}
+</body>
+</html>

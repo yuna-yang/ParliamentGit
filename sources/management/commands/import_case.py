@@ -1,5 +1,7 @@
 from django.core.management.base import BaseCommand, CommandError
+from django.db import Error as DatabaseError
 
+from sources.archive import ArchiveError
 from sources.fetch import FetchError
 from sources.importer import ImportErrorReport, import_case
 
@@ -17,8 +19,10 @@ class Command(BaseCommand):
         manifest = resolve_manifest(case)
         try:
             result = import_case(manifest, offline=offline)
-        except (ImportErrorReport, FetchError) as exc:
+        except (ImportErrorReport, FetchError, ArchiveError) as exc:
             raise CommandError(str(exc)) from exc
+        except DatabaseError as exc:
+            raise CommandError(f"{manifest.code}: database refused the import, nothing was changed: {exc}") from exc
         self.stdout.write(
             f"{result.code}: {result.documents} documents; "
             f"snapshots created={result.snapshots_created} reused={result.snapshots_reused}"
