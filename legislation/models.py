@@ -113,9 +113,12 @@ class DocumentXml(models.Model):
 
 
 class TextStage(models.Model):
-    """A version of the bill's text that an editor has identified in the documents (transmitted, adopted in
-    committee, adopted in plenary ...). Either a run of text blocks, or a pointer: the document itself says its
-    text is identical to another stage."""
+    """A version of the bill's text located in the documents (transmitted, adopted in committee, adopted in
+    plenary ...): declared by an editor in a case file, or found by software from the marks the Chamber prints
+    (origin "detected", never checked by a person). Either a run of text blocks, or a pointer: the document itself
+    says its text is identical to another stage."""
+
+    ORIGINS = [("editor", "declared by an editor"), ("detected", "found by software, not checked")]
 
     dossier = models.ForeignKey("sources.Dossier", on_delete=models.CASCADE, related_name="text_stages")
     key = models.SlugField(max_length=40)
@@ -127,6 +130,8 @@ class TextStage(models.Model):
     same_as = models.ForeignKey("self", null=True, blank=True, on_delete=models.CASCADE, related_name="+")
     evidence_anchor = models.CharField(max_length=20, blank=True, default="", help_text="For a pointer: the block that says so")
     note = models.TextField(blank=True, default="")
+    origin = models.CharField(max_length=8, choices=ORIGINS, default="editor")
+    finder_version = models.CharField(max_length=40, blank=True, default="", help_text="For a detected version: the finder that located it")
 
     class Meta:
         ordering = ["dossier_id", "order"]
@@ -148,7 +153,13 @@ class TextStage(models.Model):
         anchors = [b.anchor for b in blocks]
         start, end = anchors.index(src.from_anchor), anchors.index(src.to_anchor)
         # A block whose language could not be determined (a centred "Art. 3", a number) belongs to every language's text.
-        return [(b.anchor, flow(b.text)) for b in blocks[start : end + 1] if b.language in (language, "und")]
+        out = [(b.anchor, flow(b.text)) for b in blocks[start : end + 1] if b.language in (language, "und")]
+        if src.origin == "detected":  # closing lines and formulas the PDF runs into the first or last article
+            from .stagefinder import own_text
+
+            main = src.document.is_main
+            out = [(anchor, text) for anchor, text in ((a, own_text(t, main)) for a, t in out) if text]
+        return out
 
     def languages(self) -> list[str]:
         src = self.source()

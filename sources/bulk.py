@@ -50,8 +50,8 @@ def has_case_file(code: str) -> bool:
 def holds_editor_records(dossier: Dossier) -> bool:
     """True when the dossier holds, or was ever built from, a case file: text versions, votes, speeches, or an import
     run that read any other kind of source than the page (a case file may live outside manifests/). A text alone does
-    not count: the bulk text step stores texts without an import run and without an editor."""
-    if dossier.text_stages.exists() or dossier.decisions.exists() or dossier.interventions.exists():
+    not count, nor does a version found by software: the bulk text step stores both without an import run and without an editor."""
+    if dossier.text_stages.filter(origin="editor").exists() or dossier.decisions.exists() or dossier.interventions.exists():
         return True
     runs = ImportRun.objects.filter(case_code=dossier.code).values_list("parser_versions", flat=True)
     return any(set(versions or {}) - {PAGE_KIND} for versions in runs)

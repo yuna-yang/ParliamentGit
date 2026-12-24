@@ -66,7 +66,7 @@ One Django project on PostgreSQL. Pages are rendered on the server; HTMX swaps f
 - **Never infer.** Listed author ≠ support ≠ vote ≠ influence; proposal ≠ adoption ≠ publication. Links between records that the sources do not state in a machine-readable way (which roll call decided which amendment) are made by an editor in the manifest, shown as such, and backed by a quoted passage.
 - **Fail loudly.** Layout drift, a truncated page, totals that do not add up, a name that matches two members → the import stops or a review item is opened; nothing is guessed.
 - **Source kinds plug in.** `sources.importer.register(kind, handler)`; each handler parses without the database and writes inside one transaction per case.
-- **Bulk reading is the exception to three rules above.** Dossiers read in bulk have no editor. Their pages and texts are stored one page or one document per transaction; a text stored by the bulk text step records its extractor version on the text and no import run; and no review items are opened for them (what cannot be opened is listed on the document's page). A case file written later for such a dossier takes it over.
+- **Bulk reading is the exception to three rules above.** Dossiers read in bulk have no editor. Their pages and texts are stored one page or one document per transaction; a text stored by the bulk text step records its extractor version on the text and no import run; and no review items are opened for them (what cannot be opened is listed on the document's page). The versions of their text are found by software from the marks the Chamber prints, stored with that origin and shown with a warning that no editor checked them; a missing mark means no version. A case file written later for such a dossier takes it over.
 - **Jurisdiction boundary.** Everything Belgian (hosts, page and report parsers, labels) sits in parser modules; core models carry `jurisdiction` and `chamber`. Denmark would be a second set of parsers.
 
 Deliberate deviations from `Who-Wrote-the-Law.md` (that file is the original design and is now historical where it differs): manifest in TOML (standard library) instead of YAML; `pdfplumber` (MIT licence) instead of PyMuPDF (AGPL, which would oblige this project to publish under AGPL); four apps instead of five; React is optional rather than required; SQLite only for local test runs. Tests live under `tests/`.
@@ -94,7 +94,8 @@ Order revised after the review: the first item is hardened before anything is bu
 | 13 | `add-timeline-lanes` | Timeline as a table with a column per place of the procedure | 2–3 | Done |
 | 14 | `add-legislature-import` | Read the dossier page of every number of a legislature at the site's pace; filtered, paged start page | 4–6 | Done |
 | 15 | `add-member-pages` | List of members and a page per member from the printed author lines; links from bills and from search | 3–5 | Done |
-| 16 | `add-bulk-document-text` | Text of the main document and of each adopted text for dossiers read in bulk (`import_texts`); first 50 dossiers read | 4–6 | Done (pull request) |
+| 16 | `add-bulk-document-text` | Text of the main document and of each adopted text for dossiers read in bulk (`import_texts`); first 50 dossiers read | 4–6 | Done |
+| 17 | `add-detected-versions` | Versions of the text found by software in the stored texts of bulk dossiers, marked as not checked; comparison for them (`find_versions`) | 4–6 | Done (pull request) |
 
 Sum for the Belgian pilot (items 1–10): 85–122 hours. Dates: no cut date is planned.
 

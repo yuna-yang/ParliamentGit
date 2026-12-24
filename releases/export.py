@@ -66,6 +66,7 @@ def export_dossier(dossier: Dossier) -> dict:
         stages.append({
             "key": st.key, "label": st.label, "document": st.document.number, "from_anchor": st.from_anchor, "to_anchor": st.to_anchor,
             "same_as": st.same_as.key if st.same_as else None, "evidence_anchor": st.evidence_anchor, "note": st.note,
+            "origin": st.origin, "finder": st.finder_version,  # "detected": located by software, checked by no one
             "text": {lang: [{"anchor": a, "text": t} for a, t in st.paragraphs(lang)] for lang in st.languages()},
         })
     decisions = list(dossier.decisions.select_related("sitting", "roll_call", "amendment__document").order_by("sitting__held_on", "sitting__number", "index"))

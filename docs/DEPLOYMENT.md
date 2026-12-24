@@ -93,6 +93,21 @@ any document could not be read. Texts stored this way do not make a dossier an e
 refreshes its page and keeps the texts. No review items are opened for dossiers read in bulk. If a case file is
 later written for such a dossier, `import_case` removes the texts the file does not name.
 
+Each time a text is stored, the versions of the bill's text are looked for again in that dossier's stored texts
+(the bill as introduced, each adopted text) and kept as versions "found by software", which the comparison page
+shows with that warning. Nothing is stored for a document whose opening or closing marks are not found, whose kind
+is not handled (budgets, revisions of the Constitution, committees of inquiry) or that is mostly tables; the log
+line of that document says why. Texts stored before this step existed have no versions until the command below is
+run once. Run it also after the finder itself changes; it rebuilds the versions of all bulk dossiers without any
+request:
+
+```
+docker compose run --rm import find_versions 56
+```
+
+It prints how many dossiers have two or more versions and each reason for a refusal, and writes one line per
+dossier to the `bulk` volume (`56K-versions-*.jsonl`). Dossiers with a case file are left alone.
+
 ## Readers' reports and corrections
 
 Readers send error reports at `/report/`; editors read them at the review desk and publish corrections, which

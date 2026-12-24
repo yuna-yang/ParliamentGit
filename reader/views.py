@@ -47,7 +47,7 @@ def index(request):
 
     query = " ".join(request.GET.get("q", "").replace("\x00", " ").split())[:QUERY_MAX]  # PostgreSQL refuses a NUL in a text value
     compared_only = request.GET.get("compared") == "1"
-    dossiers = Dossier.objects.annotate(n=Cast("number", IntegerField()), compared=Exists(TextStage.objects.filter(dossier=OuterRef("pk"))))
+    dossiers = Dossier.objects.annotate(n=Cast("number", IntegerField()), compared=Exists(TextStage.objects.filter(dossier=OuterRef("pk"), order__gte=1)))  # a second version exists
     total = dossiers.count()
     legislatures = sorted(Dossier.objects.order_by().values_list("legislature", flat=True).distinct(), reverse=True)
     legislature = request.GET.get("legislature", "")
@@ -76,7 +76,7 @@ def index(request):
     return render(request, "reader/index.html", {
         "page": page, "found": paginator.count, "total": total, "query": query, "legislatures": legislatures, "legislature": legislature,
         "compared_only": compared_only, "keep": keep, "filtered": bool(query or legislature is not None or compared_only),
-        "compared_total": TextStage.objects.values("dossier").distinct().count(), "people": people,
+        "compared_total": TextStage.objects.filter(order__gte=1).values("dossier").distinct().count(), "people": people,
     })
 
 
@@ -267,9 +267,12 @@ def compare_context(dossier: Dossier, params) -> dict:
     from legislation.diffing import ENGINE_VERSION, compare as run_compare, normalise_paragraphs
 
     stages = list(dossier.text_stages.select_related("document", "same_as"))
-    ctx = {"dossier": dossier, "stages": stages, "error": "", "result": None, "engine": ENGINE_VERSION}
+    ctx = {"dossier": dossier, "stages": stages, "error": "", "result": None, "engine": ENGINE_VERSION,
+           "detected": any(s.origin == "detected" for s in stages)}
     if len(stages) < 2:
-        ctx["error"] = "No two versions of this text have been identified by an editor yet."
+        ctx["only"] = stages[0] if stages else None
+        ctx["error"] = ("Software could mark out only one version of this text in the stored documents, so there is nothing to compare it with."
+                        if ctx["detected"] else "No two versions of this text have been identified, so nothing is compared.")
         return ctx
     by_key = {s.key: s for s in stages}
     left = by_key.get(params.get("from") or stages[0].key)
@@ -280,7 +283,7 @@ def compare_context(dossier: Dossier, params) -> dict:
     try:
         common = [lang for lang in left.languages() if lang in right.languages()]
     except ValueError:  # a version's first or last block is no longer among the stored blocks
-        ctx["error"] = "One of these versions can no longer be located in the stored documents; the case has to be imported again."
+        ctx["error"] = "One of these versions can no longer be located in the stored documents; the dossier has to be imported again."
         return ctx
     lang = params.get("lang") or (common[0] if common else "")
     ctx.update(left=left, right=right, languages=[(c, LANGUAGE_NAMES[c]) for c in common], lang=lang)

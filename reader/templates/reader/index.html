@@ -1,7 +1,7 @@
 {% extends "reader/base.html" %}
 {% block main %}
 <h1>Dossiers</h1>
-<p class="note">{{ total }} dossier{{ total|pluralize }} of the Belgian Chamber of Representatives, each read from the Chamber's own dossier page: title, dates, documents, authors and the procedure calendar. For {{ compared_total }} of them an editor has also established the versions of the text, so that the versions can be compared and votes traced; these are marked “text compared”.</p>
+<p class="note">{{ total }} dossier{{ total|pluralize }} of the Belgian Chamber of Representatives, each read from the Chamber's own dossier page: title, dates, documents, authors and the procedure calendar. For {{ compared_total }} of them two or more versions of the text have been located, so that they can be compared word by word; these are marked “text compared”. For a few an editor chose the versions and traced amendments and votes; for the others software found the versions from the headings the Chamber prints, and the comparison page says so.</p>
 <form class="inline" method="get" action="{% url 'index' %}" role="search">
   <div><label for="q">Words of the title, or a dossier number</label><input type="search" id="q" name="q" value="{{ query }}" maxlength="100" size="32"></div>
   {% if legislatures|length > 1 %}<div><label for="legislature">Legislature</label><select id="legislature" name="legislature"><option value="">All</option>{% for l in legislatures %}<option value="{{ l }}"{% if l == legislature %} selected{% endif %}>{{ l }}</option>{% endfor %}</select></div>{% endif %}

@@ -13,15 +13,15 @@ A command SHALL read the dossier page of each number in a range of one legislatu
 - **THEN** 4 and 5 are imported
 
 ### Requirement: A dossier built by an editor is never touched
-The bulk import SHALL skip a dossier that has a case file, that holds text versions, votes, statements or speeches, or of which any earlier import read a source other than the dossier page. It SHALL repeat this check inside the transaction that writes, and write nothing when it fails there. A text stored by the bulk text command SHALL NOT by itself protect a dossier: its page is still refreshed and its texts are kept.
+The bulk import SHALL skip a dossier that has a case file, that holds editor-declared text versions, votes, statements or speeches, or of which any earlier import read a source other than the dossier page. It SHALL repeat this check inside the transaction that writes, and write nothing when it fails there. A text stored by the bulk text command, or a version found by software, SHALL NOT by itself protect a dossier: its page is still refreshed, its texts are kept and its detected versions are rebuilt.
 
 #### Scenario: Curated dossier
-- **WHEN** the range contains a dossier with text versions
+- **WHEN** the range contains a dossier with editor-declared text versions
 - **THEN** no request is made for it and its records are unchanged
 
 #### Scenario: Bulk dossier with texts
 - **WHEN** the range contains a dossier whose texts came from the bulk text command
-- **THEN** its page is read again and its texts are still there
+- **THEN** its page is read again and its texts and detected versions are still there
 
 ### Requirement: The run stops by itself and can be resumed
 The run SHALL stop after a set number, each counted in a row, of missing numbers, of failed requests, and of pages that are not readable dossier pages; zero disables a rule. It SHALL end with a report on Ctrl-C and on a lost database connection. A dossier read within the refresh period, counted from its last read, SHALL NOT be requested again.

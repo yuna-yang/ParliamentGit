@@ -2,6 +2,7 @@
 <section class="change-card">
   <h2 tabindex="-1">How this was changed</h2>
   <p class="small">{{ left.label }} → {{ right.label }} · {{ lang_name }}</p>
+  {% if detected %}<p class="gap">These versions were found by software and not checked by an editor; a version may start or end a few lines off.</p>{% endif %}
 
   <h3>The words</h3>
   <dl class="beforeafter" lang="{{ lang }}">
