@@ -39,7 +39,7 @@ Official acts carry no copyright in Belgium, but the web pages are not redistrib
 Each manifest in `manifests/` names the official URL of every source and the local copy under `var/inbox/` with the
 time it was taken. To rebuild `var/inbox/`, download each URL named in the manifest once, by hand or with a live import.
 
-## Container and CI (never run on the authoring machine)
+## Container and CI (run on GitHub, not on the authoring machine)
 
 `docker compose up --build` needs a `.env` copied from `.env.example`. `docker compose run --rm import import_case
 55K3719 --offline` imports from `./var/inbox`. `.github/workflows/ci.yml` runs migrations on a clean PostgreSQL,

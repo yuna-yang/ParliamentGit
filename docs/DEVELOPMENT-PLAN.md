@@ -99,7 +99,7 @@ Sum for the Belgian pilot (items 1–10): 85–122 hours. Dates: no cut date is 
 
 See `README.md` ("Verified") for the current list; it is updated with every work item.
 
-**Never verified on this machine:** the Docker image, the compose stack, the CI workflow, PostgreSQL (including the trigger that protects snapshots), and a live fetch through the project's own fetcher. Tests run on SQLite in memory; pages and PDFs were saved from the official site once, politely, and are read from `var/inbox/`.
+**Verified where:** on the authoring machine, tests run on SQLite in memory and the second case was fetched live through the project's own fetcher. The checks on GitHub (first passed 2026-12-24) run the migrations and tests on PostgreSQL, including the trigger that protects snapshots, and build and start the container stack. Not yet tried anywhere: an import inside the containers and the public profile with TLS. Saved official pages and PDFs are read from `var/inbox/`.
 **Out of scope so far:** French page labels, the Senate site (it blocks scripts), scanned PDFs. **Out of scope for good:** other countries (Denmark was considered and dropped).
 
 ## 6. Source index (for the claims above)
