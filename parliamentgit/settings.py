@@ -47,6 +47,7 @@ INSTALLED_APPS = [
     "legislation",
     "reader",
     "releases",
+    "corrections",
 ]
 
 MIDDLEWARE = [
@@ -123,3 +124,27 @@ SOURCE_FETCH_TIMEOUT = 30
 SOURCE_FETCH_MIN_INTERVAL = 5.0  # Crawl-delay in dekamer.be/robots.txt, read 2026-12-24; re-read it before bulk work
 _contact = os.environ.get("SOURCE_CONTACT", "").strip()
 SOURCE_USER_AGENT = "ParliamentGitBot/0.2 (research prototype; one request per 5 s" + (f"; contact {_contact})" if _contact else ")")
+
+# Reports from readers accepted per hour for the whole site (no reader is identified, so there is no limit per person).
+def _whole_number(name: str, default: str, least: int) -> int:
+    try:
+        value = int(os.environ.get(name, default))
+    except ValueError as exc:
+        raise ImproperlyConfigured(f"{name} must be a whole number") from exc
+    if value < least:
+        raise ImproperlyConfigured(f"{name} must be at least {least}")
+    return value
+
+
+REPORTS_PER_HOUR = _whole_number("REPORTS_PER_HOUR", "20", 0)
+# Who receives readers' reports and answers for them, as shown on the form (a name and an address a reader can write to).
+# Empty = the form is closed: no report is collected when the reader cannot be told who gets it.
+SITE_CONTACT = os.environ.get("SITE_CONTACT", "").strip()
+# Days after which a reply address is erased even if the report is not settled, and after which a settled report is deleted.
+# Both are stated on the form; `manage.py purge_reports` (daily) carries them out.
+REPORT_CONTACT_DAYS = _whole_number("REPORT_CONTACT_DAYS", "90", 1)
+REPORT_KEEP_DAYS = _whole_number("REPORT_KEEP_DAYS", "730", 1)
+if REPORT_KEEP_DAYS < REPORT_CONTACT_DAYS:
+    raise ImproperlyConfigured("REPORT_KEEP_DAYS must not be shorter than REPORT_CONTACT_DAYS")
+# The only cookie a reader gets is the one protecting the report form; it ends with the browser session.
+CSRF_COOKIE_AGE = None

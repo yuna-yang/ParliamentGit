@@ -60,6 +60,26 @@ Then open `/review/`. Review items can be resolved or dismissed with a note; eve
 2. `docker compose --profile public up -d --build --wait`
 3. `docker compose run --rm import check --deploy --fail-level WARNING`
 
+## Readers' reports and corrections
+
+Readers send error reports at `/report/`; editors read them at the review desk and publish corrections, which
+appear at `/corrections/`. Before the form opens, set `SITE_CONTACT` to the name and address of the person
+responsible for the site: the form shows it, and without it the form is closed and collects nothing. The notice on
+the form is a draft written without legal advice; read it before publishing.
+
+The form promises periods that a daily job must carry out. Schedule once a day (cron or a compose job):
+
+```
+docker compose exec -T web python manage.py purge_reports
+```
+
+It erases reply addresses older than `REPORT_CONTACT_DAYS` (90) and deletes reports older than `REPORT_KEEP_DAYS`
+(730); `--dry-run` only counts. It warns when reports have waited unread for longer than the first period.
+
+The form tells readers that no network address is stored. The application's access log therefore records time,
+request and status only. Anything placed in front of it (proxy, load balancer, host) must not keep client
+addresses either, or the notice on the form must be changed to say how long they are kept.
+
 ## What to back up
 
 | What | Where | Why |
@@ -80,5 +100,8 @@ Node. To change it: `cd frontend && npm ci && npm run build && npm test`, then c
 
 - Importing, checking and publishing inside the containers, and the public profile, have not been executed (see the first paragraph).
 - No rate limiting or caching layer in front of the JSON interface.
+- The report form has one limit for the whole site (`REPORTS_PER_HOUR`, counting reports no editor has settled). One
+  sender can fill it and close the form for an hour at a time until an editor marks the junk. A limit per sender
+  would have to be set in the proxy, which must then not keep addresses.
 - Releases are protected in application code only; there is no database trigger for them yet.
 - No monitoring, log shipping or automatic backups are configured.

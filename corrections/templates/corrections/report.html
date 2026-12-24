@@ -1,0 +1,32 @@
+{% extends "reader/base.html" %}
+{% block title %}{% if form.errors or busy or too_large %}Not sent: {% endif %}Report an error · Parliament Git{% endblock %}
+{% block main %}
+  <h1>Report an error</h1>
+  <p>If something on this site does not match the official record, tell the editors. Say what is wrong and, if you can, where the right information is printed. Reports are read by a person; accepted ones lead to an entry in the <a href="{% url 'corrections' %}">corrections log</a>.</p>
+  {% if too_large %}<p class="gap" role="alert">The report was not sent because it was too large. Please describe the error in a few paragraphs.</p>{% endif %}
+  {% if busy %}<p class="gap" role="alert">Many reports arrived in the last hour and this one was not stored. Please send it again later; your text is still in the form below.</p>{% endif %}
+  {% if form.errors %}<div class="gap" role="alert"><p>The report was not sent. Please correct:</p>
+    <ul>{% for field in form %}{% for error in field.errors %}<li><a href="#{{ field.id_for_label }}">{{ field.label }}: {{ error }}</a></li>{% endfor %}{% endfor %}{% for error in form.non_field_errors %}<li>{{ error }}</li>{% endfor %}</ul></div>{% endif %}
+  <form class="stack" method="post" action="{% url 'report' %}" novalidate>
+    {% csrf_token %}
+    <div class="vh" aria-hidden="true"><label for="id_{{ trap }}">Leave this field empty</label><input type="text" name="{{ trap }}" id="id_{{ trap }}" tabindex="-1" autocomplete="off" data-1p-ignore data-lpignore="true" data-bwignore data-form-type="other" value=""></div>
+    {% for field in form %}
+    <div>
+      <label for="{{ field.id_for_label }}">{{ field.label }}</label>
+      {% if field.help_text %}<p class="small" id="{{ field.auto_id }}_helptext">{{ field.help_text }}</p>{% endif %}
+      {% if field.errors %}<p class="gap" id="{{ field.auto_id }}_error">{{ field.errors|join:" " }}</p>{% endif %}
+      {{ field }}
+    </div>
+    {% endfor %}
+    <button type="submit">Send the report</button>
+  </form>
+  <h2 id="data">What happens to your report</h2>
+  <ul>
+    <li>It is received by {{ contact }}, who is responsible for this site and can be reached at that address about your report: to see it, have it corrected or erased, or to object to its use.</li>
+    <li>It is used only to check and correct this site. This rests on the site's legitimate interest in being accurate.</li>
+    <li>The report is stored with its time. No name, account or network address is stored with it. An e-mail address, if you give one, is erased when the report is settled and at the latest after {{ contact_days }} days. The report itself is deleted {{ keep_days }} days after it was sent.</li>
+    <li>Only the editors and the company that hosts the site can read it. It is never published; a correction that follows describes the error, not your report.</li>
+    <li>Opening this form places one cookie (<code>csrftoken</code>) that protects the form against forged submissions. It identifies nobody and is removed when you close the browser.</li>
+    <li>You can complain to the Belgian Data Protection Authority (gegevensbeschermingsautoriteit.be, autoriteprotectiondonnees.be).</li>
+  </ul>
+{% endblock %}
