@@ -1,9 +1,11 @@
 # Deployment notes
 
-Status on 24 December 2026: the application has run only on the authoring machine with SQLite and Django's
-development server. **The container image, the compose stack, PostgreSQL (including the trigger that protects
-source snapshots) and the CI workflow have never been run.** Treat the steps below as the intended procedure and
-expect to fix things on the first real run. Record what you verify in `README.md` under "Verified".
+Status on 24 December 2026: on the authoring machine the application has run only with SQLite and Django's
+development server. The automatic checks on GitHub ran once and passed: migrations and all tests on PostgreSQL 16
+(including the trigger that protects source snapshots), the deployment checks in public mode, the build of the
+front-end file, and the container image built and started with compose until `/healthz` answered. **Not yet done
+by anyone: importing a case inside the containers, the public profile with TLS, and a real deployment.** Record
+what you verify in `README.md` under "Verified".
 
 ## What runs
 
@@ -76,7 +78,7 @@ Node. To change it: `cd frontend && npm ci && npm run build && npm test`, then c
 
 ## Known gaps
 
-- Nothing above has been executed in containers (see the first paragraph).
+- Importing, checking and publishing inside the containers, and the public profile, have not been executed (see the first paragraph).
 - No rate limiting or caching layer in front of the JSON interface.
 - Releases are protected in application code only; there is no database trigger for them yet.
 - No monitoring, log shipping or automatic backups are configured.

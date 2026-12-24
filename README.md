@@ -114,3 +114,8 @@ case's records before importing again.
 
 The folder `private/` (not in the repository) holds the owner's working notes: decision files and the raw research
 behind the plan.
+
+2026-12-24, first run of the automatic checks on GitHub (run 51584770866): all three jobs passed. This is the
+first time the migrations and the 138 tests ran on PostgreSQL, the first build of the container image, and the
+first start of the compose stack (the site answered on `/healthz`). Importing a case inside the containers and
+the public profile with TLS remain untried.

@@ -1,4 +1,4 @@
-# Never run on the authoring machine (no Docker there). CI builds the image and starts this stack as a smoke test.
+# Not run on the authoring machine (no Docker there). CI builds the image and starts this stack as a smoke test (first passed 2026-12-24).
 # The database password below is for local use only; a public deployment sets its own in .env.
 x-app: &app
   build: .
