@@ -24,6 +24,8 @@ class DatabaseUrlTests(SimpleTestCase):
     def test_sqlite_relative_and_memory(self):
         self.assertEqual(parse_database_url("sqlite:///x.db", BASE)["NAME"], str(BASE / "x.db"))
         self.assertEqual(parse_database_url("sqlite:///:memory:", BASE)["NAME"], ":memory:")
+        for url in ("sqlite:///x.db", "sqlite:///:memory:"):  # two import commands at once wait for each other
+            self.assertEqual(parse_database_url(url, BASE)["OPTIONS"], {"transaction_mode": "IMMEDIATE"})
 
     def test_missing_and_unsupported(self):
         with self.assertRaisesMessage(ImproperlyConfigured, "DATABASE_URL is not set"):

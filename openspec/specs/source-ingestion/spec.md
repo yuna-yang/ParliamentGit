@@ -6,7 +6,7 @@ Turn a curated list of official parliamentary sources into stored, auditable rec
 ## Requirements
 
 ### Requirement: Curated manifest
-The system SHALL import only sources named in a case manifest that identifies jurisdiction, chamber, legislature, dossier number and, per source, its URL or local file, language and kind. The manifest SHALL be rejected with a message naming the invalid field when a required field is missing or malformed.
+The system SHALL import only sources named in a case manifest that identifies jurisdiction, chamber, legislature, dossier number and, per source, its URL or local file, language and kind; the dossier page of a number given to the bulk import; or a document address printed on a stored dossier page, for the bulk text step. The manifest SHALL be rejected with a message naming the invalid field when a required field is missing or malformed.
 
 #### Scenario: Valid manifest
 - **WHEN** a manifest names dossier 55K3719 with one fiche source in Dutch
@@ -28,7 +28,7 @@ Live retrieval SHALL be limited to hosts on an explicit allowlist (dekamer.be an
 - **THEN** the download is aborted, nothing is stored, and the error reports the limit
 
 ### Requirement: Immutable source snapshots
-The system SHALL store each obtained source as a snapshot holding its URL, kind, retrieval time, SHA-256 digest of the raw bytes, a content digest computed after removing per-request noise, content type, declared encoding, byte length, and whether the application fetched it or an editor supplied a copy. For an editor-supplied copy the retrieval time SHALL be the one stated in the manifest. A snapshot SHALL never be modified or deleted through the application, including by bulk operations, and on PostgreSQL the database SHALL refuse such changes. A source whose content digest is unchanged SHALL not create a new snapshot; changed content SHALL create a new snapshot while the earlier one stays. Archived bytes SHALL be verified against their digest whenever they are read back. The parser versions used SHALL be recorded per import run.
+The system SHALL store each obtained source as a snapshot holding its URL, kind, retrieval time, SHA-256 digest of the raw bytes, a content digest computed after removing per-request noise, content type, declared encoding, byte length, and whether the application fetched it or an editor supplied a copy. For an editor-supplied copy the retrieval time SHALL be the one stated in the manifest. A snapshot SHALL never be modified or deleted through the application, including by bulk operations, and on PostgreSQL the database SHALL refuse such changes. A source whose content digest is unchanged SHALL not create a new snapshot; changed content SHALL create a new snapshot while the earlier one stays. Archived bytes SHALL be verified against their digest whenever they are read back. The parser versions used SHALL be recorded per import run; a text stored by the bulk text step, which is not an import run, SHALL record its extractor version on the text.
 
 #### Scenario: Re-import unchanged
 - **WHEN** the same manifest and file are imported twice
@@ -120,3 +120,10 @@ The dossier page parser SHALL take the value of `key=` in an author's profile li
 #### Scenario: Malformed value
 - **WHEN** the link carries `key=06852.5` or a 21-character value
 - **THEN** the author is stored without a member key
+
+### Requirement: An oversize response is a distinct refusal
+The fetcher SHALL raise a distinguishable error when a response is, or declares itself, larger than the limit, so that a caller can tell it from a failed request.
+
+#### Scenario: Declared length over the limit
+- **WHEN** the server declares a length above the limit
+- **THEN** the error raised is the oversize kind and no body is read

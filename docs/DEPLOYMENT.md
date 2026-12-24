@@ -14,7 +14,7 @@ what you verify in `README.md` under "Verified".
 | `web` | Django under gunicorn, port 8000, reads the evidence archive read-only |
 | `db` | PostgreSQL 16 |
 | `migrate` | one-shot: applies migrations, then exits |
-| `import` (profile `tools`) | one-shot commands that write: import a case, check it, publish a release |
+| `import` (profile `tools`) | one-shot commands that write: import a case, check it, publish a release, read a legislature's pages and texts |
 | `proxy` (profile `public`) | Caddy; terminates TLS and forwards to `web` |
 
 The public site has no write path. The only login is the editor's review desk at `/review/`.
@@ -75,6 +75,24 @@ keep failing, or when the site answers with something that is not a dossier page
 the `bulk` volume (`/app/var/bulk`); the command ends with an error when any page could not be read, and names them.
 A page the parser cannot read is a parser gap: its saved copy is the evidence to extend the parser with.
 
+```
+docker compose run --rm import import_texts 56
+```
+
+Run it after the pages are in. For every dossier without a case file that lists an adopted text, it fetches the PDF
+of the main document and of each adopted text at the same pace, and stores their text; other documents, dossiers
+without an adopted text and Senate documents are not requested. Expect about eight seconds a document: some 1,300
+documents for legislature 56. `--limit N` stops after N dossiers (not an error); `--from` and `--to` bound the dossier
+numbers. It can be stopped and run again: a stored document is skipped, and a PDF already in the archive is read from
+there without a request, which is also how texts are rebuilt after a new extractor version. A document listed as
+larger than the fetch limit (8 MB) is not requested. A PDF that cannot be read (a scan, more than 600 pages) is kept
+and reported; `--refetch-unreadable` asks the site once more for those, for a download that arrived damaged. The run
+stops by itself when requests keep failing or the site answers with something that is not a PDF. One line per
+document goes to the `bulk` volume (`56K-texts-*.jsonl`); the command ends with an error when any request failed or
+any document could not be read. Texts stored this way do not make a dossier an editor's: `import_legislature` still
+refreshes its page and keeps the texts. No review items are opened for dossiers read in bulk. If a case file is
+later written for such a dossier, `import_case` removes the texts the file does not name.
+
 ## Readers' reports and corrections
 
 Readers send error reports at `/report/`; editors read them at the review desk and publish corrections, which
@@ -103,8 +121,10 @@ addresses either, or the notice on the form must be changed to say how long they
 | Evidence archive | volume `archive` | the saved official pages and PDFs, one file per digest |
 | Manifests | `manifests/` in the repository | the editor's links, text versions and expectations |
 
-Everything else (documents, amendments, votes, XML, comparison) is rebuilt by importing the cases again from the
-archive copies. After a restore, run `check_case` for every case.
+Everything else for the cases (documents, amendments, votes, XML, comparison) is rebuilt by importing the cases again
+from the archive copies. After a restore, run `check_case` for every case. Dossiers read in bulk have no manifest:
+without the database their pages come back only by running `import_legislature` again (which asks the site), and
+their texts by running `import_texts` (which reads the archived PDFs and asks the site only for what is missing).
 
 ## Front-end file
 

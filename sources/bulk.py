@@ -1,8 +1,9 @@
 """Bring in the dossier pages of a whole legislature, one after another, at the pace the official site asks for.
 
 Only the dossier page is read (title, dates, documents, authors, procedure calendar). Which blocks form a text version
-and which vote belongs to which amendment need an editor, so a dossier that has a case file, or was ever built from
-more than its page, is never touched here: a page-only import would remove what the editor's file established.
+and which vote belongs to which amendment need an editor, so a dossier that has a case file, or was ever imported
+from one, is never touched here: a page-only import would remove what the editor's file established. Texts stored by
+the bulk text step (legislation.bulktexts) are kept by a page import and do not make a dossier an editor's.
 """
 from __future__ import annotations
 
@@ -39,7 +40,7 @@ class _DatabaseLost(Exception):
 def page_only_manifest(legislature: int, number: int) -> CaseManifest:
     url = PAGE_URL.format(legislature=legislature, number=number)
     return CaseManifest(path=Path("(bulk import)"), jurisdiction="BE", chamber="K", legislature=legislature, number=str(number),
-                        sources=(SourceSpec(kind=PAGE_KIND, url=url, language="nl"),))
+                        sources=(SourceSpec(kind=PAGE_KIND, url=url, language="nl"),), bulk=True)
 
 
 def has_case_file(code: str) -> bool:
@@ -47,12 +48,10 @@ def has_case_file(code: str) -> bool:
 
 
 def holds_editor_records(dossier: Dossier) -> bool:
-    """True when the dossier holds, or was ever built from, more than its page: texts, versions, votes, speeches,
-    or an import run that read any other kind of source (a case file may live outside manifests/)."""
-    from legislation.models import DocumentText
-
-    if (dossier.text_stages.exists() or dossier.decisions.exists() or dossier.interventions.exists()
-            or DocumentText.objects.filter(document__dossier=dossier).exists()):
+    """True when the dossier holds, or was ever built from, a case file: text versions, votes, speeches, or an import
+    run that read any other kind of source than the page (a case file may live outside manifests/). A text alone does
+    not count: the bulk text step stores texts without an import run and without an editor."""
+    if dossier.text_stages.exists() or dossier.decisions.exists() or dossier.interventions.exists():
         return True
     runs = ImportRun.objects.filter(case_code=dossier.code).values_list("parser_versions", flat=True)
     return any(set(versions or {}) - {PAGE_KIND} for versions in runs)

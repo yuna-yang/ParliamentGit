@@ -234,7 +234,8 @@ class BulkImportTests(ImportBase):
         self.assertTrue(untouched(), "a speech")
         dossier = fresh_dossier()
         DocumentText.objects.create(document=Document.objects.filter(dossier=dossier).first(), snapshot=dossier.latest_snapshot, page_count=1, extractor_version="t")
-        self.assertTrue(untouched(), "a document text")
+        self.assertFalse(untouched(), "a text alone comes from the bulk text step, not from an editor: the page is read again")
+        self.assertEqual(DocumentText.objects.count(), 1)
         dossier = fresh_dossier()
         self.assertFalse(untouched(), "a page-only dossier is read again")
         ImportRun.objects.create(case_code="56K1", started_at=dossier.last_run.started_at, origin="offline",

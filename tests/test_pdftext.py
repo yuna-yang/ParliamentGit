@@ -35,6 +35,26 @@ class ExtractionTests(SimpleTestCase):
         single = [b for b in blocks if b.page == 2 and b.role == "body"]
         self.assertEqual((len(single), single[0].columns, single[0].language), (1, 1, "fr"))
 
+    def test_control_characters_never_reach_the_stored_text(self):
+        """A font can map a glyph to NUL; PostgreSQL refuses it in text and XML cannot hold it."""
+        from unittest import mock
+
+        import pdfplumber.page
+
+        real = pdfplumber.page.Page.extract_words
+
+        def with_controls(page, **kw):
+            words = real(page, **kw)
+            words[0]["text"] = "\x00" + words[0]["text"] + "\x0b"
+            return words + [dict(words[0], text="\x00\x1f", x0=words[0]["x1"] + 3, x1=words[0]["x1"] + 9)]  # a word of nothing else
+
+        raw = pdf([two_columns(["Article 1er", "La loi entre en vigueur."], ["Artikel 1", "De wet treedt in werking."])])
+        with mock.patch.object(pdfplumber.page.Page, "extract_words", with_controls):
+            _, dirty = extract_blocks(raw)
+        _, clean = extract_blocks(raw)
+        self.assertEqual([b.text for b in dirty], [b.text for b in clean])
+        self.assertFalse(any(ord(ch) < 32 and ch != "\n" for b in dirty for ch in b.text))
+
     def test_three_columns(self):
         rows = [("L'article est complété par", "Het artikel wordt met een lid", "Der Artikel wird durch einen"),
                 ("un alinéa qui est rédigé dans", "aangevuld dat is opgesteld in", "Absatz mit dem Wortlaut und"),

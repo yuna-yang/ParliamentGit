@@ -3,7 +3,7 @@ from http.server import BaseHTTPRequestHandler, HTTPServer
 
 from django.test import SimpleTestCase
 
-from sources.fetch import FetchError, FetchPolicy, fetch, site_key
+from sources.fetch import FetchError, FetchPolicy, fetch, site_key, FetchTooLarge
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -71,8 +71,11 @@ class FetchTests(SimpleTestCase):
 
     def test_oversize_by_header_and_by_stream(self):
         for path in ("/big", "/chunked-big"):
-            with self.assertRaisesMessage(FetchError, "limit"):
+            with self.assertRaisesMessage(FetchTooLarge, "limit"):  # its own kind: a caller can tell it from trouble
                 fetch(self.url(path), self.policy())
+        with self.assertRaises(FetchError) as caught:
+            fetch(self.url("/short"), self.policy())
+        self.assertNotIsInstance(caught.exception, FetchTooLarge)
 
     def test_incomplete_response_is_refused(self):
         with self.assertRaisesMessage(FetchError, "127.0.0.1"):

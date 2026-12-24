@@ -1,0 +1,188 @@
+"""Bring in the text of the documents that are versions of a bill's text, for dossiers read in bulk.
+
+For a dossier that lists at least one adopted text, the PDF of the main document and of each adopted text is obtained
+(from the archive when it is already there, otherwise from the official site at the pace it asks for), its text is
+extracted with the same extractor as case imports, and stored one document at a time. Which part of a document is the
+bill's text is not decided here.
+"""
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+from typing import Callable
+
+from django.db import Error as DatabaseError
+from django.db import InterfaceError, OperationalError, transaction
+from django.utils import timezone
+
+from sources import archive
+from sources.bulk import curated_reason
+from sources.fetch import FetchError, FetchPolicy, FetchTooLarge
+from sources.importer import ImportErrorReport, ImportResult, acquire
+from sources.manifest import SourceSpec
+from sources.models import Document, Dossier, SourceSnapshot
+
+from .handlers import _parse_pdf, rebuild_xml, store_text
+from .models import DocumentText
+from .pdftext import EXTRACTOR_VERSION
+from .xmldoc import XmlBuildError
+
+# Type labels as printed on the Dutch dossier page: text adopted in committee or in plenary; articles adopted at the
+# first vote, in plenary, in second reading.
+ADOPTED_PREFIXES = ("AANGENOMEN TEKST", "ARTIKELEN")
+# not-pdf: the site answered with something that is not the document. unreadable: a PDF whose text cannot be used.
+OUTCOMES = ("stored", "fresh", "no-file", "too-large", "skipped", "not-pdf", "unreadable", "failed")
+PROBLEMS = ("not-pdf", "unreadable", "failed")
+
+
+class _Skip(Exception):
+    """Raised inside the storing transaction: the dossier or the document changed while its PDF was being obtained."""
+
+
+class _DatabaseLost(Exception):
+    pass
+
+
+def is_adopted_text(doc: Document) -> bool:
+    return not doc.is_main and doc.type_label.upper().startswith(ADOPTED_PREFIXES)
+
+
+def version_documents(dossier: Dossier) -> list[Document]:
+    """The Chamber documents that print a version of the dossier's text, in document order; empty when the dossier
+    lists no adopted text (there is then nothing to compare the main document with)."""
+    docs = sorted((d for d in dossier.documents.all() if d.body == dossier.chamber), key=lambda d: d.number)
+    if not any(is_adopted_text(d) for d in docs):
+        return []
+    return [d for d in docs if d.is_main or is_adopted_text(d)]
+
+
+@dataclass
+class TextReport:
+    counts: dict = field(default_factory=lambda: dict.fromkeys(OUTCOMES, 0))
+    problems: list = field(default_factory=list)  # (document code, outcome, message)
+    dossiers: int = 0  # dossiers with version documents that were gone through
+    curated: int = 0
+    stopped: str = ""
+    limit_reached: bool = False
+
+
+def import_texts(legislature: int, first: int = 1, last: int = 99999, *, limit: int = 0, stop_after_failures: int = 5,
+                 stop_after_not_pdf: int = 10, refetch_unreadable: bool = False, policy: FetchPolicy | None = None,
+                 log: Callable[[dict], None] = lambda entry: None) -> TextReport:
+    """limit: go through at most this many dossiers that have version documents (0 = all).
+    refetch_unreadable: ask the site again for a document whose archived PDF cannot be read (a damaged download)."""
+    if not (1 <= legislature <= 999 and 1 <= first <= last <= 99999):
+        raise ValueError("legislature must be 1-999 and 1 <= first <= last <= 99999")
+    if min(limit, stop_after_failures, stop_after_not_pdf) < 0:
+        raise ValueError("limit and the two stop limits must not be negative")
+    policy = policy or FetchPolicy.from_settings()  # one policy for the whole run, so the pause between requests holds
+    report = TextReport()
+    failure_run = not_pdf_run = 0
+    at = f"{legislature}K"
+    try:
+        numbers = sorted(int(n) for n in Dossier.objects.filter(jurisdiction="BE", chamber="K", legislature=legislature)
+                         .values_list("number", flat=True) if n.isdigit() and first <= int(n) <= last)
+        for number in numbers:
+            at = f"{legislature}K{number}"
+            dossier = (Dossier.objects.filter(jurisdiction="BE", chamber="K", legislature=legislature, number=str(number))
+                       .prefetch_related("documents").first())
+            docs = version_documents(dossier) if dossier is not None else []
+            if not docs:
+                continue
+            if limit and report.dossiers >= limit:
+                report.stopped, report.limit_reached = f"the limit of {limit} dossiers was reached; raise it to go on", True
+                break
+            if curated_reason(dossier.code, dossier):
+                report.curated += 1
+                continue
+            report.dossiers += 1
+            for doc in docs:
+                at = doc.code_raw
+                outcome, message, requested = _one(doc, policy, refetch_unreadable)
+                report.counts[outcome] += 1
+                if outcome in PROBLEMS:
+                    report.problems.append((doc.code_raw, outcome, message))
+                log({"code": doc.code_raw, "outcome": outcome, "message": message, "requested": requested,
+                     "at": timezone.now().isoformat(timespec="seconds")})
+                if not requested:
+                    continue  # nothing was asked of the site, so nothing was learnt about its state
+                # Counted in a row of requests. A PDF that came back, readable or not, shows the site serves documents.
+                failure_run = failure_run + 1 if outcome == "failed" else 0
+                not_pdf_run = not_pdf_run + 1 if outcome == "not-pdf" else 0
+                if stop_after_failures and failure_run >= stop_after_failures:
+                    report.stopped = f"{failure_run} requests in a row failed: the site or the connection is in trouble, stopped to avoid hammering it"
+                    return report
+                if stop_after_not_pdf and not_pdf_run >= stop_after_not_pdf:
+                    report.stopped = (f"{not_pdf_run} answers in a row were not PDF files: the site may be answering with something else "
+                                      "(maintenance, a block); stopped")
+                    return report
+    except KeyboardInterrupt:
+        report.stopped = f"interrupted by the user at {at}; run again to continue"
+    except (_DatabaseLost, OperationalError, InterfaceError) as exc:
+        detail = str(exc) if isinstance(exc, _DatabaseLost) else f"{type(exc).__name__}: {exc}"
+        report.stopped = f"the database could not be reached at {at} ({detail}); run again to continue"
+    return report
+
+
+def _one(doc: Document, policy: FetchPolicy, refetch_unreadable: bool) -> tuple[str, str, bool]:
+    """(outcome, message, whether a request was made)."""
+    code, url, requested = doc.code_raw, doc.pdf_url, False
+    try:
+        if not url:
+            return "no-file", "the dossier page prints no file for this document", False
+        held = DocumentText.objects.filter(document=doc).select_related("snapshot").first()
+        if held is not None and held.extractor_version == EXTRACTOR_VERSION and held.snapshot.url == url:
+            return "fresh", "", False
+        reason = curated_reason(doc.dossier.code, doc.dossier)  # again for every document: an editor's import may land mid-dossier
+        if reason:
+            return "skipped", f"{code}: the dossier {reason}", False
+        spec = SourceSpec(kind="pdf", url=url, document=doc.number)
+        parsed = None
+        snapshot = SourceSnapshot.objects.filter(url=url, kind="pdf").order_by("-retrieved_at", "-id").first()
+        raw = archive.load(snapshot.sha256) if snapshot is not None else b""
+        if raw.startswith(b"%PDF-"):  # the archive holds the document: no request
+            try:
+                parsed = _parse_pdf(raw, spec, snapshot, None)
+            except ImportErrorReport:
+                if not (refetch_unreadable and policy_allows(doc, policy)):
+                    raise
+        if parsed is None:  # nothing usable archived (nothing at all, an answer that was not the document, or a refetch)
+            if not policy_allows(doc, policy):
+                return "too-large", f"{code}: listed as {doc.size_kb} kB, over the limit of {policy.max_bytes // 1024} kB; not requested", False
+            requested = True
+            snapshot, raw = acquire(spec, offline=False, policy=policy, result=ImportResult(code=code))
+            if not raw.startswith(b"%PDF-"):
+                return "not-pdf", f"{url}: the answer is not a PDF file (snapshot {snapshot.sha256[:12]} kept as evidence)", True
+            parsed = _parse_pdf(raw, spec, snapshot, None)
+        with transaction.atomic():
+            # The pause and the download take seconds: an editor's import, or a page refresh, may have landed meanwhile.
+            # Locking the dossier row first puts this transaction and a page import of the same dossier one after the other.
+            dossier = Dossier.objects.select_for_update().filter(pk=doc.dossier_id).first()
+            current = Document.objects.filter(pk=doc.pk, pdf_url=url).first() if dossier is not None else None
+            if current is None:
+                raise _Skip("the dossier page no longer lists this document at this address; run again")
+            reason = curated_reason(dossier.code, dossier)
+            if reason:
+                raise _Skip(f"the dossier {reason}")
+            store_text(current, snapshot, parsed)
+            unopened = sum(1 for d, _ in rebuild_xml(dossier) if d.pk == current.pk)
+    except _Skip as exc:
+        return "skipped", f"{code}: {exc}", requested
+    except FetchTooLarge as exc:
+        return "too-large", str(exc), True
+    except FetchError as exc:
+        return "failed", str(exc), True
+    except (ImportErrorReport, XmlBuildError) as exc:
+        return "unreadable", str(exc) if code in str(exc) or url in str(exc) else f"{code}: {exc}", requested
+    except (OperationalError, InterfaceError) as exc:
+        raise _DatabaseLost(f"{type(exc).__name__}: {exc}") from exc  # the connection is gone; the next document would fail the same way
+    except DatabaseError as exc:
+        return "unreadable", f"{code}: the database refused this document's text ({type(exc).__name__}: {exc}); nothing was written for it", requested
+    except archive.ArchiveError as exc:
+        return "failed", f"{code}: {type(exc).__name__}: {exc}", requested
+    notes = ([] if requested else ["from the archive"]) + ([f"{unopened} reference(s) to other documents cannot be opened"] if unopened else [])
+    return "stored", "; ".join(notes), requested
+
+
+def policy_allows(doc: Document, policy: FetchPolicy) -> bool:
+    """False when the dossier page lists the document as larger than a response may be."""
+    return not (doc.size_kb and doc.size_kb * 1024 > policy.max_bytes)

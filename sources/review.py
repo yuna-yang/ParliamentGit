@@ -7,6 +7,8 @@ from .models import ReviewItem
 def raise_item(ctx, kind: str, key: str, message: str, *, on_dossier=None, **detail) -> None:
     """Open (or refresh) a review item. An item an editor already resolved or dismissed keeps that status.
     on_dossier: another dossier that this import affected (its own next import closes the item)."""
+    if ctx.manifest.bulk:
+        return  # nobody is assigned to dossiers read in bulk; the document's page lists what could not be opened
     now = ctx.run.started_at
     item, created = ReviewItem.objects.get_or_create(
         dossier=on_dossier or ctx.dossier, kind=kind, key=key,

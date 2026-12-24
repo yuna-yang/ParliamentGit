@@ -21,6 +21,10 @@ class FetchError(RuntimeError):
         self.status = status
 
 
+class FetchTooLarge(FetchError):
+    """The response is, or declares itself, larger than the policy allows. Not a sign of trouble at the site."""
+
+
 def site_key(host: str) -> str:
     """dekamer.be and lachambre.be (with or without www) are one server: space requests across all of them."""
     host = host.lower().removeprefix("www.")
@@ -112,7 +116,7 @@ def fetch(url: str, policy: FetchPolicy | None = None) -> Fetched:
             declared = resp.headers.get("Content-Length")
             declared = int(declared) if declared and declared.isdigit() else None
             if declared is not None and declared > policy.max_bytes:
-                raise FetchError(f"{url}: response of {declared} bytes exceeds the limit of {policy.max_bytes}")
+                raise FetchTooLarge(f"{url}: response of {declared} bytes exceeds the limit of {policy.max_bytes}")
             chunks, total = [], 0
             while True:
                 chunk = resp.read(64 * 1024)
@@ -120,7 +124,7 @@ def fetch(url: str, policy: FetchPolicy | None = None) -> Fetched:
                     break
                 total += len(chunk)
                 if total > policy.max_bytes:
-                    raise FetchError(f"{url}: response exceeds the limit of {policy.max_bytes} bytes; aborted")
+                    raise FetchTooLarge(f"{url}: response exceeds the limit of {policy.max_bytes} bytes; aborted")
                 if policy.clock() - started > policy.deadline:
                     raise FetchError(f"{url}: download took longer than {policy.deadline:.0f} s; aborted")
                 chunks.append(chunk)
