@@ -127,3 +127,11 @@ bill 55K3469 (Dutch, bill to plenary text) all 121 changes open, and 7 of them m
 the detail opens beside the comparison, the selected change is outlined, focus moves to the detail, no console
 errors. Not checked: other browsers, a screen reader, French. Limit by design: a match shows where wording was
 proposed; the site does not read committee votes and never says an amendment caused a change.
+
+2026-12-24, corrections log and report form: a reader can report an error from any page (footer link carries the
+page address); editors settle reports at the review desk and publish corrections at `/corrections/`. An independent
+review of the first version found 18 points; all confirmed ones are fixed (who receives the report and how long it
+is kept is stated on the form; old reports are deleted by `purge_reports`; the reply address cannot outlive a
+settled report, enforced by the database; oversized posts are refused unread; errors are tied to their fields).
+Checked: 176 tests pass on SQLite. Not checked: the form in a browser with a screen reader, the notice by a
+lawyer, the daily job on a server. The form stays closed until `SITE_CONTACT` is set.

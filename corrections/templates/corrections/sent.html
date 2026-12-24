@@ -1,0 +1,7 @@
+{% extends "reader/base.html" %}
+{% block title %}Report received · Parliament Git{% endblock %}
+{% block main %}
+  <h1>Thank you</h1>
+  <p>The report was received and will be read by an editor. If it leads to a change, the change is listed in the <a href="{% url 'corrections' %}">corrections log</a>.</p>
+  <p><a href="{% url 'index' %}">Back to the dossiers</a></p>
+{% endblock %}

@@ -1,0 +1,7 @@
+{% extends "reader/base.html" %}
+{% block title %}Report an error · Parliament Git{% endblock %}
+{% block main %}
+  <h1>Report an error</h1>
+  <p class="gap">Reports cannot be sent through this site yet: it has not named the person who would receive them. Nothing you type here is collected.</p>
+  <p><a href="{% url 'corrections' %}">Corrections published so far</a></p>
+{% endblock %}

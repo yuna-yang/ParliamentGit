@@ -1,0 +1,19 @@
+{% extends "reader/base.html" %}
+{% block title %}Corrections · Parliament Git{% endblock %}
+{% block main %}
+  <h1>Corrections</h1>
+  <p>Every correction of something this site stated, newest first. Changes that only add records, such as a newly imported document, are not corrections and are listed with each dossier's releases.</p>
+  {% if not entries %}<p class="gap">No correction has been published.</p>{% endif %}
+  {% for c in entries %}
+  <article class="panel" id="c{{ c.pk }}">
+    <h2><time datetime="{{ c.published_on|date:'Y-m-d' }}">{{ c.published_on|date:"j F Y" }}</time>{% if c.dossier %} · <a href="{% url 'dossier' c.dossier.code %}">dossier {{ c.dossier.code }}</a>{% endif %}</h2>
+    <dl>
+      <dt>The site said</dt><dd{% if c.language %} lang="{{ c.language }}"{% endif %}>{{ c.was|linebreaksbr }}</dd>
+      <dt>It now says</dt><dd{% if c.language %} lang="{{ c.language }}"{% endif %}>{{ c.now|linebreaksbr }}</dd>
+      {% if c.cause %}<dt>Why it was wrong</dt><dd>{{ c.cause|linebreaksbr }}</dd>{% endif %}
+    </dl>
+    <p class="small">{% if c.page %}<a href="{{ c.page }}">The corrected page</a> · {% endif %}{% if c.found_by_reader %}Found through a reader's report.{% else %}Found by the editors.{% endif %}</p>
+  </article>
+  {% endfor %}
+  <p><a href="{% url 'report' %}">Report an error</a></p>
+{% endblock %}
