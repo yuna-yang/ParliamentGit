@@ -1,0 +1,19 @@
+{
+  "name": "parliamentgit-frontend",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Optional React enhancement of the comparison page. The built file is committed; the site runs without Node.",
+  "type": "module",
+  "scripts": {
+    "build": "esbuild src/compare-island.jsx --bundle --minify --format=iife --target=es2020 --jsx=automatic --define:process.env.NODE_ENV=\\\"production\\\" --legal-comments=none --outfile=../reader/static/reader/island/compare-island.js",
+    "test": "node --test test/compare-island.test.js"
+  },
+  "dependencies": {
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0"
+  },
+  "devDependencies": {
+    "esbuild": "^0.25.0",
+    "jsdom": "^26.0.0"
+  }
+}

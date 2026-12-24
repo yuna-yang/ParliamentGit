@@ -97,3 +97,10 @@ in Dutch, 31 paragraphs changed, 9 added, none removed and 23 unchanged; the nin
 paragraphs proposed by amendment 1. Vote 14 of plenary sitting 272 (126 yes, 0 no, 0 abstentions) is linked to
 the whole text. No speaker was read for this bill in that report. Hyphens at line ends stay visible in compared
 text ("ge-bruik").
+
+2026-12-24, work item 10: 130 Python tests and 5 front-end tests pass. The comparison page was opened in Chrome
+against the local development server for dossier 55K3469: the view controls appeared, "only changed" and "later
+text only" hid what they should, switching the language replaced the result without a page load and the controls
+counted again (38 changed paragraphs in French), and the console showed no errors. This is the first check in a
+real browser; other pages and other browsers were not opened. Deployment procedure and its unverified parts:
+`docs/DEPLOYMENT.md`.

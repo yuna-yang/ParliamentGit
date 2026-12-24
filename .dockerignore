@@ -9,4 +9,5 @@ docs
 tests
 openspec
 staticfiles
+frontend
 *.md

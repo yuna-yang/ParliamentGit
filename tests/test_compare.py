@@ -133,6 +133,18 @@ class StageTests(ImportBase):
         self.assertIn("compétent ", fr)
         self.assertNotIn("bevoegde", fr)
 
+    def test_page_offers_the_optional_island_and_works_without_it(self):
+        from django.contrib.staticfiles import finders
+
+        import_case(case().manifest(), offline=True)
+        html = self.client.get("/d/55K9999/compare/?from=bill&to=committee&lang=nl").content.decode()
+        self.assertIn('<div id="compare-tools"></div>', html)  # empty until the script fills it
+        self.assertIn("reader/island/compare-island.js", html)
+        self.assertIn('<button type="submit">Compare</button>', html)  # the form works without any script
+        self.assertNotIn("<script>", html)  # no inline script: the content security policy would block it
+        for name in ("reader/island/compare-island.js", "reader/vendor/htmx.min.js"):
+            self.assertIsNotNone(finders.find(name), name)
+
     def test_pointer_stage_says_so_instead_of_comparing(self):
         import_case(case().manifest(), offline=True)
         html = self.client.get("/d/55K9999/compare/?from=committee&to=plenary&lang=nl").content.decode()

@@ -1,0 +1,30 @@
+## ADDED Requirements
+
+### Requirement: Optional view controls
+When scripts run, the comparison page SHALL offer controls to show only changed paragraphs, to show both versions or only the earlier or only the later text, and to move to the previous or next changed paragraph with the position stated in words. When no paragraph is marked as changed, the controls SHALL NOT appear.
+
+#### Scenario: Later text only
+- **WHEN** the reader chooses the later text
+- **THEN** removed text is hidden and added text is shown without marking
+
+#### Scenario: Stepping
+- **WHEN** the reader presses "Next change" on the last change
+- **THEN** the first change receives focus and the position reads "Change 1 of N"
+
+### Requirement: The page does not depend on the controls
+The comparison SHALL be complete and usable without scripts, and the controls SHALL change only how the server-rendered result is displayed.
+
+#### Scenario: Scripts disabled
+- **WHEN** the page is loaded without JavaScript
+- **THEN** the form, the summary and the marked comparison are present and the controls are absent
+
+#### Scenario: Result replaced
+- **WHEN** the reader picks other versions and the result is replaced
+- **THEN** the controls count the changes of the new result
+
+### Requirement: Built file matches its source
+The served script SHALL be the build of the source in the repository, and the automated checks SHALL fail when it is not.
+
+#### Scenario: Stale build
+- **WHEN** the source changes and the built file is not rebuilt
+- **THEN** the check that compares a fresh build with the committed file fails

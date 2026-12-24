@@ -1,0 +1,82 @@
+# Deployment notes
+
+Status on 24 December 2026: the application has run only on the authoring machine with SQLite and Django's
+development server. **The container image, the compose stack, PostgreSQL (including the trigger that protects
+source snapshots) and the CI workflow have never been run.** Treat the steps below as the intended procedure and
+expect to fix things on the first real run. Record what you verify in `README.md` under "Verified".
+
+## What runs
+
+| Part | What it is |
+|---|---|
+| `web` | Django under gunicorn, port 8000, reads the evidence archive read-only |
+| `db` | PostgreSQL 16 |
+| `migrate` | one-shot: applies migrations, then exits |
+| `import` (profile `tools`) | one-shot commands that write: import a case, check it, publish a release |
+| `proxy` (profile `public`) | Caddy; terminates TLS and forwards to `web` |
+
+The public site has no write path. The only login is the editor's review desk at `/review/`.
+
+## First start (local, no TLS)
+
+```
+cp .env.example .env                 # set DJANGO_SECRET_KEY to a long random value
+docker compose up -d --build --wait
+curl --fail http://127.0.0.1:8000/healthz
+```
+
+## Bringing a case in
+
+Official files are not in the repository. Either put copies in `var/inbox/` and name them in the manifest (`file`
+and `retrieved_at`), or leave `file` out and let the importer fetch them.
+
+```
+docker compose run --rm import import_case 55K3719 --offline     # from var/inbox/
+docker compose run --rm import import_case 55K3469               # live: dekamer.be only, 5 s between requests
+docker compose run --rm import check_case 55K3719
+docker compose run --rm import publish_release 55K3719 --note "First release"
+```
+
+A manifest that lists `file` entries must be imported with `--offline`; without that flag every source is fetched
+again. Set `SOURCE_CONTACT` in `.env` before fetching, so the source site's operators can reach you; it is sent
+in the User-Agent. Do not raise the request rate: 5 seconds is the Crawl-delay in dekamer.be's robots.txt as read
+on 24 December 2026; read it again before any bulk work.
+
+## Review desk
+
+```
+docker compose run --rm import createsuperuser
+```
+
+Then open `/review/`. Review items can be resolved or dismissed with a note; everything else there is read-only.
+
+## Public deployment
+
+1. In `.env`: `DJANGO_HTTPS=1`, a real `DJANGO_SECRET_KEY` (a placeholder is refused), `DJANGO_ALLOWED_HOSTS` and
+   `DJANGO_CSRF_TRUSTED_ORIGINS` for your host, `SITE_ADDRESS=your.host`, and a database password of your own in
+   both `DATABASE_URL` and the `db` service.
+2. `docker compose --profile public up -d --build --wait`
+3. `docker compose run --rm import check --deploy --fail-level WARNING`
+
+## What to back up
+
+| What | Where | Why |
+|---|---|---|
+| Database | volume `pgdata` (`pg_dump`) | releases live only here; they cannot be rebuilt bit for bit |
+| Evidence archive | volume `archive` | the saved official pages and PDFs, one file per digest |
+| Manifests | `manifests/` in the repository | the editor's links, text versions and expectations |
+
+Everything else (documents, amendments, votes, XML, comparison) is rebuilt by importing the cases again from the
+archive copies. After a restore, run `check_case` for every case.
+
+## Front-end file
+
+`reader/static/reader/island/compare-island.js` is built from `frontend/` and committed, so the image needs no
+Node. To change it: `cd frontend && npm ci && npm run build && npm test`, then commit the built file.
+
+## Known gaps
+
+- Nothing above has been executed in containers (see the first paragraph).
+- No rate limiting or caching layer in front of the JSON interface.
+- Releases are protected in application code only; there is no database trigger for them yet.
+- No monitoring, log shipping or automatic backups are configured.
