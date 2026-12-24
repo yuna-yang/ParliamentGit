@@ -6,9 +6,9 @@ Evidence labels: **probed** = fetched live on 2026-12-24 and re-checked by a sec
 
 ---
 
-## 1. Decision: build on Belgium first, keep the core country-neutral, add Denmark second
+## 1. Decision: the Belgian federal parliament only
 
-**Recommendation: Belgium (federal Chamber) as the first jurisdiction. Denmark becomes a second adapter once its two open questions (licence, PDF access) are answered.**
+**Scope, confirmed by the owner on 24 December 2026: this project covers the Belgian federal parliament only. Denmark is dropped, not postponed.** The comparison below is kept as the record of why Belgium was chosen; nothing in it is planned work.
 
 ### 1.1 What each country actually offers (checked)
 
@@ -88,7 +88,6 @@ Order revised after the review: the first item is hardened before anything is bu
 | 8 | `add-releases-and-api` | Numbered releases with permanent links; read-only JSON | 6–9 | Done |
 | 9 | `add-timeline-and-case-b` | One timeline per dossier from all sources; second dossier 55K3469 through the same pipeline | 8–12 | Done |
 | 10 | `add-compare-island` | Optional React enhancement of the comparison panel; deployment notes | 6–10 | Done |
-| – | `add-denmark-adapter` | Gated: the Folketing's terms are unread and its PDF host refuses scripts | 15–25 | Gated |
 
 Sum for the Belgian pilot (items 1–10): 85–122 hours. Dates: no cut date is planned.
 
@@ -101,7 +100,7 @@ Sum for the Belgian pilot (items 1–10): 85–122 hours. Dates: no cut date is 
 See `README.md` ("Verified") for the current list; it is updated with every work item.
 
 **Never verified on this machine:** the Docker image, the compose stack, the CI workflow, PostgreSQL (including the trigger that protects snapshots), and a live fetch through the project's own fetcher. Tests run on SQLite in memory; pages and PDFs were saved from the official site once, politely, and are read from `var/inbox/`.
-**Out of scope so far:** French page labels, the Senate site (it blocks scripts), scanned PDFs, Denmark.
+**Out of scope so far:** French page labels, the Senate site (it blocks scripts), scanned PDFs. **Out of scope for good:** other countries (Denmark was considered and dropped).
 
 ## 6. Source index (for the claims above)
 

@@ -2,7 +2,7 @@
 
 Reconstructs how a bill changes through a parliament, with every statement tied to a source you can open.
 First jurisdiction: the Belgian federal Chamber. Original product design: `Who-Wrote-the-Law.md`. Current plan, the
-Belgium-or-Denmark decision and the work-item table: `docs/DEVELOPMENT-PLAN.md`. Specifications: `openspec/specs/`.
+Scope (Belgian federal parliament only) and the work-item table: `docs/DEVELOPMENT-PLAN.md`. Specifications: `openspec/specs/`.
 
 ## Status
 
