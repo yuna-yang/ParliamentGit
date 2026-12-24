@@ -100,7 +100,9 @@ def acquire(spec: SourceSpec, *, offline: bool, policy: FetchPolicy | None, resu
     return snapshot, raw
 
 
-def import_case(manifest: CaseManifest, *, offline: bool, policy: FetchPolicy | None = None) -> ImportResult:
+def import_case(manifest: CaseManifest, *, offline: bool, policy: FetchPolicy | None = None,
+                before_write: Callable[[], None] | None = None) -> ImportResult:
+    """before_write, if given, runs first inside the transaction and may raise to abandon the import with nothing written."""
     result = ImportResult(code=manifest.code)
     if not offline:
         policy = policy or FetchPolicy.from_settings()  # one policy per run so request spacing holds across sources
@@ -118,6 +120,8 @@ def import_case(manifest: CaseManifest, *, offline: bool, policy: FetchPolicy | 
             parser_versions={s.kind: HANDLERS[s.kind].parser_version for s in specs},
         )
         ctx = Context(manifest=manifest, run=run, result=result)
+        if before_write is not None:
+            before_write()
         for spec, snapshot, item in parsed:
             HANDLERS[spec.kind].apply(item, spec, snapshot, ctx)
         for _, hook in POST_APPLY:
@@ -139,6 +143,9 @@ def _parse_fiche(raw, spec, snapshot, manifest):
         rec = parse_fiche(raw, base_url=spec.url, encoding=snapshot.encoding or "iso-8859-1")
     except FicheParseError as exc:
         raise ImportErrorReport(f"{spec.url} (snapshot {snapshot.sha256[:12]} kept as evidence): {exc}") from exc
+    except Exception as exc:  # a page shape the parser has never met must stop this page, not the caller's whole run
+        raise ImportErrorReport(f"{spec.url} (snapshot {snapshot.sha256[:12]} kept as evidence): "
+                                f"the parser failed with {type(exc).__name__}: {exc}") from exc
     if (rec.legislature, rec.chamber, rec.number) != (manifest.legislature, manifest.chamber, manifest.number):
         raise ImportErrorReport(
             f"{spec.url}: page is dossier {rec.legislature}{rec.chamber}{rec.number} but the manifest says {manifest.code}"

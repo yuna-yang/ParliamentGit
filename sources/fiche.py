@@ -15,7 +15,7 @@ from urllib.parse import urljoin
 
 from lxml import html as lxml_html
 
-PARSER_VERSION = "fiche-nl-0.2"
+PARSER_VERSION = "fiche-nl-0.3"
 DEFAULT_ENCODING = "iso-8859-1"  # dekamer.be serves this without a charset header (observed 2026-12-24)
 END_MARKER = "Chronologisch overzicht"  # last link of every fiche seen; its absence means a truncated page
 
@@ -262,7 +262,7 @@ def parse_fiche(raw: bytes, *, base_url: str, encoding: str = DEFAULT_ENCODING) 
                 raise FicheParseError(f"sub-document detail row before any sub-document: {label!r} {vtext!r}")
             elif label == "Datum ronddeling":
                 sub.distributed_on = _parse_date(vtext, f"document {sub.code_raw} distribution date")
-            elif label.startswith("Auteur") or (not label and value is not None and value.xpath(".//img")):
+            elif value is not None and (label.startswith("Auteur") or (not label and value.xpath(".//img"))):
                 sub.authors.extend(_parse_authors(value))
             elif not label:
                 sub.notes.append(vtext)
@@ -280,7 +280,10 @@ def parse_fiche(raw: bytes, *, base_url: str, encoding: str = DEFAULT_ENCODING) 
                 raise FicheParseError(f"{label!r} row without a printed document code: {vtext[:80]!r}")
             link = value.xpath(".//a[@href]")
             href = link[-1].get("href", "") if link else ""
-            if body == "K":
+            if body == "K" and f"{int(cm.group(1))}K{cm.group(3)}" != own_code:
+                raise FicheParseError(f"main document {cm.group(0)} is not a document of {own_code}")
+            unavailable = not href and "niet beschikbaar" in vtext  # printed for a document the Chamber has not put online (seen on 56K0004)
+            if body == "K" and not unavailable:
                 pm = _PDF_RE.search(href)
                 if not pm or f"{int(pm.group(1))}K{pm.group(2)}" != own_code:
                     raise FicheParseError(f"main document link {href!r} is not a PDF of {own_code}")
@@ -288,6 +291,8 @@ def parse_fiche(raw: bytes, *, base_url: str, encoding: str = DEFAULT_ENCODING) 
                 body=body, number=cm.group(4), code_raw=cm.group(0), is_main=True,
                 pdf_url=_absolute(href, base_url) if href else "",
             )
+            if unavailable:
+                main.notes.append("(niet beschikbaar)")
             sub = None
             lines = _lines(value)
             sm = _SIZE_RE.search(" ".join(lines))

@@ -1,5 +1,6 @@
 import re
 from datetime import date
+from urllib.parse import quote
 
 from django.db import connection
 from django.http import Http404, HttpResponse
@@ -32,8 +33,48 @@ def healthz(request):
     return HttpResponse("ok", content_type="text/plain")
 
 
+PER_PAGE = 50
+QUERY_MAX = 100
+
+
 def index(request):
-    return render(request, "reader/index.html", {"dossiers": Dossier.objects.order_by("legislature", "number")})
+    """The list of dossiers: newest first, filtered by words of the title or a dossier number, fifty to a page."""
+    from django.core.paginator import Paginator
+    from django.db.models import Exists, IntegerField, OuterRef, Q
+    from django.db.models.functions import Cast
+
+    from legislation.models import TextStage
+
+    query = " ".join(request.GET.get("q", "").replace("\x00", " ").split())[:QUERY_MAX]  # PostgreSQL refuses a NUL in a text value
+    compared_only = request.GET.get("compared") == "1"
+    dossiers = Dossier.objects.annotate(n=Cast("number", IntegerField()), compared=Exists(TextStage.objects.filter(dossier=OuterRef("pk"))))
+    total = dossiers.count()
+    legislatures = sorted(Dossier.objects.order_by().values_list("legislature", flat=True).distinct(), reverse=True)
+    legislature = request.GET.get("legislature", "")
+    legislature = int(legislature) if len(legislature) <= 3 and legislature.isascii() and legislature.isdigit() and int(legislature) in legislatures else None
+    if legislature is not None:
+        dossiers = dossiers.filter(legislature=legislature)
+    for word in query.split():
+        # A word is looked for in the title (accented letters match regardless of case on PostgreSQL only; SQLite folds
+        # ASCII alone). A word that is a dossier number or a whole code such as 56K0456 also matches that dossier.
+        match = Q(title__icontains=word)
+        code = re.fullmatch(r"(?:(\d{1,3})K)?0*(\d{1,5})", word.upper(), re.ASCII)
+        if code:
+            by_number = Q(number=code.group(2))
+            if code.group(1):
+                by_number &= Q(legislature=int(code.group(1)), chamber="K")
+            match |= by_number
+        dossiers = dossiers.filter(match)
+    if compared_only:
+        dossiers = dossiers.filter(compared=True)
+    paginator = Paginator(dossiers.order_by("-legislature", "-n"), PER_PAGE)
+    page = paginator.get_page(request.GET.get("page"))  # an unknown or out-of-range page number gives the nearest page
+    keep = "&".join(f"{k}={v}" for k, v in (("q", quote(query)), ("legislature", legislature or ""), ("compared", "1" if compared_only else "")) if v)
+    return render(request, "reader/index.html", {
+        "page": page, "found": paginator.count, "total": total, "query": query, "legislatures": legislatures, "legislature": legislature,
+        "compared_only": compared_only, "keep": keep, "filtered": bool(query or legislature is not None or compared_only),
+        "compared_total": TextStage.objects.values("dossier").distinct().count(),
+    })
 
 
 def dossier_overview(request, code: str):

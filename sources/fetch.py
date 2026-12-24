@@ -13,7 +13,12 @@ from django.conf import settings
 
 
 class FetchError(RuntimeError):
-    """Retrieval refused or failed; the message says why and for which URL."""
+    """Retrieval refused or failed; the message says why and for which URL. `status` is the HTTP status when the
+    server answered with an error, so a caller can tell "no such page" (404) from trouble."""
+
+    def __init__(self, message: str, status: int | None = None):
+        super().__init__(message)
+        self.status = status
 
 
 def site_key(host: str) -> str:
@@ -130,6 +135,6 @@ def fetch(url: str, policy: FetchPolicy | None = None) -> Fetched:
     except FetchError:
         raise
     except urllib.error.HTTPError as exc:
-        raise FetchError(f"{url}: HTTP {exc.code} {exc.reason}") from exc
+        raise FetchError(f"{url}: HTTP {exc.code} {exc.reason}", status=exc.code) from exc
     except (urllib.error.URLError, http.client.HTTPException, TimeoutError, OSError, ValueError) as exc:
         raise FetchError(f"{url}: {type(exc).__name__}: {exc}") from exc

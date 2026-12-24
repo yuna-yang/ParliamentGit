@@ -47,6 +47,7 @@ services:
         condition: service_completed_successfully
     volumes:
       - archive:/app/var/archive
+      - bulk:/app/var/bulk
       - ./var/inbox:/app/var/inbox:ro
       - ./manifests:/app/manifests:ro
 
@@ -65,4 +66,5 @@ services:
 volumes:
   pgdata:
   archive:
+  bulk:
   caddy:
