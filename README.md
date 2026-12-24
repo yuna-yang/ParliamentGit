@@ -144,7 +144,8 @@ a narrow screen in a real phone browser, a screen reader.
 current legislature from the Chamber's site, one request per five seconds, in 2 h 48 min. Result: 1,961 dossiers
 with about 5,300 documents; 59 numbers have no page (the last dossier is 56K1980). Four pages were first unreadable,
 all for one reason (the main document is printed as "(niet beschikbaar)" with no PDF); the parser now accepts
-that, and a second run read those four and fetched nothing else. The start page lists them fifty to a page with a
-filter. Checked: 199 tests pass on SQLite; an independent review raised 26 points, all handled. Not checked: the
+that, and a second run read those four; stored pages were not fetched again, but numbers without a page are asked
+again on every run (about 100 requests, 8 minutes, for a full re-run). The start page lists them fifty to a page with a
+filter. Checked: 201 tests pass on SQLite; two independent review rounds raised 31 points, all handled. Not checked: the
 command inside the containers, the list on PostgreSQL with this many rows, whether a number "without a page" has
 a French page only. Votes, text versions and members' pages for these dossiers are not built yet.

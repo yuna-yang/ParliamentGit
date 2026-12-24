@@ -139,6 +139,21 @@ class BulkImportTests(ImportBase):
         report = run(again, last=7, stop_after_missing=3)  # 2, 4 and 6 are missing, but never three numbers in a row
         self.assertEqual((report.stopped, report.counts["fresh"], report.counts["missing"], again.requested), ("", 4, 3, [2, 4, 6]))
 
+    def test_stored_dossier_that_turns_404_is_trouble_not_the_end(self):
+        run(Site({n: page(n) for n in range(1, 8)}), last=7)
+        gone = Site({})
+        report = run(gone, last=7, refresh_days=0, stop_after_missing=3)
+        self.assertEqual((report.counts["missing"], report.counts["failed"], gone.requested), (0, 2, [1, 2]))
+        self.assertIn("in trouble", report.stopped)
+        self.assertIn("now answers 404", report.problems[0][2])
+        self.assertEqual(Dossier.objects.count(), 7)
+
+    def test_failures_in_the_tail_do_not_restart_the_count_of_missing_numbers(self):
+        site = Site({1: page(1)}, broken=set(range(3, 200, 3)))
+        report = run(site, last=199, stop_after_missing=3, stop_after_failures=2)
+        self.assertEqual(site.requested, [1, 2, 3, 4, 5])  # 2, 4 and 5 are missing; the timeout at 3 neither counts nor resets
+        self.assertIn("end of the legislature", report.stopped)
+
     def test_a_site_that_answers_with_something_else_stops_the_run(self):
         site = Site({}, garbled=set(range(1, 60)))
         report = run(site, last=59, stop_after_unreadable=4)
@@ -236,6 +251,8 @@ class BulkImportTests(ImportBase):
         for limit in ("refresh_days", "stop_after_missing", "stop_after_failures", "stop_after_unreadable"):
             with self.subTest(limit=limit), self.assertRaises(ValueError):
                 import_legislature(56, 1, 2, **(dict(refresh_days=1, stop_after_missing=1, stop_after_failures=1, policy=policy()) | {limit: -1}))
+        with self.assertRaises(ValueError):  # a period no date can hold
+            import_legislature(56, 1, 2, refresh_days=1000000, stop_after_missing=1, stop_after_failures=1, policy=policy())
         for args in ((0, 1, 2), (1000, 1, 2), (56, 0, 2), (56, 5, 2), (56, 1, 100000)):
             with self.subTest(args=args), self.assertRaises(ValueError):
                 import_legislature(*args, refresh_days=1, stop_after_missing=1, stop_after_failures=1, policy=policy())

@@ -128,6 +128,8 @@ class SyntheticFicheTests(SimpleTestCase):
         (doc,) = [d for d in RAW(without.encode("iso-8859-1")).documents if d.is_main and d.body == "K"]
         self.assertEqual((doc.code_raw, doc.pdf_url, doc.size_kb, doc.type_label), ("55K9999001", "", None, "OVERGEZONDEN ONTWERP"))
         self.assertIn("(niet beschikbaar)", doc.notes)
+        with self.assertRaisesMessage(FicheParseError, "is not a document of"):  # the printed code must be this dossier's
+            RAW(without.replace("55K9999001 <i>", "55K1111001 <i>").encode("iso-8859-1"))
         unlinked = without.replace("(niet beschikbaar)", "")
         with self.assertRaises(FicheParseError):  # no link and no printed reason is still refused
             RAW(unlinked.encode("iso-8859-1"))

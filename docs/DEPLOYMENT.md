@@ -68,7 +68,8 @@ docker compose run --rm import import_legislature 56
 
 This reads the dossier page of every number of the legislature, one request per five seconds (the pause the Chamber's
 `robots.txt` asks for; read again on 24 December 2026). Expect about three hours for 2,000 numbers. It can be
-stopped and run again: pages read in the last 30 days are not fetched twice (`--refresh-days`). It never touches a
+stopped and run again: pages read in the last 30 days are not fetched twice (`--refresh-days`); numbers that have no
+page are not remembered and are asked again on each run. It never touches a
 dossier that has a case file or records made from one. It stops by itself at the end of the numbering, when requests
 keep failing, or when the site answers with something that is not a dossier page. One line per number is written to
 the `bulk` volume (`/app/var/bulk`); the command ends with an error when any page could not be read, and names them.

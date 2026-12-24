@@ -79,8 +79,8 @@ def import_legislature(legislature: int, first: int, last: int, *, refresh_days:
                        log: Callable[[dict], None] = lambda entry: None) -> BulkReport:
     if not (1 <= legislature <= 999 and 1 <= first <= last <= 99999):
         raise ValueError("legislature must be 1-999 and 1 <= first <= last <= 99999")
-    if min(refresh_days, stop_after_missing, stop_after_failures, stop_after_unreadable) < 0:
-        raise ValueError("refresh_days and the three stop limits must not be negative")
+    if min(refresh_days, stop_after_missing, stop_after_failures, stop_after_unreadable) < 0 or refresh_days > 36500:
+        raise ValueError("refresh_days must be 0-36500 and the three stop limits must not be negative")
     policy = policy or FetchPolicy.from_settings()  # one policy for the whole run, so the pause between requests holds
     report = BulkReport()
     missing_run = failure_run = unreadable_run = 0
@@ -99,10 +99,11 @@ def import_legislature(legislature: int, first: int, last: int, *, refresh_days:
         if outcome in ("unreadable", "failed"):
             report.problems.append((code, outcome, message))
         log({"code": code, "outcome": outcome, "message": message, "at": timezone.now().isoformat(timespec="seconds")})
-        # Missing numbers are counted in a row of numbers: a stored dossier, even one skipped, shows the numbering goes on.
+        # Missing numbers are counted in a row of numbers: a dossier that exists (read now, or stored and skipped) shows
+        # the numbering goes on; a failed or unreadable answer says nothing about it and leaves the count alone.
         # Failures and unreadable pages are counted in a row of requests: skipped dossiers make none and change nothing.
         answered = outcome in ("imported", "missing", "unreadable", "failed")
-        missing_run = missing_run + 1 if outcome == "missing" else 0
+        missing_run = missing_run + 1 if outcome == "missing" else missing_run if outcome in ("failed", "unreadable") else 0
         failure_run = failure_run + 1 if outcome == "failed" else 0 if answered else failure_run
         unreadable_run = unreadable_run + 1 if outcome == "unreadable" else 0 if answered else unreadable_run
         if stop_after_missing and missing_run >= stop_after_missing:
@@ -128,6 +129,7 @@ def _one(legislature: int, number: int, code: str, refresh_days: int, policy: Fe
         if reason:
             raise _Curated(reason)
 
+    dossier = None
     try:
         dossier = lookup()
         reason = curated_reason(code, dossier)
@@ -145,6 +147,8 @@ def _one(legislature: int, number: int, code: str, refresh_days: int, policy: Fe
     except _Curated as exc:
         return "curated", str(exc)
     except FetchError as exc:
+        if exc.status == 404 and dossier is not None:  # not the end of the numbering: something changed at the site
+            return "failed", f"{code}: a stored dossier's page now answers 404"
         return ("missing", "") if exc.status == 404 else ("failed", str(exc))
     except ImportErrorReport as exc:
         return "unreadable", str(exc)  # the page was saved as evidence; the parser could not read it

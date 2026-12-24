@@ -280,6 +280,8 @@ def parse_fiche(raw: bytes, *, base_url: str, encoding: str = DEFAULT_ENCODING) 
                 raise FicheParseError(f"{label!r} row without a printed document code: {vtext[:80]!r}")
             link = value.xpath(".//a[@href]")
             href = link[-1].get("href", "") if link else ""
+            if body == "K" and f"{int(cm.group(1))}K{cm.group(3)}" != own_code:
+                raise FicheParseError(f"main document {cm.group(0)} is not a document of {own_code}")
             unavailable = not href and "niet beschikbaar" in vtext  # printed for a document the Chamber has not put online (seen on 56K0004)
             if body == "K" and not unavailable:
                 pm = _PDF_RE.search(href)
