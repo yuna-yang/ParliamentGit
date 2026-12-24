@@ -111,3 +111,6 @@ added, 138 Python tests pass. The local database was rebuilt from empty; both ca
 from an unchanged report are not re-read; removing a report from a manifest leaves its decisions in place; a
 review item an editor settled keeps that status when its message later changes. In all three cases, empty the
 case's records before importing again.
+
+The folder `private/` (not in the repository) holds the owner's working notes: decision files and the raw research
+behind the plan.

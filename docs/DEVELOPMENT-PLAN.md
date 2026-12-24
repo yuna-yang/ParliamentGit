@@ -91,7 +91,7 @@ Order revised after the review: the first item is hardened before anything is bu
 
 Sum for the Belgian pilot (items 1–10): 85–122 hours. Dates: no cut date is planned.
 
-**Rule used for every item:** OpenSpec propose → apply → verify (`openspec validate`, tests, check against the saved official pages) → archive → commit. The owner approved building all items without a review stop between them (2026-12-24); nothing is pushed to a remote.
+**Rule used for every item:** OpenSpec propose → apply → verify (`openspec validate`, tests, check against the saved official pages) → archive → commit. The owner approved building all items without a review stop between them (2026-12-24); the code is published at github.com/yuna-yang/ParliamentGit.
 
 ---
 

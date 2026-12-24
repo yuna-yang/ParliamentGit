@@ -5,3 +5,4 @@ var/
 .env
 db.sqlite3
 staticfiles/
+private/
