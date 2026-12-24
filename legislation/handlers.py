@@ -215,3 +215,56 @@ def check_references(manifest, dossier) -> tuple[int, list[str]]:
 
 
 checks.CHECKS.append(check_references)
+
+
+# ---------------------------------------------------------------- text stages declared by the editor
+
+from sources.manifest import register_top_keys  # noqa: E402
+
+from .models import TextStage  # noqa: E402
+
+register_top_keys("text_stage")
+_STAGE_KEYS = {"key", "label", "document", "from_anchor", "to_anchor", "same_as", "evidence_anchor", "note"}
+
+
+def build_text_stages(ctx: Context) -> None:
+    """[[text_stage]] tables: which blocks are the text of the bill at each stage. Anything that does not fit stops the import."""
+    dossier = ctx.dossier
+    TextStage.objects.filter(dossier=dossier).delete()
+    made: dict[str, TextStage] = {}
+    for i, st in enumerate(ctx.manifest.data.get("text_stage", [])):
+        where = f"text_stage[{i}]"
+        if not isinstance(st, dict) or set(st) - _STAGE_KEYS or not {"key", "label", "document"} <= set(st):
+            raise ImportErrorReport(f"{where}: needs 'key', 'label', 'document' and either from_anchor + to_anchor or same_as + evidence_anchor")
+        key = str(st["key"])
+        if key in made:
+            raise ImportErrorReport(f"{where}: stage key {key!r} is used twice")
+        doc = dossier.documents.filter(body=dossier.chamber, number=str(st["document"]), text__isnull=False).first()
+        if doc is None:
+            raise ImportErrorReport(f"{where}: document {st['document']} has no imported text")
+        anchors = list(doc.text.blocks.filter(role="body").values_list("anchor", flat=True))
+        stage = TextStage(dossier=dossier, key=key, order=i, label=str(st["label"]), document=doc, note=str(st.get("note", "")))
+        if "same_as" in st:
+            if "from_anchor" in st or "to_anchor" in st or "evidence_anchor" not in st:
+                raise ImportErrorReport(f"{where}: a pointer stage takes same_as + evidence_anchor and no anchor range")
+            target = made.get(str(st["same_as"]))
+            if target is None:
+                raise ImportErrorReport(f"{where}: same_as names stage {st['same_as']!r}, which is not declared before it")
+            src = target.source()
+            pages = set(src.document.text.blocks.filter(anchor__in=[src.from_anchor, src.to_anchor]).values_list("page", flat=True))
+            refs = [r for r in getattr(doc, "xml").references if r["from"] == st["evidence_anchor"]]
+            if not any(r["status"] == "resolved" and r["document"] == src.document.number and r["page"] in pages for r in refs):
+                raise ImportErrorReport(
+                    f"{where}: block {st['evidence_anchor']} of document {doc.number} does not refer to document {src.document.number} "
+                    f"page {sorted(pages)}; a pointer stage needs the document's own statement as evidence")
+            stage.same_as, stage.evidence_anchor = target, str(st["evidence_anchor"])
+        else:
+            first, last = str(st.get("from_anchor", "")), str(st.get("to_anchor", ""))
+            if first not in anchors or last not in anchors or anchors.index(first) > anchors.index(last):
+                raise ImportErrorReport(f"{where}: from_anchor {first!r} .. to_anchor {last!r} is not a run of blocks in document {doc.number}")
+            stage.from_anchor, stage.to_anchor = first, last
+        stage.save()
+        made[key] = stage
+
+
+register_post_apply(build_text_stages, order=30)

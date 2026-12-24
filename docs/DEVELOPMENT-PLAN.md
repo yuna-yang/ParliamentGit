@@ -84,7 +84,7 @@ Order revised after the review: the first item is hardened before anything is bu
 | 4 | `add-amendments-and-review` | Each amendment as its own record (number, sponsor as printed, target, text, justification, withdrawn marker); review items for the editor | 10–14 | Done |
 | 5 | `add-plenary-votes` | Roll calls with every member's ballot, totals cross-checked between the two places the report prints them; decisions linked to amendments by the editor with the quoted passage | 12–16 | Done |
 | 6 | `add-xml-reader` | Project XML per document, schema-checked, rendered by XSLT; "same text as document 001" resolved | 10–14 | Done |
-| 7 | `add-compare` | Word-level comparison of two text stages with insertions and deletions marked accessibly | 10–14 | Planned |
+| 7 | `add-compare` | Word-level comparison of two text stages with insertions and deletions marked accessibly | 10–14 | Done |
 | 8 | `add-releases-and-api` | Numbered releases with permanent links; read-only JSON | 6–9 | Planned |
 | 9 | `add-timeline-and-case-b` | One timeline per dossier from all sources; second dossier 55K3469 through the same pipeline | 8–12 | Planned |
 | 10 | `add-compare-island` | Optional React enhancement of the comparison panel; deployment notes | 6–10 | Planned |

@@ -1,0 +1,147 @@
+"""Word-level comparison of two versions of a text, paragraph by paragraph.
+
+Deterministic and dependency-free (difflib with autojunk off). Two steps:
+
+1. paragraphs are aligned: identical ones pair up; inside a changed stretch, paragraphs are paired in order when
+   they are at least SIMILAR alike, the others are whole insertions or deletions;
+2. paired paragraphs are compared word by word.
+
+Words are compared by a key that ignores case-preserving noise the PDF extraction introduces: hyphens (a word
+split at a line end reads "iden-tique"), the kind of apostrophe or quotation mark, and non-breaking spaces.
+The price, stated on the page: a change that consists only of a hyphen or of the style of a quotation mark is
+not shown. Moved text appears as a deletion and an insertion.
+"""
+from __future__ import annotations
+
+import re
+from dataclasses import dataclass, field
+from difflib import SequenceMatcher
+
+ENGINE_VERSION = "diff-0.1"
+SIMILAR = 0.5
+_TOKEN = re.compile(r"\s+|[^\W_]+(?:[-’'][^\W_]+)*-?|[^\w\s]|_", re.UNICODE)
+_QUOTES = str.maketrans({"’": "'", "‘": "'", "“": '"', "”": '"', "«": '"', "»": '"', "\u00a0": " ", "\u202f": " "})
+
+
+def tokens(text: str) -> list[str]:
+    return _TOKEN.findall(text)
+
+
+def key(token: str) -> str:
+    if token.isspace():
+        return " "
+    return token.translate(_QUOTES).replace("-", "")
+
+
+def _keys(text: str) -> list[str]:
+    return [k for k in (key(t) for t in tokens(text)) if k != " " and k != ""]
+
+
+@dataclass
+class Segment:
+    op: str  # equal | insert | delete
+    text: str
+
+
+@dataclass
+class Row:
+    kind: str  # equal | changed | inserted | deleted
+    segments: list[Segment] = field(default_factory=list)
+    left_ref: str = ""  # anchor of the paragraph in the earlier version
+    right_ref: str = ""
+
+
+@dataclass
+class Comparison:
+    rows: list[Row]
+    counts: dict  # kind -> number of paragraphs
+
+    @property
+    def identical(self) -> bool:
+        return all(r.kind == "equal" for r in self.rows)
+
+
+def diff_words(a: str, b: str) -> list[Segment]:
+    ta, tb = tokens(a), tokens(b)
+    ka, kb = [key(t) for t in ta], [key(t) for t in tb]
+    out: list[Segment] = []
+
+    def push(op: str, text: str) -> None:
+        if not text:
+            return
+        if out and out[-1].op == op:
+            out[-1].text += text
+        else:
+            out.append(Segment(op, text))
+
+    for op, i1, i2, j1, j2 in SequenceMatcher(None, ka, kb, autojunk=False).get_opcodes():
+        if op == "equal":
+            push("equal", "".join(tb[j1:j2]))
+        else:
+            if op in ("delete", "replace"):
+                push("delete", "".join(ta[i1:i2]))
+            if op in ("insert", "replace"):
+                push("insert", "".join(tb[j1:j2]))
+    # A change must not begin or end inside whitespace-only noise: fold whitespace-only changes into equality.
+    for seg in out:
+        if seg.op != "equal" and seg.text.strip() == "":
+            seg.op = "equal" if seg.op == "insert" else "drop"
+    merged: list[Segment] = []
+    for seg in out:
+        if seg.op == "drop":
+            continue
+        if merged and merged[-1].op == seg.op:
+            merged[-1].text += seg.text
+        else:
+            merged.append(seg)
+    # One convention for where the space goes: a changed word carries the space after it ("bevoegde "), not before.
+    for n in range(1, len(merged) - 1):
+        seg, prev, nxt = merged[n], merged[n - 1], merged[n + 1]
+        if seg.op != "equal" and prev.op == "equal" and nxt.op == "equal" and seg.text[:1] == " " and nxt.text[:1] == " " and not seg.text.endswith(" "):
+            prev.text += " "
+            seg.text = seg.text[1:] + " "
+            nxt.text = nxt.text[1:]
+    return [seg for seg in merged if seg.text]
+
+
+def _similarity(a: str, b: str) -> float:
+    return SequenceMatcher(None, _keys(a), _keys(b), autojunk=False).ratio()
+
+
+def compare(left: list[tuple[str, str]], right: list[tuple[str, str]]) -> Comparison:
+    """left/right: paragraphs as (anchor, text), earlier version first."""
+    lk = [" ".join(_keys(t)) for _, t in left]
+    rk = [" ".join(_keys(t)) for _, t in right]
+    rows: list[Row] = []
+
+    def deleted(i):
+        rows.append(Row("deleted", [Segment("delete", left[i][1])], left_ref=left[i][0]))
+
+    def inserted(j):
+        rows.append(Row("inserted", [Segment("insert", right[j][1])], right_ref=right[j][0]))
+
+    for op, i1, i2, j1, j2 in SequenceMatcher(None, lk, rk, autojunk=False).get_opcodes():
+        if op == "equal":
+            for i, j in zip(range(i1, i2), range(j1, j2)):
+                rows.append(Row("equal", [Segment("equal", right[j][1])], left[i][0], right[j][0]))
+        elif op == "delete":
+            for i in range(i1, i2):
+                deleted(i)
+        elif op == "insert":
+            for j in range(j1, j2):
+                inserted(j)
+        else:  # a stretch where both sides differ: pair similar paragraphs in order
+            j = j1
+            for i in range(i1, i2):
+                best = next((jj for jj in range(j, j2) if _similarity(left[i][1], right[jj][1]) >= SIMILAR), None)
+                if best is None:
+                    deleted(i)
+                    continue
+                for jj in range(j, best):
+                    inserted(jj)
+                rows.append(Row("changed", diff_words(left[i][1], right[best][1]), left[i][0], right[best][0]))
+                j = best + 1
+            for jj in range(j, j2):
+                inserted(jj)
+    counts = {k: sum(1 for r in rows if r.kind == k) for k in ("equal", "changed", "inserted", "deleted")}
+    return Comparison(rows, counts)

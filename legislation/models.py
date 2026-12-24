@@ -110,3 +110,49 @@ class DocumentXml(models.Model):
     html = models.TextField(help_text="Fragment produced by legislation/xslt/document.xsl")
     references = models.JSONField(default=list, help_text="[{from, printed, document, page, status}]")
     schema_version = models.CharField(max_length=20)
+
+
+class TextStage(models.Model):
+    """A version of the bill's text that an editor has identified in the documents (transmitted, adopted in
+    committee, adopted in plenary ...). Either a run of text blocks, or a pointer: the document itself says its
+    text is identical to another stage."""
+
+    dossier = models.ForeignKey("sources.Dossier", on_delete=models.CASCADE, related_name="text_stages")
+    key = models.SlugField(max_length=40)
+    order = models.PositiveSmallIntegerField()
+    label = models.TextField()
+    document = models.ForeignKey(Document, on_delete=models.CASCADE, related_name="+")
+    from_anchor = models.CharField(max_length=20, blank=True, default="")
+    to_anchor = models.CharField(max_length=20, blank=True, default="")
+    same_as = models.ForeignKey("self", null=True, blank=True, on_delete=models.CASCADE, related_name="+")
+    evidence_anchor = models.CharField(max_length=20, blank=True, default="", help_text="For a pointer: the block that says so")
+    note = models.TextField(blank=True, default="")
+
+    class Meta:
+        ordering = ["dossier_id", "order"]
+        constraints = [models.UniqueConstraint(fields=["dossier", "key"], name="uniq_stage_key")]
+
+    def source(self) -> "TextStage":
+        stage, seen = self, set()
+        while stage.same_as_id and stage.pk not in seen:
+            seen.add(stage.pk)
+            stage = stage.same_as
+        return stage
+
+    def paragraphs(self, language: str) -> list[tuple[str, str]]:
+        """(anchor, text on one line) of this stage in one language."""
+        from .pdftext import flow
+
+        src = self.source()
+        blocks = list(src.document.text.blocks.filter(role="body"))
+        anchors = [b.anchor for b in blocks]
+        start, end = anchors.index(src.from_anchor), anchors.index(src.to_anchor)
+        return [(b.anchor, flow(b.text)) for b in blocks[start : end + 1] if b.language == language]
+
+    def languages(self) -> list[str]:
+        src = self.source()
+        blocks = list(src.document.text.blocks.filter(role="body"))
+        anchors = [b.anchor for b in blocks]
+        start, end = anchors.index(src.from_anchor), anchors.index(src.to_anchor)
+        found = {b.language for b in blocks[start : end + 1]}
+        return [lang for lang in ("nl", "fr", "de") if lang in found]

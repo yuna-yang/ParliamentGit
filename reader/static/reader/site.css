@@ -32,3 +32,4 @@ select, button { font: inherit; padding: .3rem .5rem; }
 span.xref { border-bottom: 1px dotted var(--warn); } @media (max-width: 44rem) { .band { display: block; } }
 p.blk { margin: .35rem 0; scroll-margin-top: 1rem; } p.blk:target { outline: 3px solid var(--accent); outline-offset: 3px; }
 a.anchor { font-size: .7rem; color: var(--mute); text-decoration: none; margin-right: .35rem; vertical-align: 1px; }
+.diff p { margin: .5rem 0; padding-left: .6rem; border-left: 3px solid transparent; } .diff .row-changed { border-color: var(--warn); } .diff .row-inserted { border-color: var(--ins-fg); } .diff .row-deleted { border-color: var(--del-fg); }

@@ -200,3 +200,43 @@ def plenary_record(request, code: str, number: str):
         "dossier": dossier, "sitting": sitting, "passages": sitting.passages.all(), "snapshot": snap,
         "report_href": snap.url if is_safe_link(snap.url) else "",
     })
+
+
+def compare_context(dossier: Dossier, params) -> dict:
+    """Everything the comparison shows, for the page, the HTMX fragment and the JSON API alike."""
+    from legislation.diffing import ENGINE_VERSION, compare as run_compare
+
+    stages = list(dossier.text_stages.select_related("document", "same_as"))
+    ctx = {"dossier": dossier, "stages": stages, "error": "", "result": None, "engine": ENGINE_VERSION}
+    if len(stages) < 2:
+        ctx["error"] = "No two versions of this text have been identified by an editor yet."
+        return ctx
+    by_key = {s.key: s for s in stages}
+    left = by_key.get(params.get("from") or stages[0].key)
+    right = by_key.get(params.get("to") or stages[-1].key)
+    if left is None or right is None:
+        ctx["error"] = "That version is not known for this dossier."
+        return ctx
+    common = [lang for lang in left.languages() if lang in right.languages()]
+    lang = params.get("lang") or (common[0] if common else "")
+    ctx.update(left=left, right=right, languages=[(c, LANGUAGE_NAMES[c]) for c in common], lang=lang)
+    if lang not in common:
+        ctx["error"] = "The two versions have no text in that language."
+        return ctx
+    result = run_compare(left.paragraphs(lang), right.paragraphs(lang))
+    pointer = None
+    for a, b in ((left, right), (right, left)):
+        if a.source().pk == b.source().pk and a.pk != b.pk:
+            pointer = next((s for s in (a, b) if s.same_as_id), None)
+    ctx.update(result=result, pointer=pointer, lang_name=LANGUAGE_NAMES[lang],
+               left_doc=left.source().document, right_doc=right.source().document)
+    return ctx
+
+
+def compare(request, code: str):
+    dossier = get_dossier(code)
+    ctx = compare_context(dossier, request.GET)
+    template = "reader/_compare_result.html" if request.headers.get("HX-Request") else "reader/compare.html"
+    response = render(request, template, ctx, status=404 if ctx["error"] and ctx.get("stages") and len(ctx["stages"]) >= 2 else 200)
+    response["Vary"] = "HX-Request"
+    return response

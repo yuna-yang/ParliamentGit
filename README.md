@@ -7,7 +7,7 @@ Belgium-or-Denmark decision and the work-item table: `docs/DEVELOPMENT-PLAN.md`.
 ## Status
 
 Built so far (see the table in the plan): the evidence foundation, its hardening, document text,
-amendments with an editor's review desk, plenary votes, and an XML form of each document rendered by XSLT (`/review/`, create a login with `manage.py createsuperuser`). The
+amendments with an editor's review desk, plenary votes, an XML form of each document rendered by XSLT, and a comparison of text versions (`/review/`, create a login with `manage.py createsuperuser`). The
 application imports a Chamber dossier page and the PDFs of its documents into immutable snapshots and records,
 reads the PDF text into language columns with citable anchors, checks a case against expectations declared by
 an editor, reads each amendment on an amendment sheet into its own record, and serves an overview page per
@@ -79,3 +79,8 @@ report of sitting 272 also parses (16 votes). Not read: votes by show of hands a
 `legislation/schema/document.rng` and rendered by `legislation/xslt/document.xsl`; documents 003 and 005, which
 only say that the adopted text is the one in document 001 page 3, link there. A reference split across two
 printed lines would not be recognised.
+
+2026-12-24, work item 7: 114 tests pass, including a synthetic suite that pins the marking for each kind of
+edit. For 55K3719 the three versions (transmitted, adopted in committee, adopted in plenary) are one text by the
+documents' own statements, and the page says so; a real difference between versions has so far been shown only
+on generated test documents. The page was checked through the test client, not in a browser.

@@ -80,6 +80,29 @@ document = "004"
 amendment = 1
 note = "Said by the chair before the vote on amendment 2; the sheet prints '(retiré)' on amendment 1, the only amendment by Van Quickenborne."
 
+# Versions of the bill's text, identified by the editor. Documents 003 and 005 print no article text: each says the
+# adopted text is identical to the one in document 001, page 3, and that sentence is the evidence for the pointer.
+[[text_stage]]
+key = "transmitted"
+label = "Draft transmitted by the Senate (document 001)"
+document = "001"
+from_anchor = "p3-1"
+to_anchor = "p3-9"
+
+[[text_stage]]
+key = "committee"
+label = "Text adopted in committee (document 003)"
+document = "003"
+same_as = "transmitted"
+evidence_anchor = "p1-16"
+
+[[text_stage]]
+key = "plenary"
+label = "Text adopted in plenary (document 005)"
+document = "005"
+same_as = "transmitted"
+evidence_anchor = "p2-2"
+
 [expect]
 chamber_document_count = 5
 
