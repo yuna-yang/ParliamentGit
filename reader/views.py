@@ -4,6 +4,7 @@ from datetime import date
 from django.db import connection
 from django.http import Http404, HttpResponse
 from django.shortcuts import render
+from django.utils.safestring import mark_safe
 
 from sources.hosts import is_safe_link
 from sources.models import Dossier
@@ -74,27 +75,25 @@ def document_text(request, code: str, number: str):
     dossier = get_dossier(code)
     doc = get_document(dossier, number)
     text = getattr(doc, "text", None)
-    pages = []
-    if text is not None:
-        current_page, current_band = None, None
-        for block in text.blocks.all():
-            if block.role != "body":
-                continue
-            if current_page is None or current_page["number"] != block.page:
-                current_page = {"number": block.page, "bands": []}
-                pages.append(current_page)
-                current_band = None
-            if current_band is None or current_band["band"] != block.band:
-                current_band = {"band": block.band, "columns": [[] for _ in range(block.columns)], "n": block.columns}
-                current_page["bands"].append(current_band)
-            current_band["columns"][block.column].append(
-                {"anchor": block.anchor, "language": block.language, "language_name": LANGUAGE_NAMES[block.language],
-                 "lines": block.text.split("\n")})
+    xml = getattr(doc, "xml", None)
     return render(request, "reader/document.html", {
-        "dossier": dossier, "doc": doc, "text": text, "pages": pages,
+        "dossier": dossier, "doc": doc, "text": text,
+        # Produced at import time by the project's own XSLT from schema-valid XML; all text in it is escaped by the transform.
+        "fragment": mark_safe(xml.html) if xml is not None else "",
+        "unopened": [r for r in xml.references if r["status"] != "resolved"] if xml is not None else [],
         "pdf_href": doc.pdf_url if is_safe_link(doc.pdf_url) else "",
     })
 
+
+def document_xml(request, code: str, number: str):
+    dossier = get_dossier(code)
+    doc = get_document(dossier, number)
+    xml = getattr(doc, "xml", None)
+    if xml is None:
+        raise Http404("The text of this document has not been imported.")
+    response = HttpResponse(xml.xml, content_type="application/xml; charset=utf-8")
+    response["Content-Disposition"] = f'inline; filename="{doc.code_raw}.xml"'
+    return response
 
 def amendment_cards(dossier: Dossier) -> list[dict]:
     from legislation.models import Amendment

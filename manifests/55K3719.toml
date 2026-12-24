@@ -202,3 +202,16 @@ outcome_nl_contains = "neemt de Kamer het ontwerp tot herziening van artikel 7bi
 sitting = 304
 kind = "statement"
 amendment = 1
+
+# Documents 003 and 005 print no text of their own: they say the adopted text is the one in document 001, page 3.
+[[expect.reference]]
+document = "005"
+to_document = "001"
+to_page = 3
+status = "resolved"
+
+[[expect.reference]]
+document = "003"
+to_document = "001"
+to_page = 3
+status = "resolved"

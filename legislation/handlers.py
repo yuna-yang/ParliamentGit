@@ -166,3 +166,52 @@ def check_amendments(manifest, dossier) -> tuple[int, list[str]]:
 
 
 checks.CHECKS.append(check_amendments)
+
+
+# ---------------------------------------------------------------- project XML and its rendering
+
+from django.urls import reverse  # noqa: E402
+
+from .models import DocumentXml  # noqa: E402
+from .xmldoc import SCHEMA_VERSION, XmlBuildError, build_xml, render_html  # noqa: E402
+
+
+def build_xml_documents(ctx: Context) -> None:
+    dossier = ctx.dossier
+    texts = {d.number: d for d in dossier.documents.filter(body=dossier.chamber, text__isnull=False).select_related("text__snapshot", "dossier")}
+    page_counts = {number: d.text.page_count for number, d in texts.items()}
+    DocumentXml.objects.filter(document__dossier=dossier).delete()
+    base = reverse("document", args=[dossier.code, "000"])[: -len("000/")]
+    for number, doc in texts.items():
+        try:
+            xml, references = build_xml(doc, doc.text, page_counts)
+            html = render_html(xml, base)
+        except XmlBuildError as exc:
+            raise ImportErrorReport(f"{doc.code_raw}: {exc}") from exc
+        DocumentXml.objects.create(document=doc, xml=xml.decode("utf-8"), html=html, references=references, schema_version=SCHEMA_VERSION)
+        for ref in references:
+            if ref["status"] in ("not-imported", "no-such-page"):
+                raise_item(ctx, "reference", f"{doc.code_raw}-{ref['from']}-{ref['document']}-{ref['page']}",
+                           f"{doc.code_raw} {ref['from']}: the reference {ref['printed']} cannot be opened ({ref['status']})")
+
+
+register_post_apply(build_xml_documents, order=20)
+register_expect_keys(reference=list)
+
+
+def check_references(manifest, dossier) -> tuple[int, list[str]]:
+    problems, n = [], 0
+    for i, item in enumerate(manifest.expect.get("reference", [])):
+        where = f"expect.reference[{i}]"
+        if not isinstance(item, dict) or set(item) != {"document", "to_document", "to_page", "status"}:
+            raise ManifestError(f"{where}: needs 'document', 'to_document', 'to_page', 'status'")
+        n += 1
+        x = DocumentXml.objects.filter(document__dossier=dossier, document__body=dossier.chamber, document__number=item["document"]).first()
+        refs = x.references if x else []
+        if not any((r["document"], r["page"], r["status"]) == (item["to_document"], item["to_page"], item["status"]) for r in refs):
+            problems.append(f"{where}: document {item['document']} has no reference to {item['to_document']} page {item['to_page']} "
+                            f"with status {item['status']} (found {[(r['document'], r['page'], r['status']) for r in refs]})")
+    return n, problems
+
+
+checks.CHECKS.append(check_references)

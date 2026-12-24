@@ -100,3 +100,13 @@ class AmendmentSponsor(models.Model):
     class Meta:
         ordering = ["amendment_id", "position"]
         constraints = [models.UniqueConstraint(fields=["amendment", "position"], name="uniq_sponsor_position")]
+
+
+class DocumentXml(models.Model):
+    """Project XML of a document's text and the HTML produced from it by XSLT at import time."""
+
+    document = models.OneToOneField(Document, on_delete=models.CASCADE, related_name="xml")
+    xml = models.TextField()
+    html = models.TextField(help_text="Fragment produced by legislation/xslt/document.xsl")
+    references = models.JSONField(default=list, help_text="[{from, printed, document, page, status}]")
+    schema_version = models.CharField(max_length=20)

@@ -1,0 +1,59 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Project XML for the text of one parliamentary document, as read from its PDF. Version 1. -->
+<grammar xmlns="http://relaxng.org/ns/structure/1.0" ns="urn:parliamentgit:document:1"
+         datatypeLibrary="http://www.w3.org/2001/XMLSchema-datatypes">
+  <start>
+    <element name="document">
+      <attribute name="code"><data type="string"><param name="pattern">[0-9]{1,3}[A-Z][0-9]{7}</param></data></attribute>
+      <attribute name="dossier"><data type="string"><param name="pattern">[0-9]{1,3}[A-Z][0-9]{1,5}</param></data></attribute>
+      <attribute name="type-label"/>
+      <optional><attribute name="filed"><data type="date"/></attribute></optional>
+      <attribute name="source-url"><data type="anyURI"/></attribute>
+      <attribute name="source-sha256"><data type="string"><param name="pattern">[0-9a-f]{64}</param></data></attribute>
+      <attribute name="extractor"/>
+      <attribute name="pages"><data type="positiveInteger"/></attribute>
+      <oneOrMore><ref name="page"/></oneOrMore>
+    </element>
+  </start>
+  <define name="page">
+    <element name="page">
+      <attribute name="n"><data type="positiveInteger"/></attribute>
+      <zeroOrMore>
+        <element name="band">
+          <attribute name="columns"><data type="positiveInteger"/></attribute>
+          <oneOrMore>
+            <element name="column">
+              <attribute name="n"><data type="nonNegativeInteger"/></attribute>
+              <zeroOrMore><ref name="block"/></zeroOrMore>
+            </element>
+          </oneOrMore>
+        </element>
+      </zeroOrMore>
+      <zeroOrMore>
+        <element name="running"><attribute name="id"><data type="ID"/></attribute><text/></element>
+      </zeroOrMore>
+    </element>
+  </define>
+  <define name="block">
+    <element name="block">
+      <attribute name="id"><data type="ID"/></attribute>
+      <attribute name="lang"><choice><value>fr</value><value>nl</value><value>de</value><value>und</value></choice></attribute>
+      <oneOrMore>
+        <element name="line">
+          <zeroOrMore>
+            <choice>
+              <text/>
+              <element name="ref">
+                <attribute name="status"><choice><value>resolved</value><value>not-imported</value><value>other-dossier</value><value>no-such-page</value></choice></attribute>
+                <attribute name="dossier"/>
+                <attribute name="document"/>
+                <attribute name="page"><data type="positiveInteger"/></attribute>
+                <text/>
+              </element>
+            </choice>
+          </zeroOrMore>
+        </element>
+      </oneOrMore>
+    </element>
+  </define>
+</grammar>
