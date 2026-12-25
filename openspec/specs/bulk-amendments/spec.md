@@ -1,0 +1,79 @@
+# bulk-amendments Specification
+
+## Purpose
+Read the amendment sheets of the dossiers that were read in bulk: which documents are asked of the Chamber's site and how, how a sheet is read into amendments, what is refused instead of guessed, and how a reader of the site can tell that software, and no editor, read an amendment.
+
+## Requirements
+
+### Requirement: Amendment sheets of bulk dossiers are obtained and read
+A command taking a legislature SHALL, for every Chamber document the dossier pages list as an amendment sheet, obtain the PDF through the bounded fetcher, store the copy and its text blocks as the bulk text step does, and read the amendments from that text. It SHALL NOT request any other document, SHALL NOT find text versions again, and SHALL NOT open review items.
+
+#### Scenario: Dossier with two sheets, a report and an adopted text
+- **WHEN** the command is run for the legislature
+- **THEN** the two sheets are requested and read, and the report and the adopted text are not requested
+
+#### Scenario: Versions and their counts are left as they are
+- **WHEN** a sheet of a dossier with stored text versions is read
+- **THEN** the versions and the stored paragraph counts of that dossier are unchanged
+
+### Requirement: One sheet at a time, resumable
+Each sheet SHALL be stored in a transaction of its own, after the dossier is locked. A sheet whose text was read from the listed file by the running extractor and whose amendments were read by the running reader SHALL NOT be requested or read again. A sheet whose text is held and whose amendments were read by another reader version, or not at all, SHALL be read again from the stored text without a request. A copy already in the archive SHALL be used instead of a request.
+
+#### Scenario: Second run
+- **WHEN** the command is run again right after a complete run
+- **THEN** no request is made and no sheet is read
+
+#### Scenario: New reader version
+- **WHEN** the reader's version has changed since the sheets were read
+- **THEN** every stored sheet is read again from its stored text and no request is made
+
+### Requirement: The plan can be printed without a request
+With `--dry-run` the command SHALL print how many sheets are listed, how many are up to date, how many will be read again from stored text, how many from the archive, how many will be asked of the site with the estimated duration at the configured pause, and how many are not asked for (no file listed, listed over the size limit), and SHALL make no request and write nothing.
+
+#### Scenario: Dry run
+- **WHEN** the command is run with `--dry-run`
+- **THEN** the counts and the duration are printed, no request is made and no row is written
+
+### Requirement: Limit, stop rules, log and exit status
+`--limit N` SHALL end the run after N sheets that were not up to date. The run SHALL stop by itself after a configurable number of failed requests in a row or of answers that are not a PDF. The command SHALL write one line per sheet to a log file with the outcome, whether a request was made, and what was read (state, amendments read, amendments not read, each reason). It SHALL exit with an error when a request failed, a file was not a PDF or could not be read, the run was ended by a stop rule or interrupted, or any sheet was refused or read in part. Reaching the limit SHALL NOT be an error.
+
+#### Scenario: Something was not read
+- **WHEN** every request succeeds and one amendment of one sheet could not be placed
+- **THEN** the command names the sheet and the reason and exits with an error
+
+#### Scenario: Limit reached
+- **WHEN** the command is run with `--limit 1` and two sheets wait
+- **THEN** one sheet is read, the command says the limit was reached and exits without error
+
+### Requirement: Case-file dossiers are left alone
+The command SHALL skip a dossier that has a case file or holds records from one, and SHALL repeat the check inside the transaction that writes.
+
+#### Scenario: Curated dossier
+- **WHEN** the legislature contains a dossier with a case file that lists an amendment sheet
+- **THEN** no request is made for that sheet and its amendments keep the origin "editor"
+
+### Requirement: What cannot be placed is not read
+The reader SHALL store an amendment as not read, with the reason and with no part of its text other than its heading and the lines printed in brackets under it, when: its number occurs twice on the sheet; its heading carries words in brackets the reader does not know; no target line follows the heading; the heading or a withdrawal or sub-amendment marker is printed in one language only; a heading of the amendment printed beside it is missing, or the next number on the sheet is not the following one, so that words of another amendment may stand under it; a line in it looks like a heading and was not read as one; its text stands in several columns within one language (a table) or runs across both language columns; a line in capitals is not a known heading; a quotation mark closes wording the instruction did not open; or it has no amending text. A sheet in whose text no amendment heading is found SHALL be stored as refused with that reason. Nothing that was not read SHALL be shown or exported as an amendment's text, or be matched against a change.
+
+#### Scenario: Budget table inside an amendment
+- **WHEN** amendment 6 of a sheet prints a table in four columns and the other amendments are plain text
+- **THEN** the other amendments are read, amendment 6 is stored as not read with the block the table starts at, and the sheet counts as read in part
+
+#### Scenario: Sheet that is not a sheet of amendments
+- **WHEN** a document listed as an amendment sheet holds no amendment heading
+- **THEN** its text is stored, no amendment is stored, and the sheet's reading says why
+
+#### Scenario: Gap in the numbering
+- **WHEN** a sheet prints amendment 14 and then amendment 16
+- **THEN** amendment 14 is stored as not read, amendment 16 is read, and the sheet carries a note that its numbers are not consecutive
+
+#### Scenario: Wrapped line that looks like a heading
+- **WHEN** running text wraps to a line starting "nr. 20 van 20 juli 1970"
+- **THEN** no amendment 20 is started
+
+### Requirement: Who read an amendment is recorded
+Every amendment and every sheet's reading SHALL carry its origin, "software" when read by the bulk step or the refresh and "editor" when read for a case file, and the version of the reader. Amendments stored before this requirement SHALL have the origin "editor".
+
+#### Scenario: Read in bulk
+- **WHEN** a sheet of a bulk dossier is read
+- **THEN** its amendments and its reading have the origin "software" and the reader's version

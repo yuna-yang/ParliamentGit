@@ -10,7 +10,7 @@ from __future__ import annotations
 import hashlib
 import re
 
-from django.db.models import Exists, OuterRef, Subquery, TextField, Value
+from django.db.models import Exists, F, OuterRef, Subquery, TextField, Value
 from django.db.models.functions import Coalesce
 from django.utils import timezone
 
@@ -158,6 +158,23 @@ def coverage(legislature: int) -> list[dict]:
          rows.exclude(not_counted="").count()),
         ("waiting", "Comparisons waiting for build_change_summary (their versions were stored again, or the code changed, since the last count)",
          compared.exclude(Exists(rows.filter(dossier=OuterRef("pk")))).count()),
+    ]
+    # Amendment sheets (work item 24). "Read" is what the reader placed; what it could not place is counted apart.
+    from legislation.handlers import amendment_sheet_q
+    from legislation.models import Amendment, SheetReading
+
+    sheets = Document.objects.filter(amendment_sheet_q(), dossier__legislature=legislature, body=F("dossier__chamber"))
+    amendments = Amendment.objects.filter(document__dossier__legislature=legislature)
+    read = amendments.filter(not_read="")
+    figures += [
+        ("sheets", "Amendment sheets the Chamber lists for these dossiers", sheets.count()),
+        ("sheets_read", "Amendment sheets whose text is stored and was read for amendments (the others wait for import_amendments)",
+         SheetReading.objects.filter(document__dossier__legislature=legislature).count()),
+        ("amendments_read", "Amendments read from those sheets", read.count()),
+        ("amendments_not_read", "Amendments found on those sheets but not read, because part of them could not be placed (each is listed with its reason on the dossier's amendments page)",
+         amendments.exclude(not_read="").count()),
+        ("compared_with_amendments", "Dossiers that have both a comparison and at least one amendment read, so where the comparison can show which amendment proposed a wording",
+         compared.filter(Exists(read.filter(document__dossier=OuterRef("pk")))).count()),
     ]
     return [{"key": key, "text": text, "value": value} for key, text, value in figures]
 

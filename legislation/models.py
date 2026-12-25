@@ -49,8 +49,27 @@ class TextBlock(models.Model):
         return flow(self.text)
 
 
+# Who vouches for a reading of an amendment sheet, as for a version of the text (TextStage.ORIGINS).
+AMENDMENT_ORIGINS = [("editor", "read for a case file and followed up by an editor"), ("software", "read by software, not checked by an editor")]
+
+
+class SheetReading(models.Model):
+    """That an amendment sheet's stored text was read for amendments, by which reader, and what could not be read.
+    One per sheet read. The amendments themselves are Amendment rows; a sheet from which none could be read has none."""
+
+    document = models.OneToOneField(Document, on_delete=models.CASCADE, related_name="sheet_reading")
+    origin = models.CharField(max_length=8, choices=AMENDMENT_ORIGINS, default="editor")
+    reader_version = models.CharField(max_length=40)
+    refused = models.TextField(blank=True, default="", help_text="Why nothing could be read from the sheet; empty when something was")
+    notes = models.JSONField(default=list, help_text="[{message, anchor}] about the sheet as a whole, e.g. numbers that are not consecutive")
+
+    def __str__(self) -> str:
+        return f"reading of {self.document}"
+
+
 class Amendment(models.Model):
-    """One numbered amendment printed on an amendment sheet. Everything is as printed; no outcome is stored here."""
+    """One numbered amendment printed on an amendment sheet. Everything is as printed; no outcome is stored here.
+    An amendment the reader could not read keeps its number, its heading and the reason (`not_read`), nothing else."""
 
     document = models.ForeignKey(Document, on_delete=models.CASCADE, related_name="amendments")
     number = models.PositiveIntegerField()
@@ -58,8 +77,12 @@ class Amendment(models.Model):
     sponsor_printed_nl = models.TextField(blank=True, default="")
     withdrawn_printed_fr = models.TextField(blank=True, default="", help_text="Marker in the heading, e.g. (retiré)")
     withdrawn_printed_nl = models.TextField(blank=True, default="")
+    parent_number = models.PositiveIntegerField(null=True, blank=True, help_text=(
+        "For a sub-amendment: the number of the amendment it is about, as printed under the heading in both languages"))
     signatures = models.JSONField(default=list, help_text="[{text, anchor}] signature lines as printed")
     parser_version = models.CharField(max_length=40)
+    origin = models.CharField(max_length=8, choices=AMENDMENT_ORIGINS, default="editor")
+    not_read = models.TextField(blank=True, default="", help_text="Why the reader could not read this amendment; empty when it did")
 
     class Meta:
         ordering = ["document_id", "number"]
@@ -74,8 +97,9 @@ class Amendment(models.Model):
 
 
 class AmendmentPart(models.Model):
-    ROLES = [("heading", "heading"), ("target", "provision targeted"), ("instruction", "amending instruction"),
-             ("proposed", "proposed text"), ("justification", "justification")]
+    ROLES = [("heading", "heading"), ("marker", "line in brackets under the heading"), ("target", "provision targeted"),
+             ("instruction", "amending instruction"), ("proposed", "proposed text"), ("justification", "justification"),
+             ("footnote", "footnote")]
 
     amendment = models.ForeignKey(Amendment, on_delete=models.CASCADE, related_name="parts")
     order = models.PositiveIntegerField()

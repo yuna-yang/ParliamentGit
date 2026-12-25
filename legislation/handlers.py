@@ -97,10 +97,24 @@ checks.CHECKS.append(check_text)
 from sources.importer import register_post_apply  # noqa: E402
 from sources.review import raise_item  # noqa: E402
 
-from .amendments import PARSER_VERSION as AMENDMENT_PARSER, parse_amendments, sponsor_names  # noqa: E402
-from .models import Amendment, AmendmentPart, AmendmentSponsor  # noqa: E402
+from .amendments import PARSER_VERSION as AMENDMENT_PARSER, read_sheet, sponsor_names  # noqa: E402
+from .models import Amendment, AmendmentPart, AmendmentSponsor, SheetReading  # noqa: E402
 
 AMENDMENT_TYPE_PREFIXES = ("AMENDEMENT",)  # type label on the dossier page, as printed (Dutch page)
+
+
+def is_amendment_sheet(doc: Document) -> bool:
+    return doc.type_label.upper().startswith(AMENDMENT_TYPE_PREFIXES)
+
+
+def amendment_sheet_q():
+    """The rule of is_amendment_sheet as a query condition on documents (the label is ASCII, so the case rule is the same)."""
+    from django.db.models import Q
+
+    q = Q()
+    for prefix in AMENDMENT_TYPE_PREFIXES:
+        q |= Q(type_label__istartswith=prefix)
+    return q
 
 
 def _family_name(listed: str) -> str:
@@ -108,43 +122,62 @@ def _family_name(listed: str) -> str:
     return listed.split(",", 1)[1].strip() if "," in listed else listed.strip()
 
 
+def store_sheet(doc: Document, origin: str, raise_issue=None) -> SheetReading | None:
+    """Read the amendments of one sheet from its stored text and replace what was held for it. Call inside a
+    transaction. Returns None, and stores nothing, when the sheet has no stored text.
+
+    origin "software" (dossiers read in bulk): nobody follows up, so what could not be read is stored as not read and
+    shown as such. origin "editor" (a case file): the same is stored, and raise_issue(kind, key, message, **detail)
+    opens a review item for each point."""
+    raise_issue = raise_issue or (lambda *args, **kwargs: None)
+    doc.amendments.all().delete()
+    SheetReading.objects.filter(document=doc).delete()
+    text = DocumentText.objects.filter(document=doc).first()
+    if text is None:
+        return None
+    sheet = read_sheet(list(text.blocks.all()))
+    reading = SheetReading.objects.create(document=doc, origin=origin, reader_version=AMENDMENT_PARSER, refused=sheet.refused,
+                                          notes=[{"message": n.message, "anchor": n.anchor} for n in sheet.notes])
+    if sheet.refused:
+        raise_issue("amendment-sheet", f"{doc.code_raw}-none", f"{doc.code_raw} is listed as an amendment sheet but {sheet.refused}")
+    for issue in sheet.issues:
+        raise_issue("amendment-sheet", f"{doc.code_raw}-{issue.key}", f"{doc.code_raw}: {issue.message}", anchor=issue.anchor)
+    authors = list(doc.authors.all())
+    for rec in sheet.amendments:
+        am = Amendment.objects.create(
+            document=doc, number=rec.number, origin=origin, not_read=rec.not_read, parent_number=rec.parent,
+            sponsor_printed_fr=rec.sponsors_printed.get("fr", ""), sponsor_printed_nl=rec.sponsors_printed.get("nl", ""),
+            withdrawn_printed_fr=rec.withdrawn_printed.get("fr", ""), withdrawn_printed_nl=rec.withdrawn_printed.get("nl", ""),
+            signatures=[{"text": t, "anchor": a} for t, a in rec.signatures], parser_version=AMENDMENT_PARSER,
+        )
+        AmendmentPart.objects.bulk_create(
+            AmendmentPart(amendment=am, order=i, language=p.language, role=p.role, text=p.text, anchor=p.anchor)
+            for i, p in enumerate(rec.parts))
+        fr, nl = sponsor_names(rec.sponsors_printed.get("fr", "")), sponsor_names(rec.sponsors_printed.get("nl", ""))
+        if fr and nl and [n.casefold() for n in fr] != [n.casefold() for n in nl]:
+            raise_issue("amendment-sponsor", f"{doc.code_raw}-{rec.number}-languages",
+                        f"{doc.code_raw} amendment {rec.number}: the French and Dutch headings name different sponsors ({fr} / {nl})")
+        for pos, name in enumerate(nl or fr):
+            # Exact family-name match within the authors listed for this very sheet; anything else is left unlinked.
+            matches = [a for a in authors if _family_name(a.name_raw).casefold() == name.casefold()]
+            AmendmentSponsor.objects.create(amendment=am, position=pos, name_printed=name,
+                                            listed_author=matches[0] if len(matches) == 1 else None)
+            if len(matches) != 1:
+                raise_issue("amendment-sponsor", f"{doc.code_raw}-{rec.number}-{pos}",
+                            f"{doc.code_raw} amendment {rec.number}: sponsor {name!r} matches {len(matches)} of the authors listed for the sheet",
+                            listed=[a.name_raw for a in authors])
+    return reading
+
+
 def build_amendments(ctx: Context) -> None:
+    """After an import of the dossier: read every amendment sheet that has a stored text again. For a case file the
+    points that could not be settled go to the review desk; a dossier read in bulk has no editor (raise_item opens
+    nothing for it) and its readings are stored as made by software."""
     dossier = ctx.dossier
-    for doc in dossier.documents.filter(body=dossier.chamber).select_related("text").prefetch_related("authors"):
-        if not doc.type_label.upper().startswith(AMENDMENT_TYPE_PREFIXES):
-            continue
-        doc.amendments.all().delete()
-        if not hasattr(doc, "text"):
-            continue  # the sheet's PDF is not part of this case; nothing to read
-        recs, issues = parse_amendments(list(doc.text.blocks.all()))
-        if not recs:
-            raise_item(ctx, "amendment-sheet", f"{doc.code_raw}-none", f"{doc.code_raw} is listed as an amendment sheet but no amendment heading was found in its text")
-        for issue in issues:
-            raise_item(ctx, "amendment-sheet", f"{doc.code_raw}-{issue.key}", f"{doc.code_raw}: {issue.message}", anchor=issue.anchor)
-        authors = list(doc.authors.all())
-        for rec in recs:
-            am = Amendment.objects.create(
-                document=doc, number=rec.number,
-                sponsor_printed_fr=rec.sponsors_printed.get("fr", ""), sponsor_printed_nl=rec.sponsors_printed.get("nl", ""),
-                withdrawn_printed_fr=rec.withdrawn_printed.get("fr", ""), withdrawn_printed_nl=rec.withdrawn_printed.get("nl", ""),
-                signatures=[{"text": t, "anchor": a} for t, a in rec.signatures], parser_version=AMENDMENT_PARSER,
-            )
-            AmendmentPart.objects.bulk_create(
-                AmendmentPart(amendment=am, order=i, language=p.language, role=p.role, text=p.text, anchor=p.anchor)
-                for i, p in enumerate(rec.parts))
-            fr, nl = sponsor_names(rec.sponsors_printed.get("fr", "")), sponsor_names(rec.sponsors_printed.get("nl", ""))
-            if fr and nl and [n.casefold() for n in fr] != [n.casefold() for n in nl]:
-                raise_item(ctx, "amendment-sponsor", f"{doc.code_raw}-{rec.number}-languages",
-                           f"{doc.code_raw} amendment {rec.number}: the French and Dutch headings name different sponsors ({fr} / {nl})")
-            for pos, name in enumerate(nl or fr):
-                # Exact family-name match within the authors listed for this very sheet; anything else goes to an editor.
-                matches = [a for a in authors if _family_name(a.name_raw).casefold() == name.casefold()]
-                AmendmentSponsor.objects.create(amendment=am, position=pos, name_printed=name,
-                                                listed_author=matches[0] if len(matches) == 1 else None)
-                if len(matches) != 1:
-                    raise_item(ctx, "amendment-sponsor", f"{doc.code_raw}-{rec.number}-{pos}",
-                               f"{doc.code_raw} amendment {rec.number}: sponsor {name!r} matches {len(matches)} of the authors listed for the sheet",
-                               listed=[a.name_raw for a in authors])
+    origin = "software" if ctx.manifest.bulk else "editor"
+    for doc in dossier.documents.filter(body=dossier.chamber).prefetch_related("authors"):
+        if is_amendment_sheet(doc):
+            store_sheet(doc, origin, lambda kind, key, message, **detail: raise_item(ctx, kind, key, message, **detail))
 
 
 register_post_apply(drop_texts_outside_case, order=5)

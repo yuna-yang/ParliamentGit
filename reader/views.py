@@ -272,6 +272,7 @@ def document_xml(request, code: str, number: str):
     return response
 
 def amendment_cards(dossier: Dossier) -> list[dict]:
+    """One card per amendment stored for the dossier, read or not: everything as printed, each part with its anchor."""
     from legislation.models import Amendment
     from legislation.pdftext import flow
 
@@ -282,24 +283,35 @@ def amendment_cards(dossier: Dossier) -> list[dict]:
         for lang in ("fr", "nl"):
             parts = [p for p in am.parts.all() if p.language == lang]
             sides[lang] = {role: [{"text": flow(p.text), "anchor": p.anchor} for p in parts if p.role == role]
-                           for role in ("target", "instruction", "proposed", "justification")}
+                           for role in ("heading", "marker", "target", "instruction", "proposed", "justification", "footnote")}
+        doc = am.document
         cards.append({
-            "am": am, "doc": am.document, "sides": [("fr", "French", sides["fr"]), ("nl", "Dutch", sides["nl"])],
-            "sponsors": list(am.sponsors.all()),
+            "am": am, "doc": doc, "sides": [("fr", "French", sides["fr"]), ("nl", "Dutch", sides["nl"])],
+            "sponsors": list(am.sponsors.all()), "pdf_href": doc.pdf_url if is_safe_link(doc.pdf_url) else "",
+            "heading_anchor": next((p.anchor for p in am.parts.all() if p.role == "heading"), ""),
             "withdrawn": " / ".join(x for x in (am.withdrawn_printed_fr, am.withdrawn_printed_nl) if x),
         })
     return cards
 
 
 def amendments(request, code: str):
+    from legislation.handlers import is_amendment_sheet
+
     dossier = get_dossier(code)
-    sheets = [d for d in dossier.documents.filter(body="K").select_related("text")
-              if d.type_label.upper().startswith("AMENDEMENT")]
+    sheets = [d for d in dossier.documents.filter(body=dossier.chamber).select_related("text", "sheet_reading") if is_amendment_sheet(d)]
+    for d in sheets:
+        d.pdf_href = d.pdf_url if is_safe_link(d.pdf_url) else ""
+    cards = amendment_cards(dossier)
+    read = [c for c in cards if not c["am"].not_read]
+    readings = [d.sheet_reading for d in sheets if hasattr(d, "sheet_reading")]
     return render(request, "reader/amendments.html", {
-        "dossier": dossier, "cards": amendment_cards(dossier),
+        "dossier": dossier, "cards": read, "not_read": [c for c in cards if c["am"].not_read],
         "unread": [d for d in sheets if not hasattr(d, "text")],
-        "unparsed": [d for d in sheets if hasattr(d, "text") and not d.amendments.exists()],
-        "sheets": sheets,
+        # No amendment at all could be read from the sheet's text (the reason is the reading's, when it has one).
+        "unparsed": [d for d in sheets if hasattr(d, "text") and not any(c["doc"].pk == d.pk for c in cards)],
+        "noted": [d for d in sheets if hasattr(d, "sheet_reading") and d.sheet_reading.notes],
+        "sheets": sheets, "by_software": any(r.origin == "software" for r in readings),
+        "reader_version": next((r.reader_version for r in readings if r.origin == "software"), ""),
         "open_reviews": dossier.review_items.filter(status="open", kind__startswith="amendment").count(),
     })
 
@@ -436,10 +448,13 @@ def cited_documents(left, right) -> list:
     return list({d.code_raw: d for d in documents}.values())
 
 
-def compare_context(dossier, params: dict, *, stages=None, urls: dict | None = None) -> dict:
+def compare_context(dossier, params: dict, *, stages=None, urls: dict | None = None, proposed: str = "") -> dict:
     """Everything the comparison shows, for the page, the HTMX fragment and the release-pinned page alike.
     `stages` are the versions to compare when they are not the dossier's stored ones (a release's frozen versions);
-    `urls` are the addresses of the comparison and of one change, which differ for a release."""
+    `urls` are the addresses of the comparison and of one change, which differ for a release. `proposed`: "rows" also looks,
+    for every changed paragraph, for the amendments read for the dossier that propose its wording; "index" only
+    prepares that wording, for the one change the inspector asks about (never for a release, whose page says so; not
+    for the counts of reader.changes, which do not use it)."""
     from django.urls import reverse
 
     from legislation.diffing import ENGINE_VERSION, compare as run_compare, normalise_paragraphs
@@ -450,6 +465,11 @@ def compare_context(dossier, params: dict, *, stages=None, urls: dict | None = N
     ctx = {"dossier": dossier, "stages": stages, "error": "", "result": None, "engine": ENGINE_VERSION, "frozen": frozen,
            "detected": any(s.origin == "detected" for s in stages),
            "urls": urls or {"compare": reverse("compare", args=[dossier.code]), "change": reverse("compare-change", args=[dossier.code])}}
+    if proposed and not frozen:
+        from legislation.models import Amendment
+
+        # Known before anything can go wrong below: the page says whether amendments were read whatever it can show.
+        ctx["amendments_read"] = Amendment.objects.filter(document__dossier=dossier, not_read="").exists()
     if len(stages) < 2:
         ctx["only"] = stages[0] if stages else None
         ctx["error"] = ("Software could mark out only one version of this text in the stored documents, so there is nothing to compare it with."
@@ -477,6 +497,19 @@ def compare_context(dossier, params: dict, *, stages=None, urls: dict | None = N
     pointers = [s for s in (left, right) if s.same_as_id] if left.pk != right.pk and left.source().pk == right.source().pk else []
     ctx.update(result=result, pointers=pointers, lang_name=LANGUAGE_NAMES[lang], q=f"from={left.key}&to={right.key}&lang={lang}",
                left_doc=left.source().document, right_doc=right.source().document)
+    if proposed and not frozen:
+        from legislation.matching import MATCHER_VERSION, ProposedIndex
+        from legislation.models import Amendment
+
+        # An amendment that was not read has no proposed wording stored, so only what was read can match.
+        index = ProposedIndex(Amendment.objects.filter(document__dossier=dossier, not_read="").select_related("document").prefetch_related("parts"), lang)
+        matched = 0
+        if index and proposed == "rows":
+            for row in result.rows:
+                added = [part["added"] for part in row.parts if part["change"] is not None and part["added"]] if row.kind in ("changed", "inserted") else []
+                row.proposed = index.for_paragraph(added, row.right_text) if added else []
+                matched += bool(row.proposed)
+        ctx.update(proposed_index=index, matched_rows=matched, matcher=MATCHER_VERSION)
     if not frozen:
         # The permanent form of this view exists only when the latest release froze exactly the paragraphs compared
         # here, read from the same copies of the PDFs: a reference prints the digests of the copies stored now.
@@ -520,9 +553,10 @@ def compare_response(request, dossier, *, page: str = "reader/compare.html", pin
         # With a row, the page restores the selected change beside the comparison (a copied link reopens the same view).
         selected = "row" in params
         if selected:
-            ctx = with_change_citation(request, change_context(dossier, params, **frozen, **({k: pin[k] for k in ("sources", "release_number")} if pin else {})))
+            ctx = with_change_citation(request, change_context(dossier, params, rows=True, **frozen,
+                                                               **({k: pin[k] for k in ("sources", "release_number")} if pin else {})))
         else:
-            ctx = compare_context(dossier, params, **frozen)
+            ctx = compare_context(dossier, params, proposed="rows", **frozen)
             if not ctx["error"] and params.get("engine", ctx["engine"]) != ctx["engine"]:
                 ctx["change_error"] = (f"This address names comparison software {params['engine'][:40]}; this site now runs {ctx['engine']}. "
                                        "The comparison shown is made by the running software, and no change is selected.")
@@ -622,20 +656,21 @@ def timeline(request, code: str):
     return render(request, "reader/timeline.html", {"dossier": dossier, "days": days, "lanes": lanes, "count": len(entries)})
 
 
-def change_context(dossier, params: dict, *, stages=None, urls: dict | None = None, sources=None, release_number: int | None = None) -> dict:
+def change_context(dossier, params: dict, *, stages=None, urls: dict | None = None, sources=None, release_number: int | None = None,
+                   rows: bool = False) -> dict:
     """One change of a comparison, with everything the records say about it: the words before and after, where
     they are printed, which tabled amendment proposes them, what was decided on that amendment, and the same
     paragraph in every version. For a release (`stages`, `urls`, `sources` and `release_number` given) only what its
     frozen texts say: amendments are not matched. `sources(document)` gives the stored copy a document's text was read
     from, for the reference; the reference itself is added by with_change_citation, which knows the host."""
     from legislation.diffing import normalise_paragraphs
-    from legislation.matching import MATCHER_VERSION, find_matches, trace
-    from legislation.models import Amendment
+    from legislation.matching import MATCHER_VERSION, trace
 
     from .citation import Source
 
     frozen = stages is not None
-    ctx = compare_context(dossier, params, stages=stages, urls=urls)
+    # `rows`: the comparison is shown with the change, so its paragraphs get their amendment lines too.
+    ctx = compare_context(dossier, params, stages=stages, urls=urls, proposed="rows" if rows else "index")
     ctx["matcher"] = MATCHER_VERSION
     if ctx["error"]:
         return ctx
@@ -655,19 +690,18 @@ def change_context(dossier, params: dict, *, stages=None, urls: dict | None = No
         ctx["error"] = "That change is not part of this comparison. The versions may have been imported again; pick the change on the comparison page."
         return ctx
     lang = ctx["lang"]
-    cards, amendments, reports = [], [], []
+    cards, reports = [], []
+    proposed = ctx.get("proposed_index")  # the wording the dossier's read amendments propose; None for a release
     if not frozen:
-        amendments = list(Amendment.objects.filter(document__dossier=dossier).select_related("document")
-                          .prefetch_related("parts", "sponsors__listed_author", "decisions__roll_call", "decisions__sitting"))
         added = change["added"]
-        for m in find_matches(amendments, lang, added, row.right_text) if added else []:
-            decisions = sorted(m.amendment.decisions.all(), key=lambda d: (d.sitting.held_on, d.sitting.number, d.index))
-            cards.append({"match": m, "amendment": m.amendment, "sponsors": list(m.amendment.sponsors.all()), "decisions": decisions,
+        for m in proposed.matches(added, row.right_text) if added else []:
+            decisions = sorted(m.amendment.decisions.select_related("roll_call", "sitting"), key=lambda d: (d.sitting.held_on, d.sitting.number, d.index))
+            cards.append({"match": m, "amendment": m.amendment, "sponsors": list(m.amendment.sponsors.select_related("listed_author")), "decisions": decisions,
                           "withdrawn": bool(m.amendment.withdrawn_printed_fr or m.amendment.withdrawn_printed_nl),
                           "percent": round(m.similarity * 100)})
         reports = [d for d in dossier.documents.filter(body="K") if "VERSLAG" in d.type_label.upper() or "RAPPORT" in d.type_label.upper()]
     ctx.update(
-        row=row, change=change, row_index=index, change_index=change_index, cards=cards, has_amendments=bool(amendments), committee_reports=reports,
+        row=row, change=change, row_index=index, change_index=change_index, cards=cards, has_amendments=ctx.get("amendments_read", False), committee_reports=reports,
         history=trace(ctx["stages"], lang, row.right_text or row.left_text, lambda st, lg: normalise_paragraphs(st.paragraphs(lg)),
                       known={ctx["left"].key: (row.left_ref, row.left_text), ctx["right"].key: (row.right_ref, row.right_text)}),
         reference=ctx["right"].label if row.right_text else ctx["left"].label,

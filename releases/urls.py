@@ -9,6 +9,7 @@ urlpatterns = [
     re_path(rf"^api/v1/dossiers/{CODE}/$", views.api_dossier, name="api-dossier"),
     re_path(rf"^api/v1/dossiers/{CODE}/documents/$", lists.dossier_documents, name="api-documents"),
     re_path(rf"^api/v1/dossiers/{CODE}/text-versions/$", lists.dossier_text_versions, name="api-text-versions"),
+    re_path(rf"^api/v1/dossiers/{CODE}/amendments/$", lists.dossier_amendments, name="api-amendments"),
     re_path(rf"^api/v1/dossiers/{CODE}/roll-calls/$", lists.dossier_roll_calls, name="api-roll-calls"),
     re_path(r"^api/v1/legislatures/(?P<legislature>\d{1,3})/dossiers/$", lists.legislature_dossiers, name="api-legislature-dossiers"),
     re_path(r"^api/v1/legislatures/(?P<legislature>\d{1,3})/members/$", lists.legislature_members, name="api-legislature-members"),

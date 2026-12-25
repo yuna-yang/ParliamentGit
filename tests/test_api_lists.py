@@ -139,7 +139,8 @@ class ListTests(ImportBase):
                               ("releases", "/api/v1/releases/"), ("release", "/api/v1/releases/<number>/")):
             self.assertEqual(endpoints[name], address)  # as before
         self.assertEqual(endpoints["dossiers of a legislature, paged"], "/api/v1/legislatures/<number>/dossiers/")
-        self.assertEqual(len(endpoints), 9)
+        self.assertEqual(endpoints["amendments of a dossier as read from its amendment sheets, paged"], "/api/v1/dossiers/<code>/amendments/")
+        self.assertEqual(len(endpoints), 10)
         ReviewItem.objects.filter(status="open").update(status="dismissed", note="generated test document")
         publish(self.case)
         self.assertEqual(self.client.get("/api/v1/legislatures/55/dossiers/").json()["results"][-1]["latest_release"], 1)

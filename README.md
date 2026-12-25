@@ -7,7 +7,7 @@ Scope (Belgian federal parliament only) and the work-item table: `docs/DEVELOPME
 ## Status
 
 Built so far (see the table in the plan): the evidence foundation, its hardening, document text,
-amendments with an editor's review desk, plenary votes, an XML form of each document rendered by XSLT, a comparison of text versions, numbered releases with a read-only JSON interface, a timeline, a second case, the dossier pages of the whole current legislature (`manage.py import_legislature 56`), the text of the bill and of each adopted text for the dossiers of that legislature that have one (`manage.py import_texts 56`), and for those dossiers a comparison of versions that software locates in the texts and marks as not checked by an editor (`manage.py find_versions 56`). For every dossier with two or more versions the paragraphs unchanged, reworded, removed and added between the earliest and the latest version are counted and stored (`manage.py build_change_summary 56`; a dossier in which a version is found to run on into an annex is not counted and is named with that reason), shown on the dossier and on its comparison page as "text changed in the Chamber", and listed for the whole legislature at `/overview/56/`, which opens with what is covered, says that no editor has checked the comparisons found by software, and counts the dossiers by the status the Chamber prints ("where bills stop"); `manage.py coverage 56` prints the same coverage figures. After a change to the dossier-page parser, `manage.py reparse_pages 56` reads the stored pages again without asking the site and corrects the dossiers whose records differ. To follow the legislature while it runs, `manage.py refresh 56` (work item 22; `docs/DEPLOYMENT.md`, "Nightly refresh") asks the site for new dossier numbers and for the dossiers that are not final, within a fixed number of requests a night, writes what changed and records each change with the value before and after; `/changes/` and `/changes/latest/` show them. It has run once, by hand, for 20 requests; the timer that would start it every night is written and not installed, because there is no server yet. Where the Chamber's page prints the submission date without its label (208 dossiers of legislature 56), the overview, the timeline and the JSON say so. The editor's review desk is at `/review/` (create a login with `manage.py createsuperuser`). The
+amendments with an editor's review desk, plenary votes, an XML form of each document rendered by XSLT, a comparison of text versions, numbered releases with a read-only JSON interface, a timeline, a second case, the dossier pages of the whole current legislature (`manage.py import_legislature 56`), the text of the bill and of each adopted text for the dossiers of that legislature that have one (`manage.py import_texts 56`), and for those dossiers a comparison of versions that software locates in the texts and marks as not checked by an editor (`manage.py find_versions 56`). For every dossier with two or more versions the paragraphs unchanged, reworded, removed and added between the earliest and the latest version are counted and stored (`manage.py build_change_summary 56`; a dossier in which a version is found to run on into an annex is not counted and is named with that reason), shown on the dossier and on its comparison page as "text changed in the Chamber", and listed for the whole legislature at `/overview/56/`, which opens with what is covered, says that no editor has checked the comparisons found by software, and counts the dossiers by the status the Chamber prints ("where bills stop"); `manage.py coverage 56` prints the same coverage figures. After a change to the dossier-page parser, `manage.py reparse_pages 56` reads the stored pages again without asking the site and corrects the dossiers whose records differ. To follow the legislature while it runs, `manage.py refresh 56` (work item 22; `docs/DEPLOYMENT.md`, "Nightly refresh") asks the site for new dossier numbers and for the dossiers that are not final, within a fixed number of requests a night, writes what changed and records each change with the value before and after; `/changes/` and `/changes/latest/` show them. It has run once, by hand, for 20 requests; the timer that would start it every night is written and not installed, because there is no server yet. Amendment sheets of the dossiers read in bulk are read by `manage.py import_amendments 56` (work item 24): each amendment as printed, marked as read by software and not checked by an editor, and what the reader cannot place is stored as not read with its reason and is never shown as read. The comparison then shows, under a changed paragraph, which read amendment proposed matching wording, as a match made by software on wording and never as the cause of the change. So far the 20 sheets of a trial are read; the other 784 sheets of legislature 56 that can be asked for wait for that command to be run. Where the Chamber's page prints the submission date without its label (208 dossiers of legislature 56), the overview, the timeline and the JSON say so. The editor's review desk is at `/review/` (create a login with `manage.py createsuperuser`). The
 application imports a Chamber dossier page and the PDFs of its documents into immutable snapshots and records (for a dossier read in bulk, only the PDFs of the main document and the adopted texts),
 reads the PDF text into language columns with citable anchors, checks a case against expectations declared by
 an editor, reads each amendment on an amendment sheet into its own record, and serves an overview page per
@@ -21,8 +21,8 @@ BibTeX and as CSL-JSON, built by the server from stored facts only, and usable w
 names a release only for what that release froze, read from the same stored copy; otherwise it says "working copy". A comparison's
 address restores the two versions, the language and the selected change; a dossier with a release also has that
 comparison under the release (`/r/<number>/d/<code>/compare/`), computed from the frozen texts. A mistyped
-parameter is refused instead of silently showing another view. The JSON interface has five paged lists (dossiers
-and members of a legislature; documents, text versions and roll calls with ballots of a dossier), and `/downloads/`
+parameter is refused instead of silently showing another view. The JSON interface has six paged lists (dossiers
+and members of a legislature; documents, text versions, amendments and roll calls with ballots of a dossier), and `/downloads/`
 offers a CSV file per table with a data dictionary and the terms of reuse. The licence of the compilation is the
 publisher's to choose (`DATA_LICENCE_NAME`); until then the page says it is not chosen.
 
@@ -60,7 +60,7 @@ None of this has been executed yet: Docker and PostgreSQL are not installed here
 ## Layout
 
 `sources/` manifest, bounded fetcher, snapshot archive, dossier-page parser, importer, the bulk page step and the re-parse of stored pages (`import_legislature`, `reparse_pages`), the scheduled refresh with its record of changes and of runs (`refresh.py`, command `refresh`) and its check-in client (`checkin.py`), commands ·
-`legislation/` document text, amendments, and the bulk text step (`import_texts`) · `proceedings/` plenary reports and votes · `reader/` pages, the stored paragraph counts and the overview of a legislature (`build_change_summary`, `coverage`, `sample_comparisons`) ·
+`legislation/` document text, the amendment reader (`amendments.py`), the bulk text step (`import_texts`) and the bulk amendment step (`bulkamendments.py`, command `import_amendments`) · `proceedings/` plenary reports and votes · `reader/` pages, the stored paragraph counts and the overview of a legislature (`build_change_summary`, `coverage`, `sample_comparisons`) ·
 `manifests/` curated cases (TOML) · `tests/` · `docs/` (`docs/deploy/` holds the systemd unit and timer of the nightly refresh) · `openspec/` specifications and change history.
 The pages of recent changes are in `reader/recent.py`.
 `releases/` numbered releases, the JSON interface with its paged lists (`lists.py`) and the CSV downloads (`datasets.py`, `downloads.py`); references are built in `reader/citation.py`.
@@ -499,3 +499,54 @@ files went to a scratch folder and not to the archive. The change in that page w
 made by the Chamber has still not been seen. On the database copy itself only `migrate` was run (`sources.0006`):
 its one run record is marked as completed, and it still holds 3,220 snapshots, 2,412 import runs, no change event
 and no review item.
+
+2026-12-25, work item 24 (amendment sheets of bulk dossiers, `manage.py import_amendments`): 552 tests run on SQLite
+in memory (550 pass, 2 skipped); 49 are new: 22 in `tests/test_amendment_reader.py`, 14 in
+`tests/test_bulkamendments.py`, 11 in `tests/test_amendment_pages.py`, 2 in `tests/test_refresh.py`. The tests ask
+nothing of the site: every sheet in them is built by the builders in `tests/`.
+The trial that came first: 20 amendment sheets of legislature 56 were fetched from the Chamber's site through the
+application's fetcher (20 requests, five seconds apart, 141 seconds; 349 pages, 3.9 MB), chosen to be varied and not
+drawn at random: sheets of one amendment by members, sheets of the government, the two largest sheets of the
+programme law (56K0909002 with 24 amendments and 56K0909029 with 69), a budget sheet, sheets with sub-amendments and
+with withdrawn amendments. The reader as it stood (amendments-0.1, written against two sheets of legislature 55)
+found 220 amendments on them and reported 97 problems on 14 of the 20 sheets (42 "no amending text", 31 "no target
+line", 17 about a heading, 7 about a marker), and for 40 amendments its Dutch target line differs from the one the new
+reader stores. The causes seen in the sheets: it trusted the language guessed per block, which is unreliable for a
+short block such as "Art. 3"; it did not know the lines printed in brackets under a heading; and it did not know the
+headings of the government. The reader was rewritten from these sheets (amendments-0.2).
+**Refusal rate of the new reader on the trial: 16 sheets read in full, 4 read in part, none refused; 216 of 220
+amendments read, 4 not read (1.8%).** The four, each stored as not read with its reason and none of its text:
+56K0963003 no. 6 (a block of signatures in four columns: "a table"), 56K1378019 no. 12 (the legend of a chart runs
+across both language columns), 56K0909002 no. 15 and 56K1378041 no. 159 (a quotation mark closes wording that was
+never opened, a misprint in both). A first form of the quotation rule, applied per line, had refused 44 of the 220,
+nearly all wrongly; it now counts the marks over a whole instruction. For the three amendments of the two case files
+of legislature 55 the new reader gives the same sponsors, withdrawal markers and proposed text as before; the line in
+brackets under a heading is now a part of its own, and the signature block of 55K3469002 is stored in full. The readings were checked against the stored text blocks of the
+sheets while the reader was written; nobody has read them against the printed pages, and the 20 sheets are what the
+reader was built on, so the rate on the other sheets is not known and may be worse.
+On the local database copy (migration `legislation.0007` applied): the 20 trial sheets were read again from their
+stored text without a request (220 amendments of 18 dossiers stored with origin "software", 20 sheet readings; the 3
+amendments of case files keep origin "editor"). `import_amendments 56 --dry-run` prints: 807 sheets listed, 20 up to
+date, 784 to ask of the site (about 91 minutes at one request per five seconds), 2 without a file on the dossier
+page, 1 listed as larger than the fetch limit (56K0854045). **The full fetch has not been run.** `coverage 56` and
+`/overview/56/` give: 807 sheets listed, 20 read, 216 amendments read, 4 not read, and 10 dossiers that have both a
+comparison and a read amendment. Of the 350 dossiers with a comparison, 211 list at least one amendment sheet (540
+sheets), so that last figure can at most reach 211 once every sheet is read.
+Pages opened through the application on that copy: the amendments page of each of the 18 dossiers answers with one
+card per read amendment, each marked "read by software, not checked by an editor", the notice at the top and the
+list of what was not read (56K909: 92 cards and a list with the one amendment not read and the 11 of its 13 sheets
+that are not imported yet); the two case-file dossiers show no notice. The comparison of 56K909 (text as introduced against the
+text adopted in plenary, Dutch) shows 58 amendment lines under 23 paragraphs, that of 56K963 25 lines under 21
+paragraphs, that of 56K1378 2 lines. On 56K963 the lines name government amendments 2 and 4 under the paragraphs
+those amendments insert; on 56K909 most lines are for the commencement clause ("de dag van de bekendmaking van deze
+wet in het Belgisch Staatsblad"), which several amendments propose in the same words: the page says a stock phrase
+can match several amendments. Speed, in processor seconds on the authoring machine, best of five: the comparison
+of 56K909 (1,196 paragraph rows, 436 changed or added with words, 92 amendments read with 349 proposed paragraphs)
+takes 1.64 without amendment lines and 2.09 with them; applying the matching rule to every change as the change
+inspector applied it to one took 31.3 for the same 23 paragraphs, so the proposed wording is now prepared once per
+page (same rule, same result). 56K963: 0.97 and 1.00. `/downloads/amendments.csv` gave 223 rows (220 "software", 3
+"editor"; 4 not read) and `/api/v1/dossiers/56K909/amendments/` 93 entries.
+The scheduled refresh now also reads the amendment sheets of a dossier it wrote; that is covered by tests only: no
+refresh run was made. Not done: a change event of its own for "amendment read" (the stored text of a sheet is
+recorded as "text stored"); the outcome of an amendment; identifying signatories (the page prints headings and
+signature lines as printed and adds no group).
