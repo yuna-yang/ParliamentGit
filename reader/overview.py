@@ -1,7 +1,8 @@
 """The overview of one legislature: coverage first, then the compared dossiers, then where its dossiers stand.
 
-Everything is counted from stored records. The page ranks nothing and names no actor: the table of compared dossiers
-is in dossier order unless the reader asks otherwise, and its four counts stay four counts.
+Everything is counted from stored records. The page names no actor and ranks no person or party. The table of
+compared dossiers is in dossier order; a reader can ask for the dossiers with the most changed paragraphs first, which
+is an order of the rows on request and no score: the four counts stay four counts.
 """
 from __future__ import annotations
 
@@ -58,6 +59,12 @@ def compared_rows(legislature: int, lang: str, kind: str, sort: str, page_number
     return {"page": page, "found": paginator.count, "total": total, "options": options}
 
 
+def not_counted_rows(legislature: int, lang: str) -> list:
+    """The compared dossiers whose paragraphs were not counted in one language, with the stored reason; of every type."""
+    return list(ChangeSummary.objects.current().exclude(not_counted="").filter(dossier__legislature=legislature, language=lang)
+                .select_related("dossier", "from_stage", "to_stage").annotate(n=Cast("dossier__number", IntegerField())).order_by("-n"))
+
+
 def where_bills_stop(legislature: int) -> dict:
     """Dossiers by the status the Chamber prints, exactly as printed, split by the type of the main document. Nothing
     is inferred: a page without a status is counted as such, a combined label stays combined."""
@@ -107,6 +114,7 @@ def overview(request, legislature: str):
     return render(request, "reader/overview.html", {
         "legislature": legislature, "figures": figures, "by_software": by_key["by_software"], "compared": by_key["compared"],
         "table": compared_rows(legislature, lang, kind, sort, request.GET.get("page")), "stop": where_bills_stop(legislature),
+        "not_counted": not_counted_rows(legislature, lang),
         "lang": lang, "lang_name": dict(LANGUAGES)[lang], "languages": LANGUAGES, "sort": sort, "sorts": SORTS, "kind": kind, "keep": keep,
         "milestones": [text for _, _, text in MILESTONES],
     })

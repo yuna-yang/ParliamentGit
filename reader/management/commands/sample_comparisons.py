@@ -5,8 +5,9 @@ from urllib.parse import urlencode
 from django.core.management.base import BaseCommand, CommandError
 from django.urls import reverse
 
-from legislation.models import code_versions
+from legislation.models import TextStage, code_versions
 from reader.changes import LANGUAGES, draw_sample, type_gloss
+from sources.models import Dossier
 
 
 class Command(BaseCommand):
@@ -30,9 +31,14 @@ class Command(BaseCommand):
             raise CommandError(f"the folder {path.parent} does not exist")
         if path.exists():
             raise CommandError(f"{path} already exists; a filled-in checklist is never overwritten, name another file")
+        if not Dossier.objects.filter(legislature=legislature).exists():
+            raise CommandError(f"no dossier of legislature {legislature} is stored")
         everything = draw_sample(legislature, 10**9, seed)
         if not everything:
-            raise CommandError(f"no comparison found by software has stored counts for legislature {legislature}; run build_change_summary first")
+            if not TextStage.objects.filter(dossier__legislature=legislature, order__gte=1, origin="detected").exists():
+                raise CommandError(f"no comparison of legislature {legislature} was found by software: those an editor declared are not sampled")
+            raise CommandError(f"no comparison found by software has current stored counts for legislature {legislature}; "
+                               f"run build_change_summary {legislature} first")
         sample = draw_sample(legislature, size, seed)
         sizes, drawn = Counter(e["type"] for e in everything), Counter(e["type"] for e in sample)
         spread = "; ".join(f"{kind or 'no type printed'}: {drawn[kind]} of {count}" for kind, count in sizes.most_common())
@@ -44,7 +50,9 @@ class Command(BaseCommand):
             f"Counted by {', '.join(code_versions().values())}.", "",
             "For each dossier: open the comparison beside the two official PDFs. Check that each version starts at the first article "
             "(or first division) of the bill's text and ends with its last article, and that the counts agree with what you read. "
-            "A moved paragraph counts as one removed and one added; footnotes are compared with the text; annexes are left out; where one printing runs paragraphs together that the other sets apart, unchanged text is counted as reworded or added.", "",
+            "A moved paragraph counts as one removed and one added; footnotes are compared with the text; annexes are meant to be left out, "
+            "and a version found to run on into one is not counted and so not in this sample, but an annex the software does not "
+            "recognise is counted as text (say so in the notes when you see one); where one printing runs paragraphs together that the other sets apart, unchanged text is counted as reworded or added.", "",
         ]
         for entry in sample:
             query = {"from": entry["from"].key, "to": entry["to"].key}

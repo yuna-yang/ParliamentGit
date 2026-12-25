@@ -89,7 +89,7 @@ When the dossier page prints the submission date in a row without a label, the o
 - **THEN** the date is shown without a note, and the JSON says the label was printed
 
 ### Requirement: The list of dossiers filters by what the dossier page prints
-The start page SHALL also filter by the status printed on the dossier page (the exact list of labels, or none printed), by the type label printed for the main document, and by which milestone dates are present (submission, Chamber vote, law, Gazette publication). It SHALL say which of these filters is applied and keep them across pages. A filter value it does not know SHALL be refused as a bad request.
+The start page SHALL also filter by the status printed on the dossier page (the exact list of labels, or none printed), by the type label printed for the main document, and by which milestone dates are present (submission, Chamber vote, law, Gazette publication). It SHALL say which of these filters is applied and keep them across pages.
 
 #### Scenario: Status and type
 - **WHEN** a reader opens the list for status HANGEND KAMER and type WETSVOORSTEL - KAMER
@@ -99,9 +99,16 @@ The start page SHALL also filter by the status printed on the dossier page (the 
 - **WHEN** a reader opens the list for dossiers without a printed status
 - **THEN** only dossiers whose page prints no status are listed
 
+### Requirement: Filter values the list cannot apply
+The start page SHALL refuse as a bad request a milestone it does not know, an oversized status or type value, and more status labels than a dossier page prints. A status or a type that no stored dossier prints SHALL NOT be refused: the page SHALL answer with an empty list and say that no dossier matches.
+
 #### Scenario: Unknown milestone
 - **WHEN** the address asks for a milestone the page does not know
 - **THEN** the request is refused as a bad request
+
+#### Scenario: Status that no page prints
+- **WHEN** the address asks for a status or a type that no stored dossier prints
+- **THEN** the page answers normally and no dossier is listed
 
 ### Requirement: The start page leads to the overview of a legislature
 The start page SHALL link to the overview of every legislature that holds dossiers.

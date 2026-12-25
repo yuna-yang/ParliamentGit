@@ -72,11 +72,27 @@ def join_article_headings(paragraphs: list[tuple[str, str]]) -> list[tuple[str, 
     return out
 
 
+def heading_length(text: str) -> int:
+    """How many characters of a paragraph are the article heading that opens it, with the space after it; 0 when it
+    opens with none. What follows a heading is the article's first sentence, so it never starts with a lower-case
+    letter: "Artikel 12 van dezelfde wet wordt opgeheven." opens with a reference to an article of another act, and
+    there the number is wording."""
+    match = _ARTICLE_HEAD.match(text)
+    return 0 if match is None or text[match.end():match.end() + 1].islower() else match.end()
+
+
+def opens_with_article(text: str) -> bool:
+    """The paragraph is an article heading alone, or opens with one."""
+    text = text.strip()
+    return bool(_ARTICLE_ONLY.match(text)) or heading_length(text) > 0
+
+
 def renumbered_only(left: str, right: str) -> bool:
     """Two paired paragraphs differ only in the article number that opens them (and its "vroeger art." note): the
     article was renumbered because others were added or removed before it, its wording did not change. A number
-    inside the text is wording and counts as a change."""
-    return _keys(_ARTICLE_HEAD.sub("", left.strip(), 1)) == _keys(_ARTICLE_HEAD.sub("", right.strip(), 1))
+    inside the text is wording and counts as a change, also when the paragraph opens with it ("Artikel 12 van ...")."""
+    left, right = left.strip(), right.strip()
+    return _keys(left[heading_length(left):]) == _keys(right[heading_length(right):])
 
 
 _OPEN_END = re.compile(r"[^\s.;:!?”\"»)…]$")

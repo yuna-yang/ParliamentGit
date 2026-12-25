@@ -175,7 +175,9 @@ class TextStage(models.Model):
         return [lang for lang in ("nl", "fr", "de") if lang in found]
 
 
-SUMMARY_VERSION = "summary-0.1"  # the counting rule of reader.changes; raise it when the meaning of a count changes
+# The counting rule of reader.changes; raise it when the meaning of a count changes.
+# 0.2: a version that runs on into an annex is not counted; an opening "Artikel 12 van ..." is wording, not a heading.
+SUMMARY_VERSION = "summary-0.2"
 
 
 def code_versions() -> dict:

@@ -145,8 +145,17 @@ import of a case: these replace the versions of the dossiers they touch, and the
 with them. It is also needed after an upgrade that changes the comparison or the finder, because a count made by
 other code is not shown. Until it has run, the dossier says that its paragraphs have not been counted yet. It
 writes only what is missing (about a minute and a half for the 350 comparisons of legislature 56 on a laptop, two
-seconds when nothing is missing), prints how many rows it wrote and each reason a count could not be made, and
-writes one line per dossier to the `bulk` volume (`56K-changes-*.jsonl`).
+seconds when nothing is missing), prints how many rows it wrote and each reason a count was not made, and
+writes one line per dossier to the `bulk` volume (`56K-changes-*.jsonl`). For a legislature of which no dossier
+is stored it stops with an error and writes nothing, so a mistyped number does not look like a finished count.
+
+A count is not made when the two versions have no text in common in a language, and when a version found by
+software runs on into an annex (a heading "Bijlage" or "Annexe" after its last article): the dossier then shows
+the reason instead of numbers and is named under the table of `/overview/56/`. An annex without such a heading is
+not recognised and is counted as text.
+
+The counts are part of the working-copy JSON of a dossier (`change_summary`) and of no release: running the
+command, or losing the counts when versions are stored again, never makes a dossier publishable as changed.
 
 ```
 docker compose run --rm import coverage 56
@@ -161,7 +170,10 @@ docker compose run --rm import sample_comparisons 56 --out /app/var/bulk/checkli
 
 writes a checklist of 30 comparisons found by software, the same ones on every run with the same `--seed`
 (default 2026) and spread over the types of bill, for a person to read against the official PDFs. It refuses to
-overwrite a file. No total of the overview should be quoted before that reading is done.
+overwrite a file. Dossiers that were not counted are not drawn. When nothing can be drawn it says why: no dossier
+of the legislature is stored, none of its comparisons was found by software (those an editor declared are not
+sampled), or the counts are missing and `build_change_summary` has to run first. No total of the overview should
+be quoted before that reading is done.
 
 ## Readers' reports and corrections
 

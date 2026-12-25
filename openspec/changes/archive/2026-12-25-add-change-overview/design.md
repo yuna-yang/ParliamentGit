@@ -38,3 +38,15 @@
 - A government bill amended by the government looks the same as one amended by members. Mitigation: the wording never names an actor.
 - After `find_versions` or `import_texts` the counts of the touched dossiers are gone until `build_change_summary` runs again; coverage shows how many comparisons have no stored count.
 - The start page's status filter compares a JSON list for equality; covered by a test that runs on PostgreSQL in CI.
+
+## After the independent review (2026-12-25)
+
+**The counts are no part of a release.** They were first added to `export_dossier`, which is also what `publish_release` hashes. A count row is deleted whenever a dossier's versions are stored again and carries the time of the run, so counting again made an unchanged dossier publishable as changed. `releases.export.change_summary` now gives the counts on their own and only the working-copy view adds them. Alternative considered: keep them in the export without the time; rejected because the block would still come and go between an import and the next count run.
+
+**An opening "Artikel N" is a heading only when no lower-case word follows it.** "Artikel 12 van dezelfde wet wordt opgeheven." opens with a reference, and a change of that number is a change of wording. One rule (`legislation.diffing.heading_length`) serves "only renumbered" and the search for the last article below.
+
+**A version that runs on into an annex is not counted.** The finder ends a version at the annex headings it recognises; a bare "Bijlage" after the last article of 56K963 was not one, and 1,293 paragraphs of a table were counted as added. The counting step now looks at the paragraphs it compared: a paragraph that opens with "Bijlage(n)" or "Annexe(s)", is not a sentence and has no article after it means the version runs past the bill's text, and the row stores that reason instead of counts (four dossiers of legislature 56). Not applied to versions an editor declared or to a latest version that is the same text by statement. Alternative considered: cutting the version at the heading and counting the rest; rejected because the comparison page would then show other paragraphs than the counts describe, and moving the end of a version is the finder's work, which another branch is changing. An annex without such a heading, or with articles of its own, is still counted as text; the pages say that annexes are meant to be left out, not that they are. The counting version went from summary-0.1 to summary-0.2.
+
+**Filters and order.** The start page refuses what it cannot apply (an unknown milestone, an oversized value) and answers a status or type that no dossier prints with an empty list; the specification said otherwise and was corrected. Ordering the table by changed paragraphs on request is an order of rows, not a score or a ranking of people or parties.
+
+**Commands.** `build_change_summary` stops for a legislature of which nothing is stored, before it opens a log. `sample_comparisons` tells apart: nothing stored, nothing found by software, counts missing.

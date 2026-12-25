@@ -7,7 +7,7 @@ Scope (Belgian federal parliament only) and the work-item table: `docs/DEVELOPME
 ## Status
 
 Built so far (see the table in the plan): the evidence foundation, its hardening, document text,
-amendments with an editor's review desk, plenary votes, an XML form of each document rendered by XSLT, a comparison of text versions, numbered releases with a read-only JSON interface, a timeline, a second case, the dossier pages of the whole current legislature (`manage.py import_legislature 56`), the text of the bill and of each adopted text for the dossiers of that legislature that have one (`manage.py import_texts 56`), and for those dossiers a comparison of versions that software locates in the texts and marks as not checked by an editor (`manage.py find_versions 56`). For every dossier with two or more versions the paragraphs unchanged, reworded, removed and added between the earliest and the latest version are counted and stored (`manage.py build_change_summary 56`), shown on the dossier and on its comparison page as "text changed in the Chamber", and listed for the whole legislature at `/overview/56/`, which opens with what is covered, says that no editor has checked the comparisons found by software, and counts the dossiers by the status the Chamber prints ("where bills stop"); `manage.py coverage 56` prints the same coverage figures. After a change to the dossier-page parser, `manage.py reparse_pages 56` reads the stored pages again without asking the site and corrects the dossiers whose records differ. Where the Chamber's page prints the submission date without its label (208 dossiers of legislature 56), the overview, the timeline and the JSON say so. The editor's review desk is at `/review/` (create a login with `manage.py createsuperuser`). The
+amendments with an editor's review desk, plenary votes, an XML form of each document rendered by XSLT, a comparison of text versions, numbered releases with a read-only JSON interface, a timeline, a second case, the dossier pages of the whole current legislature (`manage.py import_legislature 56`), the text of the bill and of each adopted text for the dossiers of that legislature that have one (`manage.py import_texts 56`), and for those dossiers a comparison of versions that software locates in the texts and marks as not checked by an editor (`manage.py find_versions 56`). For every dossier with two or more versions the paragraphs unchanged, reworded, removed and added between the earliest and the latest version are counted and stored (`manage.py build_change_summary 56`; a dossier in which a version is found to run on into an annex is not counted and is named with that reason), shown on the dossier and on its comparison page as "text changed in the Chamber", and listed for the whole legislature at `/overview/56/`, which opens with what is covered, says that no editor has checked the comparisons found by software, and counts the dossiers by the status the Chamber prints ("where bills stop"); `manage.py coverage 56` prints the same coverage figures. After a change to the dossier-page parser, `manage.py reparse_pages 56` reads the stored pages again without asking the site and corrects the dossiers whose records differ. Where the Chamber's page prints the submission date without its label (208 dossiers of legislature 56), the overview, the timeline and the JSON say so. The editor's review desk is at `/review/` (create a login with `manage.py createsuperuser`). The
 application imports a Chamber dossier page and the PDFs of its documents into immutable snapshots and records (for a dossier read in bulk, only the PDFs of the main document and the adopted texts),
 reads the PDF text into language columns with citable anchors, checks a case against expectations declared by
 an editor, reads each amendment on an amendment sheet into its own record, and serves an overview page per
@@ -378,3 +378,51 @@ PostgreSQL and the containers (CI runs them); a browser, a keyboard or a screen 
 person, which decides whether any total may be published; the French side of the spot check; whether
 every main document printed WETSONTWERP is a government bill (the one stored bill sent on by the Senate, 55K3719,
 is printed OVERGEZONDEN ONTWERP and gets no gloss).
+
+2026-12-25, change overview, after an independent review (work item 19): the review raised six different points
+(eight findings, two of them made twice), each reproduced first and all handled. (1) The stored paragraph counts,
+with the time of the count, were part of the export that `publish_release` hashes, so counting again made an
+unchanged dossier publishable as changed. They are now in the working-copy JSON of a dossier only
+(`change_summary`), not in a release; on the copy of the database, deleting and remaking the counts of 55K3719
+inside a transaction that was rolled back left the digest of its export the same, and neither stored release holds
+the counts. (2) A paragraph that opens with a reference to an article ("Artikel 12 van dezelfde wet wordt
+opgeheven.", "Artikel 81 is van toepassing ...") was taken for a renumbered heading; an opening "Artikel N" is now
+a heading only when no lower-case word follows it. The review found one such pair, in 56K963; when the counts were
+made again, no count of another dossier changed. (3) The pages said "annexes are left out" beside counts that
+included an annex. A version found by software in which a heading "Bijlage" or "Annexe" stands after the last
+article is now not counted: the dossier shows the reason instead of numbers and is named under the table of the
+overview, and the pages say that annexes are meant to be left out and that an annex the software does not recognise
+is counted as text. In legislature 56 this holds back four dossiers, all WETSONTWERP, each read at the place where
+the annex begins (the adopted text runs on into it, the text as introduced does not): 56K963 (1,293 of its
+paragraphs had been counted as added in Dutch), 56K981 (32), 56K1750 (41) and 56K1149 (1, the bare heading). (4)
+and (5) The specification said that any unknown filter value on the start page is refused and that dossiers are
+never ranked; it now says what the code does: an unknown milestone or an oversized value is refused, a status or
+type that no dossier prints gives an empty list, and ordering the table by changed paragraphs on request is an
+order of rows, not a score. (6) `build_change_summary` for a legislature of which nothing is stored ends with an
+error and writes no log, and `sample_comparisons` says which of three reasons applies when it cannot draw. What was
+run, on the same copy (`var/wt/dev.sqlite3`, SQLite, no request): `build_change_summary 56` under the new counting
+version wrote all 700 rows again (65 seconds between the first and the last stored count); a later run wrote
+nothing and reported 8 counts not made. As a check, all 352 compared dossiers of legislatures 55 and 56 were
+counted again with the final code inside transactions that were rolled back: none differed from its stored rows (91
+seconds). `coverage 56`: 1,961 dossiers stored, 378 list an adopted text, 350 have a comparison (all found by
+software, 314 from the main document), counts stored for 346 in Dutch and 346 in French, 8 counts not made (four
+dossiers, two languages), none waiting. These figures replace the sums of the entry above. Dutch: 20,452 paragraphs
+unchanged, 8,914 reworded (747 of them only renumbered), 1,206 removed, 3,600 added; French: 20,829, 8,559 (720),
+1,222, 3,575. In 64 dossiers the adopted text is the same by statement; 85 show no change in Dutch, 82 in French.
+By type (Dutch): 228 WETSONTWERP (17,558 unchanged, 7,582 reworded, 654 removed, 2,280 added; 48 the same by
+statement); WETSVOORSTEL, resolutions and the 15 others as above. The order by changed paragraphs now begins with
+56K1378, 56K743 and 56K909. `build_change_summary 57` and `sample_comparisons 57` ended with "no dossier of
+legislature 57 is stored" and left no file; `sample_comparisons 55` said that no comparison of legislature 55 was
+found by software. `sample_comparisons 56` with seed 2026 drew the same 30 dossiers as before with the same counts
+(none of the four was among them), now out of 346; the checklist was written again under a new name outside the
+repository. Through Django's test client: the overview (0.3 seconds) names the four dossiers under its table in
+both languages, 56K963 shows the reason on its overview and on its comparison page, and the blocks of 56K1379,
+55K3719 and 55K3469 are as before. Which code counted: `diff-0.2`, `stagefinder-0.1`, `summary-0.2`; the note above
+on the newer finder holds unchanged, so `build_change_summary 56` is to be run again once both branches are merged.
+362 tests pass on SQLite in memory (2 skipped). Each fix was then broken on purpose (eleven ways) and tests failed
+every time. Not checked: PostgreSQL and the containers; a browser; how many versions run on into an annex that has
+no such heading or has articles of its own (those are still counted as text, and nobody has looked for them); the
+30 comparisons by a person, which still decides whether a total may be quoted. Seen and left alone: the two stored
+releases already differ from the working copy by fields that earlier work items added to the export (the origin and
+finder of a version, the note on an unlabelled submission date), so publishing either dossier again would make a
+new release; that predates this item.

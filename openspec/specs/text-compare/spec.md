@@ -59,7 +59,7 @@ The system SHALL offer a page to choose two versions and a language and SHALL sh
 - **THEN** only the result fragment is returned
 
 ### Requirement: Limits are stated
-The comparison page SHALL state who located the versions (an editor's choice recorded in the case file, or software) and which kinds of difference are not shown. For versions found by software it SHALL also state that footnotes printed at the foot of a page are compared with the text, that annexes are left out, and that amendments and votes have not been read for the dossier.
+The comparison page SHALL state who located the versions (an editor's choice recorded in the case file, or software) and which kinds of difference are not shown. For versions found by software it SHALL also state that footnotes printed at the foot of a page are compared with the text, that annexes are meant to be left out but a version can run on into one, and that amendments and votes have not been read for the dossier.
 
 #### Scenario: Reader opens the page
 - **WHEN** the page of a dossier with editor-declared versions is shown

@@ -8,13 +8,14 @@ by members look the same in two texts.
 from __future__ import annotations
 
 import hashlib
+import re
 
 from django.db.models import Exists, OuterRef, Subquery, TextField, Value
 from django.db.models.functions import Coalesce
 from django.utils import timezone
 
 from legislation.bulktexts import adopted_text_q
-from legislation.diffing import renumbered_only
+from legislation.diffing import opens_with_article, renumbered_only
 from legislation.models import ChangeSummary, TextStage, code_versions
 from sources.models import Document, Dossier
 
@@ -40,6 +41,26 @@ def first_and_last(stages: list) -> tuple | None:
     return (stages[0], stages[-1]) if len(stages) >= 2 else None
 
 
+_ANNEX_WORD = re.compile(r"(?:bijlagen?|annexes?)\b", re.IGNORECASE)
+ANNEX_HEADING_MAX = 200  # characters; a longer paragraph is text, not a heading
+
+
+def annex_heading(paragraphs: list[str]) -> str:
+    """The heading of an annex that a version runs on into, "" when none is seen. The version finder ends a version
+    where it recognises the start of an annex; this catches the headings it does not stop at (a bare "Bijlage").
+
+    A heading here is a paragraph that opens with the word "Bijlage(n)" or "Annexe(s)", is not a sentence (it has no
+    closing punctuation) and has no article after it. Before the last article the word heads an annex that the bill
+    itself inserts or replaces, which is text of the bill. Not seen: an annex without such a heading, and an annex
+    with articles of its own (an agreement, a code): those are still compared as text, and the pages say so."""
+    last_article = max((i for i, text in enumerate(paragraphs) if opens_with_article(text)), default=-1)
+    for text in paragraphs[last_article + 1:]:
+        text = text.strip()
+        if _ANNEX_WORD.match(text) and len(text) <= ANNEX_HEADING_MAX and text[-1] not in ".;:,!?":
+            return text
+    return ""
+
+
 def summarise(dossier: Dossier) -> list[dict]:
     """Bring the stored counts of one dossier up to date; one entry per language: {language, written, not_counted}.
     A row is written only when none is current for the same two versions. Call inside a transaction."""
@@ -63,10 +84,20 @@ def summarise(dossier: Dossier) -> list[dict]:
         if ctx["error"]:  # no text in this language in both versions, or a version that can no longer be located
             values["not_counted"] = ctx["error"]
         else:
-            counts = ctx["result"].counts
-            renumbered = sum(1 for r in ctx["result"].rows if r.kind == "changed" and renumbered_only(r.left_text, r.right_text))
-            values.update(unchanged=counts["equal"], reworded=counts["changed"], renumbered=renumbered, removed=counts["deleted"], added=counts["inserted"],
-                          same_by_statement=bool(ctx["pointers"]))  # the later version only points to the earlier: a true zero
+            result = ctx["result"]
+            same = bool(ctx["pointers"])  # the later version only points to the earlier: a true zero, whatever the text holds
+            # The paragraphs of each side exactly as they were compared, in their own order.
+            sides = (("earliest", left, [r.left_text for r in result.rows if r.kind != "inserted"]),
+                     ("latest", right, [r.right_text for r in result.rows if r.kind != "deleted"]))
+            annex = next(((which, heading) for which, stage, texts in sides
+                          if not same and stage.source().origin == "detected" and (heading := annex_heading(texts))), None)
+            if annex:  # an annex on one side would be counted as paragraphs added or removed in the Chamber
+                values["not_counted"] = (f"The {annex[0]} version runs on into an annex: no article follows its heading “{annex[1][:80]}”. What stands after "
+                                         "that heading is not the bill's text, so the paragraphs are not counted; the comparison shows them.")
+            else:
+                renumbered = sum(1 for r in result.rows if r.kind == "changed" and renumbered_only(r.left_text, r.right_text))
+                values.update(unchanged=result.counts["equal"], reworded=result.counts["changed"], renumbered=renumbered,
+                              removed=result.counts["deleted"], added=result.counts["inserted"], same_by_statement=same)
         ChangeSummary.objects.update_or_create(dossier=dossier, language=lang, defaults=values)
         entries.append({"language": lang, "written": True, "not_counted": values["not_counted"]})
     return entries
@@ -120,7 +151,8 @@ def coverage(legislature: int) -> list[dict]:
     figures += [(f"counted_{lang}", f"Comparisons with stored paragraph counts in {name}", rows.filter(language=lang, not_counted="").count())
                 for lang, name in LANGUAGES]
     figures += [
-        ("not_counted", "Counts that could not be made (per dossier and language; the dossier's page gives the reason)", rows.exclude(not_counted="").count()),
+        ("not_counted", "Counts that were not made (per dossier and language; the reason is on the dossier's page and under the table of compared dossiers)",
+         rows.exclude(not_counted="").count()),
         ("waiting", "Comparisons waiting for build_change_summary (their versions were stored again, or the code changed, since the last count)",
          compared.exclude(Exists(rows.filter(dossier=OuterRef("pk")))).count()),
     ]

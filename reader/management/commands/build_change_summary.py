@@ -24,6 +24,8 @@ class Command(BaseCommand):
     def handle(self, *args, legislature, **options):
         if not 1 <= legislature <= 999:
             raise CommandError("legislature must be 1-999")
+        if not Dossier.objects.filter(legislature=legislature).exists():  # a mistyped number must not look like a finished count
+            raise CommandError(f"no dossier of legislature {legislature} is stored")
         ids = TextStage.objects.filter(dossier__legislature=legislature, order__gte=1).values_list("dossier", flat=True).distinct()
         dossiers = sorted(Dossier.objects.filter(pk__in=ids), key=lambda d: int(d.number) if d.number.isdigit() else 0)
         log_path = Path(settings.BASE_DIR) / "var" / "bulk" / f"{legislature}K-changes-{timezone.now():%Y%m%dT%H%M%S}.jsonl"

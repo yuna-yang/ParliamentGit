@@ -27,6 +27,17 @@ Of the reworded paragraphs, the system SHALL also give how many differ from thei
 - **WHEN** "In artikel 3" becomes "In artikel 4" inside a paragraph
 - **THEN** the paragraph is reworded and not counted as only renumbered
 
+### Requirement: An opening reference to an article is wording
+A paragraph that opens with "Artikel N", "Article N" or "Art. N" followed by a lower-case word SHALL be read as a sentence about that article, not as the heading of an article: a change of that number SHALL count as a change of wording.
+
+#### Scenario: Paragraph that opens with a reference
+- **WHEN** "Artikel 12 van dezelfde wet wordt opgeheven." becomes "Artikel 13 van dezelfde wet wordt opgeheven."
+- **THEN** the paragraph is reworded and not counted as only renumbered
+
+#### Scenario: Heading run into its article
+- **WHEN** "Art. 3 De wet treedt in werking." becomes "Art. 4 (vroeger art. 3) De wet treedt in werking."
+- **THEN** the paragraph is counted as only renumbered
+
 ### Requirement: A comparison that does not start from the main document says so
 When the earliest version of a dossier is not taken from its main document, the dossier's counts and its row in the overview SHALL say that the counts do not start from the text as introduced, and the coverage figures SHALL give how many comparisons start from the main document.
 
@@ -41,15 +52,44 @@ When the latest version only states that its text is the same as the earliest, t
 - **WHEN** the adopted text says it is the same as document 001 and document 001 holds the earliest version
 - **THEN** the dossier shows zeros and the words that the text is the same by the document's own statement
 
+### Requirement: A version that runs on into an annex is not counted
+When a version found by software holds a paragraph that opens with the word "Bijlage", "Bijlagen", "Annexe" or "Annexes", is not a sentence and is followed by no further article, the system SHALL store no counts for that dossier and language and SHALL store the reason in their place, naming the version and the heading. The dossier's pages SHALL give that reason instead of counts, and the comparison SHALL stay available.
+
+#### Scenario: Adopted text followed by its annex
+- **WHEN** the adopted text of a dossier is found to run on past its last article into paragraphs under the heading "Bijlage"
+- **THEN** no counts are stored for the dossier, its page says the latest version runs on into an annex, and the command reports the dossier with that reason
+
+### Requirement: What is not taken for an annex
+The system SHALL NOT withhold the counts of a dossier because of a heading "Bijlage" or "Annexe" that is followed by a further article (an annex the bill itself inserts), because of a sentence that begins with that word, in a version declared by an editor, or when the latest version is the same text by statement.
+
+#### Scenario: Annex inserted by an article
+- **WHEN** an article inserts an annex whose heading "Bijlage" is followed by a further article
+- **THEN** the dossier is counted
+
+#### Scenario: Version declared by an editor
+- **WHEN** the versions of a dossier were declared by an editor
+- **THEN** the dossier is counted whatever its last paragraphs say
+
+#### Scenario: Same text by statement
+- **WHEN** the latest version only states that it is the same text as the earliest, and that text runs on into an annex
+- **THEN** the dossier shows the true zero and is not presented as not counted
+
 ### Requirement: Limits are printed beside the counts
-Wherever the counts of a dossier are shown, the page SHALL state that a moved paragraph counts as one removed and one added and that text one printing runs together and the other sets apart is counted as reworded or added, and, for versions found by software, that a version may start or end in the wrong place, that footnotes are compared with the text, that annexes are left out, and that no editor checked the versions.
+Wherever the counts of a dossier are shown, the page SHALL state that a moved paragraph counts as one removed and one added and that text one printing runs together and the other sets apart is counted as reworded or added, and, for versions found by software, that a version may start or end in the wrong place, that footnotes are compared with the text, that annexes are meant to be left out, and that no editor checked the versions.
 
 #### Scenario: Dossier with versions found by software
 - **WHEN** a reader opens the overview of such a dossier
 - **THEN** these limits and the notice that no editor checked the versions stand beside the counts
 
+### Requirement: Leaving annexes out is stated as an aim, not as a fact
+For versions found by software, the pages that show counts SHALL say that a version found to run on into an annex is not counted and that an annex the software does not recognise is counted as text. No page SHALL state as a fact that annexes are left out.
+
+#### Scenario: Page of a counted dossier
+- **WHEN** a reader opens a dossier whose versions were found by software
+- **THEN** the page says annexes are meant to be left out and what happens when a version runs on into one
+
 ### Requirement: The wording names no actor
-Pages and commands SHALL describe the counts as text changed in the Chamber. They SHALL NOT say that members, parliament or the government changed the text, and SHALL NOT give a percentage, a score or a ranking of dossiers, people or parties.
+Pages and commands SHALL describe the counts as text changed in the Chamber. They SHALL NOT say that members, parliament or the government changed the text, SHALL NOT give a percentage or a score, and SHALL NOT rank people or parties. Ordering the table of compared dossiers by changed paragraphs at a reader's request is an order of rows whose counts stay separate, not a score.
 
 #### Scenario: Government bill amended in committee
 - **WHEN** the counts of a government bill are shown
@@ -65,6 +105,13 @@ A command taking a legislature SHALL store the counts of every dossier of that l
 #### Scenario: No text in a language
 - **WHEN** the two versions have no French text in common
 - **THEN** the reason is stored for French, the command reports it, and the dossier's page gives that reason instead of counts
+
+### Requirement: The count command refuses a legislature of which nothing is stored
+For a legislature of which no dossier is stored, the command that stores the counts SHALL stop with an error that says so and SHALL write nothing, so that a mistyped number does not look like a finished count.
+
+#### Scenario: Legislature of which nothing is stored
+- **WHEN** the command is given a legislature without any stored dossier
+- **THEN** it stops with an error and leaves no log file
 
 ### Requirement: Outdated counts are never shown
 A stored count SHALL be shown only when it was made for the dossier's current first and last version and by the current versions of the comparison, the finder and the counting code. Otherwise the page SHALL say that the paragraphs have not been counted yet, and the command SHALL count them again.
@@ -105,6 +152,13 @@ The overview SHALL list every dossier with stored counts: its code and title, th
 #### Scenario: Row found by software
 - **WHEN** the versions of a listed dossier were found by software
 - **THEN** its row says they were found by software and not checked by an editor
+
+### Requirement: Dossiers that were not counted are named under the table
+Compared dossiers whose paragraphs were not counted in the chosen language SHALL have no row in the table and SHALL be named under it, each with the stored reason and a link to its comparison.
+
+#### Scenario: Dossier not counted
+- **WHEN** a compared dossier has a stored reason instead of counts
+- **THEN** it is named under the table with that reason and a link to its comparison
 
 ### Requirement: The table is filtered, sorted and paged on the server
 The table of compared dossiers SHALL be filtered by type of main document and by language, ordered by dossier number or, on request, by the number of changed paragraphs, and paged, all by the server and without a script.
@@ -156,3 +210,10 @@ A command SHALL draw a sample of comparisons found by software (30 unless anothe
 #### Scenario: File exists
 - **WHEN** the output file already exists
 - **THEN** the command stops with an error and leaves the file as it is
+
+### Requirement: The sample command says why nothing can be drawn
+When no comparison can be drawn, the sample command SHALL stop and say which applies: no dossier of the legislature is stored, none of its comparisons was found by software, or the counts of those found by software are missing. It SHALL point to the count command only in the last case.
+
+#### Scenario: Only comparisons declared by an editor
+- **WHEN** every comparison of the legislature was declared by an editor
+- **THEN** the command says that no comparison was found by software and does not tell the operator to count again

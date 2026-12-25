@@ -13,7 +13,7 @@ from legislation.bulktexts import adopted_text_q, is_adopted_text
 from legislation.diffing import compare, normalise_paragraphs, renumbered_only
 from legislation.models import ChangeSummary, TextBlock, TextStage
 from legislation.stagefinder import rebuild_detected
-from reader.changes import coverage, draw_sample
+from reader.changes import annex_heading, coverage, draw_sample
 from sources.importer import import_case
 from sources.models import Document, Dossier, SourceSnapshot
 
@@ -86,6 +86,24 @@ class RenumberingTests(Base):
         self.assertFalse(renumbered_only("Art. 3 De wet treedt in werking.", "Art. 4 (vroeger art. 3) De wet treedt niet in werking."))
         self.assertFalse(renumbered_only("In artikel 3 wordt het cijfer 5 vervangen.", "In artikel 4 wordt het cijfer 5 vervangen."))  # a reference inside the text is wording
         self.assertFalse(renumbered_only("De wet treedt in werking.", "De wet treedt in werking!"))
+
+    def test_a_sentence_about_another_article_is_not_a_heading(self):
+        """An opening "Artikel 12 van dezelfde wet ..." names an article of another act: its number is wording."""
+        for left, right in (("Artikel 12 van dezelfde wet wordt opgeheven.", "Artikel 13 van dezelfde wet wordt opgeheven."),
+                            ("Article 12 de la même loi est abrogé.", "Article 14 de la même loi est abrogé."),
+                            ("Artikel 81 is van toepassing vanaf 1 januari 2026.", "Artikel 83 is van toepassing vanaf 1 januari 2026."),
+                            ("Art. 4 (vroeger art. 3) wordt opgeheven.", "Art. 5 (vroeger art. 4) wordt opgeheven."),
+                            ("Art. 12. van dezelfde wet wordt opgeheven.", "Art. 13. van dezelfde wet wordt opgeheven.")):
+            with self.subTest(left=left):
+                self.assertFalse(renumbered_only(left, right))
+        # the heading of the article itself, in the forms the documents print, is still told apart from the wording
+        for left, right in (("Artikel 12 Het koninklijk besluit wordt opgeheven.", "Artikel 13 Het koninklijk besluit wordt opgeheven."),
+                            ("Art. 12. § 1. De minister beslist.", "Art. 13. § 1. De minister beslist."),
+                            ("Art. 7 “De Koning” wordt vervangen.", "Art. 8 (vroeger art. 7) “De Koning” wordt vervangen."),
+                            ("Art. 2 À l'article 5, le mot est abrogé.", "Art. 3 À l'article 5, le mot est abrogé."),
+                            ("Dans l'article 77, le mot est abrogé.", "Art. 20 Dans l'article 77, le mot est abrogé.")):  # heading printed apart on one side only
+            with self.subTest(left=left):
+                self.assertTrue(renumbered_only(left, right))
 
     def test_stored_counts_tell_renumbered_from_reworded(self):
         from .pdf_builder import pdf
@@ -190,9 +208,18 @@ class StoredCountTests(Base):
         self.assertEqual({f["key"]: f["value"] for f in coverage(56)}["from_main"], 0)
 
     def test_legislature_without_compared_dossiers_is_reported_and_bad_numbers_are_refused(self):
+        self.load(Site({9: page(9, kinds=[("002", "AMENDEMENT")])}))  # a dossier without an adopted text: nothing to compare
         self.assertIn("0 dossier(s) with two or more versions", self.build("56"))
         with self.assertRaisesMessage(CommandError, "1-999"):
             self.build("0")
+
+    def test_legislature_of_which_nothing_is_stored_is_refused_and_leaves_no_log(self):
+        """A mistyped number must not look like a count that found nothing to do."""
+        self.load()
+        with self.assertRaisesMessage(CommandError, "no dossier of legislature 57 is stored"):
+            self.build("57")
+        self.assertEqual(list((Path(self.archive_dir) / "var" / "bulk").glob("57K-changes-*")), [])
+        self.assertEqual(ChangeSummary.objects.count(), 0)
 
     def test_versions_declared_by_an_editor_are_counted_too(self):
         import_case(compare_case().manifest(), offline=True)
@@ -226,9 +253,11 @@ class DossierBlockTests(Base):
                 for lang, language, counts in (("nl", "Dutch", (1, 1, 0, 0)), ("fr", "French", (2, 0, 0, 0))):
                     for n, what in zip(counts, ("unchanged", "reworded", "removed", "added"), strict=True):
                         self.assertIn(count_link("56K7", "d001", "d005", lang, n, what, language), text)
-                for limit in ("counts as one removed and one added", "runs together what the other sets apart", "footnotes printed at the foot of a page are compared", "annexes are left out",
+                for limit in ("counts as one removed and one added", "runs together what the other sets apart", "footnotes printed at the foot of a page are compared",
+                              "Annexes are meant to be left out", "an annex the software does not recognise is counted as text",
                               "found by software and not checked by an editor", "do not say who changed it"):
                     self.assertIn(limit, text)
+                self.assertNotIn("annexes are left out", self.client.get(url).content.decode())  # not a fact: a version can run on into one
                 for banned in ("by members", "by parliament", "against the government", "%", "score", "main document"):
                     self.assertNotIn(banned, text)
 
@@ -242,19 +271,122 @@ class DossierBlockTests(Base):
         for url in ("/d/56K9/", "/d/56K9/compare/"):
             self.assertNotContains(self.client.get(url), 'id="text-changed"')
 
-    def test_json_of_the_dossier_carries_the_current_counts(self):
+    def test_working_copy_json_of_the_dossier_carries_the_current_counts(self):
         from releases.export import export_dossier
 
         self.load()
-        self.assertEqual(export_dossier(Dossier.objects.get())["change_summary"], [])
+        self.assertEqual(self.client.get("/api/v1/dossiers/56K7/").json()["change_summary"], [])
         self.build()
-        entries = {e["language"]: e for e in export_dossier(Dossier.objects.get())["change_summary"]}
+        entries = {e["language"]: e for e in self.client.get("/api/v1/dossiers/56K7/").json()["change_summary"]}
         self.assertEqual(sorted(entries), ["fr", "nl"])
         nl = entries["nl"]
         self.assertEqual((nl["from"], nl["to"], nl["unchanged"], nl["reworded"], nl["removed"], nl["added"], nl["same_by_statement"], nl["not_counted"]),
                          ("d001", "d005", 1, 1, 0, 0, False, ""))
         self.assertTrue(nl["engine"] and nl["finder"] and nl["summary"] and nl["counted_at"])
-        self.assertEqual(self.client.get("/api/v1/dossiers/56K7/").json()["change_summary"][0]["from"], "d001")
+        # derived and remade by every count run: not part of what a release freezes (see tests/test_releases.py)
+        self.assertNotIn("change_summary", export_dossier(Dossier.objects.get()))
+
+
+def with_annex(*after):
+    """An adopted text whose last article is followed by an annex under a heading the version finder does not stop at."""
+    from .pdf_builder import pdf
+    from .test_stagefinder import lines
+
+    return pdf([lines(("PROJET DE LOI", "WETSONTWERP"), ("Texte adopté", "Tekst aangenomen"), ("par la commission", "door de commissie")),
+                lines(("Article 1er", "Artikel 1"), ("La loi règle une matière.", "Deze wet regelt een aangelegenheid."),
+                      ("Art. 2", "Art. 2"), ("La loi entre en vigueur.", "De wet treedt in werking op 1 maart."), *after)])
+
+
+class AnnexTests(Base):
+    """Found by reading 56K963, the first row when ordering by changed paragraphs: its adopted version runs on into a
+    table of medicines under the heading "Bijlage", and 1,293 "added" paragraphs were mostly that table."""
+
+    ANNEX = (("Annexe", "Bijlage"), ("Liste des médicaments visés", "Lijst van de bedoelde geneesmiddelen"),
+             ("Vu pour être annexé au projet", "Gezien om gevoegd te worden bij het ontwerp"))
+
+    def test_version_that_runs_on_into_an_annex_is_not_counted_and_says_why(self):
+        self.load(site(**{"56K0007004": with_annex(*self.ANNEX)}))
+        self.assertIn("Lijst van de bedoelde geneesmiddelen", [t for _, t in TextStage.objects.get(key="d004").paragraphs("nl")])  # the finder kept it
+        out = self.build()
+        rows = {r.language: r for r in ChangeSummary.objects.all()}
+        for lang, heading in (("nl", "Bijlage"), ("fr", "Annexe")):
+            with self.subTest(lang=lang):
+                row = rows[lang]
+                self.assertIn("latest version runs on into an annex", row.not_counted)
+                self.assertIn(f"“{heading}”", row.not_counted)
+                self.assertEqual((row.unchanged, row.reworded, row.renumbered, row.removed, row.added), (0, 0, 0, 0, 0))
+        self.assertIn("2 row(s) written, 0 already current, 2 not counted", out)
+        self.assertIn("56K7 nl: The latest version runs on into an annex", out)
+        text = block(self.client.get("/d/56K7/"))
+        self.assertIn('<th scope="row">Dutch</th><td colspan="5">Not counted: The latest version runs on into an annex', text)
+        self.assertNotIn(">3<span", text)  # no count of "added" paragraphs that are the annex
+        self.assertIn("0 row(s) written, 2 already current, 2 not counted", self.build())
+
+    def test_overview_lists_what_was_not_counted_with_the_reason_and_keeps_it_out_of_the_table(self):
+        self.load(site(**{"56K0007004": with_annex(*self.ANNEX)}))
+        self.build()
+        text = self.client.get("/overview/56/").content.decode()
+        self.assertNotIn('<tr id="d56K7"', text)
+        start = text.index('<ul id="not-counted"')
+        listed = text[start:text.index("</ul>", start)]
+        self.assertIn('<a href="/d/56K7/">56K7</a>', listed)
+        self.assertIn("runs on into an annex", listed)
+        self.assertIn('href="/d/56K7/compare/?from=d001&amp;to=d005&amp;lang=nl"', listed)
+        self.assertIn("Annexes are meant to be left out", text)
+        self.assertNotIn("annexes are left out", text)
+        self.assertEqual({f["key"]: f["value"] for f in coverage(56)}["not_counted"], 2)
+        french = self.client.get("/overview/56/", {"lang": "fr"}).content.decode()
+        self.assertIn("“Annexe”", french)
+        self.assertIn('href="/d/56K7/compare/?from=d001&amp;to=d005&amp;lang=fr"', french)
+
+    def test_same_text_by_statement_stays_a_true_zero_when_that_text_runs_on_into_an_annex(self):
+        from .pdf_builder import pdf
+        from .test_stagefinder import lines
+
+        scan = pdf([lines(("Scan", "Scan sans texte utile"))])  # no version in the main document: 004 and 005 are compared
+        self.load(site(**{"56K0007001": scan, "56K0007004": with_annex(*self.ANNEX)}))
+        self.build()
+        nl = ChangeSummary.objects.select_related("from_stage", "to_stage").get(language="nl")
+        self.assertEqual((nl.from_stage.key, nl.to_stage.key, nl.same_by_statement, nl.not_counted, nl.reworded, nl.removed, nl.added), ("d004", "d005", True, "", 0, 0, 0))
+
+    def test_earliest_version_that_runs_on_into_an_annex_is_not_counted_either(self):
+        from .pdf_builder import pdf
+        from .test_stagefinder import lines
+
+        bill = pdf([lines(("PROPOSITION DE LOI", "WETSVOORSTEL")),
+                    lines(("PROPOSITION DE LOI", "WETSVOORSTEL"), ("Article 1er", "Artikel 1"), ("La loi règle une matière.", "Deze wet regelt een aangelegenheid."),
+                          ("Art. 2", "Art. 2"), ("La loi entre en vigueur.", "De wet treedt in werking op 1 januari."),
+                          ("Annexes", "Bijlagen"), ("Tableau des montants", "Tabel van de bedragen"), ("10 juillet 2024", "10 juli 2024"))])
+        self.load(site(**{"56K0007001": bill}))
+        self.build()
+        self.assertIn("earliest version runs on into an annex", ChangeSummary.objects.get(language="nl").not_counted)
+
+    def test_annex_named_inside_the_text_is_counted(self):
+        """An article that inserts or replaces an annex quotes its heading; articles follow it, so it is the bill's text.
+        A sentence that begins with the word is no heading either."""
+        inside = (("Art. 3", "Art. 3"), ("L'annexe suivante est insérée:", "De volgende bijlage wordt ingevoegd:"), ("Annexe", "Bijlage"),
+                  ("Liste des montants", "Lijst van de bedragen"), ("Art. 4", "Art. 4"), ("La même loi est modifiée.", "Dezelfde wet wordt gewijzigd."),
+                  ("Annexe remplacée par ce qui suit.", "Bijlage wordt vervangen door wat volgt."))
+        self.load(site(**{"56K0007004": with_annex(*inside)}))
+        self.build()
+        self.assertEqual(normalise_paragraphs(TextStage.objects.get(key="d004").paragraphs("nl"))[-1][1], "Bijlage wordt vervangen door wat volgt.")
+        for lang in ("nl", "fr"):
+            with self.subTest(lang=lang):
+                row = ChangeSummary.objects.get(language=lang)
+                self.assertEqual((row.not_counted, row.unchanged + row.reworded, row.removed, row.added), ("", 2, 0, 5))
+
+    def test_versions_declared_by_an_editor_are_not_second_guessed(self):
+        import_case(compare_case().manifest(), offline=True)
+        d = Dossier.objects.get()
+        last = d.text_stages.order_by("-order").first().source()
+        heading, sentence = last.paragraphs("nl")[-2:]  # "Artikel 3" and its sentence: make them a sentence and a bare "Bijlage"
+        for (anchor, _), text in ((heading, "De wet treedt in werking."), (sentence, "Bijlage")):
+            self.assertEqual(TextBlock.objects.filter(doc_text__document=last.document, anchor=anchor).update(text=text), 1)
+        # in a version found by software this would be an annex; here which blocks make up the version is the editor's choice
+        self.assertEqual(annex_heading([t for _, t in normalise_paragraphs(last.paragraphs("nl"))]), "Bijlage")
+        self.build("55")
+        nl = ChangeSummary.objects.get(language="nl")
+        self.assertEqual((nl.not_counted, nl.unchanged + nl.reworded + nl.removed), ("", 2))
 
 
 class OverviewTests(Base):
@@ -426,6 +558,16 @@ class WhereBillsStopTests(BulkTextBase):
         self.assertEqual(self.client.get("/", {"type": "X" * 300}).status_code, 400)
         self.assertEqual(self.client.get("/", {"status": "NOOIT GEDRUKT"}).context["found"], 0)  # a status no page prints matches nothing
 
+    def test_status_or_type_that_no_dossier_prints_gives_an_empty_list_not_a_refusal(self):
+        """Only a value the list cannot apply is refused. A label no stored page prints is applied and matches nothing,
+        and the page says which filter it applied, with the value escaped."""
+        response = self.client.get("/", {"type": "<script>x</script>", "status": '"><b>'})
+        self.assertEqual((response.status_code, response.context["found"]), (200, 0))
+        text = response.content.decode()
+        self.assertIn("main document printed as &lt;script&gt;x&lt;/script&gt;", text)
+        self.assertNotIn("<script>x</script>", text)
+        self.assertEqual(self.client.get("/", {"type": "NOOIT GEDRUKT - KAMER"}).context["found"], 0)
+
 
 class SampleTests(BulkTextBase):
     def setUp(self):
@@ -483,6 +625,17 @@ class SampleTests(BulkTextBase):
     def test_missing_folder_or_nothing_to_draw_stops_the_command(self):
         with self.assertRaisesMessage(CommandError, "does not exist"):
             call_command("sample_comparisons", "56", "--out", str(self.out.parent / "nowhere" / "x.md"), stdout=StringIO())
-        with self.assertRaisesMessage(CommandError, "no comparison"):
+        with self.assertRaisesMessage(CommandError, "no dossier of legislature 57 is stored"):
             call_command("sample_comparisons", "57", "--out", str(self.out), stdout=StringIO())
+        self.assertFalse(self.out.exists())
+
+    def test_nothing_to_draw_says_which_of_the_two_reasons_applies(self):
+        ChangeSummary.objects.all().delete()  # versions found by software exist, their counts do not
+        with self.assertRaisesMessage(CommandError, "run build_change_summary 56 first"):
+            self.run_command()
+        TextStage.objects.update(origin="editor")  # every comparison declared by an editor: counting again would not help
+        with self.assertRaises(CommandError) as raised:
+            self.run_command()
+        self.assertIn("no comparison of legislature 56 was found by software", str(raised.exception))
+        self.assertNotIn("build_change_summary", str(raised.exception))
         self.assertFalse(self.out.exists())
