@@ -88,6 +88,8 @@ def export_dossier(dossier: Dossier) -> dict:
         "dossier": {
             "code": dossier.code, "jurisdiction": dossier.jurisdiction, "chamber": dossier.chamber, "legislature": dossier.legislature,
             "number": dossier.number, "title": dossier.title, "submitted_on": _d(dossier.submitted_on),
+            # false: the page prints that date in a row without a label and it equals the main document's labelled filing date
+            "submitted_on_label_printed": dossier.submission_label_printed,
             "chamber_vote_on": _d(dossier.chamber_vote_on), "senate_vote_on": _d(dossier.senate_vote_on), "law_dated_on": _d(dossier.law_dated_on),
             "gazette_published_on": _d(dossier.gazette_published_on), "status_labels": dossier.status_labels,
             "source": _source(dossier.latest_snapshot),

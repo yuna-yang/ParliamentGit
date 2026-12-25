@@ -9,7 +9,7 @@ from django.shortcuts import render
 from django.utils.safestring import mark_safe
 
 from sources.hosts import is_safe_link
-from sources.models import Dossier
+from sources.models import Dossier, ImportRun
 
 _CODE = re.compile(r"^(\d{1,3})([A-Z])(\d{1,5})$")
 
@@ -35,6 +35,8 @@ def healthz(request):
 
 PER_PAGE = 50
 QUERY_MAX = 100
+# Shown wherever a submission date is given that the dossier page prints in a row without a label (see sources.fiche).
+UNLABELLED_SUBMISSION_NOTE = "printed without a label on the dossier page; it equals the filing date printed there for the main document"
 
 
 def index(request):
@@ -92,16 +94,22 @@ def dossier_overview(request, code: str):
         for d in docs
     ]
     milestones = [
-        ("Submitted", dossier.submitted_on),
-        ("Chamber vote (date as listed)", dossier.chamber_vote_on),
-        ("Senate vote (date as listed)", dossier.senate_vote_on),
-        ("Law dated", dossier.law_dated_on),
-        ("Published in the Official Gazette", dossier.gazette_published_on),
+        ("Submitted", dossier.submitted_on, UNLABELLED_SUBMISSION_NOTE if dossier.submission_label_printed is False else ""),
+        ("Chamber vote (date as listed)", dossier.chamber_vote_on, ""),
+        ("Senate vote (date as listed)", dossier.senate_vote_on, ""),
+        ("Law dated", dossier.law_dated_on, ""),
+        ("Published in the Official Gazette", dossier.gazette_published_on, ""),
     ]
     snap = dossier.latest_snapshot
+    site_read_at = None
+    if dossier.last_run is not None and dossier.last_run.origin == "reparse":
+        # The last run parsed the stored copy and read nothing from the site. A page whose content did not change
+        # keeps its first snapshot, so the date of the last reading is on the last run that did read the site.
+        site_read_at = (ImportRun.objects.filter(case_code=dossier.code, origin="live").order_by("-started_at")
+                        .values_list("started_at", flat=True).first())
     return render(request, "reader/dossier.html", {
-        "dossier": dossier, "rows": rows, "milestones": [(k, v) for k, v in milestones if v],
-        "stages": dossier.stage_events.all(), "snapshot": snap,
+        "dossier": dossier, "rows": rows, "milestones": [m for m in milestones if m[1]],
+        "stages": dossier.stage_events.all(), "snapshot": snap, "site_read_at": site_read_at,
         "snapshot_href": snap.url if snap and is_safe_link(snap.url) else "",
         "releases": apps.get_model("releases", "Release").objects.filter(dossier_code=dossier.code),
     })
@@ -333,7 +341,8 @@ def timeline_entries(dossier: Dossier) -> list[dict]:
 
     entries = []
     page = "the dossier page"
-    for label, value in (("Submitted", dossier.submitted_on), ("Chamber vote, date as listed on the dossier page", dossier.chamber_vote_on),
+    submitted = "Submitted" if dossier.submission_label_printed is not False else "Submitted (date printed without a label on the dossier page)"
+    for label, value in ((submitted, dossier.submitted_on), ("Chamber vote, date as listed on the dossier page", dossier.chamber_vote_on),
                          ("Senate vote, date as listed on the dossier page", dossier.senate_vote_on), ("Date of the law", dossier.law_dated_on),
                          ("Published in the Official Gazette", dossier.gazette_published_on)):
         if value:

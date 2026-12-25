@@ -6,18 +6,19 @@ from django.core.management import CommandError, call_command
 from django.test import override_settings
 
 from legislation.models import TextStage
-from sources.bulk import import_legislature
+from sources.bulk import import_legislature, reparse_legislature
+from sources.fiche import PARSER_VERSION, UNLABELLED_SUBMISSION
 from sources.fetch import Fetched, FetchError, FetchPolicy
 from sources.importer import import_case
-from sources.models import Dossier, SourceSnapshot
+from sources.models import Document, Dossier, ImportRun, SourceSnapshot
 
 from .fiche_builder import fiche
 from .test_compare import case as compare_case
 from .test_import_and_reader import ImportBase
 
 
-def page(number: int, leg="56", title=None) -> bytes:
-    return fiche(code=f"{leg}K{number:04d}", dossier=f"{number:04d}", leg=leg, title=title or f"Wetsvoorstel nummer {number} over iets", subdocs=[])
+def page(number: int, leg="56", title=None, **layout) -> bytes:
+    return fiche(code=f"{leg}K{number:04d}", dossier=f"{number:04d}", leg=leg, title=title or f"Wetsvoorstel nummer {number} over iets", subdocs=[], **layout)
 
 
 class Site:
@@ -295,6 +296,317 @@ class BulkImportTests(ImportBase):
             with mock.patch("sources.importer.fetch", Site({1: page(1)}, interrupt={1})), mock.patch("sources.fetch.FetchPolicy.from_settings", policy):
                 with self.assertRaisesMessage(CommandError, "interrupted by the user"):
                     call_command("import_legislature", "56", "--refresh-days", "0", stdout=StringIO())
+
+
+# The layout the parser before fiche-nl-0.5 misread: no status row, the submission-date row printed with an empty label.
+NO_STATUS = dict(status=None, submitted_label="", submitted="09/06/2024", main_filed="09/06/2024")
+MISREAD = {"status_labels": 1, "submitted_on": 1, "extra": 1}  # the fields the re-parse corrects in such a dossier
+
+
+def store_as_misread(number: int) -> None:
+    """The dossier as the parser before fiche-nl-0.5 stored it: the unlabelled date as the status, no submission date
+    and no mark that the date was printed without a label."""
+    dossier = Dossier.objects.get(number=str(number))
+    extra = {key: value for key, value in dossier.extra.items() if key != UNLABELLED_SUBMISSION}
+    Dossier.objects.filter(pk=dossier.pk).update(status_labels=["09/06/2024"], submitted_on=None, extra=extra)
+
+
+def no_request(*args, **kwargs):
+    raise AssertionError("reading stored pages again must not make a request")
+
+
+class ReparseTests(ImportBase):
+    """reparse_pages: stored dossier pages read again with the current parser."""
+
+    def setUp(self):
+        super().setUp()
+        run(Site({1: page(1), 2: page(2, **NO_STATUS), 3: page(3)}), last=3)
+        store_as_misread(2)
+        self.runs = ImportRun.objects.count()
+
+    def reparse(self, **kw):
+        with mock.patch("sources.importer.fetch", no_request), mock.patch("sources.fetch.fetch", no_request):
+            return reparse_legislature(56, **kw)
+
+    def stored(self, number=2):
+        d = Dossier.objects.select_related("last_run").get(number=str(number))
+        return d.status_labels, str(d.submitted_on), d.last_run.origin
+
+    def test_stored_status_is_corrected_from_the_stored_page_without_a_request(self):
+        from datetime import date
+
+        documents = set(Document.objects.values_list("pk", flat=True))
+        untouched = Dossier.objects.get(number="1").last_run_id
+        entries = []
+        report = self.reparse(log=entries.append)
+        self.assertEqual(report.counts, {"changed": 1, "unchanged": 2, "curated": 0, "unreadable": 0, "failed": 0})
+        self.assertEqual(report.fields, MISREAD)  # which fields, and in how many dossiers
+        dossier = Dossier.objects.select_related("last_run", "latest_snapshot").get(number="2")
+        self.assertEqual((dossier.status_labels, dossier.submitted_on), ([], date(2024, 6, 9)))
+        self.assertEqual((dossier.last_run.origin, dossier.last_run.parser_versions), ("reparse", {"dossier-fiche": PARSER_VERSION}))
+        self.assertEqual(ImportRun.objects.count(), self.runs + 1)  # one run, for the one dossier that changed
+        self.assertEqual(Dossier.objects.get(number="1").last_run_id, untouched)
+        self.assertEqual(SourceSnapshot.objects.count(), 3)  # the evidence is the same three pages
+        self.assertEqual(set(Document.objects.values_list("pk", flat=True)), documents)
+        self.assertEqual([(e["code"], e["outcome"]) for e in entries], [("56K1", "unchanged"), ("56K2", "changed"), ("56K3", "unchanged")])
+        self.assertEqual({name: entries[1]["changes"][name] for name in ("status_labels", "submitted_on")},
+                         {"status_labels": {"before": ["09/06/2024"], "after": []}, "submitted_on": {"before": None, "after": "2024-06-09"}})
+        self.assertNotIn(UNLABELLED_SUBMISSION, entries[1]["changes"]["extra"]["before"])
+        self.assertEqual(entries[1]["changes"]["extra"]["after"][UNLABELLED_SUBMISSION], "09/06/2024")
+        corrected, other = self.client.get("/d/56K2/").content.decode(), self.client.get("/d/56K1/").content.decode()
+        self.assertIn("<dt>Submitted</dt>", corrected)
+        self.assertIn("retrieved by this application on", corrected)
+        self.assertIn("Stored copy read again on", corrected)  # a re-parse read nothing from the site, and the page says so
+        self.assertEqual(corrected.count("Last read on"), 1)  # the reading of the site before it is still named
+        self.assertLess(corrected.index("Last read on"), corrected.index("Stored copy read again on"))
+        self.assertIn("Last read on", other)
+        self.assertNotIn("Stored copy read again", other)
+
+    def test_overview_names_the_last_reading_of_the_site_beside_a_later_reparse(self):
+        from datetime import datetime, timedelta, timezone as tz
+
+        fetched, read_again, parsed_again = (datetime(2027, 1, day, 12, tzinfo=tz.utc) for day in (4, 20, 21))
+        pages = {4: page(4, **NO_STATUS)}
+        with mock.patch("django.utils.timezone.now", return_value=fetched):
+            run(Site(pages), first=4, last=4)
+        with mock.patch("django.utils.timezone.now", return_value=read_again):  # unchanged page: the first snapshot is kept
+            self.assertEqual(run(Site(pages), first=4, last=4, refresh_days=0).counts["imported"], 1)
+        self.assertEqual(Dossier.objects.get(number="4").latest_snapshot.retrieved_at, fetched)
+        before = " ".join(self.client.get("/d/56K4/").content.decode().split())
+        self.assertIn("retrieved by this application on 4 January 2027", before)
+        self.assertIn("Last read on 20 January 2027.", before)
+        store_as_misread(4)
+        with mock.patch("django.utils.timezone.now", return_value=parsed_again):
+            self.assertEqual(self.reparse(first=4).counts["changed"], 1)
+        after = " ".join(self.client.get("/d/56K4/").content.decode().split())
+        self.assertIn("retrieved by this application on 4 January 2027", after)
+        self.assertIn("Last read on 20 January 2027. Stored copy read again on 21 January 2027.", after)
+        # Without any run that read the site (its record is gone), the page claims no reading: only the re-parse is named.
+        ImportRun.objects.filter(case_code="56K4", origin="live").update(origin="offline")
+        alone = " ".join(self.client.get("/d/56K4/").content.decode().split())
+        self.assertNotIn("Last read on", alone)
+        self.assertIn("Stored copy read again on 21 January 2027.", alone)
+
+    def test_second_run_changes_nothing(self):
+        self.reparse()
+        runs = ImportRun.objects.count()
+        again = self.reparse()
+        self.assertEqual((again.counts["changed"], again.counts["unchanged"], again.fields), (0, 3, {}))
+        self.assertEqual(ImportRun.objects.count(), runs)
+
+    def test_dry_run_reports_and_writes_nothing(self):
+        report = self.reparse(dry_run=True)
+        self.assertEqual((report.counts["changed"], report.fields), (1, MISREAD))
+        self.assertEqual(self.stored(), (["09/06/2024"], "None", "live"))
+        self.assertEqual(ImportRun.objects.count(), self.runs)
+
+    def test_range_of_numbers(self):
+        self.assertEqual(self.reparse(first=3).counts, {"changed": 0, "unchanged": 1, "curated": 0, "unreadable": 0, "failed": 0})
+        self.assertEqual(self.reparse(first=2, last=2).counts["changed"], 1)
+        for args in ((0, 1, 2), (1000, 1, 2), (56, 0, 2), (56, 5, 2), (56, 1, 100000)):
+            with self.subTest(args=args), self.assertRaises(ValueError):
+                reparse_legislature(*args)
+
+    def test_dossier_with_a_case_file_is_skipped(self):
+        import tempfile
+
+        with tempfile.TemporaryDirectory() as base, override_settings(BASE_DIR=Path(base)):
+            (Path(base) / "manifests").mkdir()
+            (Path(base) / "manifests" / "56K2.toml").write_text("# an editor's case file", encoding="utf8")
+            report = self.reparse()
+        self.assertEqual((report.counts["curated"], report.counts["changed"], report.counts["unchanged"]), (1, 0, 2))
+        self.assertEqual(self.stored(), (["09/06/2024"], "None", "live"))  # the editor's import is the one to correct it
+        self.assertEqual(ImportRun.objects.count(), self.runs)
+
+    def test_dossier_with_records_from_a_case_file_is_skipped(self):
+        ImportRun.objects.create(case_code="56K2", started_at=Dossier.objects.get(number="2").last_run.started_at, origin="offline",
+                                 parser_versions={"dossier-fiche": "x", "plenary-report": "y"})
+        self.assertEqual(self.reparse().counts["curated"], 1)
+        self.assertEqual(self.stored()[0], ["09/06/2024"])
+
+    def test_editor_import_arriving_before_the_write_wins(self):
+        from sources import bulk
+
+        answers = iter(["", "", "an editor imported this dossier meanwhile", ""])  # asked for 1, for 2, for 2 inside its transaction, for 3
+        with mock.patch.object(bulk, "curated_reason", lambda code, dossier: next(answers)):
+            report = self.reparse()
+        self.assertEqual((report.counts["curated"], report.counts["changed"]), (1, 0))
+        self.assertEqual(self.stored(), (["09/06/2024"], "None", "live"))
+        self.assertEqual(ImportRun.objects.count(), self.runs)  # the run of the abandoned write is not kept
+
+    def test_another_import_between_comparison_and_write_is_reported_not_overwritten(self):
+        from sources import bulk
+
+        real = bulk.page_changes
+
+        def compare_then_be_overtaken(dossier, rec):
+            changes = real(dossier, rec)
+            if dossier.number == "2":
+                newer = ImportRun.objects.create(case_code="56K2", started_at=dossier.last_run.started_at, origin="live", parser_versions={"dossier-fiche": "x"})
+                Dossier.objects.filter(pk=dossier.pk).update(last_run=newer)
+            return changes
+
+        with mock.patch.object(bulk, "page_changes", compare_then_be_overtaken):
+            report = self.reparse()
+        self.assertEqual((report.counts["failed"], report.counts["changed"]), (1, 0))
+        self.assertEqual(report.problems[0][0], "56K2")
+        self.assertIn("run again", report.problems[0][2])
+        self.assertEqual(self.stored()[0], ["09/06/2024"])
+
+    def test_unreadable_stored_page_and_missing_copy_are_reported_and_the_rest_goes_on(self):
+        import os
+        import stat
+
+        from sources import archive
+        from sources.fiche import FicheParseError
+
+        real = __import__("sources.importer", fromlist=["parse_fiche"]).parse_fiche
+
+        def refuse_one(raw, **kw):
+            if "56K0001" in kw["base_url"]:
+                raise FicheParseError("the status row prints '12', which is not a status label")
+            return real(raw, **kw)
+
+        gone = archive.archive_path(Dossier.objects.get(number="3").latest_snapshot.sha256)
+        os.chmod(gone, stat.S_IWRITE)
+        gone.unlink()
+        before = Dossier.objects.get(number="1").status_labels
+        with mock.patch("sources.importer.parse_fiche", refuse_one):
+            report = self.reparse()
+        self.assertEqual(report.counts, {"changed": 1, "unchanged": 0, "curated": 0, "unreadable": 1, "failed": 1})
+        self.assertEqual([p[:2] for p in report.problems], [("56K1", "unreadable"), ("56K3", "failed")])
+        self.assertIn("not a status label", report.problems[0][2])
+        self.assertIn("cannot be read", report.problems[1][2])
+        self.assertEqual(Dossier.objects.get(number="1").status_labels, before)
+        self.assertEqual(self.stored()[0], [])  # the readable one was still corrected
+
+    def test_changed_documents_and_calendar_are_written_like_a_page_import(self):
+        dossier = Dossier.objects.get(number="1")
+        dossier.documents.update(type_label="read by an older parser")
+        dossier.stage_events.all().delete()
+        report = self.reparse(first=1, last=1)
+        self.assertEqual((report.counts["changed"], report.fields), (1, {"documents": 1, "stage_events": 1}))
+        self.assertEqual(dossier.documents.get().type_label, "OVERGEZONDEN ONTWERP")
+        self.assertEqual(dossier.stage_events.count(), 2)
+
+    def test_lost_database_ends_the_run_with_a_report(self):
+        from django.db import OperationalError
+
+        with mock.patch("sources.bulk.write_parsed", side_effect=OperationalError("database is locked")):
+            report = self.reparse()
+        self.assertIn("database could not be reached at 56K2", report.stopped)
+        self.assertEqual((report.counts["unchanged"], report.counts["changed"]), (1, 0))
+
+    def test_a_reparse_is_not_a_reading_of_the_site_and_does_not_hide_one(self):
+        from datetime import timedelta
+
+        from django.utils import timezone
+
+        self.reparse()  # the pages were read from the site a moment ago, dossier 2 parsed again just now
+        recent = Site({})
+        self.assertEqual((run(recent, last=3, stop_after_missing=0).counts["fresh"], recent.requested), (3, []))
+        pages = {4: page(4, **NO_STATUS)}
+        long_ago = timezone.now() - timedelta(days=40)
+        with mock.patch("django.utils.timezone.now", return_value=long_ago):
+            run(Site(pages), first=4, last=4)
+        store_as_misread(4)
+        self.assertEqual(self.reparse(first=4).counts["changed"], 1)
+        stale = Site(pages)
+        self.assertEqual((run(stale, first=4, last=4).counts["imported"], stale.requested), (1, [4]))  # 40 days old: the re-parse did not refresh it
+        store_as_misread(4)
+        self.assertEqual(self.reparse(first=4).counts["changed"], 1)  # the last run is a re-parse again; the reading before it still counts
+        fresh = Site(pages)
+        self.assertEqual((run(fresh, first=4, last=4).counts["fresh"], fresh.requested), (1, []))
+
+    def test_command_reports_fields_writes_a_log_and_fails_loudly(self):
+        import json
+        import tempfile
+
+        from sources.fiche import FicheParseError
+
+        with tempfile.TemporaryDirectory() as base, override_settings(BASE_DIR=Path(base)):
+            out = StringIO()
+            with mock.patch("sources.importer.fetch", no_request):
+                call_command("reparse_pages", "56", "--dry-run", stdout=out)
+                self.assertIn("dry run", out.getvalue())
+                self.assertIn("changed: 1, unchanged: 2", out.getvalue())
+                self.assertEqual(self.stored()[0], ["09/06/2024"])
+                out = StringIO()
+                call_command("reparse_pages", "56", stdout=out)
+            text = out.getvalue()
+            self.assertIn(f"{PARSER_VERSION}: 3 dossiers examined", text)
+            self.assertIn("changed: 1, unchanged: 2, curated: 0, unreadable: 0, failed: 0", text)
+            self.assertIn("status_labels: 1 dossier(s)", text)
+            self.assertIn("submitted_on: 1 dossier(s)", text)
+            self.assertIn("log: ", text)
+            self.assertNotIn("dry run", text)
+            self.assertEqual(self.stored()[0], [])
+            logs = sorted((Path(base) / "var" / "bulk").glob("56K-reparse-*.jsonl"))
+            self.assertEqual(len(logs), 2)
+            lines = [json.loads(line) for line in logs[-1].read_text(encoding="utf-8").splitlines()]
+            self.assertEqual([(e["code"], e["outcome"]) for e in lines], [("56K1", "unchanged"), ("56K2", "changed"), ("56K3", "unchanged")])
+            self.assertEqual(lines[1]["changes"]["status_labels"], {"before": ["09/06/2024"], "after": []})
+            out, err = StringIO(), StringIO()
+            with mock.patch("sources.importer.parse_fiche", side_effect=FicheParseError("layout changed")):
+                with self.assertRaises(CommandError) as raised:
+                    call_command("reparse_pages", "56", "--from", "2", "--to", "3", stdout=out, stderr=err)
+            self.assertIn("2 stored page(s) could not be read", str(raised.exception))
+            self.assertIn("56K2: unreadable", err.getvalue())
+            self.assertIn("layout changed", err.getvalue())
+            with self.assertRaises(CommandError):
+                call_command("reparse_pages", "0", stdout=StringIO())
+
+    def test_command_with_nothing_to_examine_says_so_and_names_no_log(self):
+        import tempfile
+
+        with tempfile.TemporaryDirectory() as base, override_settings(BASE_DIR=Path(base)):
+            for arguments, said in ((("57",), "no stored dossier of legislature 57"),  # a mistyped legislature must not look like a clean run
+                                    (("56", "--from", "9", "--to", "12", "--dry-run"), "no stored dossier of legislature 56 with a number from 9 to 12")):
+                with self.subTest(arguments=arguments):
+                    out = StringIO()
+                    with self.assertRaisesMessage(CommandError, said):
+                        call_command("reparse_pages", *arguments, stdout=out)
+                    self.assertNotIn("log:", out.getvalue())
+                    self.assertNotIn("examined", out.getvalue())
+            self.assertEqual(list((Path(base) / "var").rglob("*.jsonl")), [])  # and no log file is left behind
+
+
+class UnlabelledSubmissionDateTests(ImportBase):
+    """The submission date read from a row without a label is shown and exported as such."""
+
+    def setUp(self):
+        super().setUp()
+        run(Site({1: page(1), 2: page(2, **NO_STATUS)}), last=2)
+
+    def test_model_says_whether_the_label_was_printed(self):
+        printed = {d.number: d.submission_label_printed for d in Dossier.objects.all()}
+        self.assertEqual(printed, {"1": True, "2": False})
+        Dossier.objects.filter(number="1").update(submitted_on=None)
+        self.assertIsNone(Dossier.objects.get(number="1").submission_label_printed)  # no date: nothing to say about its label
+
+    def test_overview_says_the_date_is_printed_without_a_label(self):
+        note = "printed without a label"
+        unlabelled, labelled = (" ".join(self.client.get(f"/d/56K{n}/").content.decode().split()) for n in (2, 1))
+        self.assertIn('<dt>Submitted</dt><dd><time datetime="2024-06-09">9 June 2024</time> <span class="small">(', unlabelled)
+        self.assertIn(note, unlabelled)
+        self.assertIn("filing date", unlabelled)  # what the reading rests on
+        self.assertIn('<dt>Submitted</dt><dd><time datetime="2023-10-05">5 October 2023</time></dd>', labelled)
+        self.assertNotIn(note, labelled)
+
+    def test_timeline_says_it_too(self):
+        from reader.views import timeline_entries
+
+        texts = {d.number: [e["text"] for e in timeline_entries(d) if e["kind"] == "Milestone" and e["text"].startswith("Submitted")]
+                 for d in Dossier.objects.all()}
+        self.assertEqual(texts["1"], ["Submitted"])
+        self.assertEqual(len(texts["2"]), 1)
+        self.assertIn("printed without a label", texts["2"][0])
+        self.assertIn("printed without a label", self.client.get("/d/56K2/timeline/").content.decode())
+
+    def test_json_says_it_too(self):
+        dossiers = {n: self.client.get(f"/api/v1/dossiers/56K{n}/").json()["dossier"] for n in (1, 2)}
+        self.assertEqual((dossiers[2]["submitted_on"], dossiers[2]["submitted_on_label_printed"]), ("2024-06-09", False))
+        self.assertEqual((dossiers[1]["submitted_on"], dossiers[1]["submitted_on_label_printed"]), ("2023-10-05", True))
 
 
 class IndexTests(ImportBase):

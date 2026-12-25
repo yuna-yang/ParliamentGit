@@ -89,6 +89,74 @@ class SyntheticFicheTests(SimpleTestCase):
         r = self.parse(title="&lt;script&gt;alert(1)&lt;/script&gt; law")
         self.assertEqual(r.title, "<script>alert(1)</script> law")
 
+    # ---- status row and the date printed without a label ----
+    def test_status_is_read_from_its_row_and_the_submission_date_from_its_own(self):
+        r = self.parse(status="HANGEND KAMER")
+        self.assertEqual((r.status_labels, r.submitted_on), (["HANGEND KAMER"], date(2023, 10, 5)))
+
+    def test_page_without_status_row_prints_the_submission_date_without_a_label(self):
+        # The layout that was misread: no status row, and the submission-date row with an empty label cell.
+        r = self.parse(status=None, submitted_label="", submitted="09/06/2024", main_filed="09/06/2024")
+        self.assertEqual(r.status_labels, [])  # no status printed: none stored, and never the date
+        self.assertEqual(r.submitted_on, date(2024, 6, 9))
+        self.assertEqual(r.documents[0].filed_on, date(2024, 6, 9))  # the labelled date that confirms it
+        self.assertEqual(r.chamber_vote_on, date(2024, 5, 2))  # the labelled rows after it are still read
+
+    def test_page_without_status_row_and_without_any_date_row(self):
+        r = self.parse(status=None, submitted=None)
+        self.assertEqual((r.status_labels, r.submitted_on), ([], None))
+
+    def test_a_date_is_never_stored_as_a_status(self):
+        for row in ("AANGENOMEN KAMER <br> 09/06/2024", "09/06/2024 <br> AANGENOMEN KAMER", "AANGENOMEN KAMER 2", "09/06/2024 AANGENOMEN", "---"):
+            with self.subTest(row=row), self.assertRaisesMessage(FicheParseError, "not a status"):
+                self.parse(status=row)
+
+    def test_unlabelled_date_that_the_page_does_not_confirm_is_refused(self):
+        with self.assertRaisesMessage(FicheParseError, "09/06/2024") as raised:  # the main document says another day
+            self.parse(status=None, submitted_label="", submitted="09/06/2024", main_filed="10/06/2024")
+        self.assertIn("2024-06-10", str(raised.exception))
+        with self.assertRaisesMessage(FicheParseError, "without a label"):  # a labelled submission date is printed too
+            self.parse(status="09/06/2024")
+        with self.assertRaisesMessage(FicheParseError, "two"):
+            self.parse(status="09/06/2024", submitted_label="", submitted="09/06/2024", main_filed="09/06/2024")
+        with self.assertRaisesMessage(FicheParseError, "valid date"):
+            self.parse(status=None, submitted_label="", submitted="31/02/2024")
+        no_filing_date = fiche(status=None, submitted_label="", submitted="09/06/2024", main_filed="09/06/2024").replace(
+            b'<tr><td class="td1x"><img src="/s.gif"> Indieningsdatum</td><td class="td0x">09/06/2024</td></tr>', b"", 1)
+        with self.assertRaisesMessage(FicheParseError, "without a label"):  # nothing labelled on the page says what the date is
+            RAW(no_filing_date)
+
+    def test_submission_date_read_from_a_row_without_a_label_says_so(self):
+        from sources.fiche import UNLABELLED_SUBMISSION
+
+        r = self.parse(status=None, submitted_label="", submitted="09/06/2024", main_filed="09/06/2024")
+        self.assertEqual(r.extra[UNLABELLED_SUBMISSION], "09/06/2024")  # as printed; the label is the parser's reading
+        self.assertNotIn(UNLABELLED_SUBMISSION, self.parse().extra)  # a labelled date carries no such mark
+
+    # ---- rows printed without a label outside the header ----
+    def test_date_without_a_label_under_a_document_is_kept_as_printed_and_is_not_a_filing_date(self):
+        # Seen once in legislature 56 (56K0229, a Senate document): the filing-date row with an empty label cell.
+        # Nothing else on the page says what that date is, so it is not a filing date; it is kept as a printed line.
+        r = self.parse(main_filed_label="")
+        main = r.documents[0]
+        self.assertIsNone(main.filed_on)
+        self.assertEqual(main.notes, ["24/11/2023"])
+        self.assertEqual(str(main.distributed_on), "2023-11-28")  # the labelled rows after it are still read
+        self.assertEqual(len(main.authors), 1)
+
+    def test_other_rows_without_a_label_under_a_document_are_kept_as_its_notes(self):
+        r = self.parse(after_main='<tr><td class="td1x"><img src="/s.gif"> </td><td class="td0x">EERSTE REGEL<br>TWEEDE REGEL</td></tr>'
+                                  '<tr><td class="td1x"><img src="/s.gif"> </td><td class="td0x"> </td></tr>')
+        self.assertEqual(r.documents[0].notes, ["EERSTE REGEL", "TWEEDE REGEL"])  # the empty row adds nothing
+        self.assertEqual(str(r.documents[0].filed_on), "2023-11-24")
+
+    def test_remark_in_the_row_that_closes_a_stage_is_kept_under_that_stage(self):
+        r = self.parse(stage_remark="VOOR ADVIES/POUR AVIS")
+        self.assertEqual(r.extra["1. COMMISSIE KAMER / (no label)"], "VOOR ADVIES/POUR AVIS")
+        self.assertEqual(len(r.events), 2)  # the calendar before it is read as before
+        self.assertEqual(r.extra["Eurovoc descriptoren"], "ONE | TWO")  # and the labelled rows after it
+        self.assertNotIn("1. COMMISSIE KAMER / (no label)", self.parse().extra)  # an empty closing row stores nothing
+
     # ---- failure paths ----
     def test_truncated_page_is_refused(self):
         with self.assertRaisesMessage(FicheParseError, "truncated"):

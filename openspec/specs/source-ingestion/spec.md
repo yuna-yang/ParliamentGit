@@ -76,7 +76,7 @@ The system SHALL refuse a response whose length differs from the length the serv
 - **THEN** import stops with an error saying the page is truncated and no document is removed
 
 ### Requirement: Nothing printed is dropped
-The parser SHALL keep rows it does not recognise under their printed label, SHALL join repeated labels rather than overwrite, SHALL record linked documents, SHALL keep the full printed code of every document including Senate documents, SHALL read sub-documents that have no PDF link, and SHALL keep an author entry whole when name and party cannot be told apart. It SHALL read the dated lines of the procedure calendar with their stage and organ.
+The parser SHALL keep rows it does not recognise under their printed label, SHALL keep a row that prints a value without a label as a printed line of the document it stands under or, in the procedure, under the stage it closes, SHALL join repeated labels rather than overwrite, SHALL record linked documents, SHALL keep the full printed code of every document including Senate documents, SHALL read sub-documents that have no PDF link, and SHALL keep an author entry whole when name and party cannot be told apart. It SHALL read the dated lines of the procedure calendar with their stage and organ.
 
 #### Scenario: Senate document
 - **WHEN** the page lists Senate document 55S0481001 after the Chamber documents
@@ -85,6 +85,14 @@ The parser SHALL keep rows it does not recognise under their printed label, SHAL
 #### Scenario: Unknown row
 - **WHEN** a row carries a label the parser does not know
 - **THEN** its text is stored under that label
+
+#### Scenario: Remark in the row that closes a stage
+- **WHEN** the row without a label that closes stage 1 "COMMISSIE KAMER" prints "VOOR ADVIES/POUR AVIS"
+- **THEN** that text is stored under the stage's number and name, marked as printed without a label
+
+#### Scenario: Date without a label under a document
+- **WHEN** a document's block prints a date in a row without a label and no labelled filing date
+- **THEN** the date is kept as a printed line of that document and the document has no filing date
 
 ### Requirement: All-or-nothing case import
 The system SHALL obtain and parse every source of a case before writing any dossier record, and SHALL write all records of the case in one transaction.
@@ -127,3 +135,41 @@ The fetcher SHALL raise a distinguishable error when a response is, or declares 
 #### Scenario: Declared length over the limit
 - **WHEN** the server declares a length above the limit
 - **THEN** the error raised is the oversize kind and no body is read
+
+### Requirement: A status is read only from lines that can be a status
+The parser SHALL read the dossier's status from the row of the page header that has no label and no link, one status per printed line, as printed. A line of that row that contains a digit, or no letter, SHALL stop the parse with an error naming the line; a date SHALL never be stored as a status. When the page prints no such row, the status SHALL be empty and no status SHALL be invented.
+
+#### Scenario: Two status lines
+- **WHEN** the unlabelled row prints "AANGENOMEN KAMER" and "AANGENOMEN SENAAT" on two lines
+- **THEN** both are stored as the status, in that order
+
+#### Scenario: Page without a status row
+- **WHEN** the header prints no unlabelled row besides the navigation link
+- **THEN** the status is empty
+
+#### Scenario: Unexpected content in the status row
+- **WHEN** the unlabelled row prints a status line followed by a line holding a date, or a line with a number in it
+- **THEN** the parse stops with an error that quotes the line, and no dossier record changes
+
+### Requirement: A date printed without a label is the submission date only when the page confirms it
+A header row with an empty label whose whole content is one date SHALL NOT be read as a status. The parser SHALL store that date as the submission date when the page prints no labelled submission date and the date equals the filing date that the same page prints, with its label, for the dossier's own main document. In every other case the parse SHALL stop with an error. A submission date read this way SHALL be stored with a mark that the page prints it without a label, holding the date as printed.
+
+#### Scenario: Report dossier without a status
+- **WHEN** the header prints an unlabelled row "09/06/2024" and no other date row, and the main document's filing date is printed as 09/06/2024
+- **THEN** the submission date is 9 June 2024, the status is empty, and the dossier is marked as printing its submission date without a label
+
+#### Scenario: Labelled submission date
+- **WHEN** the header prints "Indieningsdatum 05/10/2023"
+- **THEN** the submission date is 5 October 2023 and no such mark is stored
+
+#### Scenario: The page does not confirm the date
+- **WHEN** the header prints an unlabelled row "09/06/2024" and the main document's filing date is printed as 10/06/2024
+- **THEN** the parse stops with an error naming both dates
+
+#### Scenario: Labelled and unlabelled date together
+- **WHEN** the header prints both a labelled submission date and an unlabelled date row
+- **THEN** the parse stops with an error
+
+#### Scenario: Two unlabelled dates
+- **WHEN** the header prints two unlabelled date rows
+- **THEN** the parse stops with an error

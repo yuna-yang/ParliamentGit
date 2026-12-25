@@ -114,10 +114,18 @@ def import_case(manifest: CaseManifest, *, offline: bool, policy: FetchPolicy | 
     for spec in specs:
         snapshot, raw = acquire(spec, offline=offline, policy=policy, result=result)
         parsed.append((spec, snapshot, HANDLERS[spec.kind].parse(raw, spec, snapshot, manifest)))
+    return write_parsed(manifest, parsed, result, origin="offline" if offline else "live", before_write=before_write)
+
+
+def write_parsed(manifest: CaseManifest, parsed: list, result: ImportResult, *, origin: str,
+                 before_write: Callable[[], None] | None = None) -> ImportResult:
+    """Write the records of sources that are already snapshotted and parsed: one transaction, one import run.
+    `parsed` holds (spec, snapshot, parsed item) in handler order. Besides import_case, the re-parse of stored dossier
+    pages uses it (sources.bulk.reparse_legislature, origin "reparse"), so both write in exactly the same way."""
     with transaction.atomic():
         run = ImportRun.objects.create(
-            case_code=manifest.code, started_at=timezone.now(), origin="offline" if offline else "live",
-            parser_versions={s.kind: HANDLERS[s.kind].parser_version for s in specs},
+            case_code=manifest.code, started_at=timezone.now(), origin=origin,
+            parser_versions={spec.kind: HANDLERS[spec.kind].parser_version for spec, _, _ in parsed},
         )
         ctx = Context(manifest=manifest, run=run, result=result)
         if before_write is not None:

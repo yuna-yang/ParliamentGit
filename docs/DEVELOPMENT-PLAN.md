@@ -126,19 +126,19 @@ See `README.md` ("Verified") for the current list; it is updated with every work
 
 Sizes are small / medium / large for one developer; no hours were estimated. One pull request per item; the owner reviews and merges each before the next starts.
 
-| # | Work item | Outcome you can see | Size | Depends on |
-|---|---|---|---|---|
-| 18 | Fix the status field | 208 of 1,961 dossiers hold a date where the status label should be (counted in the local database on 2026-12-25); pages re-parsed from stored snapshots | small | none |
-| 19 | Change overview | Per dossier: paragraphs unchanged, reworded, added, removed between the introduced and the adopted text; one page for the legislature with where bills stop, by government bill and member bill. Coverage is stated first. About 30 comparisons are read by hand before any total is published | small | 18 |
-| 20 | Citations and data | Copy-citation on paragraphs, changes and votes; links that restore the compared versions; paged JSON; CSV download | small | none |
-| 21 | First deployment and reader test | The public profile running with TLS; one journalist and one researcher use it; their reaction decides how much of item 25 is built | medium | 19 |
-| 22 | Scheduled refresh | See 7.2 | medium | 21 |
-| 23 | Texts of pending bills, then full-text search | Main document of every dossier read (1,643 dossiers had no stored text on 2026-12-25, while the text step for adopted dossiers was still running); search over the stored text in Dutch, French and German with passage results; topic pages from the descriptors the Chamber prints (present on 746 of 1,961 dossiers, 38%, on 2026-12-25) | medium | 22 |
-| 24 | Amendment sheets for every dossier | Each amendment as printed (number, signatories as printed, target, wording, justification), shown under the paragraph it matches. A 20-sheet trial and its refusal rate come first | large | 23 |
-| 25 | Votes for the whole legislature | Every named vote with each ballot, tied to the passage of the report. The reader built on two reports of legislature 55 fails on the first report of legislature 56 tried, so it is extended first | medium | 22 |
-| 26 | Person lookup | One person behind each printed name, and the political group on the date of the signature or vote, from the Chamber's data service, matched by name and never by number alone | medium | 24 or 25 |
-| 27 | Follow a dossier | Atom feeds for new documents, stages, versions and votes. No e-mail | small | 22 |
-| 28 | Why it changed | Passage of the committee report and its printed vote line for each changed article, then the opinion of the Council of State. About 30 reports are labelled by hand before anything is shown | large | 24 |
+| # | Work item | Outcome you can see | Size | Depends on | State |
+|---|---|---|---|---|---|
+| 18 | Fix the status field | 208 of 1,961 dossiers held a date where the status should be (counted in the local database on 2026-12-25): their pages print no status and print the submission date without a label. The parser no longer takes a date for a status; `reparse_pages` read the stored pages again without a request and corrected the 208 (no status, submission date filled). After review: that date is shown and exported as printed without a label, and rows without a label elsewhere on the page are kept | small | none | Done (pull request) |
+| 19 | Change overview | Per dossier: paragraphs unchanged, reworded, added, removed between the introduced and the adopted text; one page for the legislature with where bills stop, by government bill and member bill. Coverage is stated first. About 30 comparisons are read by hand before any total is published | small | 18 | Not started |
+| 20 | Citations and data | Copy-citation on paragraphs, changes and votes; links that restore the compared versions; paged JSON; CSV download | small | none | Not started |
+| 21 | First deployment and reader test | The public profile running with TLS; one journalist and one researcher use it; their reaction decides how much of item 25 is built | medium | 19 | Not started |
+| 22 | Scheduled refresh | See 7.2 | medium | 21 | Not started |
+| 23 | Texts of pending bills, then full-text search | Main document of every dossier read (1,643 dossiers had no stored text on 2026-12-25, while the text step for adopted dossiers was still running); search over the stored text in Dutch, French and German with passage results; topic pages from the descriptors the Chamber prints (present on 746 of 1,961 dossiers, 38%, on 2026-12-25) | medium | 22 | Not started |
+| 24 | Amendment sheets for every dossier | Each amendment as printed (number, signatories as printed, target, wording, justification), shown under the paragraph it matches. A 20-sheet trial and its refusal rate come first | large | 23 | Not started |
+| 25 | Votes for the whole legislature | Every named vote with each ballot, tied to the passage of the report. The reader built on two reports of legislature 55 fails on the first report of legislature 56 tried, so it is extended first | medium | 22 | Not started |
+| 26 | Person lookup | One person behind each printed name, and the political group on the date of the signature or vote, from the Chamber's data service, matched by name and never by number alone | medium | 24 or 25 | Not started |
+| 27 | Follow a dossier | Atom feeds for new documents, stages, versions and votes. No e-mail | small | 22 | Not started |
+| 28 | Why it changed | Passage of the committee report and its printed vote line for each changed article, then the opinion of the Council of State. About 30 reports are labelled by hand before anything is shown | large | 24 | Not started |
 
 Examined and not planned: export in Akoma Ntoso or Popolo (no reader asked for it); joining written questions to bills by a shared subject term (it would attach unrelated questions); showing the lobby register or mandate declarations beside a member (fairness); automatic flags that the Dutch and French versions differ (most would be extraction errors).
 
