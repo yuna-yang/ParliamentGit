@@ -111,6 +111,14 @@ def export_dossier(dossier: Dossier) -> dict:
             "parser": am.parser_version,
         })
     stages = [stage_entry(st) for st in dossier.text_stages.select_related("document", "same_as")]
+    # Counts of changed paragraphs between the first and the last version, as stored by build_change_summary; only
+    # those made by the running code. The comparison itself is the authority: these repeat its counts.
+    summaries = [{
+        "language": c.language, "from": c.from_stage.key, "to": c.to_stage.key, "unchanged": c.unchanged, "reworded": c.reworded,
+        "renumbered_only": c.renumbered,  # of the reworded: only the article number that opens the paragraph differs
+        "removed": c.removed, "added": c.added, "same_by_statement": c.same_by_statement, "not_counted": c.not_counted,
+        "engine": c.engine_version, "finder": c.finder_version, "summary": c.summary_version, "counted_at": c.computed_at.isoformat(),
+    } for c in dossier.change_summaries.current().select_related("from_stage", "to_stage")]
     decisions = list(dossier.decisions.select_related("sitting", "roll_call", "amendment__document").order_by("sitting__held_on", "sitting__number", "index"))
     sittings = []
     for sitting in Sitting.objects.filter(pk__in={d.sitting_id for d in decisions}).select_related("snapshot").order_by("held_on", "number"):
@@ -126,6 +134,7 @@ def export_dossier(dossier: Dossier) -> dict:
         "documents": documents,
         "amendments": amendments,
         "text_stages": stages,
+        "change_summary": summaries,
         "sittings": sittings,
         "decisions": [decision_entry(d) for d in decisions],
         "open_review_items": [{"kind": r.kind, "message": r.message} for r in dossier.review_items.filter(status="open").order_by("kind", "key")],

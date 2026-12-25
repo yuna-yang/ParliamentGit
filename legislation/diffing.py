@@ -18,7 +18,7 @@ import unicodedata
 from dataclasses import dataclass, field
 from difflib import SequenceMatcher
 
-ENGINE_VERSION = "diff-0.1"
+ENGINE_VERSION = "diff-0.2"  # 0.2: a heading "Art. 4 (vroeger art. 3)" or "Art. 3 (nieuw)" is joined to its paragraph
 SIMILAR = 0.5
 _TOKEN = re.compile(r"\s+|[^\W_]+(?:[-’'][^\W_]+)*-?|[^\w\s]|_", re.UNICODE)
 _QUOTES = str.maketrans({"’": "'", "‘": "'", "“": '"', "”": '"', "«": '"', "»": '"', "\u00a0": " ", "\u202f": " "})
@@ -46,7 +46,12 @@ def _keys(text: str) -> list[str]:
     return [k for k in (key(t) for t in tokens(text)) if k != " " and k != ""]
 
 
-_ARTICLE_ONLY = re.compile(r"^Art(?:icle|ikel|ikel\.|\.)?\s*\d+(?:er|[a-z]+)?(?:/\d+)?\.?$", re.IGNORECASE)
+# An adopted text prints the number an article had before ("Art. 4 (vroeger art. 3)", "(ancien art. 3)", also
+# "... partim") or that it is new ("(nieuw)", "(nouveau)"). That note belongs to the heading, not to the wording.
+_NOTE = r"(?:\s*\((?:(?:vroeger|ancien)\s+art(?:ikel|icle|\.)?\s*\d+[\w/.]*(?:\s+partim)?|nieuw|nouveau)\))?"
+_NUMBER = r"\s*\d+(?:er|[a-z]+)?(?:/\d+)?"
+_ARTICLE_ONLY = re.compile(rf"^Art(?:icle|ikel|ikel\.|\.)?{_NUMBER}{_NOTE}\.?$", re.IGNORECASE)
+_ARTICLE_HEAD = re.compile(rf"^Art(?:icle|ikel|\.){_NUMBER}{_NOTE}\.?\s+", re.IGNORECASE)
 
 
 def join_article_headings(paragraphs: list[tuple[str, str]]) -> list[tuple[str, str]]:
@@ -65,6 +70,13 @@ def join_article_headings(paragraphs: list[tuple[str, str]]) -> list[tuple[str, 
     if pending is not None:
         out.append(pending)
     return out
+
+
+def renumbered_only(left: str, right: str) -> bool:
+    """Two paired paragraphs differ only in the article number that opens them (and its "vroeger art." note): the
+    article was renumbered because others were added or removed before it, its wording did not change. A number
+    inside the text is wording and counts as a change."""
+    return _keys(_ARTICLE_HEAD.sub("", left.strip(), 1)) == _keys(_ARTICLE_HEAD.sub("", right.strip(), 1))
 
 
 _OPEN_END = re.compile(r"[^\s.;:!?”\"»)…]$")

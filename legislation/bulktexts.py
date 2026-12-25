@@ -47,6 +47,16 @@ def is_adopted_text(doc: Document) -> bool:
     return not doc.is_main and doc.type_label.upper().startswith(ADOPTED_PREFIXES)
 
 
+def adopted_text_q():
+    """The rule of is_adopted_text as a query condition on documents (the labels are ASCII, so the case rule is the same)."""
+    from django.db.models import Q
+
+    q = Q()
+    for prefix in ADOPTED_PREFIXES:
+        q |= Q(type_label__istartswith=prefix)
+    return Q(is_main=False) & q
+
+
 def version_documents(dossier: Dossier) -> list[Document]:
     """The Chamber documents that print a version of the dossier's text, in document order; empty when the dossier
     lists no adopted text (there is then nothing to compare the main document with)."""

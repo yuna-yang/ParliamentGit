@@ -131,6 +131,38 @@ docker compose run --rm import find_versions 56
 It prints how many dossiers have two or more versions and each reason for a refusal, and writes one line per
 dossier to the `bulk` volume (`56K-versions-*.jsonl`). Dossiers with a case file are left alone.
 
+### Counting the changed paragraphs
+
+The dossier pages and `/overview/56/` show stored counts of the paragraphs unchanged, reworded, removed and added
+between a dossier's earliest and latest version. They are stored by a command that makes no request:
+
+```
+docker compose run --rm import build_change_summary 56
+```
+
+Run it after every `migrate` of an upgrade, and after `import_texts`, `find_versions`, `reparse_pages` or the
+import of a case: these replace the versions of the dossiers they touch, and the counts of those dossiers are gone
+with them. It is also needed after an upgrade that changes the comparison or the finder, because a count made by
+other code is not shown. Until it has run, the dossier says that its paragraphs have not been counted yet. It
+writes only what is missing (about a minute and a half for the 350 comparisons of legislature 56 on a laptop, two
+seconds when nothing is missing), prints how many rows it wrote and each reason a count could not be made, and
+writes one line per dossier to the `bulk` volume (`56K-changes-*.jsonl`).
+
+```
+docker compose run --rm import coverage 56
+```
+
+prints the coverage figures the overview page shows (dossiers stored, with an adopted text, with a comparison,
+found by software, counted, waiting for a count). Use these figures, not a hand-kept total.
+
+```
+docker compose run --rm import sample_comparisons 56 --out /app/var/bulk/checklist-56.md --base-url https://your.host
+```
+
+writes a checklist of 30 comparisons found by software, the same ones on every run with the same `--seed`
+(default 2026) and spread over the types of bill, for a person to read against the official PDFs. It refuses to
+overwrite a file. No total of the overview should be quoted before that reading is done.
+
 ## Readers' reports and corrections
 
 Readers send error reports at `/report/`; editors read them at the review desk and publish corrections, which

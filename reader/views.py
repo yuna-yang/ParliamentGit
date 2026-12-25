@@ -3,7 +3,7 @@ from datetime import date
 from urllib.parse import quote
 
 from django.db import connection
-from django.http import Http404, HttpResponse
+from django.http import Http404, HttpResponse, HttpResponseBadRequest
 from django.apps import apps
 from django.shortcuts import render
 from django.utils.safestring import mark_safe
@@ -62,16 +62,32 @@ def read_query(params, allowed: tuple) -> dict:
     return out
 # Shown wherever a submission date is given that the dossier page prints in a row without a label (see sources.fiche).
 UNLABELLED_SUBMISSION_NOTE = "printed without a label on the dossier page; it equals the filing date printed there for the main document"
+# The dates of a dossier the list can ask for: key in the address, field, words on the page.
+MILESTONES = (("submitted", "submitted_on", "a submission date"), ("chamber_vote", "chamber_vote_on", "a Chamber vote date"),
+              ("law", "law_dated_on", "a law date"), ("gazette", "gazette_published_on", "a Gazette publication date"))
+STATUS_LABELS_MAX = 5  # the Chamber prints one status per house; more labels than this is not a link this site wrote
 
 
 def index(request):
-    """The list of dossiers: newest first, filtered by words of the title or a dossier number, fifty to a page."""
+    """The list of dossiers: newest first, filtered by words of the title or a dossier number, fifty to a page. The
+    counts of the legislature's overview open this list filtered by what the dossier page prints: its status (the
+    exact list of labels), the type of its main document, and which dates it gives."""
+    from urllib.parse import urlencode
+
     from django.core.paginator import Paginator
     from django.db.models import Exists, IntegerField, OuterRef, Q
     from django.db.models.functions import Cast
 
     from legislation.models import TextStage
 
+    from .changes import NONE, main_type
+
+    status, kind, has = request.GET.getlist("status"), request.GET.get("type", ""), list(dict.fromkeys(request.GET.getlist("has")))
+    fields = {key: field for key, field, _ in MILESTONES}
+    if (len(status) > STATUS_LABELS_MAX or any(len(value) > QUERY_MAX or "\x00" in value for value in [*status, kind])
+            or any(key not in fields for key in has)):
+        # Refused, not ignored: a link with a filter this page does not apply would show a longer list than it claims.
+        return HttpResponseBadRequest("Unknown or oversized filter value.", content_type="text/plain")
     query = " ".join(request.GET.get("q", "").replace("\x00", " ").split())[:QUERY_MAX]  # PostgreSQL refuses a NUL in a text value
     compared_only = request.GET.get("compared") == "1"
     dossiers = Dossier.objects.annotate(n=Cast("number", IntegerField()), compared=Exists(TextStage.objects.filter(dossier=OuterRef("pk"), order__gte=1)))  # a second version exists
@@ -94,15 +110,30 @@ def index(request):
         dossiers = dossiers.filter(match)
     if compared_only:
         dossiers = dossiers.filter(compared=True)
+    applied = []
+    if status:
+        none = status == [NONE]
+        dossiers = dossiers.filter(status_labels=[] if none else status)  # the whole printed list: a combined label is another status
+        applied.append("no status printed on the dossier page" if none else f"status printed on the dossier page: {' + '.join(status)}")
+    if kind:
+        dossiers = dossiers.annotate(kind=main_type()).filter(kind="" if kind == NONE else kind)
+        applied.append("no type printed for the main document" if kind == NONE else f"main document printed as {kind}")
+    for key in has:
+        dossiers = dossiers.filter(**{f"{fields[key]}__isnull": False})
+    if has:
+        applied.append(" and ".join(text for key, _, text in MILESTONES if key in has))
     paginator = Paginator(dossiers.order_by("-legislature", "-n"), PER_PAGE)
     page = paginator.get_page(request.GET.get("page"))  # an unknown or out-of-range page number gives the nearest page
     from .members import matching
 
     people = matching(query, limit=5) if query else []
     keep = "&".join(f"{k}={v}" for k, v in (("q", quote(query)), ("legislature", legislature or ""), ("compared", "1" if compared_only else "")) if v)
+    printed = [("status", value) for value in status] + ([("type", kind)] if kind else []) + [("has", key) for key in has]
+    keep = "&".join(part for part in (keep, urlencode(printed)) if part)
     return render(request, "reader/index.html", {
         "page": page, "found": paginator.count, "total": total, "query": query, "legislatures": legislatures, "legislature": legislature,
-        "compared_only": compared_only, "keep": keep, "filtered": bool(query or legislature is not None or compared_only),
+        "compared_only": compared_only, "keep": keep, "filtered": bool(query or legislature is not None or compared_only or applied),
+        "applied": applied, "printed": printed,
         "compared_total": TextStage.objects.filter(order__gte=1).values("dossier").distinct().count(), "people": people,
     })
 
@@ -132,8 +163,10 @@ def dossier_overview(request, code: str):
         # keeps its first snapshot, so the date of the last reading is on the last run that did read the site.
         site_read_at = (ImportRun.objects.filter(case_code=dossier.code, origin="live").order_by("-started_at")
                         .values_list("started_at", flat=True).first())
+    from .changes import change_block
+
     return render(request, "reader/dossier.html", {
-        "dossier": dossier, "rows": rows, "milestones": [m for m in milestones if m[1]],
+        "dossier": dossier, "rows": rows, "milestones": [m for m in milestones if m[1]], "changes": change_block(dossier),
         "stages": dossier.stage_events.all(), "snapshot": snap, "site_read_at": site_read_at,
         "snapshot_href": snap.url if snap and is_safe_link(snap.url) else "",
         "releases": apps.get_model("releases", "Release").objects.filter(dossier_code=dossier.code),
@@ -498,6 +531,12 @@ def compare_response(request, dossier, *, page: str = "reader/compare.html", pin
         status = 404 if ctx.get("change_error") or (ctx["error"] and (len(ctx["stages"]) >= 2 or pin or params)) else 200
     ctx["hx"] = hx
     ctx.update(pin["extra"] if pin else {})
+    if not hx and not pin:
+        # The block stands outside the part HTMX replaces: it is about the first and last version, whatever is selected.
+        # A release's comparison shows none: the stored counts are of the working copy, not of the frozen texts.
+        from .changes import change_block
+
+        ctx["changes"] = change_block(dossier, ctx["stages"] or None)
     # HTMX does not show the body of an error answer, so a fragment always goes out as 200 and carries the explanation.
     response = render(request, "reader/_compare_result.html" if hx else page, ctx, status=200 if hx else status)
     response["Vary"] = "HX-Request"

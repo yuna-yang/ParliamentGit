@@ -1,0 +1,154 @@
+"""Counts of changed paragraphs per dossier, the coverage figures of a legislature, and the sample for a human reading.
+
+Nothing is compared here: every count is the one `reader.views.compare_context` gives for the dossier's first and last
+version, so a reader who opens the comparison sees the paragraphs behind each number. The counts say that the text
+changed in the Chamber between two documents. They never say who changed it: an amendment by the government and one
+by members look the same in two texts.
+"""
+from __future__ import annotations
+
+import hashlib
+
+from django.db.models import Exists, OuterRef, Subquery, TextField, Value
+from django.db.models.functions import Coalesce
+from django.utils import timezone
+
+from legislation.bulktexts import adopted_text_q
+from legislation.diffing import renumbered_only
+from legislation.models import ChangeSummary, TextStage, code_versions
+from sources.models import Document, Dossier
+
+LANGUAGES = (("nl", "Dutch"), ("fr", "French"))
+# The only two glosses: what the Chamber's own type label says about who tabled the text. Every other label is shown as printed.
+TYPE_GLOSS = (("WETSONTWERP", "government bill"), ("WETSVOORSTEL", "member bill"))
+NONE = "-"  # in an address: "none printed" (no status, no type label). The Chamber prints no label that is a lone hyphen.
+
+
+def type_gloss(label: str) -> str:
+    return next((gloss for prefix, gloss in TYPE_GLOSS if label.upper().startswith(prefix)), "")
+
+
+def main_type(outer: str = "pk"):
+    """Annotation: the type label printed for the dossier's main document, "" when none is listed. A dossier can list
+    main documents of both houses; the Chamber's own comes first ("K" sorts before "S"), then the lowest number."""
+    label = Document.objects.filter(dossier=OuterRef(outer), is_main=True).order_by("body", "number").values("type_label")[:1]
+    return Coalesce(Subquery(label, output_field=TextField()), Value("", output_field=TextField()), output_field=TextField())
+
+
+def first_and_last(stages: list) -> tuple | None:
+    """The two versions counted: the earliest and the latest of the dossier, the comparison page's own default."""
+    return (stages[0], stages[-1]) if len(stages) >= 2 else None
+
+
+def summarise(dossier: Dossier) -> list[dict]:
+    """Bring the stored counts of one dossier up to date; one entry per language: {language, written, not_counted}.
+    A row is written only when none is current for the same two versions. Call inside a transaction."""
+    from .views import compare_context
+
+    pair = first_and_last(list(dossier.text_stages.all()))
+    if pair is None:
+        return []
+    left, right = pair
+    versions = code_versions()
+    held = {row.language: row for row in ChangeSummary.objects.filter(dossier=dossier)}
+    entries = []
+    for lang, _ in LANGUAGES:
+        row = held.get(lang)
+        if row is not None and (row.from_stage_id, row.to_stage_id) == (left.pk, right.pk) and all(getattr(row, k) == v for k, v in versions.items()):
+            entries.append({"language": lang, "written": False, "not_counted": row.not_counted})
+            continue
+        values = dict(from_stage=left, to_stage=right, unchanged=0, reworded=0, renumbered=0, removed=0, added=0, same_by_statement=False,
+                      not_counted="", computed_at=timezone.now(), **versions)
+        ctx = compare_context(dossier, {"from": left.key, "to": right.key, "lang": lang})
+        if ctx["error"]:  # no text in this language in both versions, or a version that can no longer be located
+            values["not_counted"] = ctx["error"]
+        else:
+            counts = ctx["result"].counts
+            renumbered = sum(1 for r in ctx["result"].rows if r.kind == "changed" and renumbered_only(r.left_text, r.right_text))
+            values.update(unchanged=counts["equal"], reworded=counts["changed"], renumbered=renumbered, removed=counts["deleted"], added=counts["inserted"],
+                          same_by_statement=bool(ctx["pointers"]))  # the later version only points to the earlier: a true zero
+        ChangeSummary.objects.update_or_create(dossier=dossier, language=lang, defaults=values)
+        entries.append({"language": lang, "written": True, "not_counted": values["not_counted"]})
+    return entries
+
+
+def cells(row: ChangeSummary) -> list[tuple[int, str]]:
+    """The counts of one row in the order the tables print them, each with the words a screen reader hears."""
+    return [(row.unchanged, "unchanged"), (row.reworded, "reworded"), (row.renumbered, "of the reworded differ only in their article number"),
+            (row.removed, "removed"), (row.added, "added")]
+
+
+def change_block(dossier: Dossier, stages: list | None = None) -> dict | None:
+    """What a dossier's pages say about its counts; None when it has fewer than two versions. Only rows made by the
+    running code for the current first and last version are shown."""
+    stages = list(dossier.text_stages.select_related("document")) if stages is None else stages
+    pair = first_and_last(stages)
+    if pair is None:
+        return None
+    left, right = pair
+    held = {row.language: row for row in ChangeSummary.objects.current().filter(dossier=dossier, from_stage=left, to_stage=right)}
+    rows = []
+    for lang, name in LANGUAGES:
+        row = held.get(lang)
+        rows.append({"lang": lang, "name": name, "summary": row, "cells": [] if row is None or row.not_counted else cells(row)})
+    return {"left": left, "right": right, "rows": rows, "stored": bool(held), "versions": code_versions(),
+            "detected": any(s.origin == "detected" for s in stages),
+            "from_main": left.document.is_main,  # False: no version was located in the main document, the counts start later
+            "same_by_statement": any(row.same_by_statement for row in held.values()),
+            "computed_at": max((row.computed_at for row in held.values()), default=None)}
+
+
+def coverage(legislature: int) -> list[dict]:
+    """How much of a legislature the counts cover, computed from the database: [{key, text, value}]. The overview page
+    and the `coverage` command print exactly this list."""
+    dossiers = Dossier.objects.filter(legislature=legislature)
+    stages = TextStage.objects.filter(dossier=OuterRef("pk"))
+    compared = dossiers.filter(Exists(stages.filter(order__gte=1)))  # a second version exists
+    n_compared = compared.count()
+    by_software = compared.filter(Exists(stages.filter(origin="detected"))).count()
+    rows = ChangeSummary.objects.current().filter(dossier__legislature=legislature)
+    figures = [
+        ("dossiers", f"Dossiers of legislature {legislature} stored, each read from the Chamber's dossier page", dossiers.count()),
+        ("adopted", "Dossiers that list an adopted text (without one there is nothing to compare the first text with)",
+         dossiers.filter(Exists(Document.objects.filter(adopted_text_q(), dossier=OuterRef("pk"), body=OuterRef("chamber")))).count()),
+        ("compared", "Dossiers with two or more versions of their text located, so with a comparison", n_compared),
+        ("by_software", "Comparisons whose versions were found by software and not checked by an editor", by_software),
+        ("by_editor", "Comparisons whose versions an editor declared", n_compared - by_software),
+        ("from_main", "Comparisons that start from the main document (the others start from a later document, because no version was found in the main one)",
+         compared.filter(Exists(stages.filter(order=0, document__is_main=True))).count()),
+    ]
+    figures += [(f"counted_{lang}", f"Comparisons with stored paragraph counts in {name}", rows.filter(language=lang, not_counted="").count())
+                for lang, name in LANGUAGES]
+    figures += [
+        ("not_counted", "Counts that could not be made (per dossier and language; the dossier's page gives the reason)", rows.exclude(not_counted="").count()),
+        ("waiting", "Comparisons waiting for build_change_summary (their versions were stored again, or the code changed, since the last count)",
+         compared.exclude(Exists(rows.filter(dossier=OuterRef("pk")))).count()),
+    ]
+    return [{"key": key, "text": text, "value": value} for key, text, value in figures]
+
+
+def draw_sample(legislature: int, size: int, seed: str) -> list[dict]:
+    """A reproducible sample of comparisons found by software that have stored counts, spread over the types of main
+    document in proportion to their number (largest remainders; a tie goes to the smaller type). No random generator:
+    dossiers are ordered by the SHA-256 of "seed:code", so the draw is the same on every machine."""
+    if size < 1:
+        raise ValueError("the sample size must be at least 1")
+    rows = (ChangeSummary.objects.counted().filter(dossier__legislature=legislature, to_stage__origin="detected")
+            .select_related("dossier", "from_stage", "to_stage").annotate(kind=main_type("dossier")))
+    population: dict[str, dict] = {}
+    for row in rows:
+        entry = population.setdefault(row.dossier.code, {"code": row.dossier.code, "title": row.dossier.title, "type": row.kind,
+                                                         "from": row.from_stage, "to": row.to_stage})
+        entry[row.language] = row
+    groups: dict[str, list[dict]] = {}
+    for entry in sorted(population.values(), key=lambda e: hashlib.sha256(f"{seed}:{e['code']}".encode()).hexdigest()):
+        groups.setdefault(entry["type"], []).append(entry)
+    total = len(population)
+    if size >= total:
+        take = {kind: len(members) for kind, members in groups.items()}
+    else:
+        take = {kind: size * len(members) // total for kind, members in groups.items()}
+        by_remainder = sorted(groups, key=lambda kind: (-(size * len(groups[kind]) % total), len(groups[kind]), kind))
+        for kind in by_remainder[:size - sum(take.values())]:
+            take[kind] += 1
+    return [entry for kind in sorted(groups, key=lambda k: (-len(groups[k]), k)) for entry in groups[kind][:take[kind]]]

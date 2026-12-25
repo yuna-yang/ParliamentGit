@@ -53,3 +53,6 @@ header.site nav { display: inline-flex; gap: 1rem; margin-left: 1.5rem; } header
 td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; } table.members th[scope=row] { font-weight: 400; text-align: left; text-transform: none; letter-spacing: 0; font-size: inherit; color: inherit; }
 nav.kinds ul { display: flex; flex-wrap: wrap; gap: .4rem 1.25rem; margin: .5rem 0 1rem; } table.member-docs caption { text-align: left; color: var(--mute); padding-bottom: .4rem; }
 p.people { border-left: 3px solid var(--line); padding-left: .75rem; }
+table.counts { width: auto; } table.counts th[scope=row], table.overview th[scope=row], table.overview th[scope=rowgroup] { font-weight: 400; text-transform: none; letter-spacing: 0; font-size: inherit; color: inherit; }
+table.overview tr.all td, table.overview tr.all th { border-top: 2px solid var(--line); font-weight: 600; } dl.coverage { grid-template-columns: 1fr max-content; } dl.coverage dd { text-align: right; font-variant-numeric: tabular-nums; font-weight: 600; }
+main:has(table.overview) { max-width: 88rem; } code { font-size: .9em; }
