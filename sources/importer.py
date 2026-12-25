@@ -137,7 +137,7 @@ def write_parsed(manifest: CaseManifest, parsed: list, result: ImportResult, *, 
         from .review import close_stale
 
         close_stale(ctx)
-        open_items = ctx.dossier.review_items.filter(status="open").count()
+        open_items = ctx.dossier.review_items.editorial().filter(status="open").count()
         if open_items:
             result.messages.append(f"{open_items} item(s) need an editor's review (see /review/)")
     return result

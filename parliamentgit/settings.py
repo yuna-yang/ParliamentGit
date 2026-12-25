@@ -150,6 +150,25 @@ if REPORT_KEEP_DAYS < REPORT_CONTACT_DAYS:
 CSRF_COOKIE_AGE = None
 
 
+# The scheduled refresh (manage.py refresh, see docs/DEPLOYMENT.md "Nightly refresh"). The most requests one run may
+# make, pages and PDFs together: 600 at one request per 5 seconds is 50 minutes, about an hour with the answers.
+REFRESH_MAX_REQUESTS = _whole_number("REFRESH_MAX_REQUESTS", "600", 1)
+
+
+def refresh_checkin_url(value: str) -> str:
+    """The address of a check-in monitor that hears when a refresh starts, ends or fails. Empty = nothing is sent.
+    It must be https and must not be a host sources are fetched from (see sources.checkin)."""
+    from sources.checkin import checked_url
+
+    try:
+        return checked_url(value, SOURCE_FETCH_HOSTS)
+    except ValueError as exc:
+        raise ImproperlyConfigured(f"REFRESH_CHECKIN_URL is refused: {exc}.") from exc
+
+
+REFRESH_CHECKIN_URL = refresh_checkin_url(os.environ.get("REFRESH_CHECKIN_URL", ""))
+
+
 def data_licence(name: str, url: str) -> tuple[str, str]:
     """The licence of this site's own compilation of the data, as the publisher chose it. Empty = not chosen yet:
     the downloads page then says so. The official documents themselves are official acts and carry no copyright."""

@@ -140,6 +140,10 @@ A command `build_search_index` SHALL index the stored document texts that are no
 - **WHEN** a document's text is stored after the index was built
 - **THEN** its paragraphs are found without running the command
 
+#### Scenario: Text stored by the scheduled refresh
+- **WHEN** the scheduled refresh stores the text of a document
+- **THEN** its paragraphs are indexed in the transaction that stores the text, and are found without running the command
+
 ### Requirement: The page says when the index is incomplete
 On PostgreSQL the search page SHALL say how many stored document texts are not in the index yet when there are any, instead of presenting their absence as "no result".
 

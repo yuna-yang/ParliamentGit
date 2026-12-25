@@ -10,6 +10,7 @@ moved can be read and searched; no version of the text is looked for in a dossie
 """
 from __future__ import annotations
 
+from contextlib import nullcontext
 from dataclasses import dataclass, field
 from typing import Callable
 
@@ -134,21 +135,21 @@ def plan_main(legislature: int, first: int, last: int, policy: FetchPolicy) -> M
     curated = [d for d in todo if curated_reason(d.dossier.code, d.dossier)]
     held = {d.pk for d in curated}
     todo = sorted((d for d in todo if d.pk not in held), key=lambda d: (main_rank(d.type_label), -int(d.dossier.number), d.number))
-    latest = {}  # address -> digest of the last answer kept for it, the one _one reads
+    latest = {}  # address -> digest of the last answer kept for it, the one read_document reads
     for url, digest in (SourceSnapshot.objects.filter(kind="pdf", url__in=[d.pdf_url for d in todo if d.pdf_url])
                         .order_by("retrieved_at", "id").values_list("url", "sha256")):
         latest[url] = digest
     counts = dict.fromkeys(("no_file", "archived", "too_large", "to_request"), 0)
-    for d in todo:  # the same order of questions as _one asks them
+    for d in todo:  # the same order of questions as read_document asks them
         counts["no_file" if not d.pdf_url else "archived" if d.pdf_url in latest and _archived_pdf(latest[d.pdf_url])
                else "too_large" if not policy_allows(d, policy) else "to_request"] += 1
     return MainPlan(documents=todo, fresh=len(docs) - len(todo) - len(curated), curated=len(curated), **counts)
 
 
 def _archived_pdf(digest: str) -> bool:
-    """Whether the archived answer is a PDF, by its first bytes: the test _one applies to the whole file. An answer that
+    """Whether the archived answer is a PDF, by its first bytes: the test read_document applies to the whole file. An answer that
     was something else (a maintenance page, a block) is kept as evidence under the same kind and is asked for again.
-    A file that cannot be opened counts as a PDF here: _one makes no request for it and lists it as failed."""
+    A file that cannot be opened counts as a PDF here: read_document makes no request for it and lists it as failed."""
     try:
         with archive.archive_path(digest).open("rb") as held:
             return held.read(5) == b"%PDF-"
@@ -179,8 +180,8 @@ def import_texts(legislature: int, first: int = 1, last: int = 99999, *, limit: 
         """Go through one document and keep the books; True when a request was made. Sets report.stopped when a
         stop rule ends the run. A document left waiting for a next run is counted and nothing else."""
         nonlocal failure_run, not_pdf_run
-        outcome, message, requested = _one(doc, policy, refetch_unreadable, allow_request)
-        if outcome == "waiting":
+        outcome, message, requested = read_document(doc, policy, refetch_unreadable, allow_request=allow_request)
+        if outcome == "no-budget":
             report.waiting += 1
             return False
         report.counts[outcome] += 1
@@ -247,9 +248,14 @@ def import_texts(legislature: int, first: int = 1, last: int = 99999, *, limit: 
     return report
 
 
-def _one(doc: Document, policy: FetchPolicy, refetch_unreadable: bool, allow_request: bool = True) -> tuple[str, str, bool]:
-    """(outcome, message, whether a request was made). With allow_request False a document that needs a request is
-    left as it is and the outcome is "waiting", which is no entry of OUTCOMES: nothing happened to it."""
+def read_document(doc: Document, policy: FetchPolicy, refetch_unreadable: bool = False, *, allow_request: bool = True,
+                  around_store: Callable | None = None) -> tuple[str, str, bool]:
+    """Obtain, read and store the text of one document: (outcome, message, whether a request was made).
+
+    The scheduled refresh (sources.refresh) uses the two keyword arguments. allow_request=False: where the site would
+    have to be asked, nothing is asked, the document is left as it is and the outcome is "no-budget" (not one of
+    OUTCOMES; import_texts with the scope "main" counts such a document as waiting for a next run). around_store(dossier, document, snapshot) gives a context manager entered inside the storing transaction,
+    around the write: what it records is committed or rolled back with the text."""
     code, url, requested = doc.code_raw, doc.pdf_url, False
     try:
         if not url:
@@ -274,7 +280,7 @@ def _one(doc: Document, policy: FetchPolicy, refetch_unreadable: bool, allow_req
             if not policy_allows(doc, policy):
                 return "too-large", f"{code}: listed as {doc.size_kb} kB, over the limit of {policy.max_bytes // 1024} kB; not requested", False
             if not allow_request:
-                return "waiting", "", False
+                return "no-budget", f"{code}: not requested, the run may make no more requests", False
             requested = True
             snapshot, raw = acquire(spec, offline=False, policy=policy, result=ImportResult(code=code))
             if not raw.startswith(b"%PDF-"):
@@ -290,9 +296,10 @@ def _one(doc: Document, policy: FetchPolicy, refetch_unreadable: bool, allow_req
             reason = curated_reason(dossier.code, dossier)
             if reason:
                 raise _Skip(f"the dossier {reason}")
-            store_text(current, snapshot, parsed)
-            unopened = sum(1 for d, _ in rebuild_xml(dossier) if d.pk == current.pk)
-            unfound = [why for code, why in rebuild_detected(dossier)[1] if code == current.code_raw]
+            with around_store(dossier, current, snapshot) if around_store is not None else nullcontext():
+                store_text(current, snapshot, parsed)
+                unopened = sum(1 for d, _ in rebuild_xml(dossier) if d.pk == current.pk)
+                unfound = [why for code, why in rebuild_detected(dossier)[1] if code == current.code_raw]
     except _Skip as exc:
         return "skipped", f"{code}: {exc}", requested
     except FetchTooLarge as exc:

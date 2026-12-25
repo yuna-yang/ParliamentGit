@@ -46,13 +46,14 @@ def fiche(code="55K9999", title="Test dossier about something", subdocs=None, vo
           law="15/05/2024", gazette_no="110", dossier="9999", leg="55", with_title=True, extra_header="",
           main_authors="Sénat/Senaat (AUTEUR)<br>", after_main="", senate=False, linked=False, end=True,
           status="AANGENOMEN KAMER <br> AANGENOMEN SENAAT", submitted="05/10/2023", submitted_label="Indieningsdatum",
-          main_filed="24/11/2023", main_filed_label="Indieningsdatum", stage_remark=""):
+          main_filed="24/11/2023", main_filed_label="Indieningsdatum", stage_remark="", calendar_extra=""):
     """status=None leaves the status row out; submitted=None leaves the submission-date row out. The Chamber prints
     pages without a status row whose submission-date row has an empty label (seen on 208 dossiers of legislature 56,
     e.g. 56K0001): status=None, submitted_label="", and the same date as main_filed.
     main_filed_label="" prints the main document's filing date without its label (seen once, on a Senate document of
     56K0229). stage_remark fills the row without a label that closes every stage (e.g. "VOOR ADVIES/POUR AVIS";
-    79 of the 1,629 stages of legislature 56 print one, the others leave it empty)."""
+    79 of the 1,629 stages of legislature 56 print one, the others leave it empty). calendar_extra adds lines to the
+    procedure calendar, each "dd/mm/yyyy &nbsp; LABEL <br>"."""
     subdocs = subdocs if subdocs is not None else [
         sub_doc("002", "VERSLAG", "04/04/2024", "04/04/2024",
                 [author_row_b("Ann, Example", "cd&v"), author_row_a("Bea, Sample", "Ecolo-Groen", key="07108")]),
@@ -88,7 +89,7 @@ def fiche(code="55K9999", title="Test dossier about something", subdocs=None, vo
 {SENATE if senate else ''}
 <tr><td class="td1x" valign="top"><b>1. COMMISSIE KAMER </b></td><td class="td0x">GRONDWET (OPENBAAR)<br></td></tr>
 <tr><td class="td1x"><img src="/s.gif"> Rapporteur</td><td class="td0x">Example, Ann cd&v<br></td></tr>
-<tr><td class="td1x"><img src="/s.gif"> Kalender</td><td class="td0x">13/12/2023 &nbsp; IN BESPREKING <br>20/03/2024 &nbsp; AANGENOMEN <br>
+<tr><td class="td1x"><img src="/s.gif"> Kalender</td><td class="td0x">13/12/2023 &nbsp; IN BESPREKING <br>20/03/2024 &nbsp; AANGENOMEN <br>{calendar_extra}
 <tr><td class="td1x"><b></b></td><td class="td0x">{stage_remark}</td></tr>
 <tr><td class="td1x"><b>Eurovoc descriptoren</b></td><td class="td0x">ONE | TWO</td></tr>
 </table>{tail}</div>"""

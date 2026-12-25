@@ -55,7 +55,13 @@
   <p class="small">Source: {% if snapshot_href %}<a href="{{ snapshot_href }}">official dossier page</a>{% else %}dossier page{% endif %}
   ({% if snapshot.origin == "offline" %}copy supplied by an editor, taken from the official site on {{ snapshot.retrieved_at|date:"j F Y" }}{% else %}retrieved by this application on {{ snapshot.retrieved_at|date:"j F Y" }}{% endif %});
   content digest <code title="{{ snapshot.sha256 }}">{{ snapshot.sha256|slice:":12" }}</code>.
-  {% if dossier.last_run %}{% if dossier.last_run.origin == "reparse" %}{% if site_read_at %}Last read on {{ site_read_at|date:"j F Y" }}. {% endif %}Stored copy read again on{% else %}Last read on{% endif %} {{ dossier.last_run.started_at|date:"j F Y" }}.{% endif %}</p>
+  {% if dossier.last_run %}{% if dossier.last_run.origin == "reparse" %}{% if site_read_at %}Last read on {{ site_read_at|date:"j F Y" }}. {% endif %}Stored copy read again on{% else %}Last read on{% endif %} {{ dossier.last_run.started_at|date:"j F Y" }}.{% endif %}{% if unchanged_at %} Compared with the official site and found unchanged on {{ unchanged_at|date:"j F Y" }}.{% endif %}</p>
+  {% if recent %}
+  <h2>Recent changes</h2>
+  <p class="small">What changed at the Chamber between two readings of this dossier by this application, newest first.</p>
+  {% include "reader/_recent_changes.html" with rows=recent hide_dossier=True caption="Recent changes of this dossier" %}
+  <p class="small"><a href="{% url 'changes' %}?dossier={{ dossier.code }}">{% if recent_more %}All recorded changes of this dossier{% else %}These changes on their own page{% endif %}</a></p>
+  {% endif %}
   <h2>Releases</h2>
   {% if releases %}<ul>{% for r in releases %}<li><a href="{% url 'release' r.number r.dossier_code %}">Release {{ r.number }}</a>, {{ r.created_at|date:"j F Y" }}: {{ r.note }}</li>{% endfor %}</ul>
   <p class="small">A release is a frozen copy that can be cited. The pages here show the current state.</p>
