@@ -97,6 +97,23 @@ class ReleaseTests(ImportBase):
         self.assertNotIn("change_summary", Release.objects.get().payload)
         self.assertNotIn("change_summary", self.client.get("/api/v1/releases/1/").json())
 
+    def test_comparison_of_a_release_shows_no_stored_counts(self):
+        """The stored counts are of the working copy's first and last version and are remade at any time; the comparison
+        under a release shows only what the release froze, so the block of counts stands on the working page alone."""
+        from reader.changes import summarise
+
+        publish(self.case)
+        self.assertEqual(len(summarise(Dossier.objects.get())), 2)
+        working = self.client.get("/d/55K9999/compare/")
+        self.assertContains(working, 'id="text-changed"')
+        self.assertContains(working, "Text changed in the Chamber")
+        for url in ("/r/1/d/55K9999/compare/", "/r/1/d/55K9999/compare/?lang=fr", "/r/1/d/55K9999/"):
+            with self.subTest(url=url):
+                frozen = self.client.get(url)
+                self.assertEqual(frozen.status_code, 200)
+                self.assertNotContains(frozen, 'id="text-changed"')
+                self.assertNotContains(frozen, "Text changed in the Chamber")
+
     def test_refusals(self):
         with self.assertRaisesMessage(CommandError, "--note must say"):
             publish(self.case, note="  ")

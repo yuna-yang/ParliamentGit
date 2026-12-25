@@ -389,17 +389,24 @@ because a word is split differently ("duur zame"). In 56K1754 the introduced tex
 article number and sentence in one block and the adopted text with each apart, so unchanged text is counted as
 reworded or added. The same reading found that the heading of a renumbered article ("Art. 61 (vroeger art. 51)")
 was counted as an added paragraph; the comparison now joins such a heading to its article (`diff-0.2`, which
-changes the comparison page as well) and the counts tell "only renumbered" apart. 377 tests pass on SQLite in
-memory (2 skipped). The first tests were written before the code but not run in a failing state first; instead the
-code was broken on purpose and each time tests failed, again after the finder was merged (six ways, among them the
-refusal switched off, a heading before a further article refused, and the finder no longer ending a version at a
-bare "Bijlage"). Not checked: PostgreSQL and the containers (CI runs them); a browser, a keyboard or a screen
-reader; the 30 comparisons by a person, which decides whether any total may be published; the French side of the
-spot check; a comparison page, the JSON of a dossier and the refusals on this copy (the tests cover them); whether
-an annex that has no heading, or a heading the software does not take for one, stands inside a stored version (such
-an annex is counted as text, and nobody has looked for one); whether every main document printed WETSONTWERP is a
-government bill (the one stored bill sent on by the Senate, 55K3719, is printed OVERGEZONDEN ONTWERP and gets no
-gloss).
+changes the comparison page as well) and the counts tell "only renumbered" apart. After work item 20 (citations,
+paged lists, CSV files, comparison under a release) was merged, the branch was set on top of it and checked on the
+same copy: the export of 55K3719, 55K3469, 56K963 and 56K1379 has the same digest under the code of the main branch
+and under this branch; 21 addresses of the interface (the index, both releases as JSON and as pages, the paged
+lists, the download page and five CSV files) answer byte for byte the same; the working copy of a dossier differs
+only by the added list `change_summary`; the comparison under a release differs only by the name of the comparison
+software and shows no stored counts, which are of the working copy (a test holds that); every count link of the
+blocks of 56K963, 56K1379, 55K3719 and 55K3469 and the 50 comparison links of the first page of the overview
+opened. No paged list and no CSV file carries the counts. 438 tests pass on SQLite in memory (2 skipped). The first
+tests were written before the code but not run in a failing state first; instead the code was broken on purpose and
+each time tests failed, again after the finder was merged (six ways, among them the refusal switched off, a heading
+before a further article refused, and the finder no longer ending a version at a bare "Bijlage"). Not checked:
+PostgreSQL and the containers (CI runs them); a browser, a keyboard or a screen reader; the 30 comparisons by a
+person, which decides whether any total may be published; the French side of the spot check; a comparison page, the
+JSON of a dossier and the refusals on this copy (the tests cover them); whether an annex that has no heading, or a
+heading the software does not take for one, stands inside a stored version (such an annex is counted as text, and
+nobody has looked for one); whether every main document printed WETSONTWERP is a government bill (the one stored
+bill sent on by the Senate, 55K3719, is printed OVERGEZONDEN ONTWERP and gets no gloss).
 
 2026-12-25, change overview, after an independent review (work item 19): the review raised six different points
 (eight findings, two of them made twice), each reproduced first and all handled. (1) The stored paragraph counts,

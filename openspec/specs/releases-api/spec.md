@@ -113,3 +113,7 @@ A release SHALL NOT hold the stored change counts and its digest SHALL NOT depen
 #### Scenario: Counted again after a release
 - **WHEN** the counts of a dossier are made for the first time, or deleted and made again, after its release was published and nothing else changed
 - **THEN** publishing is refused because nothing changed since that release
+
+#### Scenario: Comparison under a release
+- **WHEN** the comparison pinned to a release is opened for a dossier whose working copy has stored counts
+- **THEN** the page shows no stored counts, and the working comparison shows them
