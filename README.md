@@ -17,7 +17,8 @@ decisions to amendments in the manifest.
 
 For reuse (work item 20, described in `docs/API.md`): every paragraph of a document text, every change in a
 comparison and every roll-call vote has a "cite" control that gives a reference in English, Dutch and French, as
-BibTeX and as CSL-JSON, built by the server from stored facts only, and usable without JavaScript. A comparison's
+BibTeX and as CSL-JSON, built by the server from stored facts only, and usable without JavaScript. A reference
+names a release only for what that release froze, read from the same stored copy; otherwise it says "working copy". A comparison's
 address restores the two versions, the language and the selected change; a dossier with a release also has that
 comparison under the release (`/r/<number>/d/<code>/compare/`), computed from the frozen texts. A mistyped
 parameter is refused instead of silently showing another view. The JSON interface has five paged lists (dossiers
@@ -276,8 +277,8 @@ and inside the containers; the middle of long texts, which the readers checked b
 2026-12-25, work item 20 (citations, restoring links, paged JSON, CSV downloads), on a copy of the local database
 (1,963 dossiers, 5,304 documents, 1,164,686 stored paragraphs, 1,158 text versions of which 1,152 found by
 software, 3 roll calls with 374 ballots, 2 releases), read through Django's test client; nothing was fetched.
-References: the cite page of paragraph p1-12 of 55K3719001 gives the five forms and names release 1, which holds
-that text; the document page carries a cite link on each of its 71 anchors; both votes of 55K3719 and the vote of
+References: the cite page of paragraph p1-12 of 55K3719001 gives the five forms (it names no release: see the
+review paragraph below); the document page carries a cite link on each of its 71 anchors; both votes of 55K3719 and the vote of
 55K3469 have a reference naming the release; a change between two versions of 56K129 that software found is cited
 with the words "found by software and not checked by an editor" and "no release holds this". A cite address
 without a paragraph or with an unknown parameter answers 400, an unknown paragraph or document 404.
@@ -293,10 +294,38 @@ CSV files (rows, seconds from the fastest to the slowest run made, size): dossie
 1.0 s, 2.19 MB · text versions 1,158, under 0.2 s, 0.32 MB · roll calls 3, under 0.01 s, 3 kB · ballots 374, 0.02 s, 73 kB · paragraphs of
 55K3719 609, under 0.05 s, 0.25 MB · paragraphs of 56K714, the largest dossier, 121,511, 3.5 to 4.0 s, 29.2 MB, 5,157 text cells
 with the apostrophe that guards against formulas. The paragraphs of the whole collection were streamed without
-writing a file: 1,164,686 rows, 411 MB, 38 s (129 s before the rows were read one document at a time), more than
-the 30 seconds a web worker has, so that file is offered per dossier only. Every file's row count equals the
+writing a file: 1,164,686 rows, 411 MB, 38 s (129 s before the rows were read one document at a time); that
+file is offered per dossier only. Every file's row count equals the
 table's. The downloads page lists 106 columns and says "licence not yet chosen by the publisher".
-360 tests pass on SQLite in memory (2 skipped). Not checked: PostgreSQL and the containers; a browser (the copy
-button was not pressed, and no screen reader was used); download time over a network; the Dutch and French
-wording by a native reader. The statement that official acts carry no copyright in Belgium was confirmed in
-secondary sources only, so the page cites no article of law.
+After review, same day, same copy, again through the test client (nothing fetched):
+a reference now names a release only for what the release froze. Of the 535 body paragraphs of the Chamber
+documents of 55K3719, 9 name release 1 (the 9 paragraphs of its one version with text of its own, all in document
+001; p1-12 is not among them and is cited as a working copy); of the 1,371 of 55K3469, 258 name release 2 (118 in
+document 001, 140 in 004); the cite page of such a paragraph says in which frozen version it is. The three roll
+calls still name their release (same report digest, same names). The reference of a change whose version is a
+pointer (374 of the 1,158 versions) now also cites the document that states the two texts are identical:
+for the plenary version of 55K3469 it names document 004, where the text is printed, and document 005, which says so
+at p1-14, and lists the official address and digest of 001, 004 and 005, on the working page and under release 2.
+Comparison addresses: `/d/56K216/compare/` (one version) answers 200 and the same address with parameters 404;
+`row=3_0`, `row=+2`, `row= 2`, `row=0_2`, a full-width 2 and `row=2.0` on 55K3469 answer 404 with no change
+selected, `row=2` answers 200 with one; `engine=zzz` without a row answers 404 and says which software runs.
+Lists: an unknown dossier or legislature answers 404 as JSON with an `error`; the documents of 56K568 (eleven
+Senate documents numbered 001; 9 dossiers have such a group) come in the order of their printed codes, 24
+distinct codes over 8 pages of 3. `/downloads/paragraphs.csv?dossier=56K129%0A` answers 400 (it raised an error before).
+Timings of this run, three requests each: paragraphs of 56K714 4.9 to 5.2 s (3.5 to 4.0 s in the first run, 3.6
+and 5.7 s when a reviewer measured), of 56K530 3.8 to 4.0 s (21.9 MB), of 56K450 3.7 to 4.1 s (22.0 MB), documents
+1.0 to 1.2 s; the comparison of 56K909, the dossier with the most versions (7, the last in document 031), restored with a selected change:
+2.8 to 3.2 s (the comparison alone 1.3 to 1.6 s, the change detail alone 2.5 to 2.7 s; a reviewer measured 2.1 to
+2.4 s), the same for 55K3469 under 0.2 s. A sweep of every dossier with two or more versions, the first version
+against each later one in Dutch: 798 comparisons, all answered 200; the 632 that contain a change were reopened
+by the address of their first change, all 200 with exactly one change marked; 235 of those involve a pointer
+version and each of the 235 references names the stating document; five of the 632 took over 2 s (four of 56K909,
+one of 56K1378, the slowest 3.5 s); no server error.
+The web service now starts gunicorn with threaded workers, because the default worker is stopped when one answer
+takes a reader more than 30 seconds to receive (29 MB on a line of 5 Mbit/s takes about 47 s); this was read in the
+source of the pinned gunicorn 27.0.1 and **not run**: gunicorn does not run on this machine.
+375 tests pass on SQLite in memory (2 skipped). Not checked: PostgreSQL and the containers, so neither the
+threaded workers nor a slow download against a running service (`docs/DEPLOYMENT.md` gives the command to try); a
+browser (the copy button was not pressed, and no screen reader was used); download time over a network; the Dutch
+and French wording by a native reader. The statement that official acts carry no copyright in Belgium was
+confirmed in secondary sources only, so the page cites no article of law.

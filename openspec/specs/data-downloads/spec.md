@@ -16,6 +16,17 @@ The system SHALL offer, by GET only, a CSV file for dossiers, documents, text ve
 - **WHEN** the paragraphs file is requested without a dossier, or with a parameter the file does not take
 - **THEN** the answer is "bad request" with an explanation; an unknown dossier is "not found"
 
+#### Scenario: Dossier value with a line end
+- **WHEN** the dossier value is a code followed by a line end or any other character
+- **THEN** the answer is "bad request", and the file name in an answer is always made from the stored code
+
+### Requirement: A slow reader receives the whole file
+The web process SHALL be started so that the time a reader needs to receive an answer is not bounded by the limit after which a silent worker process is stopped: with threaded workers, not with workers that answer one request at a time.
+
+#### Scenario: Container start command
+- **WHEN** the container image starts the web process
+- **THEN** it runs threaded workers with at least two threads each
+
 ### Requirement: Each row says who recorded it
 Every file SHALL have a column saying whether the row was read or found by software and checked by no editor, or entered by an editor. Links an editor made SHALL be in columns named as the editor's.
 

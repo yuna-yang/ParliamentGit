@@ -141,6 +141,16 @@ class DownloadTests(ImportBase):
                 self.assertEqual(self.client.get(url).status_code, status)
         self.assertContains(self.client.get("/downloads/paragraphs.csv"), "?dossier=", status_code=400)
 
+    def test_a_dossier_code_with_anything_after_it_is_refused(self):
+        """A line end after the code must not reach the name of the file in the answer's header."""
+        for code in ("55K9999%0A", "55K9999%0D%0A", "%0A55K9999", "55K9999%20", "٥٥K9999"):
+            with self.subTest(code=code):
+                response = self.client.get(f"/downloads/paragraphs.csv?dossier={code}")
+                self.assertEqual(response.status_code, 400)
+                self.assertIn("?dossier=", response.content.decode())
+        self.assertEqual(self.client.get("/downloads/paragraphs.csv?dossier=55K09999")["Content-Disposition"],
+                         'attachment; filename="parliamentgit-paragraphs-55K9999.csv"')  # named by the stored code, not by the address
+
     def test_licence_named_by_the_publisher_is_shown(self):
         with override_settings(DATA_LICENCE_NAME="CC BY 4.0", DATA_LICENCE_URL="https://creativecommons.org/licenses/by/4.0/"):
             page = self.client.get("/downloads/").content.decode()

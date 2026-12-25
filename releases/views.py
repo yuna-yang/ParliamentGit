@@ -5,7 +5,7 @@ from django.shortcuts import redirect, render
 from django.utils.http import parse_etags
 from django.views.decorators.http import require_GET
 
-from reader.views import change_response, compare_response, get_dossier, is_safe_link
+from reader.views import change_response, compare_response, get_dossier, is_safe_link, statements
 from sources.models import Dossier
 
 from .export import FORMAT, export_dossier
@@ -129,8 +129,10 @@ def _pin(request, number: str, code: str):
     try:
         stages = frozen_stages(r.payload)
         dossier = SimpleNamespace(code=code, title=r.payload["dossier"]["title"])
-        # Checked here so that a payload of another layout gives the "cannot display" page, not an error later.
-        sources = {s.source().document.code_raw: Source.of_export(s.source().document.source, s.source().document.code_raw) for s in stages}
+        # Checked here so that a payload of another layout gives the "cannot display" page, not an error later. A version
+        # rests on the document its paragraphs are in and on each document that states those paragraphs are its text.
+        sources = {d.code_raw: Source.of_export(d.source, d.code_raw)
+                   for s in stages for d in [s.source().document, *(p.document for p in statements(s))]}
     except (KeyError, TypeError, ValueError):
         return None, render(request, "releases/unreadable.html", {"r": r}, status=200)
     urls = {"compare": reverse("release-compare", args=[r.number, code]), "change": reverse("release-change", args=[r.number, code])}

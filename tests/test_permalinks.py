@@ -62,7 +62,7 @@ class RestoreTests(ImportBase):
         self.assertEqual(self.client.get(f"/d/55K9999/compare/change/{Q}&row=0&change=1&x=1").status_code, 400)
 
     def test_a_change_that_is_not_there_is_not_replaced_by_another(self):
-        for extra in ("&row=99", "&row=0&change=7", "&row=x", "&row=1&change=0"):
+        for extra in ("&row=99", "&row=0&change=7", "&row=x", "&row=1&change=0", "&row=999999999"):
             with self.subTest(extra=extra):
                 response = self.client.get(f"/d/55K9999/compare/{Q}{extra}")
                 page = response.content.decode()
@@ -71,6 +71,60 @@ class RestoreTests(ImportBase):
                 self.assertIn("1 paragraph changed", page)  # the comparison the address names is still shown
                 self.assertNotIn("How this was changed", page)
                 self.assertNotIn('class="chg selected"', page)
+
+    def test_a_row_or_change_is_the_number_the_site_writes_and_nothing_else(self):
+        """Python reads "+0", " 0", "0_0", "００" and "00" as numbers too; an address spelled so names no change."""
+        for row in ("%2B0", "%200", "0_0", "%EF%BC%90", "00", "0.0", "-0", "0" * 12, ""):
+            with self.subTest(row=row):
+                response = self.client.get(f"/d/55K9999/compare/{Q}&row={row}&change=1")
+                self.assertEqual(response.status_code, 404)
+                page = response.content.decode()
+                self.assertIn("not part of this comparison", page)
+                self.assertIn("1 paragraph changed", page)  # the comparison the address names is still shown
+                self.assertNotIn("How this was changed", page)
+                self.assertNotIn('class="chg selected"', page)
+                detail = self.client.get(f"/d/55K9999/compare/change/{Q}&row={row}&change=1")
+                self.assertEqual(detail.status_code, 404)
+                self.assertNotIn("How this was changed", detail.content.decode())
+        for change in ("%2B1", "1_0", "01", "%EF%BC%91"):
+            with self.subTest(change=change):
+                self.assertEqual(self.client.get(f"/d/55K9999/compare/{Q}&row=0&change={change}").status_code, 404)
+                self.assertEqual(self.client.get(f"/d/55K9999/compare/change/{Q}&row=0&change={change}").status_code, 404)
+        self.assertEqual(self.client.get(f"/d/55K9999/compare/{Q}&row=0&change=1").status_code, 200)
+        self.assertEqual(self.client.get(f"/d/55K9999/compare/change/{Q}&row=0&change=1").status_code, 200)
+
+    def test_parameters_are_not_ignored_when_there_is_nothing_to_compare(self):
+        TextStage.objects.exclude(key="bill").delete()
+        bare = self.client.get("/d/55K9999/compare/")
+        self.assertEqual(bare.status_code, 200)  # the page that says there is one version
+        self.assertContains(bare, "No two versions of this text have been identified")
+        for query in ("?from=nope&to=nada&lang=xx&row=7&change=2&engine=old", "?from=bill", "?to=committee", "?lang=nl", "?row=0", "?engine=old"):
+            with self.subTest(query=query):
+                response = self.client.get("/d/55K9999/compare/" + query)
+                self.assertEqual(response.status_code, 404)
+                self.assertIn("this dossier has no comparison", html.unescape(response.content.decode()))
+        self.assertEqual(self.client.get("/d/55K9999/compare/?form=bill").status_code, 400)
+        self.assertEqual(self.client.get("/d/55K9999/compare/?from=bill", headers=HX).status_code, 200)  # HTMX shows only successful answers
+        TextStage.objects.all().delete()
+        self.assertEqual(self.client.get("/d/55K9999/compare/").status_code, 200)
+        self.assertEqual(self.client.get("/d/55K9999/compare/?from=nope&row=7").status_code, 404)
+
+    def test_engine_is_checked_without_a_selected_change_too(self):
+        response = self.client.get(f"/d/55K9999/compare/{Q}&engine=zzz")
+        page = html.unescape(response.content.decode())
+        self.assertEqual(response.status_code, 404)
+        self.assertIn(f"This address names comparison software zzz; this site now runs {ENGINE_VERSION}", page)
+        self.assertIn("1 paragraph changed", page)  # the comparison the address names is still shown, made by the running software
+        self.assertNotIn('class="chg selected"', page)
+        self.assertEqual(self.client.get(f"/d/55K9999/compare/{Q}&engine={ENGINE_VERSION}").status_code, 200)
+        self.assertEqual(self.client.get("/d/55K9999/compare/?engine=zzz").status_code, 404)
+
+    def test_a_dossier_code_is_the_one_spelling_the_site_writes(self):
+        self.assertEqual(self.client.get("/d/55K9999/compare/").status_code, 200)
+        for code in ("٥٥K9999", "55K９９９９"):  # digits of other scripts, which Python reads as numbers
+            with self.subTest(code=code):
+                self.assertEqual(self.client.get(f"/d/{code}/compare/").status_code, 404)
+                self.assertEqual(self.client.get(f"/d/{code}/").status_code, 404)
 
     def test_address_made_with_another_engine_version_says_so(self):
         response = self.client.get(f"/d/55K9999/compare/{Q}&row=0&change=1&engine=diff-0.0")
@@ -129,6 +183,27 @@ class PinnedTests(ImportBase):
         change = self.client.get(f"/d/55K9999/compare/change/{Q}&row=0&change=1")
         self.assertIn("Working copy, which may change; no release holds this.", html.unescape(change.content.decode()))
 
+    def test_release_is_not_the_permanent_form_when_it_froze_another_copy_of_a_pdf(self):
+        """Same paragraphs, but the PDF stored now has another digest than the one the release recorded."""
+        cited = f"/d/55K9999/compare/change/{Q}&row=0&change=1"
+        self.assertIn("Frozen in release 1", html.unescape(self.client.get(cited).content.decode()))
+        payload = Release.objects.get().payload
+        next(d for d in payload["documents"] if d["number"] == "002")["text"]["source"]["sha256"] = "0" * 64
+        self.rewrite(payload)
+        self.assertNotIn("Permanent:", self.client.get(f"/d/55K9999/compare/{Q}").content.decode())
+        after = html.unescape(self.client.get(cited).content.decode())
+        self.assertNotIn("Frozen in release", after)
+        self.assertIn("Working copy, which may change; no release holds this.", after)
+
+    def test_release_is_not_the_permanent_form_when_it_froze_another_copy_of_the_stating_document(self):
+        q = "?from=bill&to=plenary&lang=nl"
+        self.assertIn("Permanent:", self.client.get(f"/d/55K9999/compare/{q}").content.decode())
+        payload = Release.objects.get().payload
+        next(d for d in payload["documents"] if d["number"] == "003")["text"]["source"]["sha256"] = "0" * 64
+        self.rewrite(payload)
+        self.assertNotIn("Permanent:", self.client.get(f"/d/55K9999/compare/{q}").content.decode())
+        self.assertIn("Permanent:", self.client.get(f"/d/55K9999/compare/{Q}").content.decode())  # bill and committee do not rest on document 003
+
     def test_release_change_detail_and_its_reference(self):
         response = self.client.get(f"/r/1/d/55K9999/compare/change/{Q}&row=0&change=1")
         self.assertEqual(response.status_code, 200)
@@ -153,6 +228,8 @@ class PinnedTests(ImportBase):
         for url, status in ((f"/r/1/d/55K9999/compare/?from=nope&to=bill", 404), ("/r/1/d/55K9999/compare/?lang=de", 404),
                             ("/r/1/d/55K9999/compare/?form=bill", 400), (f"/r/1/d/55K9999/compare/{Q}&row=99", 404),
                             (f"/r/1/d/55K9999/compare/change/{Q}&row=99", 404), (f"/r/1/d/55K9999/compare/change/{Q}&row=0&change=1&engine=diff-0.0", 404),
+                            (f"/r/1/d/55K9999/compare/{Q}&row=0_0&change=1", 404), (f"/r/1/d/55K9999/compare/change/{Q}&row=%2B0&change=1", 404),
+                            (f"/r/1/d/55K9999/compare/{Q}&engine=zzz", 404),
                             ("/r/1/d/55K1234/compare/", 404), ("/r/7/d/55K9999/compare/", 404), ("/r/7/d/55K9999/compare/change/", 404)):
             with self.subTest(url=url):
                 self.assertEqual(self.client.get(url).status_code, status)

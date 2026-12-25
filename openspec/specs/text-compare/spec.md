@@ -98,7 +98,7 @@ The address of the comparison page SHALL carry the two versions, the language an
 - **THEN** the page shows the comparison, the detail of that change, and marks the change as the current one
 
 ### Requirement: Parameters are never ignored
-A parameter name the comparison does not know, or a name given twice, SHALL be refused with "bad request" and an explanation. An unknown version or language, and a change that is not part of the comparison, SHALL answer "not found". An address that names the version of the comparison software SHALL show the selected change only when that version is the running one, and otherwise SHALL say why it is not shown.
+A parameter name the comparison does not know, or a name given twice, SHALL be refused with "bad request" and an explanation. An unknown version or language, and a change that is not part of the comparison, SHALL answer "not found". A row or change SHALL be read only when written in ASCII digits without a sign, a space, a separator or a leading zero; any other spelling names no change and SHALL answer "not found", never the change of the number it resembles. An address that names the version of the comparison software, with or without a selected change, SHALL answer "not found" and say why when that version is not the running one. For a dossier with fewer than two versions, only the address without parameters SHALL be the page that says nothing is compared; with any parameter the answer SHALL be "not found".
 
 #### Scenario: Mistyped parameter
 - **WHEN** the address says `form=bill` instead of `from=bill`
@@ -107,3 +107,15 @@ A parameter name the comparison does not know, or a name given twice, SHALL be r
 #### Scenario: Other engine version
 - **WHEN** an address selects a change and names a comparison software version that is not the running one
 - **THEN** the answer is "not found" and says the change numbering may differ
+
+#### Scenario: Other engine version without a change
+- **WHEN** an address names two versions and a comparison software version that is not the running one, and no row
+- **THEN** the answer is "not found", says which software runs, and shows the comparison with no change selected
+
+#### Scenario: Number spelled another way
+- **WHEN** the address gives `row=0_2`, `row=+2`, `row=02` or a digit of another script
+- **THEN** the answer is "not found" and row 2 is not shown as selected
+
+#### Scenario: Parameters on a dossier with one version
+- **WHEN** an address names versions, a language, a row or an engine for a dossier that has fewer than two versions
+- **THEN** the answer is "not found" with an explanation, and the address without parameters still answers with the page that says nothing is compared

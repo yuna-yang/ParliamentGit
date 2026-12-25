@@ -108,6 +108,31 @@ class ListTests(ImportBase):
         for url in ("/api/v1/dossiers/55K1/documents/", "/api/v1/dossiers/55K1/text-versions/", "/api/v1/dossiers/55K1/roll-calls/"):
             self.assertEqual(c.get(url).status_code, 404, url)
 
+    def test_what_is_not_stored_is_refused_in_json_like_every_other_refusal(self):
+        for url in ("/api/v1/dossiers/55K1/documents/", "/api/v1/dossiers/55K1/text-versions/", "/api/v1/dossiers/55K1/roll-calls/",
+                    "/api/v1/legislatures/54/dossiers/", "/api/v1/legislatures/54/members/", "/api/v1/legislatures/55/dossiers/?page=9"):
+            with self.subTest(url=url):
+                response = self.client.get(url)
+                self.assertEqual((response.status_code, response["Content-Type"]), (404, "application/json"))
+                self.assertTrue(response.json()["error"])
+                self.assertEqual(response["Access-Control-Allow-Origin"], "*")
+        self.assertIn("not been imported", self.client.get("/api/v1/dossiers/55K1/documents/").json()["error"])
+        self.assertIn("54", self.client.get("/api/v1/legislatures/54/members/").json()["error"])
+
+    def test_documents_that_share_body_and_number_have_a_fixed_order(self):
+        """A dossier page can list several Senate documents under one number; the order must not depend on the database."""
+        dossier = Dossier.objects.get(number="9999")
+        first = dossier.documents.order_by("id").first()
+        for code in ("55S0900003", "55S0900001", "55S0900002"):  # stored in another order than the list gives them
+            Document.objects.create(dossier=dossier, code_raw=code, body="S", number="001", snapshot=first.snapshot)
+        data = self.client.get("/api/v1/dossiers/55K9999/documents/").json()
+        self.assertEqual(data["order"], "body (K before S), then document number, then document code, ascending")
+        codes = [d["code"] for d in data["results"]]
+        self.assertEqual([c for c in codes if c.startswith("55S09")], ["55S0900001", "55S0900002", "55S0900003"])
+        entries, _ = follow(self.client, "/api/v1/dossiers/55K9999/documents/?page_size=1")
+        self.assertEqual([d["code"] for d in entries], codes)
+        self.assertEqual(len(set(codes)), len(codes))
+
     def test_index_lists_the_new_endpoints_and_the_old_ones_answer_as_before(self):
         endpoints = self.client.get("/api/v1/").json()["endpoints"]
         for name, address in (("dossiers", "/api/v1/dossiers/"), ("dossier working copy", "/api/v1/dossiers/<code>/"),

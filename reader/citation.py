@@ -196,23 +196,42 @@ def for_paragraph(dossier, document, text, block, site_url: str, release: tuple 
                     sources=(Source.of(text.snapshot),), site_url=site_url, release=release)
 
 
+# How a version's document is named in the reference of a change. A version that is a pointer has no paragraphs of its
+# own: the reference names the document its text is printed in and each document whose sentence says so.
+PRINTED_IN = {
+    "en": ("document {doc}", "text printed in document {doc}", "document {by} states at paragraph {at} that its text is identical to the text in document {to}", "; "),
+    "nl": ("document {doc}", "tekst gedrukt in document {doc}", "document {by} verklaart in alinea {at} dat zijn tekst identiek is aan de tekst in document {to}", "; "),
+    "fr": ("document {doc}", "texte imprimé dans le document {doc}", "le document {by} déclare au paragraphe {at} que son texte est identique au texte du document {to}", " ; "),
+}
+
+
+def printed_in(lang: str, code: str, stated: tuple) -> str:
+    own, elsewhere, statement, joiner = PRINTED_IN[lang]
+    if not stated:
+        return own.format(doc=code)
+    return joiner.join([elsewhere.format(doc=code), *(statement.format(by=by, at=at, to=to) for by, at, to in stated)])
+
+
 def for_change(*, code: str, title: str, left_label: str, right_label: str, left_code: str, right_code: str, left_ref: str, right_ref: str,
                lang: str, engine: str, row: int, change: int, left_key: str, right_key: str, sources: tuple, site_url: str,
-               release: tuple | None, software_found: bool) -> Citation:
+               release: tuple | None, software_found: bool, left_stated: tuple = (), right_stated: tuple = ()) -> Citation:
+    """`left_stated` and `right_stated`: for a version that is a pointer, (document that makes the statement, its
+    paragraph, document it names) for each statement between the version and its text."""
     title = " ".join(title.split())
     templates = {
-        "en": ("{chamber}, dossier {code}, {title}: change between {a} (document {x}) and {b} (document {y}), {language}, at {place}. "
+        "en": ("{chamber}, dossier {code}, {title}: change between {a} ({x}) and {b} ({y}), {language}, at {place}. "
                "Compared word by word by software ({engine}).", "paragraph {ref} of {doc}", " and "),
-        "nl": ("{chamber}, dossier {code}, {title}: wijziging tussen {a} (document {x}) en {b} (document {y}), {language}, bij {place}. "
+        "nl": ("{chamber}, dossier {code}, {title}: wijziging tussen {a} ({x}) en {b} ({y}), {language}, bij {place}. "
                "Woord voor woord vergeleken door software ({engine}).", "alinea {ref} van {doc}", " en "),
-        "fr": ("{chamber}, dossier {code}, {title} : modification entre {a} (document {x}) et {b} (document {y}), {language}, {place}. "
+        "fr": ("{chamber}, dossier {code}, {title} : modification entre {a} ({x}) et {b} ({y}), {language}, {place}. "
                "Comparaison mot à mot faite par un logiciel ({engine}).", "au paragraphe {ref} de {doc}", " et "),
     }
     what = {}
     for lang_code, (sentence, place, joiner) in templates.items():
         places = [place.format(ref=ref, doc=doc) for ref, doc in ((left_ref, left_code), (right_ref, right_code)) if ref]
         what[lang_code] = sentence.format(chamber=CHAMBER[lang_code], code=code, title=quoted(title, lang_code), a=quoted(left_label, lang_code),
-                                          b=quoted(right_label, lang_code), x=left_code, y=right_code,
+                                          b=quoted(right_label, lang_code), x=printed_in(lang_code, left_code, left_stated),
+                                          y=printed_in(lang_code, right_code, right_stated),
                                           language=LANGUAGE_PHRASE[lang_code][lang], place=joiner.join(places), engine=engine)
     return Citation(key=f"parliamentgit-{code}-{left_key}-{right_key}-{lang}-r{row}c{change}", kind="change",
                     title=f"{title}: {left_label} → {right_label}", number=code, language=lang, what=what, sources=sources,

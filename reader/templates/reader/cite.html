@@ -11,6 +11,8 @@
   <blockquote class="src"{% if para.language != "und" %} lang="{{ para.language }}"{% endif %}>{{ para.flow }}</blockquote>
   <p class="note">This text was read by software from the official PDF; the PDF is the authority. The page is the page of the PDF file, which can differ from the number printed on the sheet. The anchor holds for this stored copy of the PDF, identified by its digest.</p>
   {% include "reader/_citation.html" %}
+  {% if frozen %}<p class="small">Release {{ frozen.number }} froze this paragraph as part of its text version “{{ frozen.version }}”. The frozen words are in <a href="{{ frozen.json }}">the data of release {{ frozen.number }}</a> (under <code>text_stages</code>), which never changes.</p>
+  {% else %}<p class="small">No release holds the words of this paragraph. A release freezes the paragraphs of the text versions it compares; for any other paragraph, the digest of the PDF above is what identifies the text cited.</p>{% endif %}
   {% endif %}
 {% endblock %}
 {% block scripts %}<script src="{% static 'reader/cite.js' %}" defer></script>{% endblock %}

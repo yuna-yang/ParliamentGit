@@ -151,6 +151,32 @@ class ParagraphCiteTests(ImportBase):
         self.assertNotIn("Frozen in release", changed)
         self.assertIn("Working copy, which may change", changed)
 
+    def test_release_is_named_only_for_a_paragraph_it_froze(self):
+        """A release holds the words of the paragraphs inside its text versions, and of no other paragraph."""
+        ReviewItem.objects.filter(status="open").update(status="dismissed", note="generated test document")
+        publish(self.case)
+        # Document 003 is recorded in the release (its PDF digest), but none of its paragraphs is part of a frozen version.
+        outside = text_of(self.client.get("/d/55K9999/doc/003/cite/?block=p1-2"))
+        self.assertNotIn("Frozen in release", outside)
+        self.assertIn("Working copy, which may change; no release holds this.", outside)
+        self.assertNotIn('"archive_location": "http://testserver/r/1/', outside)
+        inside = self.client.get("/d/55K9999/doc/001/cite/?block=p1-2")
+        self.assertIn("Frozen in release 1: http://testserver/r/1/d/55K9999/.", text_of(inside))
+        # The page says where in the release the paragraph is, so a reader can find it there.
+        self.assertIn("Release 1 froze this paragraph as part of its text version “Bill as introduced”", text_of(inside))
+        self.assertIn('<a href="/api/v1/releases/1/">', inside.content.decode())
+
+    def test_release_is_not_named_when_the_paragraph_reads_differently_now(self):
+        """The same PDF read again into other blocks: the anchor then names other words than the release froze."""
+        ReviewItem.objects.filter(status="open").update(status="dismissed", note="generated test document")
+        publish(self.case)
+        block = TextBlock.objects.get(doc_text__document__number="001", anchor="p1-2")
+        TextBlock.objects.filter(pk=block.pk).update(text=block.text + " en nog iets")
+        text = text_of(self.client.get("/d/55K9999/doc/001/cite/?block=p1-2"))
+        self.assertNotIn("Frozen in release", text)
+        self.assertIn("Working copy, which may change; no release holds this.", text)
+        self.assertIn("Frozen in release 1", text_of(self.client.get("/d/55K9999/doc/001/cite/?block=p1-4")))  # an untouched paragraph
+
     def test_what_is_not_held_is_not_cited(self):
         for url, status in (("/d/55K9999/doc/001/cite/?block=p9-9", 404), ("/d/55K9999/doc/042/cite/?block=p1-1", 404),
                             ("/d/55K1/doc/001/cite/?block=p1-1", 404), ("/d/55K9999/doc/001/cite/", 400),
@@ -185,6 +211,35 @@ class ParagraphCiteTests(ImportBase):
         self.assertIn("Cite this change", text_of(fragment))
 
 
+    def test_change_reference_cites_the_document_that_states_two_texts_are_the_same(self):
+        """The plenary version is the committee's text by a sentence of document 003: that document is a source too."""
+        response = self.client.get("/d/55K9999/compare/change/?from=bill&to=plenary&lang=nl&row=0&change=1")
+        self.assertEqual(response.status_code, 200)
+        text = text_of(response)
+        stating = TextStage.objects.get(key="plenary").document.text.snapshot
+        self.assertIn("and “Text adopted in plenary” (text printed in document 55K9999002; document 55K9999003 states at paragraph p1-2 that its "
+                      "text is identical to the text in document 55K9999002), in Dutch", text)
+        self.assertIn("en “Text adopted in plenary” (tekst gedrukt in document 55K9999002; document 55K9999003 verklaart in alinea p1-2 dat zijn "
+                      "tekst identiek is aan de tekst in document 55K9999002), in het Nederlands", text)
+        self.assertIn("et « Text adopted in plenary » (texte imprimé dans le document 55K9999002 ; le document 55K9999003 déclare au paragraphe p1-2 "
+                      "que son texte est identique au texte du document 55K9999002), en néerlandais", text)
+        for number in ("001", "002", "003"):
+            self.assertIn(f"Official source: https://www.dekamer.be/FLWB/PDF/55/9999/55K9999{number}.pdf", text)
+        self.assertIn(f"SHA-256 {stating.sha256[:12]}…", text)
+        self.assertIn(f"55K9999003 <code>{stating.sha256}</code>", response.content.decode())
+        # A version with its own text is named as before.
+        self.assertIn("change between “Bill as introduced” (document 55K9999001) and", text)
+
+    def test_frozen_change_reference_cites_the_stating_document_too(self):
+        ReviewItem.objects.filter(status="open").update(status="dismissed", note="generated test document")
+        publish(self.case)
+        text = text_of(self.client.get("/r/1/d/55K9999/compare/change/?from=bill&to=plenary&lang=nl&row=0&change=1"))
+        self.assertIn("document 55K9999003 states at paragraph p1-2 that its text is identical to the text in document 55K9999002", text)
+        for number in ("001", "002", "003"):
+            self.assertIn(f"Official source: https://www.dekamer.be/FLWB/PDF/55/9999/55K9999{number}.pdf", text)
+        self.assertIn("Frozen in release 1: http://testserver/r/1/d/55K9999/compare/?from=bill&to=plenary&lang=nl&row=0&change=1&engine=", text)
+
+
 class VoteCiteTests(ImportBase):
     def setUp(self):
         super().setUp()
@@ -208,3 +263,40 @@ class VoteCiteTests(ImportBase):
         self.assertEqual(response.content.decode().count("<summary>Cite this vote</summary>"), 3)  # two roll calls, one of them applied twice
         self.assertNotIn("<script>", response.content.decode())
         self.assertIn('src="/static/reader/cite.js"', response.content.decode())
+
+    def rewrite(self, payload):
+        from django.db import connection
+
+        with connection.cursor() as cur:  # around the model on purpose: a release cannot be changed through it
+            cur.execute("UPDATE releases_release SET payload = %s WHERE number = 1", [json.dumps(payload)])
+
+    def test_release_is_named_only_while_it_holds_the_same_report_and_names(self):
+        from releases.models import Release
+
+        case = votes_case()
+        import_case(case.manifest(), offline=True)
+        self.assertIn("Working copy, which may change; no release holds this.", text_of(self.client.get("/d/55K9999/votes/")))
+        ReviewItem.objects.filter(status="open").update(status="dismissed", note="generated test document")
+        publish(case)
+        frozen = text_of(self.client.get("/d/55K9999/votes/"))
+        self.assertIn("Frozen in release 1: http://testserver/r/1/d/55K9999/.", frozen)
+        self.assertNotIn("Working copy", frozen)
+        payload = Release.objects.get().payload
+        # The report was stored again with other bytes: the digest the reference prints is not the one the release froze.
+        other_report = json.loads(json.dumps(payload))
+        other_report["sittings"][0]["source"]["sha256"] = "0" * 64
+        self.rewrite(other_report)
+        changed = text_of(self.client.get("/d/55K9999/votes/"))
+        self.assertNotIn("Frozen in release", changed)
+        self.assertIn("Working copy, which may change; no release holds this.", changed)
+        # Same counts, another name under "no" for vote 1: only the other roll call is still the one the release froze.
+        other_names = json.loads(json.dumps(payload))
+        names = other_names["sittings"][0]["roll_calls"][0]["names"]["no"]
+        names[names.index("Tester Cor")] = "Tester Dirk"
+        self.rewrite(other_names)
+        page = text_of(self.client.get("/d/55K9999/votes/"))
+        vote_1, vote_2 = (re.search(rf"@misc\{{parliamentgit-55K-plen-77-vote-{n},.*?\n\}}", page, re.S).group(0) for n in (1, 2))
+        self.assertIn("Working copy, which may change; no release holds this.", vote_1)
+        self.assertIn("Frozen in release 1", vote_2)
+        self.rewrite(payload)
+        self.assertNotIn("Working copy", text_of(self.client.get("/d/55K9999/votes/")))

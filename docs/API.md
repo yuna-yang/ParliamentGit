@@ -30,13 +30,17 @@ Each list has one fixed order, stated in the answer. Parameters: `page` (from 1,
 | `next`, `previous` | Full address of the neighbouring page, or `null` |
 | `results` | The entries of this page |
 
-Refused, with `{"error": "…"}`:
+Refused, always as JSON of the form `{"error": "…"}`:
 
 - 400 for a parameter that is unknown, given twice, not a whole number from 1, or a `page_size` above 200. Nothing is
   silently capped. Real answer to `?page_size=500`:
   `{"error": "page_size is at most 200; got 500. Ask for more entries by following 'next'."}`
-- 404 for a page past the end, an unknown dossier, or a legislature of which nothing is stored. Real answer to
-  `?page=9999`: `{"error": "This list has 40 pages of 50; page 9999 does not exist."}`
+- 404 for a page past the end, an unknown dossier, or a legislature of which nothing is stored. Real answers:
+  to `?page=9999`, `{"error": "This list has 40 pages of 50; page 9999 does not exist."}`; to
+  `/api/v1/dossiers/56K9999/documents/`, `{"error": "This dossier has not been imported."}`; to
+  `/api/v1/legislatures/99/dossiers/`, `{"error": "No dossier of legislature 99 is stored."}`
+
+(The addresses that existed before answer an unknown dossier or release with a plain "not found" page, as they always did.)
 
 An entry has the same fields, made by the same code, as the matching part of `/api/v1/dossiers/<code>/`, plus the
 source it was read from where the whole-dossier answer keeps that elsewhere.
@@ -99,7 +103,8 @@ with the time it was taken. `sha256` is the digest of the bytes as received.
 
 ### Documents of a dossier: `/api/v1/dossiers/<code>/documents/`
 
-Order: Chamber documents before the Senate documents the page lists, then document number. `listed_in` is the dossier
+Order: Chamber documents before the Senate documents the page lists, then document number, then the printed code
+(a dossier page can list several Senate documents under one number: 56K568 lists eleven numbered 001). `listed_in` is the dossier
 page that states the type, dates and authors; `text.source` is the PDF the stored text was read from (`text` is
 `null` when no text is stored). `GET /api/v1/dossiers/55K3719/documents/?page_size=1`, the entry in `results`:
 
@@ -275,10 +280,13 @@ the columns.
 - A text cell that starts with `=`, `+`, `-`, `@`, a tab or a carriage return is written with a leading apostrophe,
   so that a spreadsheet does not run it as a formula. Legal text often starts a list item with a dash: strip the
   apostrophe when reading with a program, or take the text from the JSON, which gives it untouched.
-- A file takes no parameter except `dossier` on the paragraphs file; anything else is refused with 400. The
-  paragraphs of the whole collection are not offered as one file (1,164,686 rows and 411 MB on 2026-12-25, more
-  than a web worker may spend on one answer).
-- The files are produced when asked for and are not paged: they are streamed row by row.
+- A file takes no parameter except `dossier` on the paragraphs file; anything else is refused with 400, and so is a
+  `dossier` value that is not exactly a dossier code. The paragraphs of the whole collection are not offered as one
+  file (1,164,686 rows and 411 MB on 2026-12-25).
+- The files are produced when asked for and are not paged: they are streamed row by row, without a length in the
+  answer's headers. A transfer that breaks off is reported as failed by the program that fetches it (the answer is
+  sent in chunks and the closing chunk is then missing); a file is complete only when the transfer ended normally.
+  The number of rows of each whole-table file is shown on `/downloads/`.
 
 Real first lines of `/downloads/ballots.csv`:
 
@@ -307,15 +315,35 @@ dossier,key,position,label,document,from_anchor,to_anchor,same_as,evidence_ancho
 - `from`, `to` and `lang` may be left out (the first and last version, Dutch). A parameter that is unknown or given
   twice is refused with 400; an unknown version or language, or a row or change that is not part of the comparison,
   answers 404. Nothing falls back silently to another view.
-- `row` and `change` number the changes as the comparison software counts them. `engine` names the version of that
-  software the numbers belong to (now `diff-0.1`); when the site runs another version, the address answers 404 and
-  says so, because the numbers may point elsewhere.
+- `row` and `change` number the changes as the comparison software counts them, written as the site writes them:
+  digits only, from 0, no sign, space, separator or leading zero. Any other spelling (`+2`, `0_2`, `02`, digits of
+  another script) names no change and answers 404; it is never read as the number it resembles.
+- `engine` names the version of the comparison software the numbers belong to (now `diff-0.1`). When the site runs
+  another version, the address answers 404 and says so, with or without a selected change, because the numbers may
+  point elsewhere.
+- A dossier with fewer than two versions has no comparison: its plain address `/d/<code>/compare/` is a page that
+  says so (200), and the same address with any parameter answers 404.
 - The address under a release is permanent for the texts: a release never changes. The marking of the differences
   is made by the comparison software running at that moment, and the page says so.
 - The working comparison shows the address under the release only when the dossier's latest release holds exactly
-  the two texts being compared.
+  the two texts being compared, read from the same stored copies of the PDFs (the same digests), including the
+  document whose sentence says that a version's text is identical to another's.
 
 References (plain text in English, Dutch and French, BibTeX, CSL-JSON) are built by the server from stored facts
 only: document number, title as printed, page and paragraph, language, the official address, when the stored copy
 was taken and its SHA-256 digest, this site's address, and the release when it holds the cited fact. A change
 between versions that software found says that they were found by software and not checked by an editor.
+
+When a reference names a release:
+
+- A paragraph: only when the release froze that paragraph, with the same anchor and the same words, inside one of
+  its text versions, read from the PDF with the same digest. A release freezes the paragraphs of the versions it
+  compares and no others (not a memorandum, not a report); for those the reference says "working copy" and the
+  digest of the PDF identifies the text. The cite page says in which frozen version the paragraph is.
+- A vote: only when the release froze that roll call with the same counts and the same names under each choice,
+  read from the report with the same digest.
+- A change: only when the release froze exactly the paragraphs compared, from the same copies of the PDFs.
+
+A version can be a pointer: its document states that its text is identical to the text printed in another document.
+The reference of a change then names the document the text is printed in and the document that makes the statement,
+with the paragraph of that statement, and lists the official address and digest of both.

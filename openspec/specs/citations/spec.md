@@ -28,15 +28,38 @@ Each reference SHALL be offered as plain text in English, Dutch and French and a
 - **THEN** the CSL-JSON parses as JSON and holds the official URL, the retrieval date and the full digest, and the BibTeX entry has the same URL and date
 
 ### Requirement: A release is named only when it holds the fact
-A reference SHALL name a release and give its address only when the latest release of the dossier holds the same fact (the document's text with the same PDF digest, the roll call with the same counts, or the same paragraphs of both compared versions). Otherwise it SHALL say that the address is a working copy that may change.
+A reference SHALL name a release and give its address only when the latest release of the dossier holds the same fact, read from the same stored copy. For a paragraph: the release froze that paragraph, with the same anchor and the same words, inside one of its text versions, from the PDF with the same digest. For a roll call: the release froze the same counts and the same names under each choice, from the report with the same digest. For a change: the release froze exactly the paragraphs of both compared versions, from the same copies of every PDF the reference cites. Otherwise the reference SHALL say that the address is a working copy that may change.
 
 #### Scenario: No release
 - **WHEN** the dossier has no release
 - **THEN** every form says the address is a working copy and names no release
 
 #### Scenario: Release holds the vote
-- **WHEN** a release of the dossier holds the roll call with the same counts
+- **WHEN** a release of the dossier holds the roll call with the same counts and names, read from the report with the same digest
 - **THEN** the reference names that release and gives its permanent address
+
+#### Scenario: Paragraph outside the frozen versions
+- **WHEN** a paragraph is cited that is in none of the release's text versions, although the release recorded the digest of its PDF
+- **THEN** the reference names no release and says the address is a working copy
+
+#### Scenario: Paragraph inside a frozen version
+- **WHEN** a paragraph is cited that a text version of the latest release holds with the same anchor and words
+- **THEN** the reference names the release, and the cite page names that version and links to the data of the release
+
+#### Scenario: Anchor names other words now
+- **WHEN** the stored text was read again and the anchor of a frozen paragraph now carries other words
+- **THEN** the reference names no release
+
+#### Scenario: Report stored again
+- **WHEN** the report of the sitting is stored with another digest than the release froze, or a name under a choice differs, and the counts are the same
+- **THEN** the reference of the vote names no release
+
+### Requirement: The document that states two texts are the same is cited
+When a compared version is a pointer (its document states that its text is identical to the text printed in another document), the reference of a change SHALL name the document the text is printed in and each document that makes such a statement with the paragraph of the statement, and SHALL list the official URL, retrieval date and digest of each of them, on the working pages and under a release alike.
+
+#### Scenario: Plenary text identical to the committee's
+- **WHEN** a change between the bill and the plenary version is cited and document 005 states that its text is identical to the text in document 004
+- **THEN** the sentence says the text is printed in document 004 and that document 005 states so at its paragraph, and the sources list documents 001, 004 and 005
 
 ### Requirement: Software-found versions are cited as such
 The reference of a change between versions found by software SHALL say, in every form, that the versions were found by software and not checked by an editor.

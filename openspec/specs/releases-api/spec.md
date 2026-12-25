@@ -67,7 +67,7 @@ Each text version in the working copy and in a release SHALL state its origin (d
 - **THEN** each of its text versions has origin "detected" and names the finder
 
 ### Requirement: Comparison pinned to a release
-For a release that holds two or more text versions, the system SHALL serve a comparison and the detail of one change at an address under the release, with the same parameters as the working comparison, computed only from the texts frozen in the release. The page SHALL say that the texts are frozen and the marking is made by the running comparison software. The working comparison SHALL show that address when the latest release of the dossier holds exactly the texts compared, and SHALL NOT show it otherwise.
+For a release that holds two or more text versions, the system SHALL serve a comparison and the detail of one change at an address under the release, with the same parameters as the working comparison, computed only from the texts frozen in the release. The page SHALL say that the texts are frozen and the marking is made by the running comparison software. The working comparison SHALL show that address when the latest release of the dossier holds exactly the texts compared, read from the same stored copies of the PDFs, including each document whose statement makes a text the text of a compared version, and SHALL NOT show it otherwise.
 
 #### Scenario: Working copy changed afterwards
 - **WHEN** the text of a version is changed after release 1 was published
@@ -77,8 +77,12 @@ For a release that holds two or more text versions, the system SHALL serve a com
 - **WHEN** a release holds fewer than two text versions
 - **THEN** its comparison address answers "not found" with an explanation
 
+#### Scenario: Another copy of a PDF stored since
+- **WHEN** the paragraphs compared equal the frozen ones but a PDF they were read from is now stored with another digest than the release recorded
+- **THEN** the working comparison does not offer the release as its permanent link
+
 ### Requirement: Paged lists
-The JSON interface SHALL serve, by GET only, lists of the dossiers of a legislature, the documents of a dossier, the text versions of a dossier, the roll calls of a dossier with their ballots, and the members of a legislature as printed on author lines. Each list SHALL have a fixed order, take `page` and `page_size` (default 50, at most 200), and return the total count, the page, and the addresses of the next and previous page. A malformed, unknown, repeated or too large parameter SHALL be refused with "bad request"; a page past the end SHALL answer "not found". The existing endpoints SHALL keep their output.
+The JSON interface SHALL serve, by GET only, lists of the dossiers of a legislature, the documents of a dossier, the text versions of a dossier, the roll calls of a dossier with their ballots, and the members of a legislature as printed on author lines. Each list SHALL have a fixed order that leaves no two entries equal (documents by body, number and printed code), take `page` and `page_size` (default 50, at most 200), and return the total count, the page, and the addresses of the next and previous page. A malformed, unknown, repeated or too large parameter SHALL be refused with "bad request"; a page past the end, an unknown dossier and a legislature of which nothing is stored SHALL answer "not found". Every refusal of a list SHALL be JSON with an `error`. The existing endpoints SHALL keep their output.
 
 #### Scenario: Following next
 - **WHEN** a client reads a list with `page_size=2` and follows `next` until it is null
@@ -87,3 +91,11 @@ The JSON interface SHALL serve, by GET only, lists of the dossiers of a legislat
 #### Scenario: Too large a page
 - **WHEN** a client asks for `page_size=100000`
 - **THEN** the answer is "bad request" and names the largest page size
+
+#### Scenario: Unknown dossier or legislature
+- **WHEN** a client asks for a list of a dossier that is not stored, or of a legislature of which nothing is stored
+- **THEN** the answer is "not found" as JSON with an `error`, not an HTML page
+
+#### Scenario: Several documents under one number
+- **WHEN** a dossier lists several Senate documents with the same number and a client pages through its documents
+- **THEN** they come in the order of their printed codes, each exactly once

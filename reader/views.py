@@ -12,11 +12,13 @@ from django.views.decorators.http import require_GET
 from sources.hosts import is_safe_link
 from sources.models import Dossier, ImportRun
 
-_CODE = re.compile(r"^(\d{1,3})([A-Z])(\d{1,5})$")
+# A dossier code as this site writes it. ASCII only and matched whole: "$" would also match before a line end, and
+# \d alone also matches the digits of other scripts, which int() reads as the same number.
+_CODE = re.compile(r"(\d{1,3})([A-Z])(\d{1,5})", re.ASCII)
 
 
 def get_dossier(code: str) -> Dossier:
-    m = _CODE.match(code)
+    m = _CODE.fullmatch(code)
     if not m:
         raise Http404("Unknown dossier")
     try:
@@ -188,7 +190,7 @@ def release_holding(code: str, holds) -> tuple | None:
 def document_cite(request, code: str, number: str):
     """The reference of one paragraph of a stored document text, in every form, as a page of its own."""
     from django.urls import reverse
-    from releases.frozen import holds_document_text
+    from releases.frozen import latest_release, version_holding_paragraph
 
     from .citation import for_paragraph, formats
 
@@ -205,11 +207,17 @@ def document_cite(request, code: str, number: str):
     if block is None:
         raise Http404("The stored text of this document has no such paragraph, so there is nothing to cite.")
     shown = reverse("document", args=[dossier.code, doc.number]) + f"#{block.anchor}"
-    release = release_holding(dossier.code, lambda r: holds_document_text(r, doc.number, doc.body, text.snapshot.sha256))
+    # A release holds the words of a paragraph only inside one of its text versions; that it recorded the PDF is not enough.
+    release = latest_release(dossier.code)
+    version = version_holding_paragraph(release, doc.number, doc.body, text.snapshot.sha256, block.anchor, block.flow) if release else None
+    frozen = None
+    if version is not None:
+        frozen = {"number": release.number, "version": version, "page": reverse("release", args=[release.number, release.dossier_code]),
+                  "json": reverse("api-release", args=[release.number])}
     citation = for_paragraph(dossier, doc, text, block, request.build_absolute_uri(shown),
-                             (release[0], request.build_absolute_uri(release[1])) if release else None)
+                             (frozen["number"], request.build_absolute_uri(frozen["page"])) if frozen else None)
     return render(request, "reader/cite.html", {
-        "dossier": dossier, "doc": doc, "para": block, "shown": shown, "language": LANGUAGE_NAMES[block.language],
+        "dossier": dossier, "doc": doc, "para": block, "shown": shown, "language": LANGUAGE_NAMES[block.language], "frozen": frozen,
         "cite": {"formats": formats(citation), "sources": citation.sources},
     })
 
@@ -321,7 +329,7 @@ def votes(request, code: str):
             continue
         roll, sitting = card["roll"], card["sitting"]
         shown = reverse("votes", args=[dossier.code]) + f"#s{sitting.number}-p{card['d'].index}"
-        release = release_holding(dossier.code, lambda r: holds_roll_call(r, sitting.number, roll))
+        release = release_holding(dossier.code, lambda r: holds_roll_call(r, roll))
         citation = for_vote(dossier, roll, request.build_absolute_uri(shown), (release[0], request.build_absolute_uri(release[1])) if release else None)
         card["cite"] = {"formats": formats(citation), "sources": citation.sources, "summary": "Cite this vote"}
     return render(request, "reader/votes.html", {
@@ -360,6 +368,33 @@ def plenary_record(request, code: str, number: str):
 
 
 COMPARE_PARAMS = ("from", "to", "lang", "row", "change", "engine")
+
+
+def position(value: str) -> int | None:
+    """A row or change number exactly as this site writes it: ASCII digits, no sign, space, separator or leading
+    zero. None for anything else: int() alone also reads "+2", " 2", "0_2" and the digits of other scripts, and would
+    show the change of another address."""
+    if value.isascii() and value.isdigit() and len(value) <= 9 and (value == "0" or value[0] != "0"):
+        return int(value)
+    return None
+
+
+def statements(stage) -> list:
+    """The pointers between a version and the version whose paragraphs are its text, nearest first. Each is one
+    document's own sentence that its text is identical to another's. Empty for a version with its own text."""
+    out, seen = [], set()
+    while stage.same_as is not None and stage.key not in seen:
+        seen.add(stage.key)
+        out.append(stage)
+        stage = stage.same_as
+    return out
+
+
+def cited_documents(left, right) -> list:
+    """Every document a comparison of two versions rests on: the two whose paragraphs are compared, then each document
+    whose statement makes those paragraphs the text of a version."""
+    documents = [left.source().document, right.source().document] + [p.document for side in (left, right) for p in statements(side)]
+    return list({d.code_raw: d for d in documents}.values())
 
 
 def compare_context(dossier, params: dict, *, stages=None, urls: dict | None = None) -> dict:
@@ -404,11 +439,13 @@ def compare_context(dossier, params: dict, *, stages=None, urls: dict | None = N
     ctx.update(result=result, pointers=pointers, lang_name=LANGUAGE_NAMES[lang], q=f"from={left.key}&to={right.key}&lang={lang}",
                left_doc=left.source().document, right_doc=right.source().document)
     if not frozen:
-        # The permanent form of this view exists only when the latest release froze exactly the paragraphs compared here.
-        from releases.frozen import holds_paragraphs
+        # The permanent form of this view exists only when the latest release froze exactly the paragraphs compared
+        # here, read from the same copies of the PDFs: a reference prints the digests of the copies stored now.
+        from releases.frozen import holds_paragraphs, holds_pdf
 
         release = release_holding(dossier.code, lambda r: holds_paragraphs(r, left.key, lang, left_paragraphs)
-                                  and holds_paragraphs(r, right.key, lang, right_paragraphs))
+                                  and holds_paragraphs(r, right.key, lang, right_paragraphs)
+                                  and all(holds_pdf(r, d.number, d.body, d.text.snapshot.sha256) for d in cited_documents(left, right)))
         if release:
             ctx["pinned"] = {"number": release[0], "compare": reverse("release-compare", args=[release[0], dossier.code]),
                              "change": reverse("release-change", args=[release[0], dossier.code])}
@@ -447,13 +484,18 @@ def compare_response(request, dossier, *, page: str = "reader/compare.html", pin
             ctx = with_change_citation(request, change_context(dossier, params, **frozen, **({k: pin[k] for k in ("sources", "release_number")} if pin else {})))
         else:
             ctx = compare_context(dossier, params, **frozen)
+            if not ctx["error"] and params.get("engine", ctx["engine"]) != ctx["engine"]:
+                ctx["change_error"] = (f"This address names comparison software {params['engine'][:40]}; this site now runs {ctx['engine']}. "
+                                       "The comparison shown is made by the running software, and no change is selected.")
         ctx["selected"] = selected
         if selected and ctx["error"] and ctx.get("result") is not None:
             # The comparison itself is fine; only the change named is not part of it. Show both, and answer "not found".
-            ctx["change_error"], ctx["error"], status = ctx["error"], "", 404
-        else:
-            # A dossier without two versions is a page that says so; a release without them has no comparison to address.
-            status = 404 if ctx["error"] and (len(ctx["stages"]) >= 2 or pin) else 200
+            ctx["change_error"], ctx["error"] = ctx["error"], ""
+        if ctx["error"] and len(ctx["stages"]) < 2 and params and not pin:
+            ctx["error"] += " The address asks for particular versions, a language or a change, and this dossier has no comparison to show them in."
+        # Only the plain address of a dossier without two versions is a page that says so (200). Anything an address
+        # names and the site cannot show is "not found"; a release without two versions has no comparison to address.
+        status = 404 if ctx.get("change_error") or (ctx["error"] and (len(ctx["stages"]) >= 2 or pin or params)) else 200
     ctx["hx"] = hx
     ctx.update(pin["extra"] if pin else {})
     # HTMX does not show the body of an error answer, so a fragment always goes out as 200 and carries the explanation.
@@ -557,15 +599,13 @@ def change_context(dossier, params: dict, *, stages=None, urls: dict | None = No
         ctx["error"] = (f"This address selects a change as numbered by comparison software {params['engine'][:40]}; this site now runs "
                         f"{ctx['engine']}, which may number the changes differently. Pick the change again in the comparison.")
         return ctx
-    try:
-        index = int(params.get("row", ""))
-        if index < 0:
-            raise IndexError(index)  # a negative number would silently count from the end
+    # A row or change that is not a number as this site writes it names no change: "not found", as the change
+    # detail has answered since it exists (change-detail specification), never the change of another spelling.
+    index, change_index = position(params.get("row", "")), position(params.get("change", "0"))
+    row = change = None
+    if index is not None and change_index is not None and index < len(ctx["result"].rows):
         row = ctx["result"].rows[index]
-        change_index = int(params.get("change", "0"))
         change = row.change(change_index)
-    except (ValueError, IndexError):
-        row = change = None
     if row is None or change is None or row.kind == "equal":
         ctx["error"] = "That change is not part of this comparison. The versions may have been imported again; pick the change on the comparison page."
         return ctx
@@ -594,11 +634,15 @@ def change_context(dossier, params: dict, *, stages=None, urls: dict | None = No
     ctx["restore"] = f"{ctx['urls']['compare']}?{here}"
     left_doc, right_doc = ctx["left_doc"], ctx["right_doc"]
     sources = sources or (lambda document: Source.of(document.text.snapshot, document.code_raw))
+
+    def stated(stage) -> tuple:  # (document that makes the statement, its paragraph, document it names), one per pointer
+        return tuple((p.document.code_raw, p.evidence_anchor, p.same_as.document.code_raw) for p in statements(stage))
+
     ctx["cite_values"] = dict(
         code=dossier.code, title=dossier.title, left_label=ctx["left"].label, right_label=ctx["right"].label, left_code=left_doc.code_raw,
         right_code=right_doc.code_raw, left_ref=row.left_ref, right_ref=row.right_ref, lang=lang, engine=ctx["engine"], row=index,
-        change=change_index, left_key=ctx["left"].key, right_key=ctx["right"].key,
-        sources=tuple(dict.fromkeys(sources(d) for d in (left_doc, right_doc))), software_found=ctx["detected"],
+        change=change_index, left_key=ctx["left"].key, right_key=ctx["right"].key, left_stated=stated(ctx["left"]), right_stated=stated(ctx["right"]),
+        sources=tuple(sources(d) for d in cited_documents(ctx["left"], ctx["right"])), software_found=ctx["detected"],
         site_path=f"{pinned['compare']}?{here}" if pinned else ctx["restore"],
         release=(pinned["number"], f"{pinned['compare']}?{here}") if pinned else (release_number, ctx["restore"]) if frozen else None,
     )

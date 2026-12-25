@@ -1,11 +1,13 @@
 """The downloads page and its CSV files.
 
 A file is streamed from the database when it is asked for: the public site has no write path and no directory a
-command could fill, and a stream is always current. The limit is the time a web worker may spend on one answer, so
-the paragraphs are offered per dossier (see the design record of add-citations-and-data).
+command could fill, and a stream is always current. A download holds one thread of a web worker until the reader
+has the whole file, however slow the line, so the web process must run threaded workers (see the Dockerfile and
+docs/DEPLOYMENT.md, "Data for reuse"): a worker that answers one request at a time is stopped by gunicorn when one
+answer takes longer than its time limit to send, and the reader is left with part of a file.
 
-shortcut: streamed per request, which holds a web worker for the length of the download (30 seconds at most);
-when a file takes more than a few seconds to produce, write the files with a command and serve those instead.
+shortcut: streamed per request, so the paragraphs are offered per dossier (the whole collection is 411 MB); when
+downloads keep the threads busy, write the files with a command and let the static file server send them instead.
 """
 from __future__ import annotations
 
@@ -46,10 +48,11 @@ def download_csv(request, name: str):
         params = read_query(request.GET, ("dossier",) if table.per_dossier else ())
         if table.per_dossier:
             code = params.get("dossier", "")
-            if not _CODE.match(code):
+            if not _CODE.fullmatch(code):
                 raise BadQuery(f"This file is made for one dossier at a time: add ?dossier= and its code, for example "
                                f"/downloads/{table.name}.csv?dossier=56K129.")
-            scope, suffix = {"dossier": get_dossier(code)}, f"-{code}"
+            dossier = get_dossier(code)
+            scope, suffix = {"dossier": dossier}, f"-{dossier.code}"  # the file is named by the stored code, never by the address
     except BadQuery as exc:
         return _refused(str(exc))
     response = StreamingHttpResponse(csv_lines(table, **scope), content_type="text/csv; charset=utf-8")

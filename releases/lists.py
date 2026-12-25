@@ -3,9 +3,11 @@
 Every list has one fixed order and takes `page` and `page_size`. The entries are made by the same functions as the
 dossier export (releases.export), so a field means the same thing in a list and in a dossier's own answer.
 A parameter that is unknown, repeated, malformed or larger than allowed is refused: nothing is silently capped.
+Every refusal a list makes itself is JSON with an "error": a client reads one kind of answer.
 """
 from __future__ import annotations
 
+from functools import wraps
 from urllib.parse import urlencode
 
 from django.db.models import IntegerField
@@ -31,6 +33,18 @@ def _answer(data: dict, status: int = 200) -> JsonResponse:
     response["Access-Control-Allow-Origin"] = "*"  # public, read-only, no credentials
     response["Cache-Control"] = "no-cache"  # a working copy: the current state, which may change
     return response
+
+
+def json_not_found(view):
+    """A list of a dossier or legislature that is not stored answers 404 as JSON, like a page past the end."""
+    @wraps(view)
+    def wrapped(request, *args, **kwargs):
+        try:
+            return view(request, *args, **kwargs)
+        except Http404 as exc:
+            return _answer({"error": str(exc)}, 404)
+
+    return wrapped
 
 
 def _whole_number(params: dict, name: str, default: int, largest: int | None = None) -> int:
@@ -77,11 +91,12 @@ def _links(code: str) -> dict:
 
 
 @require_GET
+@json_not_found
 def legislature_dossiers(request, legislature: str):
     rows = (Dossier.objects.filter(legislature=int(legislature)).select_related("latest_snapshot", "last_run")
             .annotate(n=Cast("number", IntegerField())).order_by("chamber", "n", "id"))
     if not rows.exists():
-        raise Http404("No dossier of that legislature is stored.")
+        raise Http404(f"No dossier of legislature {int(legislature)} is stored.")
 
     def releases(dossiers) -> dict:
         latest: dict = {}
@@ -94,14 +109,20 @@ def legislature_dossiers(request, legislature: str):
 
 
 @require_GET
+@json_not_found
 def dossier_documents(request, code: str):
     dossier = get_dossier(code)
-    # The page that lists a document is the source of its type, dates and authors; the PDF is the source of its text.
-    return paged(request, documents_of(dossier).select_related("snapshot"), lambda doc: {**document_entry(doc), "listed_in": _source(doc.snapshot)},
-                 "body (K before S), then document number, ascending")
+    # A dossier page can list several Senate documents under one number, so body and number do not order the list
+    # fully; the printed code, unique within a dossier, does. Without it a database may return equal rows in another
+    # order for the next page. The page that lists a document is the source of its type, dates and authors; the PDF
+    # is the source of its text.
+    rows = documents_of(dossier).select_related("snapshot").order_by("body", "number", "code_raw")
+    return paged(request, rows, lambda doc: {**document_entry(doc), "listed_in": _source(doc.snapshot)},
+                 "body (K before S), then document number, then document code, ascending")
 
 
 @require_GET
+@json_not_found
 def dossier_text_versions(request, code: str):
     dossier = get_dossier(code)
     rows = dossier.text_stages.select_related("document", "same_as").order_by("order", "id")
@@ -110,6 +131,7 @@ def dossier_text_versions(request, code: str):
 
 
 @require_GET
+@json_not_found
 def dossier_roll_calls(request, code: str):
     dossier = get_dossier(code)
     rows = (RollCall.objects.filter(pk__in=dossier.decisions.filter(roll_call__isnull=False).values("roll_call_id"))
@@ -124,13 +146,14 @@ def dossier_roll_calls(request, code: str):
 
 
 @require_GET
+@json_not_found
 def legislature_members(request, legislature: str):
     """Members as the dossier pages of a legislature print them on author lines, by the Chamber's own key. No figure
     about a person is given: the documents a member signed are on the member's page and in each dossier's documents."""
     lines = signed().filter(document__dossier__legislature=int(legislature))
     members = sorted(summaries(lines), key=lambda m: m["key"])
     if not members and not Dossier.objects.filter(legislature=int(legislature)).exists():
-        raise Http404("No dossier of that legislature is stored.")
+        raise Http404(f"No dossier of legislature {int(legislature)} is stored.")
     return paged(request, members, lambda m: {
         "key": m["key"], "name": m["name"], "other_names": m["other_names"], "parties_printed": m["parties"], "page": f"/m/{m['key']}/",
         "chamber_profile": PROFILE_URL.format(key=m["key"]),

@@ -8,6 +8,7 @@ from __future__ import annotations
 
 from types import SimpleNamespace
 
+from .export import roll_call_entry
 from .models import Release
 
 
@@ -15,8 +16,9 @@ def latest_release(code: str) -> Release | None:
     return Release.objects.filter(dossier_code=code).first()  # ordered newest first
 
 
-def holds_document_text(release: Release, number: str, body: str, sha256: str) -> bool:
-    """True when the release recorded the text of that document read from the PDF with that digest."""
+def holds_pdf(release: Release, number: str, body: str, sha256: str) -> bool:
+    """True when the release recorded that document with a text read from the PDF with that digest. This alone does
+    not mean the release holds the words: a release freezes paragraphs only inside its text versions."""
     try:
         return any(d["number"] == number and d["body"] == body and d["text"] is not None and d["text"]["source"]["sha256"] == sha256
                    for d in release.payload["documents"])
@@ -24,11 +26,30 @@ def holds_document_text(release: Release, number: str, body: str, sha256: str) -
         return False
 
 
-def holds_roll_call(release: Release, sitting: int, roll_call) -> bool:
-    """True when the release recorded that roll call of that sitting with the same counts."""
+def version_holding_paragraph(release: Release, number: str, body: str, sha256: str, anchor: str, text: str) -> str | None:
+    """The label of the text version in which the release froze that paragraph: the same anchor with the same words,
+    in the document read from the PDF with that digest. None when no frozen version contains it, which is the case
+    for every paragraph outside the versions (a memorandum, a report) and for an anchor that names other words now."""
     try:
-        return any(s["number"] == sitting and any((c["number"], c["yes"], c["no"], c["abstain"]) == (roll_call.number, roll_call.yes, roll_call.no, roll_call.abstain)
-                                                   for c in s["roll_calls"])
+        if body != release.payload["dossier"]["chamber"] or not holds_pdf(release, number, body, sha256):
+            return None  # a version's text is always in a document of the dossier's own chamber
+        for stage in release.payload["text_stages"]:
+            if stage["same_as"] is None and stage["document"] == number and any(
+                    (p["anchor"], p["text"]) == (anchor, text) for paragraphs in stage["text"].values() for p in paragraphs):
+                return stage["label"]
+    except (KeyError, TypeError, AttributeError):
+        return None
+    return None
+
+
+def holds_roll_call(release: Release, roll_call) -> bool:
+    """True when the release froze that roll call as it is stored now: the same sitting and vote number, the same
+    counts, the same names under each choice at the same place of the report, read from the report with the same digest."""
+    sitting = roll_call.sitting
+    current = roll_call_entry(roll_call)
+    try:
+        return any(s["number"] == sitting.number and s["source"]["sha256"] == sitting.snapshot.sha256
+                   and any(all(c[key] == current[key] for key in ("number", "yes", "no", "abstain", "annex_paragraph", "names")) for c in s["roll_calls"])
                    for s in release.payload["sittings"])
     except (KeyError, TypeError):
         return False
