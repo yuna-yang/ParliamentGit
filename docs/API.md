@@ -332,6 +332,9 @@ rows as a page). No account, no key, no e-mail address.
   are recorded only from the site's first refresh run onwards. Dossiers prepared by an editor, the content of
   amendments and the votes are not followed. A topic feed covers only the dossiers that print a main descriptor;
   its subtitle gives the share (738 of 1,963 stored dossiers, 38%, on 2026-12-25).
+- A dossier that an editor prepared is not read again by the refresh. Its feed address answers (with the changes
+  recorded before the editor prepared it, if any) and says so in the subtitle; its pages show no "Follow" link and
+  say why.
 - An entry: `title` names the dossier and what changed with the values as printed; `summary` (HTML) gives the value
   before and after, the dossier title as printed, when the change was recorded, and the source; `link rel="alternate"`
   is the dossier's page on this site; `link rel="via"` is the official address of the stored copy that shows the
@@ -340,12 +343,25 @@ rows as a page). No account, no key, no e-mail address.
   the summary that no editor checked it.
 - `id` of an entry is `<site address>/changes/#event-<number>`. It never changes for a change and is the same in
   every feed; opening it shows the list of recent changes, at the row when the row is on the first page.
-- Every answer carries `ETag`, `Last-Modified` and `Cache-Control: public, max-age=3600`. Send `If-None-Match` (or
-  `If-Modified-Since`) with the values of your last answer: when nothing changed the answer is `304` without a body.
+- Every answer carries `ETag` and `Cache-Control: public, max-age=3600`. Send `If-None-Match` with the `ETag` of
+  your last answer: when nothing changed the answer is `304` without a body. `Last-Modified` is the time of the
+  feed (`updated`) and is sent only when that time is at least a minute old, because it counts whole seconds and
+  could not tell two changes of one second apart; when you received one, `If-Modified-Since` works as well. In
+  the minute after a change, and on a site that has stored nothing at all, only the `ETag` gives a `304`. A reader
+  that sends only `If-Modified-Since` does not learn of a corrected dossier title until the feed's next change.
   Asking more often than once an hour brings nothing: the refresh runs once a night.
+- `updated` of a feed is the time of its newest entry. A feed without entries carries the end of the last refresh
+  run that ended and, before any run, the time the newest stored copy of a source was retrieved, so an unchanged
+  feed is the same document every time it is asked.
+- A character that XML 1.0 does not allow (a control character other than tab, line feed and carriage return;
+  U+FFFE, U+FFFF) in a stored value is given as U+FFFD (the replacement character) in the feed; the stored value
+  and the HTML pages keep it. No stored row holds one today (the HTML parser used for the Chamber's pages drops
+  them), so this is a safeguard: without it one such value would make every feed that words it fail.
 - The addresses inside a feed come from the site's configured address (`SITE_URL`). An unknown dossier or
   descriptor is 404; a parameter the feed does not take, or an unknown kind, is 400. On a site without a configured
-  address the feeds are 404.
+  address the feeds are 404. The page of a descriptor that itself ends in `/feed` keeps its address; should
+  dossiers ever print both `X` and `X/feed`, `/topics/X/feed/` is the feed of `X` and that page cannot be reached
+  (no stored descriptor holds a slash).
 - `rights` names the licence above; `link rel="license"` gives its address.
 
 A real entry, from `/d/56K251/feed/` on the local database on 2026-12-25. The change event behind it was written by

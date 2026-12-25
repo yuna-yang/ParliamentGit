@@ -54,7 +54,9 @@ printed, the time this site noticed the change (said to be that, not a date of t
 here and the official address of the source; a version found by software says that no editor checked it. A reader
 that asks again is answered "not modified" unless something changed. The addresses in a feed come from the setting
 `SITE_URL`, never from the request; without it the feeds are offered in debug mode only. The overview of a dossier,
-a topic page and `/changes/` link their feed and name it in the page head; `/changes/` says what a feed is. There
+a topic page and `/changes/` link their feed and name it in the page head; `/changes/` says what a feed is. A
+dossier an editor prepared is not offered as a feed, because the refresh does not read it again; its pages say so.
+A stored character that XML does not allow is given as U+FFFD in a feed instead of failing it. There
 are no feeds per member. Nothing has been recorded yet outside tests (the local database holds no change event), and
 no feed reader has been pointed at the feeds.
 
@@ -699,3 +701,45 @@ was pushed); a feed of changes recorded by a real refresh; the times on a server
 carry no copyright was read in the 1994 Copyright Act in translation; its present article in the Code of Economic Law
 was found in a secondary source only (`LICENSE-DATA.md` says so). The citations of work item 20 still build their
 address from the request and not from `SITE_URL`.
+
+2026-12-25, work item 27, fixes after review, on branch `feature/feeds`, no request to any site: 634 tests run on
+SQLite in memory and pass (29 skipped: they need PostgreSQL), 6 of them new and 3 changed, all in
+`tests/test_feeds.py`, each seen failing before its fix; `openspec validate --all` passes (25);
+`makemigrations --check --dry-run` finds no change. What changed: (1) a character that XML 1.0 does not allow in
+a stored value (a control character, U+FFFE, U+FFFF) made every feed that words the value answer 500, or 200 with
+a document no parser reads; the feed writer now gives U+FFFD in its place and the stored value stays as it is.
+Checked on the way: the HTML parser that reads the Chamber's pages (lxml 6.2.1, libxml2 2.11.9) drops every such
+character, typed or as a numeric reference, so no page read today can store one; the fix guards the feeds against
+a value that arrives another way. (2) `Last-Modified` counts whole seconds, so a reader that sends only
+`If-Modified-Since` was told "not modified" for a change recorded in the same second as the newest one it held;
+the header is now sent only when the time of the feed is at least a minute old, and an answer before that has the
+`ETag` alone. (3) A feed without entries before any refresh run carried the time of the answer, so two answers
+differed; it now carries the time of the newest stored copy. (4) The overview of a dossier an editor prepared
+(55K3469, 55K3719) offered a feed that can bring nothing; it now shows no "Follow" link and says why, as does
+`/changes/?dossier=<code>`, and the feed of such a dossier says so also when it holds changes recorded earlier.
+(5) The page of a descriptor that ends in `/feed` was refused with 400 when asked with `?page=`; it is answered.
+On the copy of the local database (`var/wt/dev.sqlite3`, 1,963 dossiers, no change event, no refresh run),
+through Django's test client with `SITE_URL=http://localhost:8000`: as the copy stands, `/changes/feed/` (1,361
+bytes, no entry) carries `updated` 2026-12-25T13:19:36.073755+00:00, which is the newest stored copy, is the same
+document in a second answer, and is answered 304 to `If-Modified-Since` and to `If-None-Match` (3 queries). Then,
+inside one transaction that was rolled back, with the same 219 scripted events as above: the site feed again held
+100 entries in 145,772 bytes with one query; its median time over 20 answers was 48 to 60 ms in four runs and its
+304 took 10 to 28 ms, on a machine doing other work (33 to 38 ms and 5 to 8 ms earlier that day); taken in turn in
+one process, 40 answers each, twice, the answer took 38 and 39 ms with the replacement of characters and 36 and 37
+ms without. With U+001B put into the stored title of 56K1054 and U+000B and U+FFFE into the value of one event,
+the site feed, `?kind=other` and the feed of that dossier answered 200 and were well formed, with U+FFFD in the
+title of the entry and in the subtitle; the stored title still held U+001B. With two events 0.1 and 0.9 seconds
+into the same second, the answer after the first carried no `Last-Modified`, and a request with only
+`If-Modified-Since` of that second was answered 200 with the second event. The overviews of 55K3469 and 55K3719
+show no "Follow" link and no link in the page head and say why, and their `/changes/?dossier=` pages show no
+"Follow" link and say why; their feeds are valid, empty and say so; the overview of 56K251 keeps its link. A 304 of a dossier feed makes 6 queries (4 to
+11 ms), of a topic feed 4. After the rollback the copy again held no event and no run. Over HTTP (`runserver` on
+that copy, port 8793, debug mode, then stopped): `/changes/feed/` answered 200 with `Last-Modified: Fri, 25 Dec
+2026 13:19:36 GMT`, an `ETag` and `Cache-Control: public, max-age=3600`; 304 with 0 bytes to `If-Modified-Since`
+alone and to `If-None-Match`; two answers were the same 1,361 bytes; `/d/55K3719/` showed no "Follow" link and the
+sentence that says why.
+Not checked, as before: a feed reader, a feed validator, a browser, PostgreSQL, the containers, the checks on
+GitHub, a change recorded by a real refresh. Known and left: a reader that sends only `If-Modified-Since` does not
+learn of a corrected dossier title until the feed's next change (the `ETag` covers it); should dossiers ever print
+both a descriptor `X` and a descriptor `X/feed`, the page of the second cannot be reached (no stored descriptor
+holds a slash).

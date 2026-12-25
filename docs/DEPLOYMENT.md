@@ -328,10 +328,22 @@ made from the table of changes when it is asked for, and holds the newest 100.
   trials); otherwise they answer 404 and the pages show no "Follow" link.
 - **Do not change `SITE_URL` once readers follow the site** unless the site really moves: the id of every entry
   holds it, so every feed reader shows all 100 entries of each feed as new once.
-- A feed reader that sends back the `ETag` or the `Last-Modified` it received is answered `304` without a body when
-  nothing changed. On the local database with 100 entries (SQLite, 2026-12-25) a full answer took 33 to 38 ms and
-  146 kB, a 304 took 5 to 8 ms; both make one database query. Answers carry `Cache-Control: public, max-age=3600`,
-  so a cache in front of the site may keep a feed for an hour; the refresh runs once a night.
+- A feed reader that sends back the `ETag` it received is answered `304` without a body when nothing changed.
+  `Last-Modified` is sent, and `If-Modified-Since` honoured, only when the time of the feed is at least a minute
+  old (it counts whole seconds, and two changes of one second could not be told apart); in the minute after a
+  change, and on a site that has stored nothing, an answer has the `ETag` alone. On the local database with 100
+  entries (SQLite, 2026-12-25, a machine that was doing other work at the same time) a full answer of the site
+  feed took 38 to 60 ms and 146 kB, a 304 took 10 to 28 ms (medians of 20 or 40 answers; six runs for the full
+  answer, four for the 304); both make one database query. Earlier the same day the same trial gave 33 to 38 ms
+  and 5 to 8 ms. Replacing the characters XML does not allow costs about 2 ms of a full answer (38 and 39 ms with
+  it, 36 and 37 ms without, 40 answers each, taken in turn in one process, twice). A 304 of a dossier feed makes 6
+  queries (4 of them ask whether an editor prepared the dossier) and took 4 to 11 ms, a 304 of a topic feed 4
+  queries. Before the first refresh run has ended a 304 of the site feed makes 3 queries.
+  Answers carry `Cache-Control: public, max-age=3600`, so a cache in front of the site may keep a feed for an
+  hour; the refresh runs once a night.
+- A dossier an editor prepared is not offered as a feed on its pages (the refresh does not read it again); its feed
+  address still answers and says so. A stored character that XML does not allow is written as U+FFFD in a feed
+  instead of failing the answer (`docs/API.md`).
 - A feed is only as fresh as the refresh. If the nightly run stops, the feeds stay valid and simply bring nothing
   new: the check-in monitor and the run rows on the review desk (see "Nightly refresh") are what tell you.
 - When the wording of the entries is changed in the code, raise `WORDING` in `reader/feeds.py`, so that readers

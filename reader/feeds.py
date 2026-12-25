@@ -4,27 +4,34 @@ A feed is the stored ChangeEvent rows (sources.refresh) and nothing else, worded
 (reader.recent.shown). What a request needs is read once into one `Loaded` value: the validators of a conditional
 request are made from the stored values in it, and the entries are worded and the document written only when the
 reader does not hold it already (wording a hundred summaries is most of the work of an answer).
+
+A stored value may hold a character that XML 1.0 does not allow (the database takes them; the HTML pages show them).
+The writer replaces each by U+FFFD, so that one such value cannot take a feed away from every reader; the stored
+value stays as it is.
 """
 from __future__ import annotations
 
 import hashlib
 import json
+import re
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import datetime, timedelta
 from urllib.parse import urlencode
 
 from django.conf import settings
 from django.contrib.syndication.views import Feed
+from django.db.models import Max
 from django.http import Http404, HttpResponseBadRequest
 from django.template.loader import render_to_string
 from django.urls import reverse
 from django.utils import timezone
 from django.utils.cache import patch_cache_control
 from django.utils.feedgenerator import Atom1Feed
+from django.utils.xmlutils import SimplerXMLGenerator
 from django.views.decorators.http import condition, require_safe
 
 from sources.bulk import curated_reason
-from sources.models import ChangeEvent, Dossier, RefreshRun
+from sources.models import ChangeEvent, Dossier, RefreshRun, SourceSnapshot
 
 from . import topics
 from .citation import SITE
@@ -34,6 +41,11 @@ from .views import BadQuery, get_dossier, read_query
 
 FEED_LIMIT = 100
 FEED_MAX_AGE = 3600  # seconds; the refresh runs once a night, so an hour's delay is small against it
+# Last-Modified counts whole seconds, so of two changes within one second it cannot tell the second from the first:
+# a reader that sends only If-Modified-Since would be told "not modified" and miss the later one. A time is therefore
+# given as Last-Modified only once it is this old: the second is over and a write stamped in it is committed (the
+# refresh stamps its events at the end of the transaction that writes them). Until then the answer has the ETag alone.
+SETTLED_AFTER = timedelta(seconds=60)
 HEADLINE_MAX = 120
 WORDING = "1"  # raise it when the wording of a title or a summary changes, so that readers fetch the document once more
 PRINTS_A_DATE = ("milestone-added", "calendar-added")  # kinds whose value is a date the Chamber's page prints
@@ -56,9 +68,18 @@ class Loaded:
     self_url: str
     rights: str
     licence_url: str
-    updated: datetime
+    updated: datetime  # what the document gives as its time
+    modified: datetime | None  # the same as Last-Modified, when it can serve as a validator (see SETTLED_AFTER)
     events: tuple  # of ChangeEvent, newest first, with dossier and snapshot
     etag: str
+
+
+_NOT_XML = re.compile("[\x00-\x08\x0b\x0c\x0e-\x1f\ud800-\udfff\ufffe\uffff]")  # the complement of Char in XML 1.0, section 2.2
+
+
+def xml_text(text: str) -> str:
+    """`text` with every character XML 1.0 does not allow replaced by U+FFFD, the sign for a character that cannot be given."""
+    return _NOT_XML.sub("\ufffd", text)
 
 
 def _flat(lines) -> str:
@@ -110,20 +131,23 @@ def _scope(request, which: str, root: str, **kwargs) -> tuple:
                 f"Recorded changes of the kind “{KIND_LABELS[kind]}”. " if kind else "",
                 lambda: "No change of this kind has been recorded yet. " if kind else "No change has been recorded yet. ",
                 root + reverse("changes") + query, root + reverse("changes-feed") + query)
-    read_query(request.GET, ())
     if which == "dossier":
+        read_query(request.GET, ())
         dossier = get_dossier(kwargs["code"])
         code = dossier.code
+        # Said with entries too: a dossier an editor prepared after changes were recorded keeps them and gets no more.
+        left_alone = bool(curated_reason(code, dossier))
         return (events.filter(dossier=dossier), f"{SITE}: changes of dossier {code}",
-                f"Recorded changes of dossier {code}, “{' '.join(dossier.title.split())}” (the title as the Chamber prints it). ",
-                lambda: ("No change is recorded for this dossier: an editor prepared it and the scheduled refresh does not follow it. "
-                         if curated_reason(code, dossier) else "No change has been recorded for this dossier yet. "),
+                f"Recorded changes of dossier {code}, “{' '.join(dossier.title.split())}” (the title as the Chamber prints it). "
+                + ("An editor prepared this dossier and the scheduled refresh does not follow it: no new change is recorded for it. " if left_alone else ""),
+                lambda: "No change is recorded for this dossier. " if left_alone else "No change has been recorded for this dossier yet. ",
                 root + reverse("dossier", args=[code]), root + reverse("dossier-feed", args=[code]))
     label = kwargs["label"]
     printing = topics.printing(label)
     count = printing.count()
     if not count:
         raise Http404("No stored dossier prints that main descriptor.")
+    read_query(request.GET, ())  # after the check above: the page of a descriptor that ends in "/feed" reads its own query (topic_feed)
     total, covered = Dossier.objects.count(), topics.with_descriptor().count()
     return (events.filter(dossier__in=printing), f"{SITE}: changes of dossiers under {label}",
             f"Recorded changes of the {count} dossier{'s' if count != 1 else ''} whose page prints “{label}” as Eurovoc main descriptor. "
@@ -142,22 +166,46 @@ def load(request, which: str, **kwargs) -> Loaded:
     events = tuple(events.select_related("dossier", "snapshot")[:FEED_LIMIT])
     subtitle = f"{scope}{'' if events else when_empty()}{COVERED}"
     rights, licence_url = _rights()
-    # Without an entry the feed is as old as the last run that looked; before any run, as old as this answer (which is
-    # then left out of the tag, so that a reader who holds the document is still told that nothing changed).
-    updated = events[0].detected_at if events else RefreshRun.objects.filter(ended_at__isnull=False).values_list("ended_at", flat=True).first()
+    # Without an entry the feed is as old as the last time this site looked: the end of the last run that ended, and
+    # before any run the newest stored copy of a source. Only a database that holds nothing has no such time; the
+    # document then carries the time of the answer, which is left out of the tag and is not given as Last-Modified.
+    updated = (events[0].detected_at if events
+               else RefreshRun.objects.filter(ended_at__isnull=False).values_list("ended_at", flat=True).first()
+               or SourceSnapshot.objects.aggregate(newest=Max("retrieved_at"))["newest"])
     # The tag is made from every stored value an entry is worded from and from the texts of the feed, so it changes
     # when any of them does. Weak: it stands for what the document says, not for the bytes sent.
     said = json.dumps([WORDING, title, subtitle, page_url, self_url, rights, licence_url, updated.isoformat() if updated else "",
                        [[e.pk, e.detected_at.isoformat(), e.kind, e.subject, e.before, e.after, e.dossier.code, e.dossier.title,
                          e.snapshot.url, e.snapshot.kind, e.snapshot.sha256] for e in events]], ensure_ascii=False, sort_keys=True)
     etag = f'W/"{hashlib.sha256(said.encode()).hexdigest()[:32]}"'
+    now = timezone.now()
     return Loaded(root=root, title=title, subtitle=subtitle, page_url=page_url, self_url=self_url, rights=rights, licence_url=licence_url,
-                  updated=updated or timezone.now(), events=events, etag=etag)
+                  updated=updated or now, modified=updated if updated and now - updated >= SETTLED_AFTER else None, events=events, etag=etag)
+
+
+class _Writer(SimplerXMLGenerator):
+    """Django's XML writer, given only characters XML 1.0 allows: on its own it refuses a control character with an
+    exception (the answer would be 500) and writes U+FFFE and an attribute value as they are (a document no parser
+    reads). Every text and every attribute value of a feed passes here."""
+
+    def characters(self, content):
+        super().characters(xml_text(content))
+
+    def startElement(self, name, attrs):
+        super().startElement(name, {key: xml_text(value) for key, value in attrs.items()})
 
 
 class ChangeAtom(Atom1Feed):
-    """Atom 1.0 as Django writes it, with the licence of the feed, the official address of each entry, and a time
-    for a feed without entries (the stock generator would give the moment of the answer)."""
+    """Atom 1.0 as Django writes it, with the licence of the feed, the official address of each entry, a time for a
+    feed without entries (the stock generator would give the moment of the answer), and the writer above."""
+
+    def write(self, outfile, encoding):  # Atom1Feed.write, with the writer above
+        handler = _Writer(outfile, encoding, short_empty_elements=True)
+        handler.startDocument()
+        handler.startElement("feed", self.root_attributes())
+        self.add_root_elements(handler)
+        self.write_items(handler)
+        handler.endElement("feed")
 
     def latest_post_date(self):
         return self.feed["updated"]
@@ -201,7 +249,7 @@ class ChangesFeed(Feed):
 
 
 _answer = condition(etag_func=lambda request, **kwargs: request.feed.etag,
-                    last_modified_func=lambda request, **kwargs: request.feed.updated)(ChangesFeed())
+                    last_modified_func=lambda request, **kwargs: request.feed.modified)(ChangesFeed())
 
 
 def _view(which: str):
@@ -212,6 +260,8 @@ def _view(which: str):
         except BadQuery as exc:
             return HttpResponseBadRequest(str(exc), content_type="text/plain; charset=utf-8")
         response = _answer(request, **kwargs)  # 304 without writing the document when the reader holds it
+        if request.feed.modified is None:  # Django's feed view gives the time of the document as Last-Modified by itself
+            del response["Last-Modified"]
         patch_cache_control(response, public=True, max_age=FEED_MAX_AGE)
         response["Access-Control-Allow-Origin"] = "*"  # public, read-only, no credentials
         return response
@@ -223,7 +273,9 @@ site_feed, dossier_feed, _topic_feed = _view("site"), _view("dossier"), _view("t
 
 def topic_feed(request, label: str):
     """The feed of a descriptor. Its address is matched before the topic page's, whose label may hold any character:
-    a descriptor that itself ends in "/feed" keeps its page."""
+    a descriptor that itself ends in "/feed" keeps its page, with the page's own query. Only when dossiers print both
+    "X" and "X/feed" is this address the feed of "X" and the page of "X/feed" out of reach; no stored descriptor
+    holds a slash (2026-12-25), and the Chamber prints its descriptors in capitals."""
     try:
         return _topic_feed(request, label=label)
     except Http404:

@@ -16,7 +16,7 @@ from sources.models import ChangeEvent, RefreshRun
 from sources.refresh import COMPARED
 
 from .citation import SITE
-from .site import feed_address
+from .site import dossier_follow, feed_address
 from .views import PER_PAGE, BadQuery, get_dossier, read_query
 
 KIND_LABELS = dict(ChangeEvent.KINDS)
@@ -166,8 +166,8 @@ def recent_changes(request):
         "any_recorded": bool(paginator.count) or ChangeEvent.objects.exists(),
         "last_run": RefreshRun.objects.filter(ended_at__isnull=False).first(),
         # The feed of what is listed: of the dossier when one is selected (every kind), else of the site, of the kind selected.
-        "feed_url": (feed_address(request, "dossier-feed", dossier.code) if dossier is not None
-                     else feed_address(request, "changes-feed", query=urlencode({"kind": kind}) if kind else "")),
+        **(dossier_follow(request, dossier) if dossier is not None
+           else {"feed_url": feed_address(request, "changes-feed", query=urlencode({"kind": kind}) if kind else "")}),
         "feed_title": (f"{SITE}: changes of dossier {dossier.code}" if dossier is not None
                        else f"{SITE}: recorded changes{f' ({KIND_LABELS[kind]})' if kind else ''}"),
     })

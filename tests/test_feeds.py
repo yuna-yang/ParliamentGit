@@ -8,10 +8,11 @@ from django.core.exceptions import ImproperlyConfigured
 from django.test import SimpleTestCase, TestCase, override_settings
 from django.urls import reverse
 from django.utils import timezone
+from django.utils.http import http_date
 
 from legislation.models import TextStage
 from reader.topics import MAIN_DESCRIPTOR
-from sources.models import ChangeEvent, RefreshRun
+from sources.models import ChangeEvent, RefreshRun, SourceSnapshot
 
 from . import search_builder as make
 
@@ -50,9 +51,13 @@ class FeedBase(TestCase):
         cls.other = cls.event(cls.k4, "other", "title", before={"title": "Oude titel"}, after={"title": "Nieuwe titel"}, minutes=8)
 
     @classmethod
-    def event(cls, dossier, kind, subject="", before=None, after=None, minutes=0, snapshot=None) -> ChangeEvent:
+    def event(cls, dossier, kind, subject="", before=None, after=None, minutes=0, snapshot=None, at=None) -> ChangeEvent:
         return ChangeEvent.objects.create(dossier=dossier, kind=kind, subject=subject, before=before, after=after, run=cls.night,
-                                          snapshot=snapshot or dossier.latest_snapshot, detected_at=cls.start + timedelta(minutes=minutes))
+                                          snapshot=snapshot or dossier.latest_snapshot, detected_at=at or cls.start + timedelta(minutes=minutes))
+
+    @classmethod
+    def prepared_by_an_editor(cls, dossier) -> None:
+        TextStage.objects.create(dossier=dossier, key="introduced", order=0, label="Introduced", document=dossier.documents.get(), origin="editor")
 
     def feed(self, path: str, **headers):
         response = self.client.get(path, **headers)
@@ -213,6 +218,29 @@ class EntryTests(FeedBase):
         odd = self.feed(reverse("topic-feed", args=[ODD]))
         self.assertIn(ODD, odd.findtext(f"{A}title"))
 
+    def test_a_character_xml_does_not_allow_is_replaced_and_the_feed_still_answers(self):
+        title = "Titel met \x1b escape en een\x0cpaginasprong"
+        odd = make.dossier(7, title, **{MAIN_DESCRIPTOR: ANIMALS})
+        status = self.event(odd, "status-changed", before=["HANGEND\x01KAMER"], after=["AAN\x02GENOMEN"], minutes=60)
+        self.event(self.k3, "calendar-added", "", minutes=61,
+                   after={"on": "2026-03-20", "stage_label": "2. PLENAIRE\x0b VERGADERING", "label": "AAN\x1fGENOMEN", "organ": ""})
+        other = self.event(self.k4, "other", "title", before={"title": "oud"}, after={"title": "ok \ufffe en \uffff"}, minutes=62)
+        linked = make.snapshot("https://www.dekamer.be/flwb/html/56/N/56K\x0b0005.html", "dossier-fiche")
+        via = self.event(self.k5, "other", "title", before={"title": "a"}, after={"title": "b"}, minutes=63, snapshot=linked)
+        for path in ("/changes/feed/", "/changes/feed/?kind=other", "/d/56K7/feed/", "/d/56K3/feed/", "/d/56K4/feed/", "/d/56K5/feed/",
+                     reverse("topic-feed", args=[ANIMALS]), reverse("topic-feed", args=[ODD])):
+            self.feed(path)  # answered, and well formed
+        self.assertEqual(self.entry(status).findtext(f"{A}title"), "56K7: status changed from HANGEND\ufffdKAMER to AAN\ufffdGENOMEN")
+        self.assertIn("Titel met \ufffd escape en een\ufffdpaginasprong", self.summary(status))
+        self.assertIn("Titel met \ufffd escape", self.feed("/d/56K7/feed/").findtext(f"{A}subtitle"))
+        self.assertEqual(self.entry(other).findtext(f"{A}title"), "56K4: other change on the dossier page: title: ok \ufffd en \ufffd")
+        self.assertEqual(links(self.entry(via), "via"), ["https://www.dekamer.be/flwb/html/56/N/56K\ufffd0005.html"])
+        odd.refresh_from_db()
+        status.refresh_from_db()
+        self.assertEqual((odd.title, status.after), (title, ["AAN\x02GENOMEN"]))  # what is stored stays as it was read
+        for path in ("/changes/", "/d/56K7/"):
+            self.assertEqual(self.client.get(path).status_code, 200, path)
+
     def test_an_address_that_is_not_on_an_official_host_is_not_linked(self):
         elsewhere = make.snapshot("https://example.org/56K0005.html", "dossier-fiche")
         event = self.event(self.k5, "other", "title", before={"title": "a"}, after={"title": "b"}, minutes=40, snapshot=elsewhere)
@@ -256,17 +284,34 @@ class ScopeTests(FeedBase):
         self.assertEqual(root.findtext(f"{A}author/{A}name"), "Parliament Git")
 
     def test_dossier_the_refresh_does_not_follow_says_that_instead(self):
-        TextStage.objects.create(dossier=self.k5, key="introduced", order=0, label="Introduced", document=self.k5.documents.get(), origin="editor")
+        self.prepared_by_an_editor(self.k5)
         subtitle = self.feed("/d/56K5/feed/").findtext(f"{A}subtitle")
-        self.assertIn("an editor prepared it and the scheduled refresh does not follow it", subtitle)
+        self.assertIn("An editor prepared this dossier and the scheduled refresh does not follow it", subtitle)
+        self.assertIn("No change is recorded for this dossier.", subtitle)
         self.assertNotIn("yet", subtitle.split("Changes are recorded")[0])
 
-    def test_empty_feed_before_any_run_is_still_valid(self):
+    def test_dossier_an_editor_prepared_after_changes_were_recorded_keeps_them_and_says_that_no_more_come(self):
+        self.assertNotIn("An editor prepared", self.feed("/d/56K2/feed/").findtext(f"{A}subtitle"))
+        self.prepared_by_an_editor(self.k2)
+        root = self.feed("/d/56K2/feed/")
+        self.assertEqual(len(root.findall(f"{A}entry")), 4)
+        self.assertIn("An editor prepared this dossier and the scheduled refresh does not follow it: no new change is recorded for it.", root.findtext(f"{A}subtitle"))
+
+    def test_empty_feed_before_any_run_is_as_old_as_the_newest_stored_copy(self):
         ChangeEvent.objects.all().delete()
         RefreshRun.objects.all().delete()
-        root = self.feed("/changes/feed/")
+        newest = SourceSnapshot.objects.order_by("-retrieved_at").first().retrieved_at
+        first = self.client.get("/changes/feed/")
+        root = ET.fromstring(first.content)
         self.assertIn("No change has been recorded yet", root.findtext(f"{A}subtitle"))
-        self.assertTrue(root.findtext(f"{A}updated"))
+        self.assertEqual(root.findtext(f"{A}updated"), newest.isoformat())
+        self.assertEqual(self.client.get("/changes/feed/").content, first.content)  # the same document, whenever it is asked
+        self.assertEqual(self.client.get("/changes/feed/", HTTP_IF_NONE_MATCH=first["ETag"]).status_code, 304)
+        self.assertNotIn("Last-Modified", first)  # the copies of this test were stored a moment ago: see ConditionalTests
+        with mock.patch("django.utils.timezone.now", return_value=timezone.now() + timedelta(hours=1)):
+            later = self.client.get("/changes/feed/")
+            self.assertEqual(later["Last-Modified"], http_date(int(newest.timestamp())))
+            self.assertEqual(self.client.get("/changes/feed/", HTTP_IF_MODIFIED_SINCE=later["Last-Modified"]).status_code, 304)
 
     def test_topic_feed_holds_the_dossiers_that_print_the_descriptor_and_states_the_coverage(self):
         path = reverse("topic-feed", args=[ANIMALS])
@@ -284,9 +329,11 @@ class ScopeTests(FeedBase):
 
     def test_a_descriptor_that_ends_in_feed_keeps_its_page(self):
         make.dossier(6, "Voorstel over voeder", **{MAIN_DESCRIPTOR: "DIER/feed"})
-        page = self.client.get("/topics/DIER/feed/")
-        self.assertContains(page, "<h1 lang=\"nl\">DIER/feed</h1>", html=True)
+        for path in ("/topics/DIER/feed/", "/topics/DIER/feed/?page=2"):  # the page reads its own query, as every topic page
+            self.assertContains(self.client.get(path), "<h1 lang=\"nl\">DIER/feed</h1>", html=True)
         self.assertEqual(links(self.feed("/topics/DIER/feed/feed/"), "self"), [f"{SITE}/topics/DIER/feed/feed/"])
+        self.assertEqual(self.client.get("/topics/DIER/feed/feed/?page=2").status_code, 400)  # a feed takes no parameter
+        self.assertEqual(self.client.get(reverse("topic-feed", args=["BESTAAT NIET"]) + "?page=2").status_code, 404)
 
 
 class ConditionalTests(FeedBase):
@@ -297,6 +344,26 @@ class ConditionalTests(FeedBase):
         self.assertEqual(response["Cache-Control"], "public, max-age=3600")
         self.assertEqual(response["Access-Control-Allow-Origin"], "*")  # as the other read-only data: a reader in a browser may fetch it
         self.assertNotIn("Set-Cookie", response)
+
+    def test_a_time_that_can_still_gain_a_change_is_not_offered_as_a_validator(self):
+        # Last-Modified counts whole seconds: of two changes within one second it cannot tell the second from the first.
+        second = timezone.now().replace(microsecond=0)
+        self.event(self.k5, "status-changed", before=["HANGEND KAMER"], after=["AANGENOMEN KAMER"], at=second + timedelta(milliseconds=100))
+        first = self.client.get("/changes/feed/")
+        self.assertNotIn("Last-Modified", first)
+        self.assertTrue(first["ETag"])
+        late = self.event(self.k5, "status-changed", before=["AANGENOMEN KAMER"], after=["VERVALLEN"], at=second + timedelta(milliseconds=900))
+        by_date = self.client.get("/changes/feed/", HTTP_IF_MODIFIED_SINCE=http_date(int(second.timestamp())))
+        self.assertEqual(by_date.status_code, 200)
+        self.assertIn(f"#event-{late.pk}<".encode(), by_date.content)
+        self.assertEqual(self.client.get("/changes/feed/", HTTP_IF_NONE_MATCH=first["ETag"]).status_code, 200)
+        self.assertEqual(self.client.get("/changes/feed/", HTTP_IF_NONE_MATCH=by_date["ETag"]).status_code, 304)
+        with mock.patch("django.utils.timezone.now", return_value=timezone.now() + timedelta(seconds=30)):
+            self.assertNotIn("Last-Modified", self.client.get("/changes/feed/"))
+        with mock.patch("django.utils.timezone.now", return_value=timezone.now() + timedelta(seconds=90)):  # the minute is over
+            settled = self.client.get("/changes/feed/")
+            self.assertEqual(settled["Last-Modified"], http_date(int(second.timestamp())))
+            self.assertEqual(self.client.get("/changes/feed/", HTTP_IF_MODIFIED_SINCE=settled["Last-Modified"]).status_code, 304)
 
     def test_nothing_new_is_answered_304_without_a_document(self):
         for path in ("/changes/feed/", "/changes/feed/?kind=other", "/d/56K2/feed/", "/d/56K5/feed/", reverse("topic-feed", args=[ANIMALS])):
@@ -377,6 +444,18 @@ class PageTests(FeedBase):
             self.assertContains(page, self.HEAD.format(title=f"Parliament Git: changes of dossier {code}", href=f"{SITE}/d/{code}/feed/"), html=True)
             self.assertContains(page, f'<a href="{SITE}/d/{code}/feed/" type="application/atom+xml">Follow this dossier (Atom feed)</a>', html=True)
 
+    def test_dossier_an_editor_prepared_is_not_offered_as_a_feed_and_the_page_says_why(self):
+        self.assertNotContains(self.client.get("/d/56K5/"), "An editor prepared")
+        self.prepared_by_an_editor(self.k5)
+        for path in ("/d/56K5/", "/changes/?dossier=56K5"):
+            page = self.client.get(path)
+            self.assertNotContains(page, "atom+xml")
+            self.assertNotContains(page, "/feed/")
+            self.assertNotContains(page, "Follow")
+            self.assertContains(page, "the scheduled refresh does not follow such a dossier: no new change is recorded for it, so it is not offered as a feed")
+        with override_settings(SITE_URL=""):  # a site that offers no feed says nothing about feeds
+            self.assertNotContains(self.client.get("/d/56K5/"), "An editor prepared")
+
     def test_topic_page_offers_its_feed(self):
         page = self.client.get(reverse("topic", args=[ANIMALS]))
         href = f"{SITE}/topics/WELZIJN%20VAN%20DIEREN/feed/"
@@ -388,6 +467,28 @@ class PageTests(FeedBase):
     def test_pages_without_a_feed_have_no_feed_link(self):
         for path in ("/", "/topics/", "/changes/latest/", "/search/"):
             self.assertNotContains(self.client.get(path), "atom+xml")
+
+
+@override_settings(SITE_URL=SITE)
+class NothingStoredTests(TestCase):
+    def test_site_feed_of_a_database_that_holds_nothing_is_valid_and_has_the_tag_alone(self):
+        first = self.client.get("/changes/feed/")
+        self.assertEqual(first.status_code, 200)
+        root = ET.fromstring(first.content)
+        self.assertEqual(root.findall(f"{A}entry"), [])
+        self.assertTrue(root.findtext(f"{A}updated"))
+        self.assertNotIn("Last-Modified", first)  # no stored time to give: the time in the document is that of the answer
+        self.assertEqual(self.client.get("/changes/feed/", HTTP_IF_NONE_MATCH=first["ETag"]).status_code, 304)
+
+
+class XmlTextTests(SimpleTestCase):
+    def test_exactly_the_characters_xml_does_not_allow_are_replaced(self):
+        from reader.feeds import xml_text
+
+        allowed = "a\tb\nc\rd é \x7f \x85 \u00a0 \ud7ff \ue000 \ufffd \U0001f600"
+        self.assertEqual(xml_text(allowed), allowed)
+        for bad in ("\x00", "\x01", "\x08", "\x0b", "\x0c", "\x0e", "\x1f", "\ud800", "\udfff", "\ufffe", "\uffff"):
+            self.assertEqual(xml_text(f"a{bad}b"), "a\ufffdb", repr(bad))
 
 
 class SettingTests(SimpleTestCase):
