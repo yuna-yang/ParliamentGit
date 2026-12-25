@@ -1,0 +1,26 @@
+{% extends "reader/base.html" %}
+{% block title %}{{ label }} · Topics · Parliament Git{% endblock %}
+{% block main %}
+<p class="small"><a href="{% url 'topics' %}">Topics</a></p>
+<h1 lang="nl">{{ label }}</h1>
+<p class="note">{{ count }} dossier{{ count|pluralize }} whose page prints “<span lang="nl">{{ label }}</span>” as Eurovoc main descriptor, newest first. The descriptor is the Chamber's own; a dossier on the same subject whose page prints another main descriptor, or none, is not listed (most of the {{ total }} stored dossiers print none). Type and status are as printed on the dossier page when it was read; the last calendar line is the latest dated line of its procedure calendar.</p>
+<p role="status">{{ count }} dossier{{ count|pluralize }}.{% if page.paginator.num_pages > 1 %} Page {{ page.number }} of {{ page.paginator.num_pages }}.{% endif %}</p>
+<table class="topic">
+  <caption class="vh">Dossiers printed with the main descriptor {{ label }}</caption>
+  <thead><tr><th scope="col">Dossier</th><th scope="col">Type as printed</th><th scope="col">Status as printed</th><th scope="col">Last calendar line</th><th scope="col">Text compared</th></tr></thead>
+  <tbody>
+  {% for row in rows %}{% with d=row.dossier %}<tr>
+    <th scope="row"><a href="{% url 'dossier' d.code %}">{{ d.code }}</a> <span lang="nl">{{ d.title|truncatechars:160 }}</span></th>
+    <td><span lang="nl">{{ row.kind|default:"not printed" }}</span>{% if row.gloss %}<br><span class="small">{{ row.gloss }}</span>{% endif %}</td>
+    <td lang="nl">{{ row.status|default:"not printed" }}</td>
+    <td>{% if row.last %}<time datetime="{{ row.last.on|date:'Y-m-d' }}">{{ row.last.on|date:"j M Y" }}</time><br><span class="small" lang="nl">{{ row.last.stage_label }}{% if row.last.organ %} · {{ row.last.organ }}{% endif %}: {{ row.last.label }}</span>{% else %}no calendar line printed{% endif %}</td>
+    <td>{% if row.compared %}<a href="{% url 'compare' d.code %}">yes<span class="vh">: compare the versions of {{ d.code }}</span></a>{% else %}no{% endif %}</td>
+  </tr>{% endwith %}
+  {% endfor %}</tbody>
+</table>
+{% if page.paginator.num_pages > 1 %}<nav class="pages" aria-label="Pages of the list">
+  {% if page.has_previous %}<a href="?page={{ page.previous_page_number }}" rel="prev">Previous page</a>{% endif %}
+  <span>Page {{ page.number }} of {{ page.paginator.num_pages }}</span>
+  {% if page.has_next %}<a href="?page={{ page.next_page_number }}" rel="next">Next page</a>{% endif %}
+</nav>{% endif %}
+{% endblock %}

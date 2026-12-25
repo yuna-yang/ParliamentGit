@@ -13,6 +13,15 @@
   </dl>
   {% endif %}
 
+  {% if descriptors.main or descriptors.rows %}
+  <h2>Subject as printed on the dossier page</h2>
+  <dl class="ms" lang="nl">
+    {% if descriptors.main %}<dt lang="en">Eurovoc main descriptor</dt><dd><a href="{% url 'topic' descriptors.main %}">{{ descriptors.main }}</a></dd>{% endif %}
+    {% for name, values in descriptors.rows %}<dt lang="en">{{ name }}</dt><dd>{{ values|join:" · " }}</dd>{% endfor %}
+  </dl>
+  <p class="small">Assigned by the Chamber, shown as printed; this site assigns no subject.</p>
+  {% endif %}
+
   <p class="note">An author listed on a document tabled that document; it does not show how that person voted.
   Dates are kept apart: filing, distribution, vote, the date of the law and its publication are different facts.</p>
 

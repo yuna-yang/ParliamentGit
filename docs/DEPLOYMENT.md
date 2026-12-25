@@ -114,6 +114,30 @@ any document could not be read. Texts stored this way do not make a dossier an e
 refreshes its page and keeps the texts. No review items are opened for dossiers read in bulk. If a case file is
 later written for such a dossier, `import_case` removes the texts the file does not name.
 
+```
+docker compose run --rm import import_texts 56 --scope main
+```
+
+The texts of pending bills. With `--scope main` the same step obtains the main document of every dossier whose
+main document has no current text, whether or not the dossier lists an adopted text, and requests nothing else; without
+the option nothing changes. The rules are those above (the archive before a request, one request per five seconds, the
+8 MB and 600-page limits, one document per transaction, the log, the error exit, dossiers with a case file left
+alone). The order is fixed and read from the type label printed for the main document: first the bills (labels that
+start with WETSONTWERP, WETSVOORSTEL or OVERGEZONDEN ONTWERP), then the other proposals (other labels that start with
+VOORSTEL: resolutions, revisions of the Constitution, changes to the Rules), then everything else (reports, lists,
+budgets); inside each group the dossier with the highest number first. Before the first request the command prints
+how many documents are to be obtained, how many of them need a request, how many are in the archive (an address
+whose last answer was not a PDF, such as a maintenance page, counts as a request: it is asked for again; with
+`--refetch-unreadable` every document in the archive may add a request, and the announcement counts them), how many
+are listed over the size limit and how many have no file, and the estimated duration (requests times the pause plus
+2.2 seconds, the reading time measured in the trial of 25 December 2026). With this scope `--limit N` is the largest
+number of requests of the run, not a number of dossiers: documents that need no request are always gone through, and
+reaching the limit is not an error. For legislature 56 on 25 December 2026 the announcement was 1,543 requests and
+185 minutes. A document that cannot be read (five main documents of legislature 56 have more than 600 pages) is read
+from the archive again on every run and reported each time, so every run of this scope ends with an error until the
+page limit or the reader changes; the other documents are stored all the same. A pending dossier gets no version of
+its text and no comparison: the finder looks only at dossiers that list an adopted text.
+
 Each time a text is stored, the versions of the bill's text are looked for again in that dossier's stored texts
 (the bill as introduced, each adopted text) and kept as versions "found by software", which the comparison page
 shows with that warning. Nothing is stored for a document whose opening or closing marks are not found, whose kind
@@ -163,6 +187,37 @@ was not read**, so expect an error from a full run and read the log: on the tria
 were not read. The overview of the legislature (`/overview/56/`) and `manage.py coverage 56` then say how many
 sheets and amendments were read and how many dossiers have both a comparison and a read amendment. The amendment
 lines of the comparison page are computed when the page is asked for; nothing else has to be run.
+
+### The search index
+
+`/search/` searches the Dutch titles and the stored paragraphs. On PostgreSQL it reads an index that `migrate` creates
+empty (table `legislation_blocksearch` with a GIN index; the migration does not touch the table of text blocks, so it
+takes no time and locks nothing). The index is filled by a command that makes no request:
+
+```
+docker compose run --rm import build_search_index
+```
+
+Run it once after the `migrate` of the upgrade that brings the search. It indexes one document text per transaction,
+prints its progress every 50 documents (`--every N`), and can be stopped and run again: it goes on with the texts not
+yet indexed. A text stored afterwards by `import_texts`, by the nightly `refresh` or by the import of a case is indexed in the same transaction,
+so the command is not needed after an import. Until every stored text is indexed the search page says how many are
+not, and that their paragraphs are not found. `--rebuild` indexes every text again, for an upgrade that changes the
+indexing rule (the release notes say so; a text indexed by another rule counts as not indexed). Each paragraph is
+indexed in the PostgreSQL configuration of its stored language (dutch, french, german; "simple", the exact word, for a
+paragraph whose language was not determined); the `unaccent` extension is not used, so no extension and no superuser
+is needed. On a copy of the local database in a PostgreSQL 16.2 on a laptop (25 December 2026) the build took 54
+seconds for 1,265 document texts and 1,087,328 paragraphs; the table with its index took 278 MB, the GIN index 43 MB
+of that. On SQLite the command changes nothing and says so: there the page runs a simple search without an index and
+labels it as such.
+
+What a reader may report as an error and is not one: the PostgreSQL configurations do not index a language's very
+common words (de, het, van in Dutch; le, la, de in French; der, die in German). The page names the places where such
+a word was left out, and answers with status 400 and the reason when a query excludes one with a minus sign or holds
+nothing else in every place searched; it also answers 400 for "titles only" with a language other than Dutch, since
+titles are stored in Dutch only. On the laptop copy a search page took 0.1 to 0.4 s once the server had the index in
+memory, with or without the filters on type and status, and 2 to 6 s for the first searches after a start (25
+December 2026, while other work ran on the laptop; not the production machine).
 
 ### Counting the changed paragraphs
 

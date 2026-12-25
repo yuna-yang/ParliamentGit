@@ -7,7 +7,7 @@ from django.db import migrations, models
 class Migration(migrations.Migration):
 
     dependencies = [
-        ('legislation', '0006_change_summary'),
+        ('legislation', '0007_search_index'),  # of work item 23, merged first: this one was renumbered from 0007
         ('sources', '0006_refresh_queue_and_completion'),
     ]
 

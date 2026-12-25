@@ -1,3 +1,4 @@
+from django.contrib.postgres.search import SearchVectorField
 from django.db import models
 
 from sources.models import Document, SourceSnapshot
@@ -10,6 +11,9 @@ class DocumentText(models.Model):
     snapshot = models.ForeignKey(SourceSnapshot, on_delete=models.PROTECT, related_name="+", help_text="The PDF")
     page_count = models.PositiveIntegerField()
     extractor_version = models.CharField(max_length=40)
+    search_version = models.CharField(max_length=20, blank=True, default="", help_text=(
+        "Version of the search index rule its paragraphs were indexed with (legislation.searchindex); empty: not in the "
+        "index. Always empty on SQLite, which has no index"))
 
     def __str__(self) -> str:
         return f"text of {self.document}"
@@ -65,6 +69,17 @@ class SheetReading(models.Model):
 
     def __str__(self) -> str:
         return f"reading of {self.document}"
+
+
+class BlockSearch(models.Model):
+    """The search index row of one body paragraph: its words as PostgreSQL reads them in the text search configuration
+    of the paragraph's stored language. Derived from the block by legislation.searchindex and never edited; it goes
+    with its block. A table of its own, so that no query of a block reads a vector and no migration rewrites the
+    block table. The GIN index on `vector` is made by the migration on PostgreSQL only; on SQLite the table stays empty."""
+
+    block = models.OneToOneField(TextBlock, primary_key=True, on_delete=models.CASCADE, related_name="search")
+    config = models.CharField(max_length=10, help_text="Text search configuration the vector was built with: dutch, french, german or simple")
+    vector = SearchVectorField()
 
 
 class Amendment(models.Model):

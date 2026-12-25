@@ -26,6 +26,24 @@ and members of a legislature; documents, text versions, amendments and roll call
 offers a CSV file per table with a data dictionary and the terms of reuse. The licence of the compilation is the
 publisher's to choose (`DATA_LICENCE_NAME`); until then the page says it is not chosen.
 
+Search and topics (work item 23): `/search/` searches the Dutch title of every stored dossier and the stored
+paragraphs of the texts, and lists passages: the paragraph with the words marked, its language as stored, the dossier
+and document, a link to the paragraph on the document's text page, and the standing warning when the version of the
+text in that document was found by software. Several words must all be present, quotation marks keep a phrase, a minus
+sign excludes, OR in capitals joins alternatives; results can be narrowed by language, by the type printed for the
+main document and by the printed status, and are paged. Where titles and texts are searched together the first ten
+titles come before the paragraphs, with the number of titles that match and a link to all of them. Every page opens
+with what is searched and what is not, with figures counted from the database. On PostgreSQL it uses a full-text index
+per paragraph in the configuration of the paragraph's language (`manage.py build_search_index` fills it; the page says
+when it is not complete). That index does not hold a language's very common words (de, het, le, la): the page says in
+which places such a word was left out, and refuses a query that excludes one with a minus sign or holds nothing else
+where it is searched. On SQLite it is a simple search for letters, labelled as such with its limits.
+`manage.py import_texts 56 --scope main` extends the text step to the main document of every dossier, bills first, so
+that pending bills become searchable; it has been run for 15 documents only (see "Verified"), the full run is the
+operator's. `/topics/` lists the Eurovoc main
+descriptors the Chamber prints on dossier pages, as printed, with a page per descriptor; nothing is translated, merged
+or assigned by software, and the page says how many dossiers print none.
+
 ## Run it (Windows, uv)
 
 ```powershell
@@ -60,9 +78,8 @@ None of this has been executed yet: Docker and PostgreSQL are not installed here
 ## Layout
 
 `sources/` manifest, bounded fetcher, snapshot archive, dossier-page parser, importer, the bulk page step and the re-parse of stored pages (`import_legislature`, `reparse_pages`), the scheduled refresh with its record of changes and of runs (`refresh.py`, command `refresh`) and its check-in client (`checkin.py`), commands ·
-`legislation/` document text, the amendment reader (`amendments.py`), the bulk text step (`import_texts`) and the bulk amendment step (`bulkamendments.py`, command `import_amendments`) · `proceedings/` plenary reports and votes · `reader/` pages, the stored paragraph counts and the overview of a legislature (`build_change_summary`, `coverage`, `sample_comparisons`) ·
+`legislation/` document text, the amendment reader (`amendments.py`), the bulk text step (`import_texts`, with `--scope main` for the main document of every dossier; the refresh reads one document through its `read_document`), the bulk amendment step (`bulkamendments.py`, command `import_amendments`) and the search index (`searchindex.py`, `build_search_index`) · `proceedings/` plenary reports and votes · `reader/` pages, the stored paragraph counts and the overview of a legislature (`build_change_summary`, `coverage`, `sample_comparisons`), the search (`search.py`), the topic pages (`topics.py`) and the pages of recent changes (`recent.py`) ·
 `manifests/` curated cases (TOML) · `tests/` · `docs/` (`docs/deploy/` holds the systemd unit and timer of the nightly refresh) · `openspec/` specifications and change history.
-The pages of recent changes are in `reader/recent.py`.
 `releases/` numbered releases, the JSON interface with its paged lists (`lists.py`) and the CSV downloads (`datasets.py`, `downloads.py`); references are built in `reader/citation.py`.
 
 ## Verified
@@ -499,6 +516,143 @@ files went to a scratch folder and not to the archive. The change in that page w
 made by the Chamber has still not been seen. On the database copy itself only `migrate` was run (`sources.0006`):
 its one run record is marked as completed, and it still holds 3,220 snapshots, 2,412 import runs, no change event
 and no review item.
+
+2026-12-25, work item 23 (texts of pending bills, full-text search, topic pages), on the copy of the local database
+`var/wt/dev.sqlite3` and, for the PostgreSQL part, on a PostgreSQL 16.2 started on the same laptop for this check
+(an embedded build without contrib modules; not the production machine and not a container).
+Tests: `manage.py test tests` passes with 508 tests on SQLite (19 skipped: 17 need PostgreSQL and say so, 2 from
+earlier items) and with 508 tests on that PostgreSQL (7 skipped: 5 are for the simple SQLite search, 2 from earlier
+items); `makemigrations --check --dry-run` reports no changes on both. Seven rules were broken on purpose one at a
+time (headers and footers searched, the "titles only" choice ignored, stored text printed unescaped, an empty
+descriptor listed, the earliest instead of the latest calendar line, the order of bills, the limit on requests) and
+tests failed every time. Migration `legislation.0007` applied to the local copy (a 935 MB SQLite file) in under 8
+seconds including the start of the program, and to an empty PostgreSQL database with all earlier migrations in 2.4 s.
+Live trial of the text step, the only requests made: `manage.py import_texts 56 --scope main --limit 15`. It announced
+1,614 main documents to obtain (347 already current), 1,558 of them to be requested, 5 in the archive, 47 listed
+over 8 MB and 4 without a file. It made 15 requests at one per five seconds, 101 seconds from the first to the
+fifteenth (7.2 s each; the whole run took 118 s), none failed, and stored 15 texts: 14 members' bills and one
+government bill of 244 pages (56K1958), 391 pages and 6,889 paragraphs and page headers together, dossiers 56K1980
+down to 56K1956. The 5 archived PDFs could not be read (613 to 713 pages; the limit is 600) and stay reported, so the
+command ended with an error, as it does whenever a document could not be read. Stored texts went from 1,250 to 1,265
+and dossiers with text from 380 to 395 of 1,963. The full run was not made: a plan computed afterwards without a
+request counts 1,543 requests and estimates 185 minutes.
+Search on SQLite (the simple search), each query three times through the page with Django's test client, 1,171,575
+stored blocks: `flexi-job` 608 passages in 0.7 to 1.0 s; `dierenwelzijn` 56 in 1.0 to 1.2 s; `"koninklijk besluit"`
+more than 1,000 in 0.2 s; `pension OR pensioen` more than 1,000 in 0.3 to 0.4 s; `tijdelijke werkloosheid overmacht`
+3 in 0.8 to 1.1 s. None came near three seconds, so the simple search was not restricted further; it reads the text
+as stored, and the same scan with line-end hyphens joined took 2.8 s, which is why it does not join them.
+Search on the local PostgreSQL: the eight tables the search reads were copied from the SQLite copy,
+`manage.py build_search_index` indexed 1,265 document texts and 1,087,328 paragraphs in 54 seconds (502,978 in the
+configuration "simple", 300,429 french, 283,750 dutch, 171 german); the index table with its GIN index took 278 MB
+(the GIN index 43 MB) next to 384 MB for the block table. The same five queries took 0.07 to 0.14 s (`flexi-job` 498
+passages, `dierenwelzijn` 56, the two broad ones more than 1,000, the three words 3), and the common word `wet`
+0.2 s; the query plan read the GIN index. `flexi-job` finds fewer passages there than the simple search because
+paragraphs without a determined language match the exact word only. Ordering by a rank divided by the length of the
+paragraph put one-word headings first on the real texts, so the plain rank is used. These timings say nothing about
+the production machine.
+Topics: `/topics/` lists 106 main descriptors printed on 738 of the 1,963 stored dossiers (38%), in 0.04 s on SQLite
+and 0.01 s on PostgreSQL; the page of a descriptor with many dossiers (ECONOMISCH BELEID, 68) took
+0.05 s, so the descriptor stays in the stored page record and no column was added.
+Not checked: the production PostgreSQL and the containers; a browser and a screen reader (pages were read as HTML
+from the test client); the `unaccent` extension, which is not used (accents count, the page says so); the full run of
+the text step; the relevance of the ranking beyond the queries above. No JSON form of the search was built.
+
+2026-12-25, pending texts and search, after an independent review (work item 23): the review raised nine findings.
+Each was reproduced first on the code as it was (the search ones on the same PostgreSQL 16.2 copy and SQLite copy as
+the entry above, the two on the text step in tests), and all nine were real and are fixed. Nothing was fetched.
+(1) An excluded word that the index of a language does not hold was dropped without a word: on the PostgreSQL copy
+`pensioen -het` in Dutch paragraphs listed the same passages as `pensioen`, the first ones holding "het".
+(2) With only such words wanted, the exclusion was all that was left: `de -wet` in titles listed more than 1,000
+titles with nothing marked, while `de` alone found none and the page said "No title or stored paragraph holds de".
+(3) The explanation on the page said common words are not searched in paragraphs without a determined language; it
+is the other way round (`het` found 362 passages there and "nothing" in Dutch paragraphs).
+For these three the database is now asked, before the search, what each text search configuration would drop: of
+every term whether anything is left of it, and of every word in it as the index reads words (`van_wet` is "van" and
+"wet", `l'article` is "l" and "article"). A query that excludes such a word, alone or inside a phrase, where it
+cannot be told is refused with the reason (`pensioen -het` in Dutch paragraphs: status 400, "-het cannot be applied:
+het is too common to be looked for in Dutch paragraphs"); a query that holds nothing else in every place searched is
+refused (`de` and `de -wet` in titles, `het` in Dutch paragraphs); otherwise the search runs and the page says which
+places were not searched and which words were left out where (`het` everywhere: 963 passages, "Not searched for this
+query: titles and Dutch paragraphs"; `de pensioenen van zelfstandigen`: 195 passages, "left out of the search there:
+de (titles, Dutch paragraphs, French paragraphs); van (titles, Dutch paragraphs)"), and "nothing found" no longer
+claims that no paragraph holds the words when a place was not searched. The explanation is corrected.
+(4) `a_b` was searched as the letters a and b on PostgreSQL (578 passages) although `a` is refused; the length rule
+now counts letters and digits that stand together, on both databases (status 400 for `a_b` and `a:b:c`).
+(5) Titles came first without a bound: `wetsvoorstel` (799 titles) filled the first 40 pages with titles on
+PostgreSQL, and on SQLite `wet` and `voorstel` (more than 1,000 titles each) listed no paragraph at all. At most ten
+titles are now listed before the paragraphs, with the number of titles that match and a link to all of them
+(`wetsvoorstel`: ten titles of 799, then paragraphs from the first page on; `wijziging`: ten of 829); "titles only"
+lists every title.
+(6) The statement of what is searched named 4 other documents as searched and then said such documents are not; it
+now excepts them ("except the 4 named above" on the local copy).
+(7) With the filter on the type of the main document PostgreSQL left the index: for "WETSONTWERP - KAMER" (832
+document texts) the plan walked 914,649 paragraphs and tested each (1.9 s in the database), and the query for the
+paragraphs, three times each, took 2.4 to 5.3 s for `artikel`, 1.8 to 2.0 s for `de`, 1.6 to 2.3 s for `pensioen OR
+pension`, 1.9 to 3.5 s for `wet` and 1.5 to 1.7 s for `loi`. The filter is now turned into the list of document texts
+it leaves before the index is read: the same queries took 0.21 to 0.24, 0.04 to 0.07, 0.05 to 0.10, 0.10 to 0.17 and
+0.13 to 0.17 s, and the plan reads the GIN index (0.27 s in the database for `artikel`). Whole pages through the test
+client, three times each: with that filter `artikel` 0.26 to 0.29 s, `wet` 0.18 to 0.23 s, `loi` 0.25 to 0.28 s,
+`pensioen OR pension` 0.13 to 0.17 s, `dierenwelzijn` 0.09 to 0.15 s; with the status HANGEND KAMER `artikel` 0.32
+to 0.41 s. Without a filter the five queries of the entry above took 0.07 to 0.15 s, `wet` 0.22 s and `artikel` 0.21
+to 0.24 s. The first searches after the server was started took 2 to 6 s (nothing in its memory yet, default
+settings, other work running on the laptop).
+(8) The announcement of `import_texts --scope main` counted an address as "in the archive" whenever any answer was
+kept for it; an answer that was not a PDF is kept as evidence and asked for again, so after such a run the next one
+announced too few requests. An address now counts as in the archive only when the last answer kept for it starts as
+a PDF does. On the local copy all 1,270 PDF snapshots do, so the plan is unchanged: 1,543 requests, 185 minutes.
+(9) The number of main documents gone through was set only when a run reached its end, so a run ended by a stop rule
+or by the user printed 0; it is now counted as the run goes.
+Found while fixing, same kinds of fault, fixed too: a query with "titles only" and a language other than Dutch left
+nothing to search and was answered "No title or stored paragraph holds ..."; it is now refused with the reason. With
+`--refetch-unreadable` an archived PDF that cannot be read is asked for again, which the announcement did not count;
+it now says so and counts every archived document as a possible request (on the local copy 5: at most 1,548 requests,
+186 minutes). The label of the simple search now says that each search reads every stored paragraph.
+Tests: `manage.py test tests` passes with 524 tests on SQLite (28 skipped: 26 need PostgreSQL and say so, 2 from
+earlier items) and with 524 on the local PostgreSQL (7 skipped: 5 are for the simple SQLite search, 2 from earlier
+items); `makemigrations --check --dry-run` reports no changes on both; `openspec validate --all` passes (23). Run
+against the code as it was before the fixes, 16 search tests and 3 tests of the text step failed on PostgreSQL, and 6
+and 3 on SQLite. Thirteen of the fixed rules were then broken on purpose one at a time and the tests failed every time.
+Search on SQLite again, three times each, while other work was running on the laptop: `flexi-job` 0.9 to 1.1 s after
+a first run of 40 s (the 935 MB file was not in memory), `dierenwelzijn` 1.0 to 1.3 s, `"koninklijk besluit"` 0.2 s,
+`pension OR pensioen` 0.3 to 0.4 s, `tijdelijke werkloosheid overmacht` 0.8 to 1.1 s, `wet` 0.04 s and `voorstel`
+0.3 s (ten titles, then paragraphs); with the type filter `artikel` 0.8 to 1.1 s (2.8 s the first time), `pensioen OR
+pension` 0.8 s, `dierenwelzijn` 0.7 s. So the simple search answers in about a second once the file is in memory and
+far slower before that; it was not restricted further, and its label says so.
+Not checked: the production PostgreSQL, the containers and the automatic checks on GitHub (nothing was pushed); a
+browser; whether readers understand the notes about common words. Known and left: a wanted phrase that begins or ends
+with a common word finds every passage with the other words of the phrase in their places (the page names the words
+left out); an excluded term such as `-l'article` is refused in French paragraphs where `-article` is not.
+
+2026-12-25, work item 23 brought up to date with work item 22 (the scheduled refresh, merged into `main` first): the
+two branches were merged and nothing was fetched. The step that obtains, reads and stores one document is one
+function for both, `read_document` in `legislation/bulktexts.py`: the refresh calls it as before, and `import_texts
+--scope main` counts a document that would need a request past its limit as waiting, from the same answer
+("no-budget") the refresh gets. A text the refresh stores goes through `store_text` like every other text, so on
+PostgreSQL it is indexed for the search in the transaction that stores it; two tests were added for that path (one
+checks that the index is asked for each text a refresh stores, one, on PostgreSQL, finds such a text through
+`/search/` without `build_search_index`). The header now links Dossiers, Members, Search, Topics and Recent changes,
+and its links wrap onto a second line on a narrow screen instead of running off it.
+Tests: `manage.py test tests` passes with 591 tests on SQLite (29 skipped: 27 need PostgreSQL and say so, 2 from
+earlier items) and with 591 on a PostgreSQL 16.2 started on the same laptop for this check (7 skipped: 5 are for the
+simple SQLite search, 2 from earlier items). That PostgreSQL is the embedded build of the Python package `pgserver`
+as it lay in the local package cache; it holds no time zone data and refuses `SET TIME ZONE 'UTC'`, so the suite ran
+there with scratch settings that skip that one statement (the server runs in GMT). `makemigrations --check --dry-run`
+reports no changes on both: the two items' migrations are in different applications (`legislation.0007`,
+`sources.0005` and `0006`) and need no merge migration. `migrate` applied `sources.0005` and `0006` to the copy of
+the local database (`var/wt/dev.sqlite3`), which already held `legislation.0007`. `openspec validate --all` passes
+(24). `manage.py refresh 56 --help` prints its options.
+Opened with Django's test client on that copy: `/changes/` (200, no change recorded), `/changes/latest/` (200, "No
+refresh run has finished yet": this copy has no run), `/search/?q=dierenwelzijn` (200, 56 passages, 1.1 s),
+`/topics/` (200), `/overview/56/` (200, 350 comparisons), the start page with its search form, and the overview of
+56K1971 (200, main descriptor ENERGIEBELEID linked to its topic page). With one change of status and a later
+comparison written for that dossier inside a transaction that was rolled back, the same overview showed the topic
+link, the "Recent changes" block with both status values and the line "found unchanged", and `/changes/?dossier=56K1971`
+listed the change; afterwards the copy held no change event, no run and no comparison time.
+Not checked: a browser (the header was not looked at on a narrow screen, only its style rule was changed); a refresh
+against the site or on real pages after the merge; the production PostgreSQL, the containers and the automatic checks
+on GitHub (nothing was pushed). Known and left: the refresh reads the texts of a dossier that lists an adopted text;
+the main document of a new pending bill it finds is read by the next `import_texts --scope main`, so until then such
+a bill is found by its title only.
 
 2026-12-25, work item 24 (amendment sheets of bulk dossiers, `manage.py import_amendments`): 552 tests run on SQLite
 in memory (550 pass, 2 skipped); 49 are new: 22 in `tests/test_amendment_reader.py`, 14 in
