@@ -1,5 +1,6 @@
 {% extends "reader/base.html" %}
 {% block title %}Recent changes · Parliament Git{% endblock %}
+{% block head %}{% if feed_url %}<link rel="alternate" type="application/atom+xml" title="{{ feed_title }}" href="{{ feed_url }}">{% endif %}{% endblock %}
 {% block main %}
 <h1>Recent changes</h1>
 <p class="note">What changed on the Chamber's dossier pages between two readings by this application: a new dossier, a document newly listed, a status, a date or a calendar line. Each line gives the value before and after as the Chamber printed it, and the stored copy that shows it. A text stored here and a version located in it are listed too; a version is found by software and not checked by an editor. The date is when this application saw the change, which can be days after the Chamber made it. Dossiers that an editor prepared by hand are not followed here.</p>
@@ -9,6 +10,7 @@
   <button type="submit">Show</button>
 </form>
 <p role="status">{{ found }} change{{ found|pluralize }}{% if kind %} of this kind{% endif %}{% if dossier %} of dossier <a href="{% url 'dossier' dossier.code %}">{{ dossier.code }}</a>{% endif %}{% if found %}, newest first{% endif %}.{% if kind or dossier %} <a href="{% url 'changes' %}">Show all</a>{% endif %}{% if page.paginator.num_pages > 1 %} Page {{ page.number }} of {{ page.paginator.num_pages }}.{% endif %} <a href="{% url 'changes-latest' %}">Changed since the last run</a></p>
+{% if feed_url %}<p class="small"><a href="{{ feed_url }}" type="application/atom+xml">{% if dossier %}Follow dossier {{ dossier.code }} (Atom feed, every kind of change){% else %}Follow these changes (Atom feed){% endif %}</a>. A feed is an address that a feed reader (a program or a web service that collects what is new on many sites) asks now and then, so that new changes come to you instead of you coming back to look. Copy the address of the link into your feed reader. Following needs no account and no e-mail address, and this site does not know who follows. Each dossier and each topic has a feed of its own, linked on its page.</p>{% elif not_followed %}<p class="small">An editor prepared dossier {{ dossier.code }}, and the scheduled refresh does not follow such a dossier: no new change is recorded for it, so it is not offered as a feed.</p>{% endif %}
 {% if rows %}{% include "reader/_recent_changes.html" with caption="Recorded changes, newest first" %}
 {% elif any_recorded %}<p class="gap">No recorded change matches.</p>
 {% else %}<p class="gap">No change has been recorded yet.{% if not last_run %} The pages have been read once; a change can be recorded from the second reading on.{% endif %}</p>{% endif %}
