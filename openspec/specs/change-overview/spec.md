@@ -229,3 +229,10 @@ When no comparison can be drawn, the sample command SHALL stop and say which app
 #### Scenario: Only comparisons declared by an editor
 - **WHEN** every comparison of the legislature was declared by an editor
 - **THEN** the command says that no comparison was found by software and does not tell the operator to count again
+
+### Requirement: The overview of a legislature leads to its cross-checks
+The overview of a legislature SHALL link, under its coverage figures, to the page of cross-checks of that legislature.
+
+#### Scenario: Link to the checks
+- **WHEN** the overview of legislature 56 is opened
+- **THEN** it links to `/checks/56/`

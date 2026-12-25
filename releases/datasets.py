@@ -9,6 +9,7 @@ row and no editor checked it, "editor" when an editor entered it in a case file.
 from __future__ import annotations
 
 import csv
+import json
 from dataclasses import dataclass
 from datetime import date, datetime
 from typing import Callable, Iterable, Iterator
@@ -16,6 +17,7 @@ from typing import Callable, Iterable, Iterator
 from django.db.models import IntegerField
 from django.db.models.functions import Cast
 
+from crosscheck.models import CrossCheck
 from legislation.models import Amendment, DocumentText, TextStage
 from proceedings.models import Ballot, Decision, Intervention
 from sources.bulk import PAGE_KIND
@@ -133,6 +135,17 @@ def _amendments() -> Iterable:
             .annotate(n=Cast("document__dossier__number", IntegerField()))
             .order_by("document__dossier__legislature", "document__dossier__chamber", "n", "document__number", "number", "id")
             .iterator(chunk_size=CHUNK))
+
+
+def _cross_checks() -> Iterable:
+    return (CrossCheck.objects.select_related("dossier__latest_snapshot", "document__text__snapshot")
+            .annotate(n=Cast("dossier__number", IntegerField())).order_by("dossier__legislature", "dossier__chamber", "n", "kind", "key", "id")
+            .iterator(chunk_size=CHUNK))
+
+
+def _cross_check_source(check):
+    """The stored copy a cross-check row is about: the PDF of its document, or the dossier page for a row about the dossier."""
+    return check.document.text.snapshot if check.document_id and hasattr(check.document, "text") else check.dossier.latest_snapshot
 
 
 def _part(language: str, role: str) -> Callable:
@@ -317,6 +330,34 @@ TABLES = (
             Column("choice", "“yes”, “no” or “abstain”, by the list the name is printed in.", lambda b: b.choice),
             ORIGIN_SOFTWARE,
             *_source("", "the integral report of the sitting", lambda b: b.roll_call.sitting.snapshot),
+        ),
+    ),
+    Table(
+        name="cross_checks", title="Cross-checks of the extraction steps",
+        row_is="One row per question that several program methods, written apart, answered about one dossier or document: where a version of the text starts and "
+               "ends, the text read from a PDF, the number and date of a document, the dossier page against its own rules, the counts of changed paragraphs, the "
+               "amendments on a sheet. Agreement of the methods is evidence, not proof: methods that share an input share its errors, and no person has looked.",
+        rows=_cross_checks, count=CrossCheck.objects.count,
+        columns=(
+            Column("dossier", "Code of the dossier.", lambda c: c.dossier.code),
+            Column("check", "Which question: version-bounds, pdf-text, document-facts, page-rules, change-counts or amendment-numbers. The page /checks/<legislature>/ "
+                   "describes the methods of each and what they share.", lambda c: c.kind),
+            Column("document", "Code of the document the row is about; empty for a row about the dossier as a whole.", lambda c: c.document.code_raw if c.document_id else ""),
+            Column("language", "nl or fr for a count of changed paragraphs; empty otherwise.", lambda c: c.key if c.kind == "change-counts" else ""),
+            Column("verdict", "“agree”: every method that answered gives the same answer. “tolerance”: they differ by no more than the tolerance stated for the check "
+                   "(not counted as agreement). “disagree”: they differ by more, so at least one is wrong. “unanswered”: fewer than two methods could answer, so "
+                   "nothing was compared.", lambda c: c.verdict),
+            Column("methods_answered", "How many of the methods gave an answer.", lambda c: c.answered),
+            Column("summary", "In words: what differs, or why nothing was compared.", lambda c: c.summary),
+            Column("difference", "Size of the difference in the unit of the check: blocks of text (version-bounds), characters plus lines (pdf-text), facts "
+                   "(document-facts), rules broken (page-rules), paragraphs (change-counts), amendment numbers (amendment-numbers). 0 when the methods agree.",
+                   lambda c: c.measure),
+            Column("answers", "What each method answered, as JSON: a list of {name, version, answer, reason, shares} in a fixed order; answer is null when the method "
+                   "could not answer and reason says why; shares names the input the method has in common with others.",
+                   lambda c: json.dumps(c.methods, ensure_ascii=False, separators=(",", ":"))),
+            Column("compared_at", "When the row was made (ISO 8601, UTC).", lambda c: c.computed_at),
+            Column("origin", "Always “software”: every method is a program, and no editor checked this row.", lambda c: SOFTWARE),
+            *_source("", "what the row is about: the PDF of its document, or the dossier page for a row about the dossier as a whole", _cross_check_source),
         ),
     ),
     Table(

@@ -1,0 +1,57 @@
+{% extends "reader/base.html" %}
+{% block title %}Legislature {{ legislature }}: extraction cross-checks · Parliament Git{% endblock %}
+{% block main %}
+<p class="small"><a href="{% url 'index' %}">Dossiers</a> · <a href="{% url 'overview' legislature %}">Overview of legislature {{ legislature }}</a></p>
+<h1>Legislature {{ legislature }}: each step of the reading, done a second way</h1>
+<p class="gap"><strong>Agreement of program methods is evidence, not proof, and no editor has checked these rows.</strong> Everything this site shows was read from the Chamber's pages and PDFs by a program. Here each step of that reading is answered again by one or more other program methods, written apart from the first, and the answers are set side by side. Where they agree, an error would have to be made by all of them; methods that share an input share its errors, and each check below says what its methods share. Where they disagree, at least one is wrong: those rows are listed first, for a person to open the official document and see which. No language model takes part.</p>
+
+<h2 id="totals">The checks</h2>
+{% if stored %}<table class="counts" id="check-totals">
+  <caption class="vh">Cross-checks of legislature {{ legislature }}: rows per check and verdict; every count opens its rows</caption>
+  <thead><tr><th scope="col">Check</th><th scope="col" class="num">Compared</th><th scope="col" class="num">All methods agree</th><th scope="col" class="num">Agree within the tolerance</th><th scope="col" class="num">Methods disagree</th><th scope="col" class="num">Not comparable</th></tr></thead>
+  <tbody>{% for row in totals %}<tr>
+    <th scope="row">{{ row.title }}</th><td class="num">{{ row.total }}</td>
+    <td class="num"><a href="?check={{ row.kind }}&amp;verdict=agree#rows">{{ row.agree }}<span class="vh"> rows where all methods agree, {{ row.title }}</span></a></td>
+    <td class="num"><a href="?check={{ row.kind }}&amp;verdict=tolerance#rows">{{ row.tolerance }}<span class="vh"> rows within the tolerance, {{ row.title }}</span></a></td>
+    <td class="num"><a href="?check={{ row.kind }}&amp;verdict=disagree#rows">{{ row.disagree }}<span class="vh"> rows where the methods disagree, {{ row.title }}</span></a></td>
+    <td class="num"><a href="?check={{ row.kind }}&amp;verdict=unanswered#rows">{{ row.unanswered }}<span class="vh"> rows that are not comparable, {{ row.title }}</span></a></td>
+  </tr>{% endfor %}</tbody>
+</table>
+<p class="small">“Not comparable”: the first way gave no answer, or no second method could answer; each such row says why. A row “within the tolerance” is not counted as agreement. Made by <code>manage.py cross_check {{ legislature }}</code> from stored copies, without asking the official site for anything{% if latest %}; last row made on {{ latest|date:"j F Y" }}{% endif %}. A text stored since then is not checked until the command runs again. <a href="{% url 'downloads' %}#dict-cross_checks">The rows as a CSV file</a>.</p>
+{% else %}<p>No cross-check is stored for this legislature yet. They are made by <code>manage.py cross_check {{ legislature }}</code>.</p>{% endif %}
+
+<h2 id="rows">{% if one %}All checks of dossier {{ one.code }}{% else %}{{ kind_title }}: {{ verdict_words }}{% endif %}</h2>
+{% if one %}<p class="small"><span lang="nl">{{ one.title|truncatechars:160 }}</span> · <a href="{% url 'dossier' one.code %}">dossier {{ one.code }}</a> · <a href="{% url 'checks' legislature %}">all dossiers</a></p>
+{% else %}<p class="note"><strong>The question.</strong> {{ about.question }} <strong>Compared:</strong> {{ about.unit }}. <strong>When the methods agree.</strong> {{ about.agreement }} <strong>What the methods share.</strong> {{ about.shares }}</p>
+<p role="status">{{ page.paginator.count }} row{{ page.paginator.count|pluralize }}{% if verdict == "disagree" or verdict == "tolerance" %}, the largest difference first{% endif %}.{% if page.paginator.num_pages > 1 %} Page {{ page.number }} of {{ page.paginator.num_pages }}.{% endif %}</p>{% endif %}
+{% for check in page %}<article class="check" id="c-{{ check.dossier.code }}-{{ check.kind }}-{{ check.key }}">
+  <h3><a href="{% url 'dossier' check.dossier.code %}">{{ check.dossier.code }}</a>{% if one %} · {{ check.get_kind_display }}{% endif %} · {{ check.what }} <span class="tag">{{ check.words }}</span></h3>
+  {% if not one %}<p class="small" lang="nl">{{ check.dossier.title|truncatechars:160 }}</p>{% endif %}
+  {% if check.summary %}<p>{{ check.summary }}</p>{% endif %}
+  <table class="answers">
+    <caption class="vh">What each method answers for {{ check.dossier.code }}, {{ check.what }}</caption>
+    <thead><tr><th scope="col">Method</th><th scope="col">Its answer</th></tr></thead>
+    <tbody>{% for cell in check.cells %}<tr>
+      <th scope="row">{{ cell.name }}<br><span class="small">{{ cell.version }}</span></th>
+      <td>{% if cell.answered %}{{ cell.text }}{% for label, href in cell.links %}{% if forloop.first %}<br><span class="small">{% endif %}<a href="{{ href }}">{{ label }}</a>{% if forloop.last %}</span>{% else %} · {% endif %}{% endfor %}{% else %}<em>no answer</em>: {{ cell.reason }}{% endif %}{% if cell.answered and cell.reason %}<br><span class="small">{{ cell.reason }}</span>{% endif %}</td>
+    </tr>{% endfor %}</tbody>
+  </table>
+  {% if check.kind == "pdf-text" and check.detail.worst_pages %}<p class="small">Pages that differ most: {% for p in check.detail.worst_pages %}page {{ p.page }} ({{ p.only_stored }} + {{ p.only_second }} characters, {{ p.apart }} of {{ p.lines }} lines{% if p.backwards %}, {{ p.backwards }} read backwards{% endif %}){% if not forloop.last %}; {% endif %}{% endfor %}.</p>{% endif %}
+  <p class="small">Look: {% for label, href in check.links %}<a href="{{ href }}">{{ label }}</a>{% if not forloop.last %} · {% endif %}{% endfor %}{% if not one %} · <a href="?dossier={{ check.dossier.code }}#rows">all checks of {{ check.dossier.code }}</a>{% endif %}. Compared on {{ check.computed_at|date:"j F Y" }}.</p>
+</article>
+{% empty %}<p>{% if one %}No cross-check is stored for this dossier.{% else %}No row of this check has this verdict.{% endif %}</p>
+{% endfor %}
+{% if page.paginator.num_pages > 1 %}<nav class="pages" aria-label="Pages of the rows">
+  {% if page.has_previous %}<a href="?{{ keep }}&amp;page={{ page.previous_page_number }}#rows" rel="prev">Previous page</a>{% endif %}
+  <span>Page {{ page.number }} of {{ page.paginator.num_pages }}</span>
+  {% if page.has_next %}<a href="?{{ keep }}&amp;page={{ page.next_page_number }}#rows" rel="next">Next page</a>{% endif %}
+</nav>{% endif %}
+
+<h2 id="methods">The methods of every check</h2>
+{% for a in abouts %}<section aria-labelledby="about-{{ a.kind }}">
+  <h3 id="about-{{ a.kind }}">{{ a.title }}</h3>
+  <p>{{ a.question }} Compared: {{ a.unit }}.</p>
+  <dl class="ms">{% for name, text in a.methods %}<dt>{{ name }}</dt><dd>{{ text }}</dd>{% endfor %}</dl>
+  <p class="small">{{ a.agreement }} What the methods share: {{ a.shares }}</p>
+</section>{% endfor %}
+{% endblock %}

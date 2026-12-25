@@ -168,12 +168,13 @@ def dossier_overview(request, code: str):
     last_live = dossier.last_run.started_at if dossier.last_run is not None and dossier.last_run.origin == "live" else site_read_at
     unchanged_at = dossier.page_checked_at if dossier.page_checked_at and (last_live is None or dossier.page_checked_at > last_live) else None
     from .changes import change_block
+    from .checks import bounds_line
     from .recent import for_dossier
     from .site import dossier_follow
     from .topics import printed_descriptors
 
     return render(request, "reader/dossier.html", {
-        "dossier": dossier, "rows": rows, "milestones": [m for m in milestones if m[1]], "changes": change_block(dossier),
+        "dossier": dossier, "rows": rows, "milestones": [m for m in milestones if m[1]], "changes": change_block(dossier), "cross": bounds_line(dossier),
         "descriptors": printed_descriptors(dossier),
         "stages": dossier.stage_events.all(), "snapshot": snap, "site_read_at": site_read_at, "unchanged_at": unchanged_at,
         **for_dossier(dossier),
@@ -581,6 +582,9 @@ def compare_response(request, dossier, *, page: str = "reader/compare.html", pin
         from .changes import change_block
 
         ctx["changes"] = change_block(dossier, ctx["stages"] or None)
+        from .checks import bounds_line
+
+        ctx["cross"] = bounds_line(dossier, ctx["stages"] or None)  # outside the fragment and not in a release, like the block above
     # HTMX does not show the body of an error answer, so a fragment always goes out as 200 and carries the explanation.
     response = render(request, "reader/_compare_result.html" if hx else page, ctx, status=200 if hx else status)
     response["Vary"] = "HX-Request"

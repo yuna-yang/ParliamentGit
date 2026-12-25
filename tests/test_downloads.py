@@ -40,7 +40,7 @@ class CellTests(SimpleTestCase):
                          ["", "true", "false", "12", "2024-05-02", "2026-12-02T10:00:00+00:00"])
 
     def test_every_table_has_the_source_and_origin_columns(self):
-        self.assertEqual([t.name for t in TABLES], ["dossiers", "documents", "text_versions", "amendments", "roll_calls", "ballots", "paragraphs"])
+        self.assertEqual([t.name for t in TABLES], ["dossiers", "documents", "text_versions", "amendments", "roll_calls", "ballots", "cross_checks", "paragraphs"])
         for table in TABLES:
             names = [c.name for c in table.columns]
             self.assertEqual(len(names), len(set(names)), table.name)
