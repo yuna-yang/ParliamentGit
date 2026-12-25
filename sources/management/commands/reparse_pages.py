@@ -33,11 +33,15 @@ class Command(BaseCommand):
         except ValueError as exc:
             raise CommandError(str(exc)) from exc
         counts = report.counts
+        if not sum(counts.values()) and not report.stopped:  # a mistyped legislature must not look like a clean run
+            numbers = "" if (first, last) == (1, 99999) else f" with a number from {first} to {last}"
+            raise CommandError(f"no stored dossier of legislature {legislature}{numbers}: nothing was examined and no log was written")
         self.stdout.write(f"{'dry run, nothing written. ' if dry_run else ''}{PARSER_VERSION}: {sum(counts.values())} dossiers examined; "
                           + ", ".join(f"{name}: {counts[name]}" for name in REPARSE_OUTCOMES))
         for name, n in sorted(report.fields.items(), key=lambda item: (-item[1], item[0])):
             self.stdout.write(f"  {name}: {n} dossier(s) {'would change' if dry_run else 'changed'}")
-        self.stdout.write(f"log: {log_path}")
+        if log_path.is_file():  # written when the first dossier is examined; a run stopped before that leaves none
+            self.stdout.write(f"log: {log_path}")
         if report.stopped:
             raise CommandError(report.stopped)
         if counts["unreadable"] or counts["failed"]:

@@ -46,10 +46,13 @@ def fiche(code="55K9999", title="Test dossier about something", subdocs=None, vo
           law="15/05/2024", gazette_no="110", dossier="9999", leg="55", with_title=True, extra_header="",
           main_authors="Sénat/Senaat (AUTEUR)<br>", after_main="", senate=False, linked=False, end=True,
           status="AANGENOMEN KAMER <br> AANGENOMEN SENAAT", submitted="05/10/2023", submitted_label="Indieningsdatum",
-          main_filed="24/11/2023"):
+          main_filed="24/11/2023", main_filed_label="Indieningsdatum", stage_remark=""):
     """status=None leaves the status row out; submitted=None leaves the submission-date row out. The Chamber prints
     pages without a status row whose submission-date row has an empty label (seen on 208 dossiers of legislature 56,
-    e.g. 56K0001): status=None, submitted_label="", and the same date as main_filed."""
+    e.g. 56K0001): status=None, submitted_label="", and the same date as main_filed.
+    main_filed_label="" prints the main document's filing date without its label (seen once, on a Senate document of
+    56K0229). stage_remark fills the row without a label that closes every stage (e.g. "VOOR ADVIES/POUR AVIS";
+    79 of the 1,629 stages of legislature 56 print one, the others leave it empty)."""
     subdocs = subdocs if subdocs is not None else [
         sub_doc("002", "VERSLAG", "04/04/2024", "04/04/2024",
                 [author_row_b("Ann, Example", "cd&v"), author_row_a("Bea, Sample", "Ecolo-Groen", key="07108")]),
@@ -74,7 +77,7 @@ def fiche(code="55K9999", title="Test dossier about something", subdocs=None, vo
 <tr><td class="td1x" valign="top"><b>Document Kamer </b></td><td class="td0x">
  <a href="/FLWB/PDF/{leg}/{dossier}/{leg}K{dossier}001.pdf"><img src="/i.gif"></a>&nbsp; <a href="/FLWB/PDF/{leg}/{dossier}/{leg}K{dossier}001.pdf">{code}001</a>
  &nbsp;&nbsp;173 Kb<br>OVERGEZONDEN ONTWERP <br>Zittingsperiode : 55 &nbsp;-&nbsp; Zitting : 2023/2024-0 </td></tr>
-<tr><td class="td1x"><img src="/s.gif"> Indieningsdatum</td><td class="td0x">{main_filed}</td></tr>
+<tr><td class="td1x"><img src="/s.gif"> {main_filed_label}</td><td class="td0x">{main_filed}</td></tr>
 <tr><td class="td1x"><img src="/s.gif"> Datum ronddeling</td><td class="td0x">28/11/2023</td></tr>
 <tr><td class="td1x" valign="top"><img src="/s.gif"> Auteur(s)</td><td class="td0x">{main_authors}</td></tr>
 {after_main}
@@ -86,7 +89,7 @@ def fiche(code="55K9999", title="Test dossier about something", subdocs=None, vo
 <tr><td class="td1x" valign="top"><b>1. COMMISSIE KAMER </b></td><td class="td0x">GRONDWET (OPENBAAR)<br></td></tr>
 <tr><td class="td1x"><img src="/s.gif"> Rapporteur</td><td class="td0x">Example, Ann cd&v<br></td></tr>
 <tr><td class="td1x"><img src="/s.gif"> Kalender</td><td class="td0x">13/12/2023 &nbsp; IN BESPREKING <br>20/03/2024 &nbsp; AANGENOMEN <br>
-<tr><td class="td1x"><b></b></td><td class="td0x"></td></tr>
+<tr><td class="td1x"><b></b></td><td class="td0x">{stage_remark}</td></tr>
 <tr><td class="td1x"><b>Eurovoc descriptoren</b></td><td class="td0x">ONE | TWO</td></tr>
 </table>{tail}</div>"""
     return f'<html><head><meta http-equiv="Content-Type" content="text/html; charset=iso-8859-1"></head><body>{body}</body></html>'.encode("iso-8859-1", "replace")

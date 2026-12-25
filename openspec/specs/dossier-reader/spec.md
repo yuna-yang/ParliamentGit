@@ -67,8 +67,23 @@ On a dossier's page an author printed with a member key SHALL link to that membe
 - **THEN** the member is named above the list of dossiers, whether or not any title matches
 
 ### Requirement: A re-parse is not presented as a reading of the site
-When the last run of a dossier parsed its stored copy again and read nothing from the site, the overview SHALL say that the stored copy was read again on that date, beside the unchanged date on which the copy was taken from the official site. It SHALL NOT present that date as a reading of the site.
+When the last run of a dossier parsed its stored copy again and read nothing from the site, the overview SHALL say that the stored copy was read again on that date, beside the unchanged date on which the copy was taken from the official site. It SHALL NOT present that date as a reading of the site. It SHALL still give the date of the last run that did read the site for that dossier, and SHALL give no such date when no run that read the site is recorded.
 
 #### Scenario: Dossier corrected by a re-parse
 - **WHEN** a dossier's page was fetched on one day and its stored copy parsed again on a later day
 - **THEN** the overview gives the first day as the retrieval date and says the stored copy was read again on the later day
+
+#### Scenario: Unchanged page read again from the site, then re-parsed
+- **WHEN** a dossier's page was fetched on 4 January, read again from the site with unchanged content on 20 January, and its stored copy parsed again on 21 January
+- **THEN** the overview gives 4 January as the retrieval date, 20 January as the last reading and 21 January as the day the stored copy was read again
+
+### Requirement: A submission date printed without a label is shown as such
+When the dossier page prints the submission date in a row without a label, the overview and the timeline SHALL say beside that date that the page prints it without a label, and the overview SHALL say what the reading rests on (it equals the filing date printed for the main document). The dossier's JSON SHALL state whether the label was printed. A submission date printed with its label SHALL carry no such note.
+
+#### Scenario: Report dossier without a label on its date
+- **WHEN** a reader opens the overview of a dossier whose page prints "09/06/2024" in a header row without a label
+- **THEN** the page shows "Submitted 9 June 2024" followed by a note that the date is printed without a label and equals the main document's filing date
+
+#### Scenario: Labelled date
+- **WHEN** a reader opens the overview of a dossier whose page prints "Indieningsdatum 05/10/2023"
+- **THEN** the date is shown without a note, and the JSON says the label was printed

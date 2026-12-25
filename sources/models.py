@@ -1,5 +1,7 @@
 from django.db import models
 
+from .fiche import UNLABELLED_SUBMISSION
+
 
 class ImmutableError(ValueError):
     """Raised when code tries to change or delete stored evidence."""
@@ -94,6 +96,15 @@ class Dossier(models.Model):
     def code(self) -> str:
         """Public code such as 55K3719."""
         return f"{self.legislature}{self.chamber}{self.number}"
+
+    @property
+    def submission_label_printed(self) -> bool | None:
+        """False when the page prints the submission date in a row without a label: the parser reads that date as
+        the submission date only because it equals the labelled filing date of the main document, and the overview,
+        the timeline and the JSON say so beside the date. None when there is no submission date."""
+        if self.submitted_on is None:
+            return None
+        return UNLABELLED_SUBMISSION not in self.extra
 
     def __str__(self) -> str:
         return self.code

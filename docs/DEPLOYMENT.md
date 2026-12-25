@@ -84,12 +84,15 @@ Run this after the dossier-page parser changes (its version is in `sources/fiche
 every dossier page of the legislature again with the current parser and makes no request. A dossier whose records
 come out the same is not written; one that differs is written in its own transaction through the same code as a page
 import (texts are kept, their XML and the versions found by software are rebuilt), and gets a run of origin
-`reparse` with the parser version. Its overview then says "Stored copy read again on" that day; the run does not count
-as a reading of the site, so the refresh period of `import_legislature` is unaffected. `--dry-run` reports the same
+`reparse` with the parser version. Its overview then says "Stored copy read again on" that day, after the day the
+site was last read; the run does not count as a reading of the site, so the refresh period of `import_legislature` is
+unaffected. The versions are rebuilt with the finder of the code that runs the command, so run it with the code that
+last ran `find_versions`. `--dry-run` reports the same
 figures and writes nothing to the database; `--from` and `--to` bound the dossier numbers. The command prints how many
 dossiers changed, were unchanged or were skipped because they have a case file, and for each field how many dossiers
-changed in it; one line per dossier, with the values before and after, goes to the `bulk` volume
-(`56K-reparse-*.jsonl`). A stored page the current parser refuses, a copy missing from the archive and a dossier
+changed in it; one line per dossier examined, with its outcome and for a changed dossier the values before and
+after, goes to the `bulk` volume (`56K-reparse-*.jsonl`), so a run that changes nothing still writes a full log. A
+legislature or a range of numbers with no stored dossier ends with an error and writes no log. A stored page the current parser refuses, a copy missing from the archive and a dossier
 another import wrote meanwhile keep their records, are named, and make the command end with an error. It can be run
 again at any time: a second run changes nothing. On 25 December 2026 it took 21 seconds for 1,961 pages on SQLite.
 

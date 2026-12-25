@@ -2,13 +2,20 @@
 
 Pure: bytes in, dataclasses out. No Django, no network. Every value is kept as printed; absent optional values are
 None or empty. Anything that makes the page unusable (no dossier code, no title, no documents, a malformed date, a page
-cut off before its end) raises FicheParseError naming what is wrong. Rows the parser does not understand are kept in
-`extra` under their printed label, never dropped.
+cut off before its end) raises FicheParseError naming what is wrong. A row that prints a value the parser does not
+understand is kept, never dropped: under its printed label in `extra`, and when it has no label, as a note of the
+document it stands under or in `extra` under the stage it closes.
 
 The status is the header row with an empty label; some pages have none. On those the Chamber prints the submission-date
 row with an empty label as well (208 of the 1,961 pages of legislature 56 read on 2026-12-24, e.g. 56K0001: mostly
 reports and lists). Such a date is never a status. It is taken as the submission date only when the page confirms it:
-it must equal the filing date printed, with its label, for the dossier's own main document.
+it must equal the filing date printed, with its label, for the dossier's own main document. The page still does not
+print that label, so `extra` records it under UNLABELLED_SUBMISSION and the site says so beside the date.
+
+Rows without a label elsewhere (counted on the same 1,961 pages): the row that closes each stage of the procedure holds
+a remark on 79 of 1,629 stages (e.g. "VOOR ADVIES/POUR AVIS", "ART. 1-64"), and one document block prints its
+filing-date row without the label (56K0229, a Senate document). Nothing on the page confirms what that last date is,
+so it is not a filing date: it is kept as a printed line of the document.
 """
 from __future__ import annotations
 
@@ -20,9 +27,12 @@ from urllib.parse import urljoin
 
 from lxml import html as lxml_html
 
-PARSER_VERSION = "fiche-nl-0.5"
+PARSER_VERSION = "fiche-nl-0.6"
 DEFAULT_ENCODING = "iso-8859-1"  # dekamer.be serves this without a charset header (observed 2026-12-24)
 END_MARKER = "Chronologisch overzicht"  # last link of every fiche seen; its absence means a truncated page
+# Keys of `extra` chosen here, for what the page prints without a label (every other key is a printed label).
+UNLABELLED_SUBMISSION = "submission date printed without a label"  # value: the date as printed
+NO_LABEL = "(no label)"  # "<stage number>. <stage name> / (no label)": the remark in the row that closes a stage
 
 
 class FicheParseError(ValueError):
@@ -362,10 +372,16 @@ def parse_fiche(raw: bytes, *, base_url: str, encoding: str = DEFAULT_ENCODING) 
             elif label and vtext:
                 key = f"{stage[0]}. {stage[1]} / {label}" if stage and label in ("Rapporteur", "Verslag", "Incident") else label
                 _put(rec.extra, key, " | ".join(_lines(value)))
+            elif vtext and stage is not None:  # the row that closes a stage: usually empty, sometimes a remark on that stage
+                _put(rec.extra, f"{stage[0]}. {stage[1]} / {NO_LABEL}", " | ".join(_lines(value)))
             continue
 
-        if mode in ("main_doc", "sub") and main is not None and value is not None and label:
-            if label == "Indieningsdatum":
+        if mode in ("main_doc", "sub") and main is not None and value is not None:
+            if not label:
+                # Kept as printed lines of the document, as for a sub-document. A date here is not taken for the
+                # filing date: unlike the header date, no labelled row of the page says the same.
+                main.notes.extend(_lines(value))
+            elif label == "Indieningsdatum":
                 main.filed_on = _parse_date(vtext, f"document {main.code_raw} filing date")
             elif label == "Datum ronddeling":
                 main.distributed_on = _parse_date(vtext, f"document {main.code_raw} distribution date")
@@ -386,4 +402,5 @@ def parse_fiche(raw: bytes, *, base_url: str, encoding: str = DEFAULT_ENCODING) 
                 f"header Indieningsdatum {rec.submitted_on or 'not printed'}, "
                 f"Indieningsdatum of the main document {filed or 'not printed'}")
         rec.submitted_on = on
+        rec.extra[UNLABELLED_SUBMISSION] = unlabelled_date
     return rec

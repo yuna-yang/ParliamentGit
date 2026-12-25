@@ -7,7 +7,7 @@ Scope (Belgian federal parliament only) and the work-item table: `docs/DEVELOPME
 ## Status
 
 Built so far (see the table in the plan): the evidence foundation, its hardening, document text,
-amendments with an editor's review desk, plenary votes, an XML form of each document rendered by XSLT, a comparison of text versions, numbered releases with a read-only JSON interface, a timeline, a second case, the dossier pages of the whole current legislature (`manage.py import_legislature 56`), the text of the bill and of each adopted text for the dossiers of that legislature that have one (`manage.py import_texts 56`), and for those dossiers a comparison of versions that software locates in the texts and marks as not checked by an editor (`manage.py find_versions 56`). After a change to the dossier-page parser, `manage.py reparse_pages 56` reads the stored pages again without asking the site and corrects the dossiers whose records differ. The editor's review desk is at `/review/` (create a login with `manage.py createsuperuser`). The
+amendments with an editor's review desk, plenary votes, an XML form of each document rendered by XSLT, a comparison of text versions, numbered releases with a read-only JSON interface, a timeline, a second case, the dossier pages of the whole current legislature (`manage.py import_legislature 56`), the text of the bill and of each adopted text for the dossiers of that legislature that have one (`manage.py import_texts 56`), and for those dossiers a comparison of versions that software locates in the texts and marks as not checked by an editor (`manage.py find_versions 56`). After a change to the dossier-page parser, `manage.py reparse_pages 56` reads the stored pages again without asking the site and corrects the dossiers whose records differ. Where the Chamber's page prints the submission date without its label (208 dossiers of legislature 56), the overview, the timeline and the JSON say so. The editor's review desk is at `/review/` (create a login with `manage.py createsuperuser`). The
 application imports a Chamber dossier page and the PDFs of its documents into immutable snapshots and records (for a dossier read in bulk, only the PDFs of the main document and the adopted texts),
 reads the PDF text into language columns with citable anchors, checks a case against expectations declared by
 an editor, reads each amendment on an amendment sheet into its own record, and serves an overview page per
@@ -188,7 +188,7 @@ be refused or bounded wrongly; no person has read all 52 comparisons from start 
 date where the status should be, and none of the 208 had a submission date. Cause, found by reading the header rows
 of every stored page: those pages (184 reports, 8 lists, 4 budgets, 6 bills, 6 other documents) print no status row
 and print the submission-date row with an empty label, and the parser took the first unlabelled row for the status.
-The parser (now `fiche-nl-0.5`) accepts a status line only when it has a letter and no digit, and takes a header
+The parser (`fiche-nl-0.5`) accepts a status line only when it has a letter and no digit, and takes a header
 date without a label as the submission date only when it equals the filing date the same page prints, with its
 label, for the dossier's main document (true on all 208 pages); anything else stops that page with an error.
 `manage.py reparse_pages 56 --dry-run` and then `manage.py reparse_pages 56` were run on `var/dev.sqlite3` (SQLite,
@@ -207,3 +207,29 @@ French page or the Chamber's full record of an affected dossier, since no page w
 unlabelled date is the submission date" rests on the labelled filing date of the main document on the same page;
 pages of other legislatures than the two cases of legislature 55. The status is still not shown on any page of the
 site; it is in the release JSON, where a dossier whose page prints no status has an empty list.
+
+2026-12-25, status field, after an independent review (work item 18): the review raised five points, each
+reproduced first and all handled. (1) Rows without a label outside the page header were passed over in silence. A
+scan of the 1,961 stored pages of legislature 56 found 79 of the 1,629 procedure stages, on 32 dossiers, whose
+closing row prints a remark (53 times "VOOR ADVIES/POUR AVIS", 14 ranges of articles such as "ART. 1-64"), and one
+document (Senate document 56S0232001 on 56K229) whose filing-date row has no label. The parser (`fiche-nl-0.6`) now
+keeps the remark under its stage and keeps the date as a printed line of that document; it is not stored as a filing
+date, because no labelled row of the page says the same. (2) The 208 submission dates read from a row without a
+label are marked as such, and the overview, the timeline and the dossier's JSON (`submitted_on_label_printed`) say
+it; the list on the start page does not. (3) After a re-parse the overview still names the last day the site was
+read ("Last read on ... Stored copy read again on ..."). (4) The log of a re-parse holds one line per dossier
+examined, and the design record and the specification now say so. (5) `reparse_pages` for a legislature or a range
+of numbers with no stored dossier ends with an error and names no log. What was run: `reparse_pages 56 --dry-run`
+on `var/dev.sqlite3` (writes nothing): 241 dossiers would change, 240 in `extra` and one in its documents, 1,720
+unchanged, none refused. The writing run was made on a copy of that database taken the same minute, not on
+`var/dev.sqlite3` itself: 27 seconds, 241 changed, a second run changed nothing, and `reparse_pages 57` ended with
+the error. On the copy afterwards: 208 dossiers marked, 79 remarks on 32 dossiers, one document with the printed
+date as a note; statuses, the five kinds of date, 5,293 documents, 11,064 author lines and 4,605 calendar lines as
+before. The overviews of 56K1, 56K10, 56K501, 56K1379, 56K96 and 56K229, two timelines and two JSON answers were
+opened on the copy through Django's test client. Why a copy: a re-parse rebuilds the versions found by software for
+each changed dossier that holds texts (20 of the 241) with the finder of the code that runs it, and
+`var/dev.sqlite3` held 1,153 versions found by a newer finder from a branch not merged yet; on the copy the run
+replaced 60 of them by 59 found with the older finder. `reparse_pages 56` is to be run on `var/dev.sqlite3` once
+both branches are merged (no request, under a minute). 315 tests pass on SQLite in memory. Not checked: PostgreSQL
+and the containers; the French page of an affected dossier (no page was fetched, and a web search found no page of
+the Chamber that names the row). The stage remarks are stored but not yet shown on a page or exported.

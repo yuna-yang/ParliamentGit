@@ -60,7 +60,7 @@ A command SHALL parse again, for every dossier of one legislature that was read 
 - **THEN** no dossier is written, no run is recorded and every dossier is reported as unchanged
 
 ### Requirement: The re-parse reports what it changed
-The command SHALL report how many dossiers changed, were unchanged and were skipped, and for each field how many dossiers changed in it. It SHALL write one line per changed dossier with the values before and after. With its dry-run option it SHALL report the same and write nothing to the database.
+The command SHALL report how many dossiers changed, were unchanged and were skipped, and for each field how many dossiers changed in it. It SHALL write a log with one line per dossier examined, giving its outcome and, for a changed dossier, the values before and after of every field that changed. With its dry-run option it SHALL report the same and write nothing to the database. When no stored dossier of the legislature falls in the requested numbers, the command SHALL say so, name no log and exit with an error.
 
 #### Scenario: Status corrected on one dossier
 - **WHEN** one of three dossiers changes in its status and its submission date
@@ -69,6 +69,14 @@ The command SHALL report how many dossiers changed, were unchanged and were skip
 #### Scenario: Dry run
 - **WHEN** the command is run with the dry-run option on a dossier that would change
 - **THEN** the change is reported and the stored records are as before
+
+#### Scenario: Run that changes nothing
+- **WHEN** the command examines three dossiers and none differs
+- **THEN** the log holds three lines, each with the outcome "unchanged"
+
+#### Scenario: Legislature with no stored dossier
+- **WHEN** the command is given a legislature of which no dossier is stored
+- **THEN** it ends with an error saying nothing was examined, prints no log path and leaves no log file
 
 ### Requirement: The re-parse never touches a dossier built by an editor
 The re-parse SHALL skip a dossier under the same rule as the bulk import (a case file, editor-declared records, or an earlier import of any other kind of source), and SHALL check the rule again inside the transaction that writes.
