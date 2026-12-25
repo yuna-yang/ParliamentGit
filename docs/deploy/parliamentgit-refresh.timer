@@ -1,0 +1,20 @@
+# Starts parliamentgit-refresh.service once a night. A timer starts the service of the same name.
+#
+# DOCUMENTATION UNTIL A SERVER EXISTS: never installed or run (see the note in parliamentgit-refresh.service).
+# Check after enabling:  systemctl list-timers parliamentgit-refresh.timer
+
+[Unit]
+Description=Parliament Git: start the nightly refresh
+
+[Timer]
+# Every night at 02:30 in the server's own time zone (append a zone such as "Europe/Brussels" to fix it).
+# Night hours: the Chamber's site is used least then, and the day's documents have been put online.
+OnCalendar=*-*-* 02:30:00
+# Start at a random moment in the 45 minutes after that, drawn again every night, so the site is not asked at
+# the same second each day and several jobs on one server do not start together.
+RandomizedDelaySec=45min
+# If the server was off at 02:30, run once after it is back up instead of waiting for the next night.
+Persistent=true
+
+[Install]
+WantedBy=timers.target

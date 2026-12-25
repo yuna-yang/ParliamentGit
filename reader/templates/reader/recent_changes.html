@@ -1,0 +1,20 @@
+{% extends "reader/base.html" %}
+{% block title %}Recent changes · Parliament Git{% endblock %}
+{% block main %}
+<h1>Recent changes</h1>
+<p class="note">What changed on the Chamber's dossier pages between two readings by this application: a new dossier, a document newly listed, a status, a date or a calendar line. Each line gives the value before and after as the Chamber printed it, and the stored copy that shows it. A text stored here and a version located in it are listed too; a version is found by software and not checked by an editor. The date is when this application saw the change, which can be days after the Chamber made it. Dossiers that an editor prepared by hand are not followed here.</p>
+<form class="inline" method="get" action="{% url 'changes' %}">
+  <div><label for="kind">Kind of change</label><select id="kind" name="kind"><option value="">All</option>{% for value, label in kinds %}<option value="{{ value }}"{% if value == kind %} selected{% endif %}>{{ label|capfirst }}</option>{% endfor %}</select></div>
+  {% if dossier %}<input type="hidden" name="dossier" value="{{ dossier.code }}">{% endif %}
+  <button type="submit">Show</button>
+</form>
+<p role="status">{{ found }} change{{ found|pluralize }}{% if kind %} of this kind{% endif %}{% if dossier %} of dossier <a href="{% url 'dossier' dossier.code %}">{{ dossier.code }}</a>{% endif %}{% if found %}, newest first{% endif %}.{% if kind or dossier %} <a href="{% url 'changes' %}">Show all</a>{% endif %}{% if page.paginator.num_pages > 1 %} Page {{ page.number }} of {{ page.paginator.num_pages }}.{% endif %} <a href="{% url 'changes-latest' %}">Changed since the last run</a></p>
+{% if rows %}{% include "reader/_recent_changes.html" with caption="Recorded changes, newest first" %}
+{% elif any_recorded %}<p class="gap">No recorded change matches.</p>
+{% else %}<p class="gap">No change has been recorded yet.{% if not last_run %} The pages have been read once; a change can be recorded from the second reading on.{% endif %}</p>{% endif %}
+{% if page.paginator.num_pages > 1 %}<nav class="pages" aria-label="Pages of the list">
+  {% if page.has_previous %}<a href="?{% if keep %}{{ keep }}&amp;{% endif %}page={{ page.previous_page_number }}" rel="prev">Previous page</a>{% endif %}
+  <span>Page {{ page.number }} of {{ page.paginator.num_pages }}</span>
+  {% if page.has_next %}<a href="?{% if keep %}{{ keep }}&amp;{% endif %}page={{ page.next_page_number }}" rel="next">Next page</a>{% endif %}
+</nav>{% endif %}
+{% endblock %}

@@ -1,0 +1,18 @@
+{% extends "reader/base.html" %}
+{% block title %}Changed since the last run · Parliament Git{% endblock %}
+{% block main %}
+<h1>Changed since the last run</h1>
+{% if not run %}
+<p class="gap">No refresh run has finished yet. The dossier pages were read once; a change can be recorded from the second reading on.</p>
+{% else %}
+<p class="note">The last run started on <time datetime="{{ run.started_at|date:'c' }}">{{ run.started_at|date:"j F Y" }} at {{ run.started_at|date:"H:i" }} UTC</time> and ended at {{ run.ended_at|date:"H:i" }} UTC. It compared {{ compared }} dossier page{{ compared|pluralize }} with the official site{% if new %}, {{ new }} of them for the first time{% endif %}, and made {{ run.requests }} request{{ run.requests|pluralize }}. A run does not go through every dossier: it asks for numbers that are new and for dossiers that are not final ({{ open }} when it started{% if final %}; {{ final }} final ones are not asked for again{% endif %}), the one compared longest ago first, up to a fixed number of requests. A dossier that is not listed below was either found unchanged or not reached in this run; its overview says when it was last compared.</p>
+{% if problems %}<p class="gap">This run met problems on {{ problems }} step{{ problems|pluralize }}: what could not be read was left as it was and is waiting for an editor.</p>{% endif %}
+{% if rows %}
+<p role="status">{{ found }} change{{ found|pluralize }} in {{ dossiers }} dossier{{ dossiers|pluralize }}.</p>
+{% include "reader/_recent_changes.html" with caption="Changes recorded by the last run" %}
+{% else %}
+<p role="status">The last run found no change on the pages it compared.</p>
+{% endif %}
+{% endif %}
+<p><a href="{% url 'changes' %}">All recent changes</a></p>
+{% endblock %}

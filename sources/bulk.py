@@ -141,7 +141,9 @@ def _one(legislature: int, number: int, code: str, refresh_days: int, policy: Fe
             # A page whose content did not change keeps its first snapshot, so the date of the last live run is what
             # says when it was last read. The dossier's last run may be a re-parse of the stored copy, which read
             # nothing from the site: the runs are asked, not the dossier.
+            # The scheduled refresh stores nothing for a page it finds unchanged but the time of the comparison.
             read_at = [s.retrieved_at for s in (dossier.latest_snapshot,) if s is not None]
+            read_at += [dossier.page_checked_at] if dossier.page_checked_at else []
             read_at += ImportRun.objects.filter(case_code=code, origin="live").order_by("-started_at").values_list("started_at", flat=True)[:1]
             if read_at and max(read_at) >= timezone.now() - timedelta(days=refresh_days):
                 return "fresh", f"read on {max(read_at):%Y-%m-%d}"

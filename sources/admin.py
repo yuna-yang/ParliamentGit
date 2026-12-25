@@ -1,7 +1,7 @@
 """The editor's review desk. Evidence and imported records are read-only here; only review items can be settled."""
 from django.contrib import admin
 
-from .models import Document, Dossier, ImportRun, ReviewItem, SourceSnapshot
+from .models import ChangeEvent, Document, Dossier, ImportRun, RefreshRun, ReviewItem, SourceSnapshot
 
 admin.site.site_header = "Parliament Git · review desk"
 admin.site.site_title = "Review desk"
@@ -63,3 +63,24 @@ class DocumentAdmin(ReadOnlyAdmin):
 @admin.register(ImportRun)
 class ImportRunAdmin(ReadOnlyAdmin):
     list_display = ("case_code", "started_at", "origin", "parser_versions")
+
+
+@admin.register(RefreshRun)
+class RefreshRunAdmin(ReadOnlyAdmin):
+    """Every run of the scheduled refresh. A row without an end is running, or was killed (see docs/DEPLOYMENT.md)."""
+
+    list_display = ("started_at", "ended_at", "legislature", "requests", "outcome", "stopped")
+    list_filter = ("legislature",)
+
+    @admin.display(description="Outcome")
+    def outcome(self, obj):
+        if obj.ended_at is None:
+            return f"no end recorded; last sign of life {obj.alive_at:%Y-%m-%d %H:%M}"
+        return obj.error or "nothing failed"
+
+
+@admin.register(ChangeEvent)
+class ChangeEventAdmin(ReadOnlyAdmin):
+    list_display = ("detected_at", "dossier", "kind", "subject", "run")
+    list_filter = ("kind",)
+    list_select_related = ("dossier", "run")

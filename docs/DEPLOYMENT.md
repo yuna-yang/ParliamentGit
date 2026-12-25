@@ -253,6 +253,124 @@ The terms on `/downloads/` name the licence of the site's own compilation from t
 empty the page says "licence not yet chosen by the publisher". An address without a name, or one that is not
 `https://`, stops startup. Restart the web service after changing them.
 
+## Nightly refresh
+
+```
+docker compose run --rm import refresh 56
+```
+
+One run asks the Chamber's site what changed in a legislature whose pages were read before (`import_legislature`),
+loads it and records it. It makes at most `REFRESH_MAX_REQUESTS` requests (default 600, dossier pages and PDFs
+together; at one request per five seconds that is about an hour) and then stops without an error; the next run goes
+on where it stopped. In this order:
+
+1. Texts an earlier run still owes: a main document or adopted text that a refresh saw listed and whose PDF was
+   never obtained, because the limit was reached or the request failed.
+2. Numbers that are not stored: those at most 200 below the highest stored number (`--gap-window`; a number can be
+   given before its page is online), then upward until 20 numbers in a row do not exist (`--stop-after-missing`).
+   On 25 December 2026 this cost 25 requests for legislature 56.
+3. Stored dossiers that are not final, the one compared with the site longest ago first. Final means: the page
+   prints `VERWORPEN KAMER`, `INGETROKKEN KAMER` or `ZONDER VOORWERP KAMER` alone, or `AANGENOMEN KAMER` (alone, or
+   with `AANGENOMEN SENAAT` or `BEEINDIGD SENAAT`) together with a date of publication in the Official Gazette.
+   Everything else is asked for again, also a page without a status, an adopted resolution (it is never published
+   in the Gazette) and a status that is not in this list. On 25 December 2026, 347 of the 1,961 dossiers of
+   legislature 56 were final and 1,614 were not; at 575 pages a night every one of those is compared again within
+   3 nights. The command prints this figure for the run it made.
+
+A page that is the same as the stored copy adds nothing: no copy, no import run, only the time of the comparison,
+which the dossier's overview shows ("found unchanged on"). A page that changed is stored and written exactly as a
+page import writes it; the main document and the adopted texts it lists are then read as `import_texts` reads them,
+and the versions found by software are rebuilt. Every difference between the dossier's stored records before and
+after is recorded as a change with both values, and is shown on `/changes/`, `/changes/latest/` and the dossier's
+overview. A dossier that has a case file is never asked for and never written. Reading stored pages again
+(`reparse_pages`) and finding versions again (`find_versions`) record no change: nothing changed at the Chamber.
+
+The count of changed paragraphs per dossier (work item 19) is run for the dossiers a run wrote when that code is
+installed; the run's record says "not installed" otherwise.
+
+### Installing the timer
+
+`docs/deploy/parliamentgit-refresh.service` and `docs/deploy/parliamentgit-refresh.timer` start the command every
+night at 02:30 plus a random delay of up to 45 minutes, and once after a start-up if the server was off at that
+hour. **They are documentation until a server exists: nobody has installed or run them.** On the server:
+
+```
+sudo cp docs/deploy/parliamentgit-refresh.service docs/deploy/parliamentgit-refresh.timer /etc/systemd/system/
+sudoedit /etc/systemd/system/parliamentgit-refresh.service   # set WorkingDirectory to the folder with docker-compose.yml and .env
+sudo systemctl daemon-reload
+sudo systemctl start parliamentgit-refresh.service           # one run by hand first; watch it with journalctl -fu parliamentgit-refresh.service
+sudo systemctl enable --now parliamentgit-refresh.timer
+systemctl list-timers parliamentgit-refresh.timer            # shows the next start
+```
+
+Run `import_legislature`, `import_texts` and `find_versions` for the legislature before the first refresh: the
+refresh refuses a legislature of which no dossier is stored, and it only follows what is there. Do not run the
+refresh while one of those commands is running: each keeps the pause of five seconds for itself, so two at once
+ask the site twice as often as its `robots.txt` allows. Two refresh runs cannot overlap (see below).
+
+### Reading a run that failed
+
+The command ends with an error, and the unit shows as failed (`systemctl status parliamentgit-refresh.service`),
+when a step failed, when the fetching was stopped because the site is in trouble, or when another run is still
+open. A failed step never stops the run: that dossier or document is left as it was, the copy that was fetched is
+kept, and the run goes on with the next one. Where to look:
+
+- The review desk, "Refresh runs" (`/review/sources/refreshrun/`): one row per run with its start and end, the
+  requests made, the counts per step, why it stopped early, and under "problems" one entry per failed step with the
+  dossier or document and the reason. A row without an end is running, or was killed.
+- The review desk, "Review items": one open item per failed step, closed by a later run in which the step succeeds.
+  `refresh-page`: the parser refuses the page (a parser gap; the saved copy is the evidence to extend the parser
+  with), or the records written did not match what was parsed and the write was undone. `refresh-fetch`: the
+  request failed; the dossier is first in line the next night. `refresh-text`: a PDF could not be read (a scan, or
+  the site answered with something else) or could not be obtained; one that was obtained is not asked for again,
+  `import_texts 56 --refetch-unreadable` does that. `refresh-summary`: the count of changed paragraphs failed for
+  that dossier. An item for a number that is not stored yet has no dossier; its key is the dossier code.
+- The journal (`journalctl -u parliamentgit-refresh.service`): the summary the command prints and one line for each
+  failed step.
+- The `bulk` volume, `56K-refresh-<time>.jsonl`: one line for every number, page and document the run handled.
+
+Five failed requests in a row, or ten pages in a row that are not readable dossier pages, stop the fetching for
+that run (`--stop-after-failures`, `--stop-after-unreadable`): the site is down, blocks the requests, or changed its
+layout. Look at one of the saved copies before the next night.
+
+### Clearing a lock that a killed run left
+
+One refresh runs at a time, for all legislatures: the run's row without an end is the lock, and the database
+refuses a second one. A run that is stopped (Ctrl-C, `docker stop`, the unit's timeout) closes its row itself and
+says it was interrupted. A run whose process was killed outright, or whose server lost power, leaves its row open.
+Every later run then ends at once with "another refresh run is open", the start of that run and its last sign of
+life (written after every dossier), makes no request, and reports a failure to the check-in monitor. Nothing closes
+such a row by itself. When you are sure no refresh is running (`docker ps` shows no `import` container):
+
+```
+docker compose run --rm import refresh 56 --clear-stale-lock
+```
+
+This closes the open row with a note that an operator did so, and makes no request. It refuses while the open run
+gave a sign of life in the last ten minutes. What that run had written stays; the next run goes on from there.
+
+### Check-in monitor
+
+A failed run is visible on the review desk only to someone who looks. To be told, give the run a check-in address
+of a monitoring service of the "dead man's switch" kind (it alerts when an expected check-in does not come, or when
+a failure is reported): set `REFRESH_CHECKIN_URL` in `.env` to the address the service gives for this job. The
+command then requests `<address>/start` when it begins, and `<address>` after a run without failure or
+`<address>/fail` otherwise (also when the lock stops it). Set the service to expect one check-in a day with a few
+hours of grace. No such service has been chosen and no check-in has been sent to a real one yet.
+
+- The address must be `https://`, on the default port, without a user name, password or query, and its host must
+  not be one the sources are fetched from; any other value stops startup and names the setting.
+- The request carries nothing about the run, the site or the operator: a GET with a fixed client name, no body. The
+  service learns the server's network address and the times, and whatever is in the address it issued.
+- It goes through a client of its own (`sources/checkin.py`), not through the fetcher of the sources: ten seconds
+  at most, no redirect followed. A check-in that fails is written to the error output and changes neither the run
+  nor its exit status.
+- Empty (the default): nothing is sent.
+
+Not covered by the refresh: plenary sittings held since the last run (roll calls are read from a case file),
+feeds (work item 27), backups (see "What to back up"). The refresh does not send conditional requests: every
+comparison downloads the page.
+
 ## Front-end file
 
 `reader/static/reader/island/compare-island.js` is built from `frontend/` and committed, so the image needs no
@@ -274,4 +392,8 @@ Node. To change it: `cd frontend && npm ci && npm run build && npm test`, then c
   sender can fill it and close the form for an hour at a time until an editor marks the junk. A limit per sender
   would have to be set in the proxy, which must then not keep addresses.
 - Releases are protected in application code only; there is no database trigger for them yet.
-- No monitoring, log shipping or automatic backups are configured.
+- The nightly refresh has run only by hand on the authoring machine (one trial of 20 requests on SQLite, 25 December
+  2026). The systemd unit and timer in `docs/deploy/` have never been installed, the command has not run inside
+  the container or on PostgreSQL outside the automatic tests, and no check-in monitor is chosen
+  (`REFRESH_CHECKIN_URL` is empty).
+- No log shipping or automatic backups are configured.
