@@ -171,16 +171,30 @@ asked for (no file on the dossier page, or listed as larger than the fetch limit
 legislature 56 was 807 sheets listed, 20 up to date, 784 to ask of the site (about 91 minutes: 65 of them waiting
 between requests), 2 without a file and 1 over the limit.
 
-`--limit N` stops after N sheets that were not up to date (not an error); `--from` and `--to` bound the dossier
-numbers. The command can be stopped and run again: a sheet read by the running reader is skipped, and after an
-upgrade that changes the reader every stored sheet is read again from its stored text without a request. It stops by
-itself when requests keep failing or the site answers with something that is not a PDF (`--stop-after-failures`,
-`--stop-after-not-pdf`). No versions are looked for and no review items are opened.
+`--limit N` stops after N sheets for which the site was asked or a stored text was read (not an error); `--from` and
+`--to` bound the dossier numbers. A sheet that is up to date is not counted, and neither is a sheet for which nothing
+can be done (no file on the dossier page, listed over the fetch limit, an archived copy that cannot be read): those
+are reported on every run without using up the limit, so the same command with the same limit goes on where the last
+run stopped. A sheet whose request fails, or whose answer is not a PDF, is asked for again on every run and does
+count: when the log shows such sheets, use a limit larger than their number. The command can be stopped and run
+again: a sheet read by the running reader is skipped, and after an upgrade that changes the reader every stored sheet
+is read again from its stored text without a request (if the database refuses what was read from one sheet, that
+sheet is logged as a problem, its earlier reading is kept and the run goes on). It stops by itself when requests keep
+failing or the site answers with something that is not a PDF (`--stop-after-failures`, `--stop-after-not-pdf`). No
+versions are looked for and no review items are opened.
 
 What the reader cannot place it does not guess: an amendment with a table, with text across both language columns,
-without a target line, with quotation marks that do not pair, or printed before a gap in the numbering is stored as
-"not read" with the reason and with none of its text, and a document without any amendment heading is stored as a
-refused sheet. Both are shown on the dossier's amendments page with a link to the official PDF. One line per sheet
+without a target line, with quotation marks that do not pair, printed before a gap in the numbering, followed by
+something an amendment does not print after its justification (a heading in capitals such as an attached opinion of
+the Council of State, a second justification heading, a target marked as new, an article line with quoted wording
+after it), cut by a line that reads as a heading already on the sheet, or ending on a line that reads like a
+signature the reader does not know, is stored as "not read" with the reason and with none of its text, and a
+document without any amendment heading is stored as a refused sheet. A sheet also gets a note, and counts as read in
+part, when lines before its first heading read like an amendment, when it does not start at the number after the
+last amendment of the sheet listed before it (as far as that sheet was read; the note follows when that sheet is
+read later), or when the first sheet of a dossier does not start at 1. All of it is shown on the dossier's
+amendments page with a link to the official PDF. The sponsors of an amendment read by software are its heading and
+its signature lines as printed: no name is joined to a listed author, a person or a political group. One line per sheet
 goes to the `bulk` volume (`56K-amendments-*.jsonl`) with the outcome, the amendments read and not read, and each
 reason. **The command ends with an error when any request failed, any file could not be read, or anything on a sheet
 was not read**, so expect an error from a full run and read the log: on the trial of 20 sheets, 4 of 220 amendments

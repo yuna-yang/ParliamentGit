@@ -133,7 +133,7 @@ A stored count SHALL be shown only when it was made for the dossier's current fi
 - **THEN** the row is not shown and the next run of the command replaces it
 
 ### Requirement: Overview of a legislature opens with coverage
-The system SHALL serve one overview page per legislature that holds dossiers, linked from the start page, opening with figures computed from the database: dossiers stored, dossiers that list an adopted text, dossiers with a comparison, comparisons found by software and not checked by an editor, comparisons with stored counts, amendment sheets listed, amendment sheets read, amendments read, amendments found and not read, and dossiers that have both a comparison and at least one amendment read. It SHALL state prominently that no editor has checked the comparisons found by software.
+The system SHALL serve one overview page per legislature that holds dossiers, linked from the start page, opening with figures computed from the database: dossiers stored, dossiers that list an adopted text, dossiers with a comparison, comparisons found by software and not checked by an editor, comparisons with stored counts, amendment sheets listed, amendment sheets read, amendments read, how many of those were read by software and not checked by an editor, amendments found and not read, and dossiers that have both a comparison and at least one amendment read. It SHALL state prominently that no editor has checked the comparisons found by software. The note on the table's count of amendment documents SHALL say that it counts documents and where the amendments read from them are counted, and SHALL NOT say that they were not read.
 
 #### Scenario: Legislature with dossiers
 - **WHEN** a reader opens the overview of legislature 56

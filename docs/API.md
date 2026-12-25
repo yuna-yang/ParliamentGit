@@ -215,7 +215,7 @@ addition, `document_code`, `page` (the amendment on the site) and `source` (the 
   `signed_printed` are the signature lines as printed. `withdrawn_printed` is the sheet's own marker. Nothing in an
   entry says whether the amendment was adopted.
 
-`GET /api/v1/dossiers/56K1957/amendments/` on 2026-12-25 (the envelope said `"count": 1`; of the 22 parts the
+`GET /api/v1/dossiers/56K1957/amendments/` on 2026-12-25 (the envelope said `"count": 1`; of the 24 parts the
 heading, target, instruction and proposed wording in Dutch are shown, and long texts are cut with "…"):
 
 ```json
@@ -225,8 +225,8 @@ heading, target, instruction and proposed wording in Dutch are shown, and long t
  "sponsor_printed": {"fr": "M. Van Hecke et Mme Hugon Lecharlier", "nl": "de heer Van Hecke en mevrouw Hugon Lecharlier"},
  "withdrawn_printed": {"fr": "", "nl": ""},
  "sponsors": [
-  {"name_printed": "Van Hecke", "listed_author": "Stefaan, Van Hecke Ecolo-Groen (AUTEUR)"},
-  {"name_printed": "Hugon Lecharlier", "listed_author": "Claire, Hugon Lecharlier Ecolo-Groen (AUTEUR)"}
+  {"name_printed": "Van Hecke", "listed_author": null},
+  {"name_printed": "Hugon Lecharlier", "listed_author": null}
  ],
  "parts": [
   {"language": "nl", "role": "heading", "anchor": "p2-1", "text": "Nr. 1 van de heer Van Hecke en mevrouw Hugon\nLecharlier"},
@@ -234,7 +234,7 @@ heading, target, instruction and proposed wording in Dutch are shown, and long t
   {"language": "nl", "role": "instruction", "anchor": "p2-5", "text": "In de voorgestelde paragraaf 3, tussen het tweede\nen het derde lid, en lid invoegen, luidende:"},
   {"language": "nl", "role": "proposed", "anchor": "p2-7", "text": "“De organisator van de wapenexpo laat geen bezoe-\nkers jonger dan achttien jaar toe tot de wapenexpo. …"}
  ],
- "parser": "amendments-0.2",
+ "parser": "amendments-0.3",
  "origin": "software",
  "not_read": "",
  "sub_amendment_of": null,
@@ -255,9 +255,13 @@ heading, target, instruction and proposed wording in Dutch are shown, and long t
 }
 ```
 
-The names under `sponsors` are the family names read from the heading; `listed_author` is the author line the
-Chamber's dossier page prints for that sheet (with the group it prints there), linked only when exactly one listed
-author has that family name. The site adds no group to a name.
+The names under `sponsors` are the family names read from the heading. `listed_author` is always `null` for an
+amendment read by software (`origin` `software`): no name on a sheet is joined to a person, to an author of the
+dossier page or to a political group when no editor follows the link up. For an amendment of a case file (`origin`
+`editor`) it is the author line the Chamber's dossier page prints for that sheet, with the group printed there,
+linked only when exactly one listed author has that family name, and followed up by an editor. A group appears in an
+entry read by software only where the sheet itself prints it, in `signed_printed`. In `signed_printed` a minister's
+title and the name printed under it are one line, with the anchor of the title.
 
 ### Roll calls of a dossier, with every ballot: `/api/v1/dossiers/<code>/roll-calls/`
 
@@ -368,8 +372,8 @@ The header of `/downloads/amendments.csv` (work item 24), and what a row holds f
 ```text
 dossier,document,number,sub_amendment_of,heading_nl,heading_fr,withdrawn_printed_nl,withdrawn_printed_fr,signed_printed,target_nl,target_fr,instruction_nl,instruction_fr,proposed_nl,proposed_fr,justification_nl,justification_fr,first_anchor,not_read,reader_version,origin,source_url,source_sha256,source_retrieved_at
 dossier=56K963 document=56K0963003 number=6 heading_nl=de regering heading_fr=gouvernement first_anchor=p10-1
-not_read=amendment 6: the text at p18-17 stands in several columns within one language (a table?), which the reader does not rebuild
-reader_version=amendments-0.2 origin=software source_url=https://www.dekamer.be/FLWB/PDF/56/0963/56K0963003.pdf
+not_read=amendment 6 (nl): a line in capitals at p16-1 is not a heading the reader knows ('ADVIES VAN DE RAAD VAN STATE'); amendment 6 (fr): a line in capitals at p16-2 is not a heading the reader knows ('AVIS DU CONSEIL D’ÉTAT'); amendment 6: the text at p18-17 stands in several columns within one language (a table?), which the reader does not rebuild
+reader_version=amendments-0.3 origin=software source_url=https://www.dekamer.be/FLWB/PDF/56/0963/56K0963003.pdf
 ```
 
 In that file `origin` is `software` for an amendment read in bulk and `editor` for one read for a case file; the

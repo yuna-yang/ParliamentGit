@@ -125,22 +125,71 @@ def _family_name(listed: str) -> str:
     return listed.split(",", 1)[1].strip() if "," in listed else listed.strip()
 
 
+def _sheets_around(doc: Document) -> tuple[Document | None, Document | None, bool]:
+    """Of the amendment sheets the dossier page lists, in document order: the one before this sheet, the one after it,
+    and whether this sheet is the first."""
+    dossier = doc.dossier
+    sheets = sorted((d for d in dossier.documents.filter(body=dossier.chamber) if is_amendment_sheet(d)), key=lambda d: d.number)
+    earlier, later = [d for d in sheets if d.number < doc.number], [d for d in sheets if d.number > doc.number]
+    return (earlier[-1] if earlier else None), (later[0] if later else None), not earlier
+
+
+def start_note(doc: Document) -> dict | None:
+    """Amendments are numbered through a dossier, one sheet going on where the sheet before it stopped (in the trial of
+    2026-12-25 each of the 9 sheets that were the first of their dossier started at 1). The reader sees a heading it
+    does not know between two it knows, as a gap in the numbers; at the start or the end of a sheet only the
+    neighbouring sheet can show it. None when the numbers follow, or when the sheet before is not read: then nothing
+    is known, and the amendments page says that its text is not stored."""
+    from django.db.models import Max, Min
+
+    first = doc.amendments.aggregate(n=Min("number"))["n"]
+    if first is None:
+        return None
+    before, _, is_first = _sheets_around(doc)
+    if is_first:
+        message = (f"this is the first amendment sheet listed for the dossier and it starts at number {first}, not at 1: an amendment at its "
+                   "start may stand under a heading that was not recognised, and was not read") if first != 1 else ""
+    else:
+        last = before.amendments.aggregate(n=Max("number"))["n"]
+        message = (f"this sheet starts at number {first} while the sheet before it ({before.code_raw}) ends at {last}: an amendment at the end "
+                   "of that sheet or at the start of this one may stand under a heading that was not recognised, and was not read"
+                   ) if last is not None and first != last + 1 else ""
+    return {"key": "start", "message": message, "anchor": ""} if message else None
+
+
+def _set_start_note(doc: Document, raise_issue=None) -> None:
+    reading = SheetReading.objects.filter(document=doc).first()
+    if reading is None:
+        return
+    note = start_note(doc)
+    notes = [n for n in reading.notes if n.get("key") != "start"] + ([note] if note else [])
+    if notes != reading.notes:
+        reading.notes = notes
+        reading.save(update_fields=["notes"])
+    if note and raise_issue is not None:
+        raise_issue("amendment-sheet", f"{doc.code_raw}-start", f"{doc.code_raw}: {note['message']}")
+
+
 def store_sheet(doc: Document, origin: str, raise_issue=None) -> SheetReading | None:
     """Read the amendments of one sheet from its stored text and replace what was held for it. Call inside a
     transaction. Returns None, and stores nothing, when the sheet has no stored text.
 
     origin "software" (dossiers read in bulk): nobody follows up, so what could not be read is stored as not read and
-    shown as such. origin "editor" (a case file): the same is stored, and raise_issue(kind, key, message, **detail)
-    opens a review item for each point."""
+    shown as such, and a sponsor is the name the heading prints and nothing more. origin "editor" (a case file): the
+    same is stored, raise_issue(kind, key, message, **detail) opens a review item for each point, and a sponsor is
+    joined to the author the dossier page lists for the sheet under that family name, which the editor follows up."""
     raise_issue = raise_issue or (lambda *args, **kwargs: None)
     doc.amendments.all().delete()
     SheetReading.objects.filter(document=doc).delete()
+    following = _sheets_around(doc)[1]
     text = DocumentText.objects.filter(document=doc).first()
     if text is None:
+        if following is not None:
+            _set_start_note(following)  # it has no read sheet before it any more
         return None
     sheet = read_sheet(list(text.blocks.all()))
     reading = SheetReading.objects.create(document=doc, origin=origin, reader_version=AMENDMENT_PARSER, refused=sheet.refused,
-                                          notes=[{"message": n.message, "anchor": n.anchor} for n in sheet.notes])
+                                          notes=[{"key": n.key, "message": n.message, "anchor": n.anchor} for n in sheet.notes])
     if sheet.refused:
         raise_issue("amendment-sheet", f"{doc.code_raw}-none", f"{doc.code_raw} is listed as an amendment sheet but {sheet.refused}")
     for issue in sheet.issues:
@@ -161,14 +210,22 @@ def store_sheet(doc: Document, origin: str, raise_issue=None) -> SheetReading | 
             raise_issue("amendment-sponsor", f"{doc.code_raw}-{rec.number}-languages",
                         f"{doc.code_raw} amendment {rec.number}: the French and Dutch headings name different sponsors ({fr} / {nl})")
         for pos, name in enumerate(nl or fr):
-            # Exact family-name match within the authors listed for this very sheet; anything else is left unlinked.
-            matches = [a for a in authors if _family_name(a.name_raw).casefold() == name.casefold()]
-            AmendmentSponsor.objects.create(amendment=am, position=pos, name_printed=name,
-                                            listed_author=matches[0] if len(matches) == 1 else None)
-            if len(matches) != 1:
-                raise_issue("amendment-sponsor", f"{doc.code_raw}-{rec.number}-{pos}",
-                            f"{doc.code_raw} amendment {rec.number}: sponsor {name!r} matches {len(matches)} of the authors listed for the sheet",
-                            listed=[a.name_raw for a in authors])
+            listed = None
+            if origin == "editor":
+                # Exact family-name match within the authors listed for this very sheet; anything else is left unlinked
+                # and goes to the editor. Not for a sheet read by software: the author line of the dossier page carries
+                # a political group, and nobody would check that the name on the sheet is that person.
+                matches = [a for a in authors if _family_name(a.name_raw).casefold() == name.casefold()]
+                listed = matches[0] if len(matches) == 1 else None
+                if listed is None:
+                    raise_issue("amendment-sponsor", f"{doc.code_raw}-{rec.number}-{pos}",
+                                f"{doc.code_raw} amendment {rec.number}: sponsor {name!r} matches {len(matches)} of the authors listed for the sheet",
+                                listed=[a.name_raw for a in authors])
+            AmendmentSponsor.objects.create(amendment=am, position=pos, name_printed=name, listed_author=listed)
+    _set_start_note(doc, raise_issue)
+    if following is not None:
+        _set_start_note(following)
+    reading.refresh_from_db(fields=["notes"])
     return reading
 
 
@@ -178,7 +235,8 @@ def build_amendments(ctx: Context) -> None:
     nothing for it) and its readings are stored as made by software."""
     dossier = ctx.dossier
     origin = "software" if ctx.manifest.bulk else "editor"
-    for doc in dossier.documents.filter(body=dossier.chamber).prefetch_related("authors"):
+    # In document order: a sheet is set against the sheet before it (start_note), which is then already read again.
+    for doc in dossier.documents.filter(body=dossier.chamber).prefetch_related("authors").order_by("number"):
         if is_amendment_sheet(doc):
             store_sheet(doc, origin, lambda kind, key, message, **detail: raise_item(ctx, kind, key, message, **detail))
 

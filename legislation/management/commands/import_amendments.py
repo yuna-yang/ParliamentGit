@@ -20,7 +20,8 @@ class Command(BaseCommand):
         parser.add_argument("legislature", type=int, help="e.g. 56")
         parser.add_argument("--from", dest="first", type=int, default=1, help="first dossier number (default 1)")
         parser.add_argument("--to", dest="last", type=int, default=99999, help="last dossier number (default: all)")
-        parser.add_argument("--limit", type=int, default=0, help="go through at most this many sheets that are not up to date (0 = all)")
+        parser.add_argument("--limit", type=int, default=0, help="ask the site for, or read the stored text of, at most this many sheets (0 = all); sheets that are up to date, "
+                                 "or for which nothing can be done, are not counted")
         parser.add_argument("--dry-run", action="store_true", help="print how many sheets would be read and how long the requests take; ask nothing, write nothing")
         parser.add_argument("--stop-after-failures", type=int, default=5, help="stop after this many failed requests in a row (0 = never)")
         parser.add_argument("--stop-after-not-pdf", type=int, default=10, help="stop after this many answers in a row that are not PDF files (0 = never)")
@@ -56,7 +57,7 @@ class Command(BaseCommand):
                                        stop_after_not_pdf=stop_after_not_pdf, refetch_unreadable=refetch_unreadable, log=log)
         except ValueError as exc:
             raise CommandError(str(exc)) from exc
-        self.stdout.write(f"sheets gone through: {report.documents}; dossiers with a case file, skipped: {report.curated}")
+        self.stdout.write(f"sheets asked for or read: {report.documents}; dossiers with a case file, skipped: {report.curated}")
         self.stdout.write("documents: " + ", ".join(f"{name}: {report.counts[name]}" for name in OUTCOMES))
         self.stdout.write("sheets read in this run: " + ", ".join(f"{name}: {report.states[name]}" for name in STATES)
                           + f"; amendments read: {report.amendments_read}, not read: {report.amendments_not_read}")

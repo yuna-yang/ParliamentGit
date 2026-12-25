@@ -39,7 +39,7 @@ class Migration(migrations.Migration):
                 ('origin', models.CharField(choices=[('editor', 'read for a case file and followed up by an editor'), ('software', 'read by software, not checked by an editor')], default='editor', max_length=8)),
                 ('reader_version', models.CharField(max_length=40)),
                 ('refused', models.TextField(blank=True, default='', help_text='Why nothing could be read from the sheet; empty when something was')),
-                ('notes', models.JSONField(default=list, help_text='[{message, anchor}] about the sheet as a whole, e.g. numbers that are not consecutive')),
+                ('notes', models.JSONField(default=list, help_text='[{key, message, anchor}] about the sheet as a whole, e.g. numbers that are not consecutive')),
                 ('document', models.OneToOneField(on_delete=django.db.models.deletion.CASCADE, related_name='sheet_reading', to='sources.document')),
             ],
         ),

@@ -65,7 +65,7 @@ class SheetReading(models.Model):
     origin = models.CharField(max_length=8, choices=AMENDMENT_ORIGINS, default="editor")
     reader_version = models.CharField(max_length=40)
     refused = models.TextField(blank=True, default="", help_text="Why nothing could be read from the sheet; empty when something was")
-    notes = models.JSONField(default=list, help_text="[{message, anchor}] about the sheet as a whole, e.g. numbers that are not consecutive")
+    notes = models.JSONField(default=list, help_text="[{key, message, anchor}] about the sheet as a whole, e.g. numbers that are not consecutive")
 
     def __str__(self) -> str:
         return f"reading of {self.document}"
@@ -129,7 +129,8 @@ class AmendmentPart(models.Model):
 
 
 class AmendmentSponsor(models.Model):
-    """A sponsor named in an amendment heading, linked to an author listed for the sheet when exactly one matches."""
+    """A sponsor named in an amendment heading. For a case file it is linked to an author listed for the sheet when
+    exactly one matches, and an editor follows the link up; for a sheet read by software it is the printed name only."""
 
     amendment = models.ForeignKey(Amendment, on_delete=models.CASCADE, related_name="sponsors")
     position = models.PositiveSmallIntegerField()

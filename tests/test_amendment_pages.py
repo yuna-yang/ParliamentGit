@@ -4,6 +4,7 @@ import csv
 import io
 from unittest import mock
 
+from legislation.amendments import PARSER_VERSION
 from legislation.bulkamendments import import_amendments
 from legislation.matching import ProposedIndex, find_matches
 from legislation.models import Amendment
@@ -57,7 +58,7 @@ class AmendmentsPageTests(Base):
         self.assertEqual((self.report.amendments_read, self.report.amendments_not_read), (2, 0))
         response = self.client.get("/d/56K7/amendments/")
         text = response.content.decode()
-        self.assertIn("These amendments were read by software (amendments-0.2)", text)
+        self.assertIn(f"These amendments were read by software ({PARSER_VERSION})", text)
         self.assertIn("not checked by an editor", text)
         self.assertEqual(text.count('<span class="tag">read by software, not checked by an editor</span>'), 2)
         self.assertIn('id="a-002-1"', text)
@@ -122,6 +123,8 @@ class MatchLineTests(Base):
         self.assertIn('<a href="/d/56K7/amendments/#a-002-1">Amendment 1</a>', text)
         self.assertRegex(text, r"The later paragraph is \d+% the same as a paragraph this amendment proposes")
         self.assertIn("read by software, not checked by an editor", text)
+        self.assertIn('in document 56K0007002 <span class="small">(heading as printed: <span lang="nl">de heer Tester</span> / <span lang="fr">M. Tester</span>)</span>.', text)
+        self.assertNotIn("tabled by", text)  # a sponsor of a sheet read by software is the printed heading and nothing more
         self.assertIn("not that the proposal was adopted", text)
         self.assertNotIn(LINE, text)  # the inspector alone shows no comparison, so no line is computed for it
         whole = self.client.get(f"{COMPARE}&row={row}&change=0").content.decode()  # a copied link: comparison and change together
@@ -153,6 +156,49 @@ class MatchLineTests(Base):
         self.assertEqual(index.for_paragraph(["zestig"], "kort"), [])  # too few letters to mean anything
         self.assertFalse(ProposedIndex([amendment(1, long, role="justification")], "nl"))
 
+    def test_shortcuts_of_the_prepared_index_never_change_which_paragraphs_count_as_the_same(self):
+        """The index skips the full comparison when a bound says it cannot reach the threshold. Checked against the
+        plain rule on paragraphs that are made to fall on both sides of it."""
+        import random
+        from difflib import SequenceMatcher
+
+        from legislation.matching import SAME_PARAGRAPH, squeeze
+
+        rng = random.Random(24)
+        words = ("de het een van en in op voor met door wet artikel lid koning minister datum bepaling termijn dagen jaar kamer regering "
+                 "inwerkingtreding belasting bedrag percent aanvraag beslissing overeenkomst werknemer werkgever bijdrage").split()
+        near = 0
+        for case in range(150):
+            base = [rng.choice(words) for _ in range(rng.randint(8, 60))]
+            other = list(base)
+            for _ in range(rng.randint(0, 6)):  # a few words replaced, dropped or added: around the threshold
+                at = rng.randrange(len(other))
+                other[at:at + rng.randint(0, 2)] = [rng.choice(words) for _ in range(rng.randint(0, 2))]
+            if case % 5 == 0:
+                rng.shuffle(other)  # the same letters in another order: the count of letters alone does not tell
+            proposed, paragraph = " ".join(base), " ".join(other)
+            ratio = SequenceMatcher(None, squeeze(paragraph), squeeze(proposed), autojunk=False).ratio()
+            near += 0.8 <= ratio < 1
+            expected = [("paragraph", ratio)] if ratio >= SAME_PARAGRAPH and len(squeeze(paragraph)) >= 24 else []
+            found = ProposedIndex([amendment(1, proposed)], "nl").for_paragraph(["x"], paragraph)
+            self.assertEqual([(m.kind, m.similarity) for m in found], expected, (proposed, paragraph))
+        self.assertGreater(near, 30)  # the cases do sit near the threshold
+        # The hardest case for the bound on shared runs of letters: short stretches in common, each followed by one
+        # letter that only one of the two texts has. Such texts are 0.9 alike while sharing few runs.
+        letters, tight = "abcdefghijklmnopqrstuvwxyz0123456789", 0
+        for case in range(120):
+            proposed, paragraph = [], []
+            for stretch in range(rng.randint(8, 40)):
+                common = "".join(rng.choice(letters) for _ in range(rng.choice((4, 4, 5, 5, 5, 6))))
+                proposed.append(common + (rng.choice(letters) if stretch % 2 else ""))
+                paragraph.append(common + ("" if stretch % 2 else rng.choice(letters)))
+            proposed, paragraph = "".join(proposed), "".join(paragraph)
+            ratio = SequenceMatcher(None, paragraph, proposed, autojunk=False).ratio()
+            tight += 0.9 <= ratio < 0.92
+            found = ProposedIndex([amendment(1, proposed)], "nl").for_paragraph(["x"], paragraph)
+            self.assertEqual([(m.kind, m.similarity) for m in found], [("paragraph", ratio)] if ratio >= SAME_PARAGRAPH else [], (proposed, paragraph))
+        self.assertGreater(tight, 20)
+
 
 class FiguresAndDataTests(Base):
     def test_overview_counts_the_dossiers_that_have_both_a_comparison_and_read_amendments(self):
@@ -160,7 +206,12 @@ class FiguresAndDataTests(Base):
         by_key = {f["key"]: f["value"] for f in coverage(56)}
         self.assertEqual((by_key["sheets"], by_key["sheets_read"], by_key["amendments_read"], by_key["amendments_not_read"], by_key["compared_with_amendments"]),
                          (1, 1, 2, 0, 1))
-        self.assertContains(self.client.get("/overview/56/"), "Dossiers that have both a comparison and at least one amendment read")
+        self.assertEqual(by_key["amendments_by_software"], 2)
+        page = self.client.get("/overview/56/").content.decode()
+        self.assertIn("Dossiers that have both a comparison and at least one amendment read", page)
+        self.assertIn("Of those, amendments read by software and not checked by an editor", page)
+        self.assertNotIn("they have not been read here", page)  # the page no longer says two things about the sheets
+        self.assertIn("the amendments read from them, and those that could not be read, are counted under “What this page covers”", page)
         Amendment.objects.update(not_read="amendment: for this test")
         by_key = {f["key"]: f["value"] for f in coverage(56)}
         self.assertEqual((by_key["amendments_read"], by_key["amendments_not_read"], by_key["compared_with_amendments"]), (0, 2, 0))
@@ -171,7 +222,7 @@ class FiguresAndDataTests(Base):
         response = self.client.get("/downloads/amendments.csv")
         rows = list(csv.DictReader(io.StringIO(b"".join(response.streaming_content).decode("utf-8-sig"))))
         self.assertEqual([(r["dossier"], r["document"], r["number"], r["origin"], r["reader_version"]) for r in rows],
-                         [("56K7", "56K0007002", "1", "software", "amendments-0.2"), ("56K7", "56K0007002", "2", "software", "amendments-0.2")])
+                         [("56K7", "56K0007002", "1", "software", PARSER_VERSION), ("56K7", "56K0007002", "2", "software", PARSER_VERSION)])
         first = rows[0]
         self.assertEqual((first["heading_nl"], first["heading_fr"], first["target_nl"], first["proposed_nl"], first["signed_printed"], first["not_read"]),
                          ("de heer Tester", "M. Tester", "Art. 2", "“Art. 2. De Koning bepaalt de datum van\ninwerkingtreding van deze wet.”", "Cor Tester (Open Vld)", ""))  # one printed line per line
@@ -187,7 +238,7 @@ class FiguresAndDataTests(Base):
         self.assertEqual((data["count"], data["pages"], len(data["results"])), (2, 2, 1))
         entry = data["results"][0]
         self.assertEqual((entry["document_code"], entry["number"], entry["origin"], entry["not_read"], entry["sub_amendment_of"], entry["parser"]),
-                         ("56K0007002", 1, "software", "", None, "amendments-0.2"))
+                         ("56K0007002", 1, "software", "", None, PARSER_VERSION))
         self.assertEqual(entry["source"]["url"], "https://www.dekamer.be/FLWB/PDF/56/0007/56K0007002.pdf")
         self.assertEqual([(p["role"], p["text"]) for p in entry["parts"] if p["language"] == "nl"][:3],
                          [("heading", "Nr. 1 van de heer Tester"), ("target", "Art. 2"), ("instruction", "Dit artikel vervangen als volgt:")])

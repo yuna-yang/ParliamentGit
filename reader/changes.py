@@ -171,6 +171,8 @@ def coverage(legislature: int) -> list[dict]:
         ("sheets_read", "Amendment sheets whose text is stored and was read for amendments (the others wait for import_amendments)",
          SheetReading.objects.filter(document__dossier__legislature=legislature).count()),
         ("amendments_read", "Amendments read from those sheets", read.count()),
+        ("amendments_by_software", "Of those, amendments read by software and not checked by an editor (a paragraph may stand under the wrong heading; the sheet is the authority)",
+         read.filter(origin="software").count()),
         ("amendments_not_read", "Amendments found on those sheets but not read, because part of them could not be placed (each is listed with its reason on the dossier's amendments page)",
          amendments.exclude(not_read="").count()),
         ("compared_with_amendments", "Dossiers that have both a comparison and at least one amendment read, so where the comparison can show which amendment proposed a wording",

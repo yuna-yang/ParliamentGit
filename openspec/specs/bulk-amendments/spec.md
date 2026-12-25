@@ -35,7 +35,7 @@ With `--dry-run` the command SHALL print how many sheets are listed, how many ar
 - **THEN** the counts and the duration are printed, no request is made and no row is written
 
 ### Requirement: Limit, stop rules, log and exit status
-`--limit N` SHALL end the run after N sheets that were not up to date. The run SHALL stop by itself after a configurable number of failed requests in a row or of answers that are not a PDF. The command SHALL write one line per sheet to a log file with the outcome, whether a request was made, and what was read (state, amendments read, amendments not read, each reason). It SHALL exit with an error when a request failed, a file was not a PDF or could not be read, the run was ended by a stop rule or interrupted, or any sheet was refused or read in part. Reaching the limit SHALL NOT be an error.
+`--limit N` SHALL end the run after N sheets for which the site was asked or a stored text was read. A sheet that is up to date, and a sheet for which nothing can be done (no file listed, listed over the size limit, an archived copy that cannot be read), SHALL NOT be counted, so that the same command with the same limit goes on where the last run stopped. A refusal by the database of what was read from one sheet SHALL be reported as a problem of that sheet, leave what was held for it, and not end the run. The run SHALL stop by itself after a configurable number of failed requests in a row or of answers that are not a PDF. The command SHALL write one line per sheet to a log file with the outcome, whether a request was made, and what was read (state, amendments read, amendments not read, each reason). It SHALL exit with an error when a request failed, a file was not a PDF or could not be read, the run was ended by a stop rule or interrupted, or any sheet was refused or read in part. Reaching the limit SHALL NOT be an error.
 
 #### Scenario: Something was not read
 - **WHEN** every request succeeds and one amendment of one sheet could not be placed
@@ -45,6 +45,14 @@ With `--dry-run` the command SHALL print how many sheets are listed, how many ar
 - **WHEN** the command is run with `--limit 1` and two sheets wait
 - **THEN** one sheet is read, the command says the limit was reached and exits without error
 
+#### Scenario: Sheets that can never be read come first
+- **WHEN** the first sheets in number order have no file or are listed over the size limit, and the command is run twice with `--limit 1`
+- **THEN** each run reports those sheets, and the first run reads the first sheet that can be read and the second run the next one
+
+#### Scenario: The database refuses one sheet that is read again
+- **WHEN** the stored sheets are read again by a new reader and the database refuses a value read from one of them
+- **THEN** that sheet is logged as a problem, its earlier reading is kept, and the other sheets are read
+
 ### Requirement: Case-file dossiers are left alone
 The command SHALL skip a dossier that has a case file or holds records from one, and SHALL repeat the check inside the transaction that writes.
 
@@ -53,7 +61,7 @@ The command SHALL skip a dossier that has a case file or holds records from one,
 - **THEN** no request is made for that sheet and its amendments keep the origin "editor"
 
 ### Requirement: What cannot be placed is not read
-The reader SHALL store an amendment as not read, with the reason and with no part of its text other than its heading and the lines printed in brackets under it, when: its number occurs twice on the sheet; its heading carries words in brackets the reader does not know; no target line follows the heading; the heading or a withdrawal or sub-amendment marker is printed in one language only; a heading of the amendment printed beside it is missing, or the next number on the sheet is not the following one, so that words of another amendment may stand under it; a line in it looks like a heading and was not read as one; its text stands in several columns within one language (a table) or runs across both language columns; a line in capitals is not a known heading; a quotation mark closes wording the instruction did not open; or it has no amending text. A sheet in whose text no amendment heading is found SHALL be stored as refused with that reason. Nothing that was not read SHALL be shown or exported as an amendment's text, or be matched against a change.
+The reader SHALL store an amendment as not read, with the reason and with no part of its text other than its heading and the lines printed in brackets under it, when: its number occurs twice on the sheet; its heading carries words in brackets the reader does not know; no target line follows the heading; the heading or a withdrawal or sub-amendment marker is printed in one language only; a heading of the amendment printed beside it is missing, or the next number on the sheet is not the following one, so that words of another amendment may stand under it; a line in it looks like a heading and was not read as one; its text stands in several columns within one language (a table) or runs across both language columns; a line in capitals is not a known heading, in its text or after its justification began; a quotation mark closes wording the instruction did not open; or it has no amending text. The justification of an amendment runs to the next heading, and the reader SHALL NOT take into it what an amendment does not print there: when a second justification heading follows, a target line marked as new, or an article line followed within two paragraphs by wording in quotation marks, the amendment SHALL be stored as not read, because an annex or another amendment under a heading the reader does not know may stand there. An article line alone SHALL NOT have that effect, since a justification may comment article by article. When a line reads as a heading whose number the sheet already holds in that language, both that amendment and the amendment the line stands in SHALL be stored as not read. When a minister's title is not followed by a name, or the last line of an amendment reads like a signature the reader does not know, the amendment SHALL be stored as not read. A sheet in whose text no amendment heading is found SHALL be stored as refused with that reason. The reading of a sheet SHALL carry a note, and the sheet SHALL count as read in part, when lines before its first heading read like part of an amendment (a justification heading, an article line), when the sheet does not start at the number after the last number of the amendment sheet listed before it (as far as that sheet was read), or when the first amendment sheet listed for a dossier does not start at number 1; the note about the start SHALL be brought up to date when the sheet before is read later. Nothing that was not read SHALL be shown or exported as an amendment's text, or be matched against a change.
 
 #### Scenario: Budget table inside an amendment
 - **WHEN** amendment 6 of a sheet prints a table in four columns and the other amendments are plain text
@@ -70,6 +78,26 @@ The reader SHALL store an amendment as not read, with the reason and with no par
 #### Scenario: Wrapped line that looks like a heading
 - **WHEN** running text wraps to a line starting "nr. 20 van 20 juli 1970"
 - **THEN** no amendment 20 is started
+
+#### Scenario: Opinion printed after the last amendment
+- **WHEN** the justification of the last amendment of a sheet is followed by "ADVIES VAN DE RAAD VAN STATE" and the text of that opinion
+- **THEN** that amendment is stored as not read with the line in capitals as the reason, and no word of the opinion is stored as its justification
+
+#### Scenario: Justification that comments article by article
+- **WHEN** a justification prints "Art. 134/1" on a line of its own, a sentence about that article, and "Art. 134/2" with another sentence
+- **THEN** the amendment is read and those lines are part of its justification
+
+#### Scenario: Running text that reads as an earlier heading
+- **WHEN** a line of the justification of amendment 2 reads "Nr. 1 van de heer Loones, dat hetzelfde beoogt."
+- **THEN** amendments 1 and 2 are both stored as not read, each with its reason
+
+#### Scenario: Sheet that starts after a gap
+- **WHEN** the sheet listed before ends at amendment 2 and this sheet starts at amendment 4
+- **THEN** the amendments of this sheet that were read stay read, its reading carries a note naming both numbers, and it counts as read in part
+
+#### Scenario: Amendment under an unknown heading at the top of a sheet
+- **WHEN** an article line and a justification heading stand before the first heading the reader knows
+- **THEN** the reading of the sheet carries a note with the place, and the sheet counts as read in part
 
 ### Requirement: Who read an amendment is recorded
 Every amendment and every sheet's reading SHALL carry its origin, "software" when read by the bulk step or the refresh and "editor" when read for a case file, and the version of the reader. Amendments stored before this requirement SHALL have the origin "editor".

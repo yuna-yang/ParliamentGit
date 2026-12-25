@@ -11,7 +11,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import Callable
 
-from django.db import InterfaceError, OperationalError, transaction
+from django.db import DatabaseError, InterfaceError, OperationalError, transaction
 from django.utils import timezone
 
 from sources import archive
@@ -69,7 +69,7 @@ class SheetReport:
     amendments_read: int = 0
     amendments_not_read: int = 0
     problems: list = field(default_factory=list)  # (document code, outcome, message)
-    documents: int = 0  # sheets gone through that were not up to date
+    documents: int = 0  # sheets for which the site was asked or a text was read: what the limit counts
     curated: int = 0
     stopped: str = ""
     limit_reached: bool = False
@@ -113,17 +113,16 @@ def plan(legislature: int, first: int = 1, last: int = 99999, *, limit: int = 0,
             if limit and todo >= limit:
                 out["beyond-limit"] += 1
                 continue
-            todo += 1
             if not doc.pdf_url:
-                out["no-file"] += 1
+                kind = "no-file"
             elif text_is_current(doc):
-                out["reread"] += 1
+                kind = "reread"
             elif SourceSnapshot.objects.filter(url=doc.pdf_url, kind="pdf").exists():
-                out["archive"] += 1  # a copy was obtained before; it is asked for again only when that copy is no PDF
-            elif not policy_allows(doc, policy):
-                out["too-large"] += 1
+                kind = "archive"  # a copy was obtained before; it is asked for again only when that copy is no PDF
             else:
-                out["request"] += 1
+                kind = "request" if policy_allows(doc, policy) else "too-large"
+            out[kind] += 1
+            todo += kind not in ("no-file", "too-large")  # nothing can be done for these: they do not use up the limit
     out["seconds"] = round(out["request"] * (policy.min_interval + READ_SECONDS))
     return out
 
@@ -131,8 +130,11 @@ def plan(legislature: int, first: int = 1, last: int = 99999, *, limit: int = 0,
 def import_amendments(legislature: int, first: int = 1, last: int = 99999, *, limit: int = 0, stop_after_failures: int = 5,
                       stop_after_not_pdf: int = 10, refetch_unreadable: bool = False, policy: FetchPolicy | None = None,
                       log: Callable[[dict], None] = lambda entry: None) -> SheetReport:
-    """limit: go through at most this many sheets that are not up to date (0 = all); a sheet that is, costs nothing
-    and is not counted, so the same command with the same limit goes on where the last run stopped."""
+    """limit: ask the site for, or read the stored text of, at most this many sheets (0 = all). A sheet that is up to
+    date is not counted, and neither is one for which nothing can be done (no file on the dossier page, listed over
+    the size limit, an archived copy that cannot be read): those are reported on every run and never use up the
+    limit, so the same command with the same limit goes on where the last run stopped. A sheet whose request fails,
+    or whose answer is not a PDF, is asked for again on every run and does count."""
     _check(legislature, first, last, limit, stop_after_failures, stop_after_not_pdf)
     policy = policy or FetchPolicy.from_settings()  # one policy for the whole run, so the pause between requests holds
     report = SheetReport()
@@ -152,8 +154,8 @@ def import_amendments(legislature: int, first: int = 1, last: int = 99999, *, li
                 if limit and report.documents >= limit:
                     report.stopped, report.limit_reached = f"the limit of {limit} sheets was reached; run again to go on", True
                     return report
-                report.documents += 1
                 outcome, message, requested, found = read_sheet_document(doc, policy, refetch_unreadable)
+                report.documents += requested or found is not None
                 report.counts[outcome] += 1
                 if outcome in PROBLEMS:
                     report.problems.append((doc.code_raw, outcome, message))
@@ -209,6 +211,9 @@ def read_sheet_document(doc: Document, policy: FetchPolicy, refetch_unreadable: 
                 note = read(current)[0]
         except (OperationalError, InterfaceError) as exc:
             raise _DatabaseLost(f"{type(exc).__name__}: {exc}") from exc
+        except DatabaseError as exc:  # as in read_document: a value the database refuses is this sheet's problem, not the run's
+            return "unreadable", (f"{doc.code_raw}: the database refused the amendments of this sheet ({type(exc).__name__}: {exc}); "
+                                  "what was held for it is kept"), False, None
         except archive.ArchiveError as exc:
             return "failed", f"{doc.code_raw}: {type(exc).__name__}: {exc}", False, None
         return "reread", note, False, found

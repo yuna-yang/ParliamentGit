@@ -18,9 +18,11 @@ these or several of them on successive lines, so the markers are looked for line
 holds is read from its own number line ("Nr. N van" / "N° N de"), never from its position.
 
 Rule: nothing is guessed. An amendment whose markers do not come in that order, or that holds something the reader
-cannot place (no target line it knows, a table, a line across both columns, a heading in one language only), is
-returned as not read, with the reasons, and keeps only its heading. Pure: block records in, records out. Nothing is
-inferred about support or outcome; a "(retiré)" / "(ingetrokken)" marker is recorded as printed.
+cannot place (no target line it knows, a table, a line across both columns, a heading in one language only, a line in
+capitals, a second target or justification heading after its justification began, a last line that reads like a
+signature the reader does not know), is returned as not read, with the reasons, and keeps only its heading. Lines
+before the first heading that read like an amendment are reported on the sheet. Pure: block records in, records out.
+Nothing is inferred about support or outcome; a "(retiré)" / "(ingetrokken)" marker is recorded as printed.
 """
 from __future__ import annotations
 
@@ -28,7 +30,10 @@ import re
 from dataclasses import dataclass, field
 
 # 0.2: line-by-line state machine per column; bracket lines, sub-amendments, more target forms; not-read reasons.
-PARSER_VERSION = "amendments-0.2"
+# 0.3: nothing unknown is taken into a justification (capitals, a second target or justification heading); a minister's
+#      name in a paragraph of its own and a signature with a stray mark are signatures; a heading met twice also fails
+#      the amendment it cut; lines before the first heading that read like an amendment are reported.
+PARSER_VERSION = "amendments-0.3"
 MID = 297.5  # points: the middle of an A4 page, between the two columns
 MARGIN = 8.0  # a block may reach this far over the middle and still belong to one column
 
@@ -56,9 +61,20 @@ _NOBODY = re.compile(r"^(de regering|du gouvernement|le gouvernement|gouvernemen
 # A signature line: "Sander Loones (N-VA)". Every word of the name is capitalised or a particle, so that the last line
 # of a justification that ends on a bracket ("... rechtgezet (zie supra)") is not taken for one.
 _NAME_WORD = r"(?:[A-ZÀ-Ý][\w’'\-]*\.?|de|den|der|van|von|le|la|du|des|d[’']|ter|ten|te|el|al|di|da|dos|[’']t)"
-_NAME_LINE = re.compile(rf"^[A-ZÀ-Ý][\w’'\-]*\.?(?: {_NAME_WORD}){{1,6}} \([^()\d\n]{{1,30}}\)$")
+# After the bracket the PDF text may hold a stray mark ("(Ecolo-Groen)#" on 56K0034003); the line is kept as extracted.
+_NAME_LINE = re.compile(rf"^[A-ZÀ-Ý][\w’'\-]*\.?(?: {_NAME_WORD}){{1,6}} \([^()\d\n]{{1,30}}\)[^\w\s()]{{0,2}}$")
+_BARE_NAME = re.compile(rf"^[A-ZÀ-Ý][\w’'\-]*\.?(?: {_NAME_WORD}){{1,5}}$")  # "Ann Example": a signature only under a minister's title
+_ALMOST_SIGNED = re.compile(rf"^[A-ZÀ-Ý][\w’'\-]*\.?(?: {_NAME_WORD}){{1,6}} \([^()\n]{{1,30}}\)\W*$")
 _MINISTER = re.compile(r"^(De|La|Le)\s+(eerste\s+minister|premi[eè]re?\s+ministre|vice-|minister|ministre|staatssecretaris|secr[ée]taire\s+d[’']\s?[ÉE]tat)", re.I)
 SIGNATURE_MAX_LINES = 8
+TITLE_MAX = 100  # characters; "De minister van Asiel en Migratie," is a line of its own
+# A target line standing alone, in the two forms that are not found inside a sentence: an article with its number, and
+# any provision marked as new. Before the first heading either is the sign of an amendment. Inside a justification a
+# provision marked as new is one too; an article alone is not, since a justification may comment article by article
+# ("Art. 134/1" over "Dit artikel ..." on 56K0963003), unless quoted wording follows it as it does in an amendment.
+ARTICLE_REACH = 2  # paragraphs after an article line in which wording in quotation marks makes it a target
+_ARTICLE_ALONE = re.compile(r"^(?:Art\.|Artikel(?:en)?|Articles?)\s*\d[\w./\-]*(?:\s+(?:tot(?:\s+en\s+met)?|à|en|et)\s+\d[\w./\-]*)?(?:\s*\([^()]{1,20}\))?$")
+_NEW = re.compile(r"\((?:nieuw|nieuwe|nouveau|nouveaux|nouvelle|nouvelles)\)$")
 _QUOTE_OPEN = ("“", "\"", "«")
 _NOTE_MARK = re.compile(r"^(?:\d{1,3}|\(\d{1,3}\)|\*{1,3})$")
 LANGUAGE_NAMES = {"fr": "French", "nl": "Dutch"}
@@ -134,6 +150,33 @@ def sponsor_names(printed: str) -> list[str]:
     return [_TITLES.sub("", n).strip() for n in names if _TITLES.sub("", n).strip()]
 
 
+def _capitals(line: str) -> bool:
+    return line == line.upper() and sum(ch.isalpha() for ch in line) >= CAPITALS_MIN
+
+
+def _article_alone(line: str) -> bool:
+    return line[:1].isupper() and len(line) <= TARGET_MAX and bool(_ARTICLE_ALONE.match(line))
+
+
+def _new_target(line: str) -> bool:
+    return line[:1].isupper() and len(line) <= TARGET_MAX and bool(_TARGET.match(line) and _NEW.search(line))
+
+
+def _title(line: str) -> bool:
+    """A minister's title on a line of its own, which the name follows: "De minister van Justitie,"."""
+    return bool(_MINISTER.match(line)) and line.endswith(",") and len(line) <= TITLE_MAX
+
+
+def _signatures(lines: list[str], anchor: str) -> list[tuple[str, str]]:
+    """One signature per printed line; a minister's title and the name under it are one."""
+    out, i = [], 0
+    while i < len(lines):
+        pair = i + 1 < len(lines) and _title(lines[i]) and _BARE_NAME.match(lines[i + 1])
+        out.append((f"{lines[i]} {lines[i + 1]}" if pair else lines[i], anchor))
+        i += 2 if pair else 1
+    return out
+
+
 def _side(b) -> int | str:
     """Of a block in a band of one or two columns: 0 = left column, 1 = right column, "wide" = across the middle."""
     if b.columns == 2:
@@ -195,6 +238,9 @@ class _Column:
         self.quote = 0  # quotation marks of the proposed wording that are still open
         self.straight = False
         self.previous = ""
+        self.title: tuple[int, str] | None = None  # a minister's title whose name has not come: (place among the signatures, anchor)
+        self.count = 0  # paragraphs of this column gone through
+        self.article: tuple[str, int] | None = None  # the last article line met inside the justification: (anchor, count then)
 
 
 def read_sheet(blocks) -> SheetRec:
@@ -202,7 +248,7 @@ def read_sheet(blocks) -> SheetRec:
     sheet = SheetRec()
     amendments: dict[int, AmendmentRec] = {}
     order: list[int] = []  # numbers in the order their first heading was met
-    beside: dict[int, AmendmentRec | None] = {}  # number -> the amendment the other column was in at that moment
+    beside: dict[int, list] = {}  # number -> the amendments the two columns were in when its first heading was met
     first_side: dict[int, int] = {}
     columns = [_Column(), _Column()]
     latest: AmendmentRec | None = None
@@ -231,6 +277,23 @@ def read_sheet(blocks) -> SheetRec:
             if parent:
                 col.am.sub_of[col.language] = int(parent.group(1))
 
+    def leave(col: _Column) -> None:
+        """The column goes on to another amendment, or the sheet ends: what is still open in the one it leaves."""
+        am = col.am
+        if am is None:
+            return
+        if col.title is not None:
+            fail(am, "title", f"the minister's title at {col.title[1]} is not followed by a name", col.title[1], col.language)
+            col.title = None
+        if col.phase not in ("body", "just"):
+            return
+        last = next((p for p in reversed(am.parts) if p.language == col.language and p.role != "footnote"), None)
+        if last is not None and last.role in ("instruction", "justification"):
+            line = last.text.split("\n")[-1]
+            if not line.endswith(".") and (_BARE_NAME.match(line) or _ALMOST_SIGNED.match(line) or _title(line)):
+                fail(am, "signature", f"the last line at {last.anchor} reads like a signature and is not one the reader knows ({line[:60]!r})",
+                     last.anchor, col.language)
+
     for b in blocks:
         if b.role != "body":
             continue
@@ -247,43 +310,70 @@ def read_sheet(blocks) -> SheetRec:
                 add(col, "footnote", "\n".join(lines), b.anchor)
             continue
         tail = len(lines)  # the lines from here on are signatures: the names that close a paragraph, or the whole of it
-        while tail and len(lines) - tail < SIGNATURE_MAX_LINES and _NAME_LINE.match(lines[tail - 1]):
-            tail -= 1
+        while tail and len(lines) - tail < SIGNATURE_MAX_LINES:
+            if _NAME_LINE.match(lines[tail - 1]):
+                tail -= 1
+            elif tail >= 2 and _BARE_NAME.match(lines[tail - 1]) and _title(lines[tail - 2]):
+                tail -= 2  # a minister's title and name under the last sentence of a paragraph (56K0914005)
+            else:
+                break
         signed = tail == 0
         if side in ("wide", "table"):
             if latest is None:
                 continue  # the cover page
             if signed:
-                latest.signatures.extend((line, b.anchor) for line in lines)
+                latest.signatures.extend(_signatures(lines, b.anchor))
             elif side == "wide":
                 fail(latest, "wide", f"the text at {b.anchor} runs across both columns and cannot be given to one language ({lines[0][:60]!r})", b.anchor)
             else:
                 fail(latest, "table", f"the text at {b.anchor} stands in several columns within one language (a table?), which the reader does not rebuild", b.anchor)
             continue
         col = columns[side]
+        col.count += 1
+        # The names that close a paragraph sign the amendment that paragraph ends in. When a heading stands in it, that
+        # is the amendment the heading starts, not the one the column was in (56K0909002: no. 21 is one paragraph, from
+        # its heading to its two names, under the justification of no. 20).
+        closing = []
+        if tail < len(lines) and any(pattern.match(line) for line in lines[:tail] for _, pattern in _HEAD):
+            closing, lines = _signatures(lines[tail:], b.anchor), lines[:tail]
+            tail = len(lines)
         if col.am is not None and col.phase in ("body", "just"):
-            col.am.signatures.extend((line, b.anchor) for line in lines[tail:])
+            if col.title is not None:  # the paragraph before this one was a minister's title: this one has to be the name
+                place, at = col.title
+                col.title = None
+                if len(lines) == 1 and _BARE_NAME.match(lines[0]) and not closing:  # 56K0913008, 56K0963003, 56K1093002
+                    col.am.signatures[place] = (f"{col.am.signatures[place][0]} {lines[0]}", at)
+                    continue
+                fail(col.am, "title", f"the minister's title at {at} is not followed by a name ({lines[0][:60]!r})", at, col.language)
+            col.am.signatures.extend(_signatures(lines[tail:], b.anchor))
             lines = lines[:tail]
             if not lines:
                 continue
-            if not col.quote and not col.straight and _MINISTER.match(lines[0]) and len(lines) <= SIGNATURE_MAX_LINES and not any(line.endswith((".", ":", ";")) for line in lines):
+            if not closing and not col.quote and not col.straight and _MINISTER.match(lines[0]) and len(lines) <= SIGNATURE_MAX_LINES and not any(line.endswith((".", ":", ";")) for line in lines):
                 col.am.signatures.append((" ".join(lines), b.anchor))
+                if lines[-1].endswith(","):
+                    col.title = (len(col.am.signatures) - 1, b.anchor)
                 continue
         for i, line in enumerate(lines):
             head = next(((language, m) for language, pattern in _HEAD if (m := pattern.match(line))), None)
             if head is not None:
                 language, m = head
                 number, rest = int(m.group(1)), " ".join(m.group(2).split())
+                leave(col)
+                left, left_language = col.am, col.language
                 am = amendments.get(number)
                 if am is None:
                     am = amendments[number] = AmendmentRec(number=number)
                     order.append(number)
-                    beside[number], first_side[number] = columns[1 - side].am, side
+                    beside[number], first_side[number] = [columns[1 - side].am, left], side
                 col.am, col.language, col.phase, col.head_anchor = am, language, "head", b.anchor
-                col.bracket, col.bracketed, col.quote, col.straight, col.previous = [], False, 0, False, ""
+                col.bracket, col.bracketed, col.quote, col.straight, col.previous, col.article = [], False, 0, False, "", None
                 latest = am
                 if language in am.sponsors_printed:
                     fail(am, "duplicate", f"two {LANGUAGE_NAMES[language]} headings carry this number", b.anchor, language)
+                    if left is not None and left is not am:  # if the line is running text of that amendment, its text was cut here
+                        fail(left, "cut", f"a line at {b.anchor} reads as a second {LANGUAGE_NAMES[language]} heading of amendment {number} "
+                                          f"({line[:60]!r}); what follows it in this column was not read", b.anchor, left_language)
                     col.phase = "lost"
                     continue
                 marker = _MARKER.search(rest)
@@ -296,9 +386,16 @@ def read_sheet(blocks) -> SheetRec:
                 am.sponsors_printed[language] = rest
                 add(col, "heading", line, b.anchor)
                 continue
+            capitals = _capitals(line)
             if col.am is None or col.phase == "lost":
                 if col.am is None and latest is not None and _HEAD_LIKE.match(line):
                     sheet.notes.append(Issue(f"heading-like-{b.anchor}", f"a line at {b.anchor} looks like an amendment heading and was not read as one ({line[:60]!r})", b.anchor))
+                elif col.am is None and not any(n.key == "before-first" for n in sheet.notes) and (
+                        _article_alone(line) or _new_target(line) or (capitals and line.startswith(_JUSTIFICATION["fr"] + _JUSTIFICATION["nl"]))):
+                    # The cover page prints neither. An amendment under a heading the reader does not know prints both.
+                    sheet.notes.append(Issue("before-first", f"before the first amendment heading the reader knows, a line at {b.anchor} reads like part of "
+                                                             f"an amendment ({line[:60]!r}): an amendment may stand there under a heading that was not "
+                                                             "recognised, and it was not read", b.anchor))
                 continue
             am, language = col.am, col.language
             if _HEAD_LIKE.match(line):
@@ -321,7 +418,6 @@ def read_sheet(blocks) -> SheetRec:
                     col.phase = "lost"
                 continue
             if col.phase == "body":
-                capitals = line == line.upper() and sum(ch.isalpha() for ch in line) >= CAPITALS_MIN
                 if capitals and line.startswith(_JUSTIFICATION[language]):  # also inside wording whose quotation marks never close
                     col.phase, col.quote, col.straight = "just", 0, False
                     if line.rstrip(" :") not in _JUSTIFICATION[language]:
@@ -344,9 +440,37 @@ def read_sheet(blocks) -> SheetRec:
                 add(col, role, line, b.anchor)
                 col.previous = line
                 continue
-            add(col, "justification", line, b.anchor)
+            # The justification runs to the next heading. What an amendment does not print there is not taken into it:
+            # it is the sign of an annex, or of another amendment under a heading the reader does not know.
+            if capitals and line.startswith(_JUSTIFICATION[language]):
+                fail(am, "justification", f"a second justification heading at {b.anchor}: words of another amendment may stand under this one", b.anchor, language)
+            elif capitals:
+                fail(am, "capitals", f"a line in capitals at {b.anchor} is not a heading the reader knows ({line[:60]!r})", b.anchor, language)
+            elif _new_target(line):
+                fail(am, "target-again", f"a line at {b.anchor} reads like the target of an amendment ({line[:60]!r}), inside the justification: "
+                                         "words of another amendment or of an annex may stand under this one", b.anchor, language)
+            elif (col.article is not None and col.count - col.article[1] <= ARTICLE_REACH and line.startswith(_QUOTE_OPEN)
+                  and (i == 0 or col.previous.endswith(":"))):
+                fail(am, "target-again", f"a line at {col.article[0]} reads like the target of an amendment and wording in quotation marks follows it at "
+                                         f"{b.anchor}, inside the justification: words of another amendment or of an annex may stand under this one",
+                     col.article[0], language)
+            else:
+                if _article_alone(line):
+                    col.article = (b.anchor, col.count)
+                add(col, "justification", line, b.anchor)
+                col.previous = line
+                continue
+            col.phase = "lost"
+        if closing:
+            if col.phase in ("body", "just"):
+                col.am.signatures.extend(closing)
+            elif col.phase == "head":
+                fail(col.am, "signature", f"names at {b.anchor} stand between the heading and the target of the amendment ({closing[0][0][:60]!r}): "
+                                          "what they sign cannot be told", b.anchor, col.language)
+                col.phase = "lost"
 
     for col in columns:
+        leave(col)
         if col.am is not None and col.phase == "head":
             fail(col.am, "target", "no target line (article) found after the heading", col.head_anchor, col.language)
     result = [amendments[n] for n in sorted(amendments)]
@@ -354,10 +478,10 @@ def read_sheet(blocks) -> SheetRec:
         for language in ("fr", "nl"):
             if language not in am.sponsors_printed:
                 fail(am, "heading", f"no {LANGUAGE_NAMES[language]} heading found", "", language)
-                victim = beside.get(am.number)
-                if victim is not None and victim is not am:
-                    fail(victim, "run-on", f"the {LANGUAGE_NAMES[language]} heading of amendment {am.number} was not recognised, so words of that "
-                                           "amendment may stand under this one", "", language)
+                for victim in beside.get(am.number, []):
+                    if victim is not None and victim is not am:
+                        fail(victim, "run-on", f"the {LANGUAGE_NAMES[language]} heading of amendment {am.number} was not recognised, so words of that "
+                                               "amendment may stand under this one", "", language)
             elif not am.text(language, "instruction") and not am.text(language, "proposed") and not any(
                     i.key == f"target-{am.number}-{language}" for i in am.problems):
                 fail(am, "empty", "no amending text found", "", language)

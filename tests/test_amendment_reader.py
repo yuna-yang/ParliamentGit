@@ -51,16 +51,23 @@ class Sheet:
         return self
 
 
+def plain_rows(number=1, who_nl="de heer Tester", who_fr="M. Tester"):
+    return ((f"Nr. {number} van {who_nl}", f"N° {number} de {who_fr}"),
+            ("Art. 3", "Art. 3"),
+            ("Het eerste lid vervangen als volgt:", "Remplacer l’alinéa 1er par ce qui suit:"),
+            ("“De nieuwe tekst van het eerste lid.”", "“Le texte nouveau de l’alinéa 1er.”"),
+            ("VERANTWOORDING", "JUSTIFICATION"),
+            ("Omdat het beter is voor de wet.", "Parce que c’est mieux pour la loi."))
+
+
 def plain(number=1, who_nl="de heer Tester", who_fr="M. Tester"):
     """An amendment as most sheets print it: every element a paragraph of its own."""
-    return Sheet().rows(
-        (f"Nr. {number} van {who_nl}", f"N° {number} de {who_fr}"),
-        ("Art. 3", "Art. 3"),
-        ("Het eerste lid vervangen als volgt:", "Remplacer l’alinéa 1er par ce qui suit:"),
-        ("“De nieuwe tekst van het eerste lid.”", "“Le texte nouveau de l’alinéa 1er.”"),
-        ("VERANTWOORDING", "JUSTIFICATION"),
-        ("Omdat het beter is voor de wet.", "Parce que c’est mieux pour la loi."),
-    )
+    return Sheet().rows(*plain_rows(number, who_nl, who_fr))
+
+
+def government(number=1):
+    """The same amendment tabled by the government, which signs with a minister's title and name."""
+    return Sheet().rows((f"Nr. {number} van de regering", f"N° {number} du gouvernement"), *plain_rows(number)[1:])
 
 
 def read(sheet):
@@ -259,6 +266,122 @@ class LayoutTests(SimpleTestCase):
         s = plain()
         s.blocks.insert(0, SimpleNamespace(text="Nr. 7 van de heer Kop", anchor="p1-0", role="running", page=1, band=0, column=0, columns=1, x0=48.0, x1=200.0))
         self.assertEqual([a.number for a in read(s).amendments], [1])
+
+    def test_minister_title_and_name_in_two_paragraphs_are_one_signature(self):  # 56K0913008 nos. 33 and 34, 56K0963003 nos. 4 and 5, 56K1093002
+        s = government().rows(("De eerste minister,", "Le premier ministre,"), ("Bart Example", "Bart Example"))
+        sheet = read(s)
+        am, = sheet.amendments
+        self.assertEqual((am.not_read, sheet.state), ("", "full"))
+        self.assertEqual(am.signatures, [("De eerste minister, Bart Example", "p1-13"), ("Le premier ministre, Bart Example", "p1-14")])
+        self.assertEqual((am.text("nl", "justification"), am.text("fr", "justification")), ("Omdat het beter is voor de wet.", "Parce que c’est mieux pour la loi."))
+
+    def test_minister_title_that_no_name_follows_is_not_guessed(self):
+        s = government().rows(("De eerste minister,", "Le premier ministre,"), ("Dit hoort nog bij de verantwoording.", "Bart Example"))
+        am, = read(s).amendments
+        self.assertIn("amendment 1 (nl): the minister's title at p1-13 is not followed by a name ('Dit hoort nog bij de verantwoording.')", am.not_read)
+        s = government().row("De eerste minister,", "Le premier ministre,")  # the sheet ends on the title
+        self.assertIn("the minister's title at p1-13 is not followed by a name", read(s).amendments[0].not_read)
+        s = government().row("De eerste minister,", "Le premier ministre,").rows(*plain_rows(2))  # the next amendment follows the title
+        first, second = read(s).amendments
+        self.assertIn("the minister's title at p1-13 is not followed by a name", first.not_read)
+        self.assertEqual(second.not_read, "")
+
+    def test_minister_signature_that_closes_a_paragraph(self):  # 56K0914005 no. 4, French column
+        s = Sheet().row("Nr. 4 van de regering\nArt. 5\nDit artikel weglaten.", "N° 4 du gouvernement\nArt. 5\nSupprimer cet article.")
+        s.row("VERANTWOORDING\nDit behoeft geen toelichting.", "JUSTIFICATION\nCeci ne nécessite pas de commentaire.\nLa ministre de l’Asile et de la Migration,\nAnn Example")
+        s.single("De minister van Asiel en Migratie,\nAnn Example", x=(93.0, 244.0))
+        am, = read(s).amendments
+        self.assertEqual(am.not_read, "")
+        self.assertEqual(am.text("fr", "justification"), "Ceci ne nécessite pas de commentaire.")
+        self.assertEqual(sorted(text for text, _ in am.signatures), ["De minister van Asiel en Migratie, Ann Example", "La ministre de l’Asile et de la Migration, Ann Example"])
+
+    def test_signature_lines_with_a_stray_mark_after_the_bracket_are_kept_as_extracted(self):  # 56K0034003 no. 9 ends "(Ecolo-Groen)#"
+        s = plain().single("Cor Tester (Open Vld)\nAnn Mock (N-VA)#", x=(334.0, 471.0))
+        am, = read(s).amendments
+        self.assertEqual((am.not_read, [text for text, _ in am.signatures]), ("", ["Cor Tester (Open Vld)", "Ann Mock (N-VA)#"]))
+        self.assertEqual(am.text("fr", "justification"), "Parce que c’est mieux pour la loi.")
+
+    def test_last_line_that_reads_like_a_name_and_is_no_signature_the_reader_knows_is_not_kept_as_justification(self):
+        s = plain().row("Cor Tester", "Cor Tester")  # a name without a group and without a minister's title above it
+        sheet = read(s)
+        self.assertIn("amendment 1 (nl): the last line at p1-13 reads like a signature and is not one the reader knows ('Cor Tester')", sheet.amendments[0].not_read)
+        self.assertEqual(sheet.state, "refused")
+        s = plain(1).row("Cor Tester", "Cor Tester").rows(*plain_rows(2))  # also when another amendment follows
+        first, second = read(s).amendments
+        self.assertIn("reads like a signature", first.not_read)
+        self.assertEqual(second.not_read, "")
+        s = plain()
+        s.blocks[-2].text = "Omdat het beter is voor het Wetboek van Vennootschappen."  # a sentence that ends on capitalised words is one
+        self.assertEqual(read(s).amendments[0].not_read, "")
+
+    def test_what_is_printed_after_a_justification_is_not_attached_to_the_amendment(self):
+        # An opinion annexed after the last amendment, under a heading in capitals.
+        s = plain().rows(("ADVIES VAN DE RAAD VAN STATE NR. 77.237/16", "AVIS DU CONSEIL D’ÉTAT N° 77.237/16"),
+                         ("De Raad van State heeft op 3 maart advies gegeven.", "Le Conseil d’État a donné son avis le 3 mars."))
+        sheet = read(s)
+        am, = sheet.amendments
+        self.assertIn("amendment 1 (nl): a line in capitals at p1-13 is not a heading the reader knows ('ADVIES VAN DE RAAD VAN STATE NR. 77.237/16')", am.not_read)
+        self.assertEqual((sheet.state, {p.role for p in am.parts}), ("refused", {"heading"}))
+        # An amendment whose heading the reader does not know, after one it read: a target marked as new gives it away,
+        s = plain().rows(("Amendement 2 – de heer Tester", "Amendement 2 – M. Tester"), ("Art. 9 (nieuw)", "Art. 9 (nouveau)"), ("Dit artikel weglaten.", "Supprimer cet article."))
+        self.assertIn("amendment 1 (nl): a line at p1-15 reads like the target of an amendment ('Art. 9 (nieuw)'), inside the justification", read(s).amendments[0].not_read)
+        # and so does an article line that wording in quotation marks follows, as in an amendment.
+        s = plain().rows(("Amendement 2 – de heer Tester", "Amendement 2 – M. Tester"), ("Art. 9", "Art. 9"), ("Dit artikel vervangen als volgt:", "Remplacer cet article par ce qui suit:"),
+                         ("“Art. 9. De nieuwe tekst.”", "“Art. 9. Le texte nouveau.”"))
+        self.assertIn("amendment 1 (nl): a line at p1-15 reads like the target of an amendment and wording in quotation marks follows it at p1-19, inside the justification",
+                      read(s).amendments[0].not_read)
+        # A justification that comments article by article is one justification (56K0963003 no. 6).
+        s = plain().rows(("Art. 134/1", "Art. 134/1"), ("Dit artikel brengt de nodige wijzigingen aan.", "Cet article apporte les modifications nécessaires."),
+                         ("Art. 134/2", "Art. 134/2"), ("Dit artikel stelt de inwerkingtreding vast.", "Cet article fixe l’entrée en vigueur."))
+        am, = read(s).amendments
+        self.assertEqual((am.not_read, am.text("nl", "justification").count("\n\n")), ("", 4))
+        # The same when it prints no target the reader knows: its justification heading is a second one.
+        s = plain().rows(("Amendement 2 – de heer Tester", "Amendement 2 – M. Tester"), ("Wat de bepaling betreft", "Quant à la disposition"), ("VERANTWOORDING", "JUSTIFICATION"))
+        self.assertIn("amendment 1 (nl): a second justification heading at p1-17", read(s).amendments[0].not_read)
+        # An article named inside a sentence of the justification is running text.
+        s = plain()
+        s.blocks[-2].text = "Zie de wet.\nArtikel 5 van die wet bepaalt dat het kan,\nzoals ook blijkt uit\nartikel 9."
+        self.assertEqual(read(s).amendments[0].not_read, "")
+
+    def test_amendment_before_the_first_heading_the_reader_knows_is_reported_on_the_sheet(self):
+        s = Sheet().rows(("Wetsontwerp over iets", "Projet de loi sur quelque chose"), ("Nr. 1 – de heer Tester", "N° 1 – M. Tester"), ("Art. 2", "Art. 2"),
+                         ("Dit artikel weglaten.", "Supprimer cet article."), ("VERANTWOORDING", "JUSTIFICATION"), ("Omdat.", "Parce que."), *plain_rows(2))
+        sheet = read(s)
+        self.assertEqual(([a.number for a in sheet.amendments], sheet.amendments[0].not_read, sheet.state), ([2], "", "part"))
+        self.assertEqual([n.message for n in sheet.notes], ["before the first amendment heading the reader knows, a line at p1-5 reads like part of an amendment ('Art. 2'): "
+                                                            "an amendment may stand there under a heading that was not recognised, and it was not read"])
+        self.assertEqual(read(plain().rows()).notes, [])  # a cover page above the first heading says nothing of the kind
+
+    def test_running_text_that_reads_as_a_heading_already_on_the_sheet_spoils_the_amendment_it_stands_in(self):
+        s = plain(1).rows(*plain_rows(2))
+        s.row("Deze wijziging hangt samen met amendement\nNr. 1 van de heer Tester, dat hetzelfde beoogt.", "Cette modification est liée à un autre amendement.")
+        s.row("Tweede alinea van de verantwoording.", "Deuxième alinéa de la justification.").rows(*plain_rows(3))
+        one, two, three = read(s).amendments
+        self.assertIn("amendment 1 (nl): two Dutch headings carry this number", one.not_read)
+        self.assertIn("amendment 2 (nl): a line at p1-25 reads as a second Dutch heading of amendment 1 ('Nr. 1 van de heer Tester, dat hetzelfde beoogt.'); "
+                      "what follows it in this column was not read", two.not_read)
+        self.assertEqual(three.not_read, "")
+
+    def test_names_that_close_the_paragraph_an_amendment_starts_in_sign_that_amendment(self):  # 56K0909002 nos. 20 and 21
+        short_nl = "Nr. {n} van mevrouw Mock\nArt. 64/6\nIn titel 2 een hoofdstuk 12 invoegen, met als opschrift “Taks”."
+        short_fr = "N° {n} de Mme Mock\nArt. 64/6\nDans le titre 2, insérer un chapitre 12 intitulé “Taxe”.\nAnn Mock (N-VA)\nBob Mock (N-VA)"
+        s = plain().single("Cor Tester (Open Vld)", x=(334.0, 435.0)).row(short_nl.format(n=2), short_fr.format(n=2))
+        s.rows(*plain_rows(3)).single("Cor Tester (Open Vld)")
+        sheet = read(s)
+        one, two, three = sheet.amendments
+        self.assertEqual((sheet.state, [a.not_read for a in sheet.amendments]), ("full", ["", "", ""]))
+        self.assertEqual([text for text, _ in one.signatures], ["Cor Tester (Open Vld)"])  # not the names printed under no. 2
+        self.assertEqual([text for text, _ in two.signatures], ["Ann Mock (N-VA)", "Bob Mock (N-VA)"])
+        self.assertEqual(two.text("fr", "instruction"), "Dans le titre 2, insérer un chapitre 12 intitulé “Taxe”.")
+        self.assertEqual([text for text, _ in three.signatures], ["Cor Tester (Open Vld)"])
+        # The same paragraph as the first on a sheet: the names sign it and are not words of its instruction.
+        first, = read(Sheet().row(short_nl.format(n=1), short_fr.format(n=1))).amendments
+        self.assertEqual((first.not_read, [text for text, _ in first.signatures]), ("", ["Ann Mock (N-VA)", "Bob Mock (N-VA)"]))
+        self.assertEqual(first.text("fr", "instruction"), "Dans le titre 2, insérer un chapitre 12 intitulé “Taxe”.")
+        # Names between a heading and its target sign nothing the reader can place.
+        lost, = read(Sheet().row("Nr. 1 van mevrouw Mock", "N° 1 de Mme Mock\nAnn Mock (N-VA)").rows(*plain_rows()[1:])).amendments
+        self.assertIn("p1-2", lost.not_read)
+        self.assertEqual(lost.signatures, [])
 
     def test_sponsor_names_leave_out_what_names_nobody(self):
         self.assertEqual(sponsor_names("de regering"), [])

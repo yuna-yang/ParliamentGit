@@ -4,8 +4,10 @@ from pathlib import Path
 from unittest import mock
 
 from django.core.management import CommandError, call_command
+from django.db import DataError
 
 from legislation import bulkamendments
+from legislation.amendments import PARSER_VERSION
 from legislation.bulkamendments import import_amendments, plan, sheet_documents
 from legislation.models import Amendment, DocumentText, SheetReading, TextStage
 from sources.models import Dossier, ImportRun, ReviewItem, SourceSnapshot
@@ -30,9 +32,10 @@ def sheet_pdf(first=1, count=1, target="Art. 3", signed="Cor Tester (Open Vld)",
 
 
 def with_author(number: int) -> bytes:
+    """The dossier page lists an author for the sheet, with the group it prints for that author."""
     dossier = f"{number:04d}"
     return fiche(code=f"56K{dossier}", dossier=dossier, leg="56", title=f"Wetsvoorstel nummer {number}", subdocs=[
-        sub_doc("002", "AMENDEMENT", "04/04/2025", "05/04/2025", [author_row_a("Cor, Tester", "Open Vld", key="00972")], dossier=dossier, leg="56")])
+        sub_doc("002", "AMENDEMENT", "04/04/2025", "05/04/2025", [author_row_a("Cor, Tester", "Groep van de pagina", key="00972")], dossier=dossier, leg="56")])
 
 
 class BulkAmendmentBase(BulkTextBase):
@@ -57,10 +60,10 @@ class BulkAmendmentTests(BulkAmendmentBase):
                          (2, 2, {"full": 2, "part": 0, "refused": 0}, 3, 0, []))
         finder.assert_not_called()  # a sheet is no version of the text: the versions and their counts are left as they are
         self.assertEqual(list(Amendment.objects.values_list("document__code_raw", "number", "origin", "parser_version", "not_read")),
-                         [("56K0007002", 1, "software", "amendments-0.2", ""), ("56K0007002", 2, "software", "amendments-0.2", ""),
-                          ("56K0007005", 3, "software", "amendments-0.2", "")])
+                         [("56K0007002", 1, "software", PARSER_VERSION, ""), ("56K0007002", 2, "software", PARSER_VERSION, ""),
+                          ("56K0007005", 3, "software", PARSER_VERSION, "")])
         reading = SheetReading.objects.get(document__code_raw="56K0007002")
-        self.assertEqual((reading.origin, reading.reader_version, reading.refused, reading.notes), ("software", "amendments-0.2", "", []))
+        self.assertEqual((reading.origin, reading.reader_version, reading.refused, reading.notes), ("software", PARSER_VERSION, "", []))
         am = Amendment.objects.get(number=1)
         self.assertEqual(am.signatures, [{"text": "Cor Tester (Open Vld)", "anchor": "p1-13"}])
         self.assertEqual(am.parts.get(language="nl", role="proposed").text, "“De nieuwe tekst is die van de wet.”")
@@ -112,6 +115,72 @@ class BulkAmendmentTests(BulkAmendmentBase):
         self.assertEqual(ReviewItem.objects.count(), 0)
         self.assertEqual(self.sheets(site).counts["fresh"], 2)  # read by the running reader: not asked for or read again
 
+    def test_sheets_for_which_nothing_can_be_done_do_not_use_up_the_limit(self):
+        # 56K7 lists a sheet without a file, 56K8 one over the size limit: neither can ever become up to date.
+        pages = {7: page(7, kinds=[("002", "AMENDEMENT")], pdf=False), 8: page(8, kinds=[("002", "AMENDEMENT")], size=99999),
+                 9: page(9, kinds=[("002", "AMENDEMENT")]), 10: page(10, kinds=[("002", "AMENDEMENT")])}
+        site = Site(pages, bodies={"56K0009002": sheet_pdf(1), "56K0010002": sheet_pdf(1)})
+        self.read_pages(site)
+        small = policy(max_bytes=8 * 1024 * 1024)
+        found = plan(56, limit=1, policy=small)
+        self.assertEqual({k: found[k] for k in ("no-file", "too-large", "request", "beyond-limit")}, {"no-file": 1, "too-large": 1, "request": 1, "beyond-limit": 1})
+        report = self.sheets(site, limit=1, policy=small)
+        self.assertEqual((site.pdfs(), report.limit_reached, report.documents, report.counts["no-file"], report.counts["too-large"]), (["56K0009002"], True, 1, 1, 1))
+        report = self.sheets(site, limit=1, policy=small)  # the same command again goes on where the last run stopped
+        self.assertEqual((site.pdfs(), report.limit_reached, report.documents, report.counts["fresh"]), (["56K0009002", "56K0010002"], False, 1, 1))
+
+    def test_database_refusal_of_a_sheet_read_again_is_a_problem_of_that_sheet_and_the_run_goes_on(self):
+        site = self.site()
+        self.read_pages(site)
+        self.sheets(site)
+        real = bulkamendments.store_sheet
+
+        def refuse(doc, origin):
+            if doc.code_raw == "56K0007002":
+                raise DataError("integer out of range")  # what PostgreSQL answers to a number it cannot hold
+            return real(doc, origin)
+
+        with (mock.patch.object(bulkamendments, "PARSER_VERSION", "amendments-9.9"), mock.patch("legislation.handlers.AMENDMENT_PARSER", "amendments-9.9"),
+              mock.patch.object(bulkamendments, "store_sheet", refuse)):
+            report = self.sheets(site)
+        self.assertEqual((report.counts["unreadable"], report.counts["reread"], report.stopped), (1, 1, ""))
+        self.assertEqual([p[:2] for p in report.problems], [("56K0007002", "unreadable")])
+        self.assertIn("56K0007002: the database refused the amendments of this sheet (DataError: integer out of range); what was held for it is kept", report.problems[0][2])
+        self.assertEqual(list(Amendment.objects.order_by("number").values_list("number", "parser_version")),
+                         [(1, PARSER_VERSION), (2, PARSER_VERSION), (3, "amendments-9.9")])  # the earlier reading of the refused sheet is still there
+
+    def test_sheet_that_does_not_start_where_the_sheet_before_it_ends_is_noted(self):
+        # Amendments are numbered through a dossier. 002 holds 1 and 2; 005 starts at 4: number 3 was not recognised somewhere.
+        site = self.site(**{"56K0007005": sheet_pdf(4)})
+        self.read_pages(site)
+        report = self.sheets(site)
+        self.assertEqual(report.states, {"full": 1, "part": 1, "refused": 0})
+        self.assertEqual(SheetReading.objects.get(document__code_raw="56K0007002").notes, [])
+        note, = SheetReading.objects.get(document__code_raw="56K0007005").notes
+        self.assertEqual(note["message"], "this sheet starts at number 4 while the sheet before it (56K0007002) ends at 2: an amendment at the end of "
+                                          "that sheet or at the start of this one may stand under a heading that was not recognised, and was not read")
+        self.assertEqual(Amendment.objects.get(number=4).not_read, "")  # the amendments that were read stay read
+        self.assertIn("this sheet starts at number 4", self.client.get("/d/56K7/amendments/").content.decode())
+
+    def test_first_sheet_of_a_dossier_that_does_not_start_at_one_is_noted(self):
+        site = Site({9: page(9, kinds=[("002", "AMENDEMENT")])}, bodies={"56K0009002": sheet_pdf(2)})
+        self.read_pages(site)
+        self.assertEqual(self.sheets(site).states["part"], 1)
+        self.assertEqual([n["message"] for n in SheetReading.objects.get().notes],
+                         ["this is the first amendment sheet listed for the dossier and it starts at number 2, not at 1: an amendment at its start "
+                          "may stand under a heading that was not recognised, and was not read"])
+
+    def test_note_on_where_a_sheet_starts_follows_the_sheet_before_it_when_that_one_is_read_later(self):
+        site = self.site(**{"56K0007002": sheet_pdf(1)})  # 002 holds number 1 only, 005 starts at 3
+        site.broken.add("56K0007002")
+        self.read_pages(site)
+        self.sheets(site)
+        self.assertEqual(SheetReading.objects.get().notes, [])  # the sheet before it is not read: nothing to compare with
+        site.broken.clear()
+        self.sheets(site)
+        self.assertIn("this sheet starts at number 3 while the sheet before it (56K0007002) ends at 1", SheetReading.objects.get(document__code_raw="56K0007005").notes[0]["message"])
+        self.assertEqual(self.sheets(site).counts["fresh"], 2)  # a note changes nothing about what is up to date
+
     def test_limit_counts_the_sheets_that_are_not_up_to_date(self):
         site = self.site({7: page(7, kinds=KINDS), 9: page(9, kinds=[("002", "AMENDEMENT")])}, **{"56K0009002": sheet_pdf(1)})
         self.read_pages(site)
@@ -157,11 +226,23 @@ class BulkAmendmentTests(BulkAmendmentBase):
         self.assertEqual((len(site.pdfs()), report.limit_reached), (3, False))
         self.assertIn("3 requests in a row failed", report.stopped)
 
-    def test_page_import_reads_stored_sheets_again_as_software_and_links_a_sponsor_listed_for_the_sheet(self):
+    def test_sponsor_of_a_sheet_read_by_software_is_the_printed_name_and_is_joined_to_no_listed_author_or_group(self):
         site = Site({7: with_author(7)}, bodies={"56K0007002": sheet_pdf(1)})
         self.read_pages(site)
         self.sheets(site)
-        self.assertEqual(Amendment.objects.get().sponsors.get().listed_author.name_raw, "Cor, Tester")
+        sponsor = Amendment.objects.get().sponsors.get()
+        self.assertEqual((sponsor.name_printed, sponsor.listed_author), ("Tester", None))  # no editor follows a link up, so none is made
+        text = self.client.get("/d/56K7/amendments/").content.decode()
+        self.assertIn('Heading as printed: <span lang="fr">M. Tester</span> / <span lang="nl">de heer Tester</span>', text)
+        self.assertIn("Signed as printed: Cor Tester (Open Vld)", text)  # the group the sheet itself prints
+        for added in ("Tabled by", "Cor, Tester", "Groep van de pagina", "not matched to a listed author"):
+            self.assertNotIn(added, text)
+        self.assertEqual(self.client.get("/api/v1/dossiers/56K7/amendments/").json()["results"][0]["sponsors"], [{"name_printed": "Tester", "listed_author": None}])
+
+    def test_page_import_reads_stored_sheets_again_as_software(self):
+        site = Site({7: with_author(7)}, bodies={"56K0007002": sheet_pdf(1)})
+        self.read_pages(site)
+        self.sheets(site)
         self.read_pages(site, refresh_days=0)  # the page is read again: the documents are written again
         am = Amendment.objects.get()
         self.assertEqual((am.origin, am.not_read, ReviewItem.objects.count()), ("software", "", 0))
@@ -202,7 +283,7 @@ class BulkAmendmentCommandTests(BulkAmendmentBase):
         self.read_pages(site)
         out, err, failure = self.run_command(site)
         self.assertEqual((err, failure), ("", ""))
-        self.assertIn("sheets gone through: 2", out)
+        self.assertIn("sheets asked for or read: 2", out)
         self.assertIn("sheets read in this run: full: 2, part: 0, refused: 0; amendments read: 3, not read: 0", out)
         log = next((Path(self.archive_dir) / "var" / "bulk").glob("56K-amendments-*.jsonl"))
         self.assertEqual([json.loads(line)["code"] for line in log.read_text(encoding="utf-8").splitlines()], ["56K0007002", "56K0007005"])

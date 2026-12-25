@@ -6,7 +6,7 @@ TBD - created by archiving change add-amendments-and-review. Update Purpose afte
 ## Requirements
 
 ### Requirement: One record per printed amendment
-For every document the dossier page lists as an amendment sheet and whose text was imported, the system SHALL store each numbered amendment with its number, the sponsor wording of each language as printed, and its parts per language (the lines printed in brackets under the heading, provision targeted, amending instruction, proposed text, justification, footnotes), each part carrying the anchor of the text block it was read from, and the signature lines as printed. The language of a part SHALL follow from the heading of its column ("Nr. N van" Dutch, "N° N de" French), in either column order. When the sheet prints under a heading that the amendment amends another amendment, that number SHALL be stored.
+For every document the dossier page lists as an amendment sheet and whose text was imported, the system SHALL store each numbered amendment with its number, the sponsor wording of each language as printed, and its parts per language (the lines printed in brackets under the heading, provision targeted, amending instruction, proposed text, justification, footnotes), each part carrying the anchor of the text block it was read from, and the signature lines as printed. A minister's title and the name printed under it SHALL be stored as one signature line, whether the two stand in one paragraph, in two paragraphs, or under the last sentence of a paragraph; a signature line SHALL NOT be stored as part of the justification. Names that close a paragraph SHALL be stored as signature lines of the amendment that paragraph ends in: when a heading stands in the paragraph, the amendment that heading starts, and not the one printed before it. Names printed between a heading and its target SHALL make the amendment not read. The language of a part SHALL follow from the heading of its column ("Nr. N van" Dutch, "N° N de" French), in either column order. When the sheet prints under a heading that the amendment amends another amendment, that number SHALL be stored.
 
 #### Scenario: Sheet with two amendments
 - **WHEN** a sheet prints amendment 1 and amendment 2 by different members
@@ -20,6 +20,14 @@ For every document the dossier page lists as an amendment sheet and whose text w
 - **WHEN** the line under a heading reads "(subamendement op amendement nr. 3)" and its French counterpart says the same
 - **THEN** the line is stored as printed in both languages and the amendment records that it amends amendment 3
 
+#### Scenario: Short amendment in one paragraph under the justification of another
+- **WHEN** amendment 21 is printed as one paragraph, from its heading to the two names that sign it, right under the justification and signature lines of amendment 20
+- **THEN** the two names are signature lines of amendment 21, and amendment 20 keeps only its own
+
+#### Scenario: Minister's name in a paragraph of its own
+- **WHEN** a government amendment ends with the paragraph "De eerste minister," followed by a paragraph holding only the minister's name
+- **THEN** the amendment's signature line is the title with the name, and the name is not part of the justification
+
 ### Requirement: Withdrawal is recorded as printed and never shown as rejection
 A withdrawal marker in an amendment heading SHALL be stored as printed. The reader SHALL describe such an amendment as withdrawn and not voted on, and SHALL NOT describe it as rejected.
 
@@ -28,11 +36,15 @@ A withdrawal marker in an amendment heading SHALL be stored as printed. The read
 - **THEN** both markers are stored and the page says the amendment was withdrawn by its sponsor
 
 ### Requirement: Narrow sponsor link
-A sponsor named in a heading SHALL be linked to an author listed for that sheet only when exactly one listed author's family name equals the printed name. Otherwise no link SHALL be made; for a sheet of a case file a review item SHALL be opened, and for a sheet read in bulk none. A heading that names the government names no member. The page SHALL print the heading and the signature lines as printed and SHALL add no party to a name.
+For a sheet of a case file, a sponsor named in a heading SHALL be linked to an author listed for that sheet only when exactly one listed author's family name equals the printed name; otherwise no link SHALL be made and a review item SHALL be opened. For a sheet read by software no link SHALL be made: a sponsor is stored as the name the heading prints, and the pages and the data SHALL give the heading and the signature lines as printed and SHALL NOT join a name to a listed author, a person or a political group. A heading that names the government names no member. The page SHALL print the heading and the signature lines as printed and SHALL add no party to a name.
 
 #### Scenario: Name not among the listed authors
-- **WHEN** the heading names a member the dossier page does not list for the sheet
-- **THEN** the amendment is stored without a link and, for a case file, a review item names the sponsor
+- **WHEN** the heading of a sheet of a case file names a member the dossier page does not list for the sheet
+- **THEN** the amendment is stored without a link and a review item names the sponsor
+
+#### Scenario: Sheet read by software whose dossier page lists the author with a group
+- **WHEN** a sheet read by software is headed "Nr. 1 van de heer Tester" and the dossier page lists "Cor, Tester" with a group as author of the sheet
+- **THEN** the sponsor is stored as "Tester" without a link, and the amendments page and the JSON list show the heading and the signature lines as printed and neither the listed name nor that group
 
 #### Scenario: Government amendment
 - **WHEN** the heading reads "Nr. 2 van de regering"
