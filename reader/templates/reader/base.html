@@ -7,7 +7,7 @@
 <link rel="stylesheet" href="{% static 'reader/site.css' %}">
 </head>
 <body>
-<header class="site"><a href="{% url 'index' %}">Parliament Git</a> <span class="small">· how a bill changed, with the record behind every statement</span> <nav aria-label="Sections">{% with here=request.resolver_match.url_name %}<a href="{% url 'index' %}"{% if here == "index" %} aria-current="page"{% endif %}>Dossiers</a> <a href="{% url 'members' %}"{% if here == "members" %} aria-current="page"{% endif %}>Members</a>{% endwith %}</nav></header>
+<header class="site"><a href="{% url 'index' %}">Parliament Git</a> <span class="small">· how a bill changed, with the record behind every statement</span> <nav aria-label="Sections">{% with here=request.resolver_match.url_name %}<a href="{% url 'index' %}"{% if here == "index" %} aria-current="page"{% endif %}>Dossiers</a> <a href="{% url 'members' %}"{% if here == "members" %} aria-current="page"{% endif %}>Members</a> <a href="{% url 'changes' %}"{% if here == "changes" or here == "changes-latest" %} aria-current="page"{% endif %}>Recent changes</a>{% endwith %}</nav></header>
 <main id="main">
 {% block main %}{% endblock %}
 </main>

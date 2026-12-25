@@ -163,11 +163,17 @@ def dossier_overview(request, code: str):
         # keeps its first snapshot, so the date of the last reading is on the last run that did read the site.
         site_read_at = (ImportRun.objects.filter(case_code=dossier.code, origin="live").order_by("-started_at")
                         .values_list("started_at", flat=True).first())
+    # The scheduled refresh stores nothing for a page it finds unchanged but the time of the comparison; a write it
+    # makes sets that time to the start of its import run, so only a later comparison is "found unchanged".
+    last_live = dossier.last_run.started_at if dossier.last_run is not None and dossier.last_run.origin == "live" else site_read_at
+    unchanged_at = dossier.page_checked_at if dossier.page_checked_at and (last_live is None or dossier.page_checked_at > last_live) else None
     from .changes import change_block
+    from .recent import for_dossier
 
     return render(request, "reader/dossier.html", {
         "dossier": dossier, "rows": rows, "milestones": [m for m in milestones if m[1]], "changes": change_block(dossier),
-        "stages": dossier.stage_events.all(), "snapshot": snap, "site_read_at": site_read_at,
+        "stages": dossier.stage_events.all(), "snapshot": snap, "site_read_at": site_read_at, "unchanged_at": unchanged_at,
+        **for_dossier(dossier),
         "snapshot_href": snap.url if snap and is_safe_link(snap.url) else "",
         "releases": apps.get_model("releases", "Release").objects.filter(dossier_code=dossier.code),
     })

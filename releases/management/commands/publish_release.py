@@ -26,7 +26,7 @@ class Command(BaseCommand):
         if problems:
             raise CommandError("not published, the case check failed:\n - " + "\n - ".join(problems))
         dossier = Dossier.objects.get(jurisdiction=manifest.jurisdiction, chamber=manifest.chamber, legislature=manifest.legislature, number=manifest.number)
-        open_items = dossier.review_items.filter(status="open").count()
+        open_items = dossier.review_items.editorial().filter(status="open").count()  # as the export lists them
         if open_items and not allow_open_review:
             raise CommandError(f"not published: {open_items} review item(s) are open. Settle them at /review/ or pass --allow-open-review to publish them as open.")
         payload = export_dossier(dossier)

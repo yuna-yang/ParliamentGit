@@ -132,6 +132,19 @@ class ReleaseTests(ImportBase):
         self.assertContains(self.client.get("/r/1/d/55K9999/"), "Points under review when this was published")
         self.assertEqual(Release.objects.count(), 1)
 
+    def test_an_item_the_scheduled_refresh_left_is_not_a_point_under_review(self):
+        """A dossier read in bulk can get a case file later; an item the refresh opened for a failed request then stays
+        open (the refresh never touches the dossier again). It is an operator's matter and is not published."""
+        from django.utils import timezone
+
+        d = Dossier.objects.get()
+        ReviewItem.objects.create(dossier=d, kind="refresh-fetch", key=d.code, message="https://www.dekamer.be/x: TimeoutError: timed out",
+                                  first_seen=timezone.now(), last_seen=timezone.now())
+        self.assertIn("release 1 published", publish(self.case))
+        r = Release.objects.get()
+        self.assertEqual((r.open_review_items, r.payload["open_review_items"]), (0, []))
+        self.assertNotContains(self.client.get("/r/1/d/55K9999/"), "TimeoutError")
+
     def test_failed_case_check_blocks_publication(self):
         bad = case(__import__("tests.test_compare", fromlist=["STAGES"]).STAGES + EXPECT.replace('"001"', '"042"'))
         import_case(bad.manifest(), offline=True)

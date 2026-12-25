@@ -86,6 +86,11 @@ class Dossier(models.Model):
     extra = models.JSONField(default=dict, help_text="Other labelled rows, kept as printed")
     latest_snapshot = models.ForeignKey(SourceSnapshot, null=True, blank=True, on_delete=models.PROTECT, related_name="+")
     last_run = models.ForeignKey(ImportRun, null=True, blank=True, on_delete=models.PROTECT, related_name="+")
+    page_checked_at = models.DateTimeField(null=True, blank=True, help_text=(
+        "When the scheduled refresh last compared the dossier page with the official site, changed or not"))
+    page_failed_at = models.DateTimeField(null=True, blank=True, help_text=(
+        "When the scheduled refresh last asked for the dossier page and could not compare it: the request failed or the "
+        "page could not be read. With the time above it gives the dossier's place in the queue of the next runs"))
 
     class Meta:
         constraints = [
@@ -175,13 +180,26 @@ class StageEvent(models.Model):
         constraints = [models.UniqueConstraint(fields=["dossier", "position"], name="uniq_stage_event_position")]
 
 
+class ReviewItemQuerySet(models.QuerySet):
+    def editorial(self):
+        """The points an editor must read. Not the items the scheduled refresh opens for a step that failed: those
+        say that a request or a reading went wrong, are an operator's to follow up, and are never published with a
+        dossier or a release."""
+        return self.exclude(kind__startswith="refresh-")
+
+
 class ReviewItem(models.Model):
-    """Something the software could not settle and an editor must look at. Never deleted by an import."""
+    """Something the software could not settle and an editor must look at. Never deleted by an import.
+
+    Items of a kind that starts with "refresh-" are opened by the scheduled refresh for a step that failed (see
+    sources.refresh). They have no import run, and no dossier when they concern a number that is not stored yet:
+    the key is then the dossier code. They are listed on the review desk and left out of everything public
+    (`editorial()`)."""
 
     STATUS = [("open", "open"), ("resolved", "resolved by an editor"), ("dismissed", "dismissed by an editor"),
               ("gone", "no longer raised by the import")]
 
-    dossier = models.ForeignKey(Dossier, on_delete=models.CASCADE, related_name="review_items")
+    dossier = models.ForeignKey(Dossier, null=True, blank=True, on_delete=models.CASCADE, related_name="review_items")
     kind = models.CharField(max_length=40)
     key = models.CharField(max_length=120, help_text="Stable identity of the issue within the dossier")
     message = models.TextField()
@@ -190,11 +208,82 @@ class ReviewItem(models.Model):
     note = models.TextField(blank=True, default="", help_text="The editor's reasoning")
     first_seen = models.DateTimeField()
     last_seen = models.DateTimeField()
-    last_run = models.ForeignKey(ImportRun, on_delete=models.PROTECT, related_name="+")
+    last_run = models.ForeignKey(ImportRun, null=True, blank=True, on_delete=models.PROTECT, related_name="+")
+
+    objects = ReviewItemQuerySet.as_manager()
 
     class Meta:
         ordering = ["dossier_id", "status", "kind", "key"]
-        constraints = [models.UniqueConstraint(fields=["dossier", "kind", "key"], name="uniq_review_item")]
+        constraints = [
+            models.UniqueConstraint(fields=["dossier", "kind", "key"], name="uniq_review_item"),
+            # Rows without a dossier are all different to the rule above (NULL equals nothing), so they get their own.
+            models.UniqueConstraint(fields=["kind", "key"], condition=models.Q(dossier__isnull=True), name="uniq_review_item_without_dossier"),
+        ]
 
     def __str__(self) -> str:
-        return f"{self.dossier} {self.kind} {self.key}"
+        return f"{self.dossier or '(no dossier)'} {self.kind} {self.key}"
+
+
+class RefreshRun(models.Model):
+    """One run of the scheduled refresh (sources.refresh). The row without an end is the lock: the database allows one."""
+
+    legislature = models.PositiveSmallIntegerField()
+    started_at = models.DateTimeField()
+    ended_at = models.DateTimeField(null=True, blank=True, help_text="Empty while the run is going on, or when it was killed")
+    alive_at = models.DateTimeField(help_text="Last sign of life: written after every dossier and document")
+    slot = models.PositiveSmallIntegerField(default=1, editable=False, help_text="Always 1; carries the rule that one run is open at a time")
+    max_requests = models.PositiveIntegerField(help_text="The most requests this run may make")
+    requests = models.PositiveIntegerField(default=0, help_text="Requests made to the official site")
+    counts = models.JSONField(default=dict, help_text="Outcomes per step")
+    problems = models.JSONField(default=list, help_text="[{code, step, outcome, message}] for every step that failed")
+    stopped = models.TextField(blank=True, default="", help_text="Why the run ended before going through everything; empty when it did")
+    error = models.TextField(blank=True, default="", help_text="Empty when nothing failed")
+    completed = models.BooleanField(default=False, help_text=(
+        "Yes when the run went through its steps to their end, also when it stopped at its limit of requests or because "
+        "the site was in trouble. No while it runs, and for a run that was interrupted, ended on an error or was closed by an operator"))
+
+    class Meta:
+        ordering = ["-started_at", "-id"]
+        constraints = [models.UniqueConstraint(fields=["slot"], condition=models.Q(ended_at__isnull=True), name="one_open_refresh_run")]
+
+    def __str__(self) -> str:
+        return f"refresh of legislature {self.legislature} started {self.started_at:%Y-%m-%d %H:%M}"
+
+
+class ChangeEvent(models.Model):
+    """One difference between a dossier's stored rows before and after a write made by the scheduled refresh.
+
+    Nothing here is inferred: `before` and `after` are the stored values (as printed by the source, or as found by
+    software for a version), and `snapshot` is the stored copy that shows the new state. Reading stored pages again
+    with a newer parser, or finding versions again, creates no event: that is not a change at the source."""
+
+    KINDS = [
+        ("dossier-new", "new dossier"),
+        ("document-listed", "new document listed"),
+        ("status-changed", "status changed"),
+        ("milestone-added", "milestone date added"),
+        ("calendar-added", "calendar line added"),
+        ("text-stored", "text stored"),
+        ("version-found", "version found"),
+        ("version-changed", "version changed"),
+        ("other", "other change on the dossier page"),
+    ]
+
+    dossier = models.ForeignKey(Dossier, on_delete=models.CASCADE, related_name="change_events")
+    kind = models.CharField(max_length=20, choices=KINDS)
+    subject = models.CharField(max_length=200, blank=True, default="", help_text=(
+        "What within the dossier: a document code, the name of a date field, a stage, the key of a version, the fields that differ"))
+    before = models.JSONField(null=True, blank=True, help_text="The stored value before the write; empty when there was none")
+    after = models.JSONField(null=True, blank=True, help_text="The stored value after the write; empty when it is gone")
+    snapshot = models.ForeignKey(SourceSnapshot, on_delete=models.PROTECT, related_name="+", help_text="The stored copy that shows the new state")
+    run = models.ForeignKey(RefreshRun, on_delete=models.PROTECT, related_name="events")
+    detected_at = models.DateTimeField()
+
+    class Meta:
+        ordering = ["-detected_at", "-id"]
+        indexes = [models.Index(fields=["-detected_at", "-id"], name="change_event_newest"),
+                   models.Index(fields=["dossier", "-detected_at"], name="change_event_dossier"),
+                   models.Index(fields=["kind", "-detected_at"], name="change_event_kind")]
+
+    def __str__(self) -> str:
+        return f"{self.dossier} {self.kind} {self.subject}".strip()

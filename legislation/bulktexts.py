@@ -7,6 +7,7 @@ bill's text is then looked for by legislation.stagefinder.
 """
 from __future__ import annotations
 
+from contextlib import nullcontext
 from dataclasses import dataclass, field
 from typing import Callable
 
@@ -108,7 +109,7 @@ def import_texts(legislature: int, first: int = 1, last: int = 99999, *, limit: 
             report.dossiers += 1
             for doc in docs:
                 at = doc.code_raw
-                outcome, message, requested = _one(doc, policy, refetch_unreadable)
+                outcome, message, requested = read_document(doc, policy, refetch_unreadable)
                 report.counts[outcome] += 1
                 if outcome in PROBLEMS:
                     report.problems.append((doc.code_raw, outcome, message))
@@ -134,8 +135,14 @@ def import_texts(legislature: int, first: int = 1, last: int = 99999, *, limit: 
     return report
 
 
-def _one(doc: Document, policy: FetchPolicy, refetch_unreadable: bool) -> tuple[str, str, bool]:
-    """(outcome, message, whether a request was made)."""
+def read_document(doc: Document, policy: FetchPolicy, refetch_unreadable: bool = False, *, allow_request: bool = True,
+                  around_store: Callable | None = None) -> tuple[str, str, bool]:
+    """Obtain, read and store the text of one document: (outcome, message, whether a request was made).
+
+    The scheduled refresh (sources.refresh) uses the two keyword arguments. allow_request=False: where the site would
+    have to be asked, nothing is asked and the outcome is "no-budget" (not one of OUTCOMES: import_texts never sees
+    it). around_store(dossier, document, snapshot) gives a context manager entered inside the storing transaction,
+    around the write: what it records is committed or rolled back with the text."""
     code, url, requested = doc.code_raw, doc.pdf_url, False
     try:
         if not url:
@@ -159,6 +166,8 @@ def _one(doc: Document, policy: FetchPolicy, refetch_unreadable: bool) -> tuple[
         if parsed is None:  # nothing usable archived (nothing at all, an answer that was not the document, or a refetch)
             if not policy_allows(doc, policy):
                 return "too-large", f"{code}: listed as {doc.size_kb} kB, over the limit of {policy.max_bytes // 1024} kB; not requested", False
+            if not allow_request:
+                return "no-budget", f"{code}: not requested, the run may make no more requests", False
             requested = True
             snapshot, raw = acquire(spec, offline=False, policy=policy, result=ImportResult(code=code))
             if not raw.startswith(b"%PDF-"):
@@ -174,9 +183,10 @@ def _one(doc: Document, policy: FetchPolicy, refetch_unreadable: bool) -> tuple[
             reason = curated_reason(dossier.code, dossier)
             if reason:
                 raise _Skip(f"the dossier {reason}")
-            store_text(current, snapshot, parsed)
-            unopened = sum(1 for d, _ in rebuild_xml(dossier) if d.pk == current.pk)
-            unfound = [why for code, why in rebuild_detected(dossier)[1] if code == current.code_raw]
+            with around_store(dossier, current, snapshot) if around_store is not None else nullcontext():
+                store_text(current, snapshot, parsed)
+                unopened = sum(1 for d, _ in rebuild_xml(dossier) if d.pk == current.pk)
+                unfound = [why for code, why in rebuild_detected(dossier)[1] if code == current.code_raw]
     except _Skip as exc:
         return "skipped", f"{code}: {exc}", requested
     except FetchTooLarge as exc:

@@ -7,7 +7,7 @@ Scope (Belgian federal parliament only) and the work-item table: `docs/DEVELOPME
 ## Status
 
 Built so far (see the table in the plan): the evidence foundation, its hardening, document text,
-amendments with an editor's review desk, plenary votes, an XML form of each document rendered by XSLT, a comparison of text versions, numbered releases with a read-only JSON interface, a timeline, a second case, the dossier pages of the whole current legislature (`manage.py import_legislature 56`), the text of the bill and of each adopted text for the dossiers of that legislature that have one (`manage.py import_texts 56`), and for those dossiers a comparison of versions that software locates in the texts and marks as not checked by an editor (`manage.py find_versions 56`). For every dossier with two or more versions the paragraphs unchanged, reworded, removed and added between the earliest and the latest version are counted and stored (`manage.py build_change_summary 56`; a dossier in which a version is found to run on into an annex is not counted and is named with that reason), shown on the dossier and on its comparison page as "text changed in the Chamber", and listed for the whole legislature at `/overview/56/`, which opens with what is covered, says that no editor has checked the comparisons found by software, and counts the dossiers by the status the Chamber prints ("where bills stop"); `manage.py coverage 56` prints the same coverage figures. After a change to the dossier-page parser, `manage.py reparse_pages 56` reads the stored pages again without asking the site and corrects the dossiers whose records differ. Where the Chamber's page prints the submission date without its label (208 dossiers of legislature 56), the overview, the timeline and the JSON say so. The editor's review desk is at `/review/` (create a login with `manage.py createsuperuser`). The
+amendments with an editor's review desk, plenary votes, an XML form of each document rendered by XSLT, a comparison of text versions, numbered releases with a read-only JSON interface, a timeline, a second case, the dossier pages of the whole current legislature (`manage.py import_legislature 56`), the text of the bill and of each adopted text for the dossiers of that legislature that have one (`manage.py import_texts 56`), and for those dossiers a comparison of versions that software locates in the texts and marks as not checked by an editor (`manage.py find_versions 56`). For every dossier with two or more versions the paragraphs unchanged, reworded, removed and added between the earliest and the latest version are counted and stored (`manage.py build_change_summary 56`; a dossier in which a version is found to run on into an annex is not counted and is named with that reason), shown on the dossier and on its comparison page as "text changed in the Chamber", and listed for the whole legislature at `/overview/56/`, which opens with what is covered, says that no editor has checked the comparisons found by software, and counts the dossiers by the status the Chamber prints ("where bills stop"); `manage.py coverage 56` prints the same coverage figures. After a change to the dossier-page parser, `manage.py reparse_pages 56` reads the stored pages again without asking the site and corrects the dossiers whose records differ. To follow the legislature while it runs, `manage.py refresh 56` (work item 22; `docs/DEPLOYMENT.md`, "Nightly refresh") asks the site for new dossier numbers and for the dossiers that are not final, within a fixed number of requests a night, writes what changed and records each change with the value before and after; `/changes/` and `/changes/latest/` show them. It has run once, by hand, for 20 requests; the timer that would start it every night is written and not installed, because there is no server yet. Where the Chamber's page prints the submission date without its label (208 dossiers of legislature 56), the overview, the timeline and the JSON say so. The editor's review desk is at `/review/` (create a login with `manage.py createsuperuser`). The
 application imports a Chamber dossier page and the PDFs of its documents into immutable snapshots and records (for a dossier read in bulk, only the PDFs of the main document and the adopted texts),
 reads the PDF text into language columns with citable anchors, checks a case against expectations declared by
 an editor, reads each amendment on an amendment sheet into its own record, and serves an overview page per
@@ -59,9 +59,10 @@ None of this has been executed yet: Docker and PostgreSQL are not installed here
 
 ## Layout
 
-`sources/` manifest, bounded fetcher, snapshot archive, dossier-page parser, importer, the bulk page step and the re-parse of stored pages (`import_legislature`, `reparse_pages`), commands ·
+`sources/` manifest, bounded fetcher, snapshot archive, dossier-page parser, importer, the bulk page step and the re-parse of stored pages (`import_legislature`, `reparse_pages`), the scheduled refresh with its record of changes and of runs (`refresh.py`, command `refresh`) and its check-in client (`checkin.py`), commands ·
 `legislation/` document text, amendments, and the bulk text step (`import_texts`) · `proceedings/` plenary reports and votes · `reader/` pages, the stored paragraph counts and the overview of a legislature (`build_change_summary`, `coverage`, `sample_comparisons`) ·
-`manifests/` curated cases (TOML) · `tests/` · `docs/` · `openspec/` specifications and change history.
+`manifests/` curated cases (TOML) · `tests/` · `docs/` (`docs/deploy/` holds the systemd unit and timer of the nightly refresh) · `openspec/` specifications and change history.
+The pages of recent changes are in `reader/recent.py`.
 `releases/` numbered releases, the JSON interface with its paged lists (`lists.py`) and the CSV downloads (`datasets.py`, `downloads.py`); references are built in `reader/citation.py`.
 
 ## Verified
@@ -438,3 +439,63 @@ still counted as text, and nobody has looked for them); the 30 comparisons by a 
 a total may be quoted. Seen and left alone: the two stored releases already differ from the working copy by fields
 that earlier work items added to the export (the origin and finder of a version, the note on an unlabelled
 submission date), so publishing either dossier again would make a new release; that predates this item.
+
+2026-12-25, work item 22 (scheduled refresh, `manage.py refresh`): 487 tests run on SQLite in memory (485 pass, 2 skipped), 49
+of them new in `tests/test_refresh.py`, all offline against a stand-in for the site. Run on a copy of the local
+database (SQLite, 1,961 dossiers of legislature 56, highest number 56K1980):
+the rule for final dossiers gives 347 final (240 `AANGENOMEN KAMER` with a Gazette date, 43 `VERWORPEN KAMER`, 38
+`ZONDER VOORWERP KAMER`, 11 and 8 adopted with `BEEINDIGD SENAAT` and `AANGENOMEN SENAAT`, 7 `INGETROKKEN KAMER`) and
+1,614 not final (1,284 `HANGEND KAMER`, 210 without a printed status, 102 adopted without a Gazette date, 15
+`KANDIDAAT AANGENOMEN KAMER`, 1 `BEEINDIGD KAMER` and 1 `BEEINDIGDKAMER` (printed without a space), 1 adopted and pending in the Senate). With the default of 600
+requests a night, 25 go to numbers that are not stored and 575 to stored pages, so every open dossier is compared
+again within 3 nights. A check that writes nothing, over all 1,961 stored pages (83 seconds): the stored copy read
+with the current parser gives the stored records for every one, the counts of documents and calendar lines add up
+for every one, and comparing a dossier with itself gives no change for any.
+One live trial, 13:02 to 13:03 UTC, `refresh 56 --max-requests 20 --stop-after-missing 8`: 20 requests in 97
+seconds, one every five seconds. 13 numbers that are not stored were asked for (1908, 1909, 1944, 1963, 1967 and
+1981 to 1988) and none has a page: no new dossier above 56K1980 since 24 December. The 7 stored dossiers compared
+(56K1, 2, 3, 4, 8, 10 and 11, the ones read longest ago) were all unchanged by content digest. Afterwards the
+database held the same 3,220 snapshots and 2,412 import runs as before, no change event and no review item, one
+run record (end, 20 requests, no error) and the time of comparison on those 7 dossiers; the command ended without
+an error and its log has 20 lines. Opened with Django's test client on that database: `/changes/` (200, "0
+changes"), `/changes/latest/` (200, "compared 7 dossier pages ... found no change"), `/changes/?kind=x` (400),
+`/d/56K1/` (200, "Compared with the official site and found unchanged on 25 December 2026"), and the list of
+runs on the review desk (200, the one run).
+**Not seen on real data: a change.** No real page had changed, so the path from a changed page to its records and
+change events, the text step and the version finder inside a refresh ran only in the tests, on built pages. Not
+run: PostgreSQL and the container outside the automatic checks, the systemd unit and timer (`docs/deploy/`, there
+is no server), a check-in to a real monitoring service (none is chosen; the client was tested against a stand-in),
+a browser. The count of changed paragraphs (work item 19) was merged while this item was built; the branch was
+set on top of it, a test now lets a refresh count the two versions of a built dossier with that code (2 rows, one
+per language), and the pages above were opened again on the database copy after its migration. On real data that
+step has not run inside a refresh either, for the same reason: no run wrote a dossier. Plenary sittings held since
+the last run are not looked for.
+
+2026-12-25, work item 22, after an independent review of the branch (no request to the Chamber's site was made for
+this): 503 tests run on SQLite in memory (501 pass, 2 skipped), 64 of them in `tests/test_refresh.py`. What the
+review found and what changed: (1) a page that failed or could not be read kept its place at the head of the
+queue, so five or ten such pages would have ended every nightly run before any other open dossier was compared;
+the time of a failed attempt is now stored (`Dossier.page_failed_at`, migration `sources.0006`) and such a page goes
+to the back like one that was compared. (2) The count of changed paragraphs is made right after each dossier is
+written instead of at the end of the run, and a run first makes the counts that a run that did not complete left
+(`RefreshRun.completed`, same migration). (3) An error nobody foresaw while one dossier or one document is handled
+stops that dossier or document, with a review item, instead of the run. (4) The check-in address is also refused
+when it names a source host with a closing dot or a name under it. (5) `/changes/latest/` says when the last run did
+not finish, is paged by fifty, and both pages answer HEAD requests; only what the source printed is marked as Dutch
+in the tables. (6) Items the refresh opens for a failed step are left out of a dossier's public JSON and of releases.
+(7) The command prints the number of runs for a full round only for a run that used its whole limit.
+Checked on real pages without the site, on a scratch copy of the database copy (1,961 dossiers, 1,614 not final):
+four runs of `refresh 56` with the default limits against a stand-in that served each stored page as stored, except
+that the ten dossiers first in the queue (56K13 to 15 and 19 to 25) answered with a page the parser refuses on every
+night and one page (56K1653, which has two versions) printed `AANGENOMEN KAMER` in place of `HANGEND KAMER`. Night 1:
+35 requests, stopped on "10 pages in a row could not be read". Nights 2 and 3: 600 requests each, 575 stored pages
+each, none of the ten. Night 4: 489 requests, the remaining 454 pages and then the ten again, stopped on the same
+message. All 1,604 other open dossiers were compared in those four nights. (The review had run the same kind of
+check before the change, with ten other dossiers: those ten were then the only stored pages asked for, on each of
+three nights.) The changed page gave one "status changed" event with both
+values and the two count rows of its dossier were made in the same run; snapshots went from 3,220 to 3,231 (ten
+copies of the refused page, one changed page) and import runs from 2,412 to 2,413, all in the scratch copy, whose new
+files went to a scratch folder and not to the archive. The change in that page was made for the test, so a change
+made by the Chamber has still not been seen. On the database copy itself only `migrate` was run (`sources.0006`):
+its one run record is marked as completed, and it still holds 3,220 snapshots, 2,412 import runs, no change event
+and no review item.

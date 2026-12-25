@@ -1,0 +1,35 @@
+# Nightly refresh of Parliament Git: one bounded run that asks the Chamber's site what changed.
+#
+# DOCUMENTATION UNTIL A SERVER EXISTS: this unit has never been installed or started. It was written from the
+# systemd manual pages (systemd.service, systemd.timer; read 2026-12-25) and from docker-compose.yml of this
+# repository. Try it by hand on the server before enabling the timer (docs/DEPLOYMENT.md, "Nightly refresh").
+#
+# Install:  copy this file and parliamentgit-refresh.timer to /etc/systemd/system/, set WorkingDirectory below,
+#           then: systemctl daemon-reload && systemctl enable --now parliamentgit-refresh.timer
+# Run once: systemctl start parliamentgit-refresh.service
+# Read it:  journalctl -u parliamentgit-refresh.service -n 100
+
+[Unit]
+Description=Parliament Git: nightly refresh from the Chamber's site
+# The run needs the Docker daemon and the network; the stack's database is started by compose itself.
+Requires=docker.service
+After=docker.service network-online.target
+Wants=network-online.target
+
+[Service]
+# One-shot: the unit is "active" while the run lasts and "failed" when the command exits with an error, which it
+# does when any step failed or another run is still open. A failed unit does not stop the next night's start.
+Type=oneshot
+# The folder that holds docker-compose.yml and .env of the deployment. Change it to where the repository lives.
+WorkingDirectory=/opt/parliamentgit
+# The existing one-shot "import" container (profile "tools"; its entrypoint is "python manage.py").
+# --rm removes the container afterwards; -T asks for no terminal, since none exists under systemd.
+# "refresh 56" is the legislature that is running. REFRESH_MAX_REQUESTS and REFRESH_CHECKIN_URL come from .env.
+ExecStart=/usr/bin/docker compose run --rm -T import refresh 56
+# A one-shot unit has no start timeout unless one is set. 600 requests at one per 5 seconds take about an hour;
+# three hours means something hangs. systemd then stops the command; the run ends itself and records that it was
+# interrupted. If the process is killed outright, its run stays open and the next night reports it
+# (docs/DEPLOYMENT.md, "Clearing a lock that a killed run left").
+TimeoutStartSec=3h
+# Run as an account that may use Docker and read .env; root works, a dedicated member of the docker group is better.
+# User=parliamentgit
