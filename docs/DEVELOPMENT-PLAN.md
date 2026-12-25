@@ -95,7 +95,7 @@ Order revised after the review: the first item is hardened before anything is bu
 | 14 | `add-legislature-import` | Read the dossier page of every number of a legislature at the site's pace; filtered, paged start page | 4–6 | Done |
 | 15 | `add-member-pages` | List of members and a page per member from the printed author lines; links from bills and from search | 3–5 | Done |
 | 16 | `add-bulk-document-text` | Text of the main document and of each adopted text for dossiers read in bulk (`import_texts`); first 50 dossiers read | 4–6 | Done |
-| 17 | `add-detected-versions` | Versions of the text found by software in the stored texts of bulk dossiers, marked as not checked; comparison for them (`find_versions`) | 4–6 | Done (pull request) |
+| 17 | `add-detected-versions` | Versions of the text found by software in the stored texts of bulk dossiers, marked as not checked; comparison for them (`find_versions`) | 4–6 | Done; finder hardened on the whole legislature in `harden-detected-versions` |
 
 Sum for the Belgian pilot (items 1–10): 85–122 hours. Dates: no cut date is planned.
 

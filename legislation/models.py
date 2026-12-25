@@ -158,7 +158,12 @@ class TextStage(models.Model):
             from .stagefinder import own_text
 
             main = src.document.is_main
-            out = [(anchor, text) for anchor, text in ((a, own_text(t, main)) for a, t in out) if text]
+            from .stagefinder import FORMULA_BLOCKS
+
+            from .stagefinder import TAIL_BLOCKS
+
+            last = len(out) - TAIL_BLOCKS
+            out = [(anchor, text) for anchor, text in ((a, own_text(t, main, i < FORMULA_BLOCKS, i >= last)) for i, (a, t) in enumerate(out)) if text]
         return out
 
     def languages(self) -> list[str]:

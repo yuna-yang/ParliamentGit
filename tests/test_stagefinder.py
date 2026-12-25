@@ -134,6 +134,74 @@ class MainDocumentTests(SimpleTestCase):
         self.assertEqual(own_text("PHILIPPE, Roi des Belges, à tous, présents et à venir, Salut.", True), "")  # formula alone: no bill text
         self.assertEqual(own_text("Filip is een naam in artikel 1.", False), "Filip is een naam in artikel 1.")  # only in a main document
 
+    def test_other_printed_forms_of_the_kings_line(self):
+        for dutch, french in (("Gegeven te L’Île-d’Yeu, 5 augustus 2026.", "Donné à L’Île-d’Yeu, le 5 août 2026."),
+                              ("Gegeven te Brussel, op 17 november 2025.", "Donné à Bruxelles, le 17 novembre 2025."),
+                              ("Gedaan te Brussel, 19 oktober 2026", "Fait à Bruxelles, le 19 octobre 2026"),
+                              ("Brussel, 30 juni 2025", "Bruxelles, le 30 juin 2025")):
+            for merged in (False, True):
+                with self.subTest(dutch=dutch, merged=merged):
+                    last = [(5, "nl", f"Art. 2 Zij treedt in werking. {dutch}"), (5, "fr", f"Art. 2 Elle entre en vigueur. {french}")] if merged else \
+                           [(5, "nl", "Art. 2 Zij treedt in werking."), (5, "fr", "Art. 2 Elle entre en vigueur."), (5, "nl", dutch), (5, "fr", french)]
+                    bl = blocks((5, "nl", "WETSONTWERP"), (5, "nl", "Artikel 1 Het akkoord, gedaan te Brussel op 29 maart 2023, heeft gevolg."),
+                                (5, "fr", "Article 1er L'accord, fait à Bruxelles le 29 mars 2023, sortira son effet."), *last, (5, "nl", "FILIP"), (5, "fr", "PHILIPPE"))
+                    found = span(find_in_main(bl, "WETSONTWERP - KAMER"), bl)
+                    self.assertEqual([own_text(t, True) for t in found],
+                                     ["Artikel 1 Het akkoord, gedaan te Brussel op 29 maart 2023, heeft gevolg.", "Article 1er L'accord, fait à Bruxelles le 29 mars 2023, sortira son effet.",
+                                      "Art. 2 Zij treedt in werking.", "Art. 2 Elle entre en vigueur."])
+        bl = blocks((5, "nl", "WETSONTWERP"), (5, "nl", "Artikel 1"), (5, "nl", "Art. 2 Zij geldt. Brussel, 24 oktober 2025. FILIP Van Koningswege:"), (5, "nl", "De minister,"))
+        self.assertEqual([own_text(t, True) for t in span(find_in_main(bl, "WETSONTWERP - KAMER"), bl)], ["Artikel 1", "Art. 2 Zij geldt."])
+        self.assertEqual(own_text("Art. 2 Zij geldt. Gedaan te Brussel, 29 maart 2023", True, tail=False), "Art. 2 Zij geldt. Gedaan te Brussel, 29 maart 2023")  # only at the end of a version
+        self.assertEqual(own_text("Het akkoord, gedaan te Brussel, 29 maart 2023", True), "Het akkoord, gedaan te Brussel, 29 maart 2023")  # and only as a sentence of its own
+        bl = blocks((5, "nl", "WETSONTWERP"), (5, "nl", "Artikel 1"), (5, "nl", "Brussel, 30 juni 2025"), (5, "nl", "De minister,"))  # no King after it
+        with self.assertRaisesMessage(NotFound, "Gegeven te"):
+            find_in_main(bl, "WETSONTWERP - KAMER")
+
+    def test_formula_printed_in_two_blocks_and_special_laws(self):
+        bl = blocks((5, "nl", "ONTWERP VAN BIJZONDERE WET"), (5, "fr", "PROJET DE LOI SPÉCIALE"), (5, "nl", "FILIP, Koning der Belgen, Onze Groet. Op de voordracht van de minister,"),
+                    (5, "fr", "PHILIPPE, Roi des Belges, Salut. Sur la proposition du ministre,"),
+                    (5, "nl", "HEBBEN WIJ BESLOTEN: het ontwerp in te dienen waarvan de tekst hierna volgt: HOOFDSTUK 1 Inleiding Artikel 1 Deze wet regelt iets."),
+                    (5, "fr", "NOUS AVONS ARRÊTÉ: le projet de loi spéciale dont la teneur suit:"), (5, "fr", "CHAPITRE 1er Introduction Article 1er La loi règle."),
+                    (5, "nl", "Gegeven te Brussel, 2 mei 2026"))
+        found = span(find_in_main(bl, "WETSONTWERP - KAMER"), bl)
+        self.assertEqual([own_text(t, True) for t in found], ["HOOFDSTUK 1 Inleiding Artikel 1 Deze wet regelt iets.", "", "CHAPITRE 1er Introduction Article 1er La loi règle."])
+        self.assertEqual(own_text("De wet wordt vervangen, waarvan de tekst hierna volgt: Artikel 1 Iets.", True, head=False),
+                         "De wet wordt vervangen, waarvan de tekst hierna volgt: Artikel 1 Iets.")  # only at the head of a version
+        bl = blocks(*COVER, (3, "nl", "VOORSTEL VAN BIJZONDERE WET"), (3, "nl", "Artikel 1"), (3, "nl", "Deze bijzondere wet regelt iets."))
+        self.assertEqual(span(find_in_main(bl, "WETSVOORSTEL - KAMER"), bl)[0], "Artikel 1")
+
+    def test_annexes_before_the_kings_line_are_left_out(self):
+        bl = blocks((5, "nl", "WETSONTWERP"), (5, "nl", "Artikel 1"), (5, "nl", "De bijlagen gelden."), (6, "und", "BIJLAGE I"), (6, "und", "2026 35"),
+                    (6, "und", "Brussel, 24 oktober 2025."), (6, "und", "FILIP Van Koningswege:"))
+        self.assertEqual(span(find_in_main(bl, "WETSONTWERP - KAMER"), bl), ["Artikel 1", "De bijlagen gelden."])
+
+    def test_kings_line_is_not_confused_with_an_article_that_gives_assent(self):
+        assent = "Art. 2 Assentiment est donné à l’Accord de coopération du 4 avril 2024 entre l’État fédéral et la Région."
+        self.assertEqual(own_text(assent, True), assent)
+        bl = blocks((5, "nl", "WETSONTWERP"), (5, "nl", "Artikel 1"), (5, "fr", "Article 1er"), (5, "nl", "Art. 2 Instemming wordt verleend met het Akkoord."),
+                    (5, "fr", assent), (5, "fr", "aériennes dans le système d’échange de quotas."), (5, "nl", "Gegeven te Brussel, 2 mei 2024"),
+                    (5, "fr", "Donné à Bruxelles, le 1er mai 2024"), (5, "nl", "FILIP"))
+        self.assertEqual(span(find_in_main(bl, "WETSONTWERP - KAMER"), bl)[-1], "aériennes dans le système d’échange de quotas.")
+
+    def test_bill_signed_on_the_first_of_a_month_and_a_french_line_several_blocks_on(self):
+        bl = blocks((5, "nl", "WETSONTWERP"), (5, "nl", "Artikel 1"), (5, "nl", "Art. 18 Deze wet treedt in werking. Gegeven te Brussel, 1 maart 2026"),
+                    (5, "fr", "Art. 18 La loi entre en vigueur le 8 décembre 2025."), (5, "fr", "Le Roi peut fixer une date antérieure."),
+                    (5, "fr", "Donné à Bruxelles, le 1er mars 2026."), (5, "nl", "FILIP"), (5, "fr", "PHILIPPE"), (5, "nl", "Brussel, 3 maart 2026"))
+        found = span(find_in_main(bl, "WETSONTWERP - KAMER"), bl)
+        self.assertEqual(found[-1], "Le Roi peut fixer une date antérieure.")
+        self.assertEqual(own_text("Art. 13 Il entre en vigueur. Donné à Bruxelles, le 1er décembre 2025", True), "Art. 13 Il entre en vigueur.")
+
+    def test_date_and_signatures_run_into_the_last_article_of_a_members_bill(self):
+        bl = blocks(*COVER, (3, "nl", "WETSVOORSTEL"), (3, "nl", "Artikel 1"),
+                    (3, "nl", "Art. 4 Deze wet treedt in werking op 1 september 2025. 28 mei 2025 Ann Example (cd&v) Bea Sample (Les Engagés)"),
+                    (3, "und", "CHAPITRE 3 Entrée en vigueur Art. 4 La présente loi entre en vigueur le 1er septembre 2025. 28 mai 2025"))
+        found = span(find_in_main(bl, "WETSVOORSTEL - KAMER"), bl)
+        self.assertEqual([own_text(t, True) for t in found[1:]], ["Art. 4 Deze wet treedt in werking op 1 september 2025.",
+                                                                  "CHAPITRE 3 Entrée en vigueur Art. 4 La présente loi entre en vigueur le 1er septembre 2025."])
+        kept = "Het akkoord, opgemaakt te Manilla op 4 december 1965."
+        self.assertEqual(own_text(kept, True), kept)  # a date that is part of the sentence stays
+        self.assertEqual(own_text("Art. 4 Zij geldt. 28 mei 2025 Ann Example (cd&v)", False), "Art. 4 Zij geldt. 28 mei 2025 Ann Example (cd&v)")  # adopted texts are not cut
+
     def test_heading_words_printed_again_after_the_signatures_are_not_the_heading(self):
         bl = blocks((5, "nl", "WETSONTWERP"), (5, "nl", "Artikel 1"), (5, "nl", "Deze wet regelt iets."), (5, "nl", "Gegeven te Brussel, 18 oktober 2024"),
                     (5, "nl", "FILIP"), (7, "und", "Wetsontwerp"), (7, "nl", "Gecoördineerde tekst"))
@@ -179,8 +247,31 @@ class AdoptedTextTests(SimpleTestCase):
         found = self.find(bl)
         self.assertEqual((span(found, bl), found.label), (["A. gelet op iets;", "1. vraagt iets."], "Text adopted in plenary"))
 
+    def test_document_holding_part_of_a_bill_or_a_split_off_bill_is_refused(self):
+        part = blocks((1, "nl", "Artikelen aangenomen in eerste lezing"), (1, "nl", "(Art. 65 tot 74)"), (3, "nl", "HOOFDSTUK 1"), (3, "nl", "Art. 65 Iets."))
+        with self.assertRaisesMessage(NotFound, "holds only articles 65 to 74"):
+            self.find(part)
+        french = blocks((1, "fr", "Art. (56 à 88)"), (1, "nl", "(art. 56 tot 88)"), (3, "nl", "De tekst is dezelfde als de artikelen (DOC 56 0288/003, blz. 36-54)."))
+        with self.assertRaisesMessage(NotFound, "holds only articles 56 to 88"):
+            self.find(french)
+        split = blocks((1, "nl", "Door de commissie gesplitst wetsvoorstel (toepassing van artikel 72.2 van het Reglement)"), (3, "nl", "Artikel 1 (nieuw)"), (3, "nl", "Iets."))
+        self.assertTrue(self.find(split).split)  # which of the split bills continues this one is decided when storing
+        self.assertFalse(self.find(blocks((1, "nl", "Tekst aangenomen"), (3, "nl", "Artikel 1"), (3, "nl", "Iets."))).split)
+
+    def test_statement_gives_the_pages_it_names(self):
+        for sentence, pages in (("De tekst is dezelfde als (DOC 56 0288/003, blz. 36-54).", (36, 54)), ("Le texte est identique (voir DOC 56 0288/003, p. 3 à 5).", (3, 5)),
+                                ("De artikelen zijn dezelfde als (DOC 56 0288/003, blz. 5 en 6).", (5, 6)), ("Le texte est identique (DOC 56 0288/003, p. 3).", (3, 3)),
+                                ("De tekst is dezelfde als (DOC 56 0288/003).", ())):
+            with self.subTest(sentence=sentence):
+                self.assertEqual(self.find(blocks((1, "nl", "Tekst aangenomen"), (2, "nl", sentence))).pages, pages)
+
+    def test_other_language_opening_missed_by_the_pattern_is_taken_along(self):
+        bl = blocks((1, "nl", "Tekst aangenomen"), (3, "nl", "HOOFSTUK 1 Algemene bepaling Artikel 1 Deze wet regelt iets."), (3, "fr", "CHAPITRE 1er"), (3, "fr", "Article 1er La loi règle."))
+        self.assertEqual(span(self.find(bl), bl)[0][:8], "HOOFSTUK")
+
     def test_annexes_are_left_out(self):
-        for heading in ("BIJLAGE BIJ HET WETSONTWERP", "Bijlage 1. Internationale Bank Resolutie nr. 696", "ANNEXE"):
+        for heading in ("BIJLAGE BIJ HET WETSONTWERP", "Bijlage 1. Internationale Bank Resolutie nr. 696", "ANNEXE", "Bijlage", "Annexe au projet de loi",
+                        "Bijlage bij de wet", "Samenwerkingsakkoord tussen de Federale Overheid en het Waalse Gewest", "Gezien om gevoegd te worden bij de wet van"):
             with self.subTest(heading=heading):
                 bl = blocks((1, "nl", "Tekst aangenomen"), (3, "nl", "Artikel 1"), (3, "nl", "De uitzondering in bijlage geldt."), (4, "nl", heading),
                             (4, "nl", "Tekst van de bijlage."), (4, "nl", "Brussel, 17 december 2024"))
@@ -193,8 +284,13 @@ class AdoptedTextTests(SimpleTestCase):
                                (["Tekst aangenomen door de plenaire vergadering en overgezonden aan de Senaat"], "Text adopted in plenary, sent to the Senate"),
                                (["Tekst aangenomen", "door de commissie voor Justitie"], "Text adopted in committee"),
                                (["Tekst aangenomen in tweede lezing", "door de commissie voor Justitie"], "Text adopted in committee at second reading"),
-                               (["Tekst aangenomen in tweede lezing", "ddoooorr ddee ccoommmmiissssiiee"], "Text adopted at second reading"),  # letters doubled by the PDF
-                               (["Tekst aangenomen", "ddoooorr ddee ccoommmmiissssiiee"], "")):
+                               (["Tekst aangenomen in tweede lezing", "ddoooorr ddee ccoommmmiissssiiee"], "Text adopted in committee at second reading"),  # letters doubled by the PDF
+                               (["Tekst aangenomen", "Texte adopté", "door de plenaire vergadering", "par la séance plénière", "en aan de Koning", "et soumis",
+                                 "ter bekrachtiging voorgelegd"], "Text adopted in plenary, submitted for royal assent"),  # one block a line, French in between
+                               (["Artikelen aangenomen in eerste lezing", "door de commissie voor Financiën"], "Articles adopted in committee at first reading"),
+                               (["Tekst aangenomen", "door de plenaire vergadering", "Kamer van volksvertegenwoordigers Stukken: Doc 56 0610/ (2024/2025): 005: Artikelen aangenomen in eerste lezing."],
+                                "Text adopted in plenary"),  # the list of documents names earlier adoptions
+                               (["Tekst aangenomen", "Zie: 008: tekst aangenomen door de plenaire vergadering."], "")):  # the list of documents is not the name
             with self.subTest(printed=printed):
                 bl = blocks(*[(1, "nl", line) for line in printed], (3, "nl", "Artikel 1"), (3, "nl", "Iets."))
                 self.assertEqual(self.find(bl).label, label)
@@ -207,6 +303,20 @@ class AdoptedTextTests(SimpleTestCase):
         split = blocks((2, "fr", "Le texte adopté par la séance plénière est identique De tekst aangenomen"),
                        (2, "und", "au texte adopté par la commission (voir DOC 56 0288/003, p. 3 à 5). is dezelfde als"))
         self.assertEqual(self.find(split).same_as, "003")
+
+    def test_other_printed_forms_of_the_statement(self):
+        for rows in ([(1, "nl", "De tekst aangenomen in tweede lezing is de-zelfde als de artikelen aangenomen in eerste lezing (DOC 56 0288/003)."),
+                      (1, "fr", "Le texte adopté en deuxième lecture est iden-tique à celui des articles adoptés (DOC 56 0288/003).")],  # on the cover, words broken at line ends
+                     [(1, "nl", "De artikelen aangenomen door de commissie zijn dezelfde als de artikelen van het wetsvoorstel (DOC 56 0288/003, blz. 5 en 6).")],
+                     [(2, "fr", "Le texte et les tableaux adoptés par la séance plénière sont identiques au texte déposé (DOC 56 0288/003, pp. 270 à 538).")],
+                     [(2, "und", "De tekst aangenomen door de plenaire vergadering Le texte adopté par la séance plénière est identique"),
+                      (2, "und", "is dezelfde als de tekst aangenomen in tweede lezing au texte adopté en deuxième lecture par la commission"),
+                      (2, "und", "door de commissie (DOC 56 0288/003). (DOC 56 0288/003)."), (2, "nl", "Brussel, 16 juli 2026. De voorzitter,")]):
+            with self.subTest(rows=rows[0][2][:40]):
+                self.assertEqual(self.find(blocks((1, "nl", "Tekst aangenomen"), *rows)).same_as, "003")
+        late = blocks((2, "nl", "De tekst is dezelfde als de tekst van de commissie."), (2, "nl", "Brussel, 16 juli 2026."), (2, "nl", "Zie DOC 56 0288/003."))
+        with self.assertRaisesMessage(NotFound, "without naming exactly one"):  # a number after the closing line is not part of the sentence
+            self.find(late)
 
     def test_statement_that_names_no_single_other_document_of_the_dossier_is_refused(self):
         for sentence in ("De tekst is dezelfde als de tekst van de commissie.",                       # names none
@@ -322,6 +432,47 @@ class DetectedVersionTests(BulkTextBase):
         first = TextStage.objects.get(key="d001")
         self.assertEqual([t for _, t in first.paragraphs("nl")], ["Artikel 1 Deze wet regelt een aangelegenheid.", "Art. 2 Deze wet treedt in werking."])
         self.assertEqual([t for _, t in first.paragraphs("fr")], ["Article 1er La loi règle une matière.", "Art. 2 La loi entre en vigueur."])
+
+    def test_statement_naming_only_some_pages_of_the_other_text_gives_no_version(self):
+        some = pdf([lines(("Texte adopté en séance", "Tekst aangenomen in plenum")),
+                    lines(("Identique (DOC 56 0007/004, p. 3).", "De tekst is dezelfde als (DOC 56 0007/004, blz. 3)."))])
+        s = site(**{"56K0007005": some})
+        self.read_pages(s)
+        self.texts(s)
+        dossier = Dossier.objects.get()
+        self.assertEqual(rebuild_detected(dossier)[1], [("56K0007005", "says its text is the same as pages 3 to 3 of document 004, only a part of that text")])
+        self.assertEqual([st.key for st in TextStage.objects.order_by("order")], ["d001", "d004"])
+
+    def test_statement_naming_pages_that_hold_the_whole_other_text_is_a_version(self):
+        whole = pdf([lines(("Texte adopté en séance", "Tekst aangenomen in plenum")),
+                     lines(("Identique (DOC 56 0007/004, p. 2 à 9).", "De tekst is dezelfde als (DOC 56 0007/004, blz. 2 tot 9)."))])
+        s = site(**{"56K0007005": whole})
+        self.read_pages(s)
+        self.texts(s)
+        self.assertEqual(rebuild_detected(Dossier.objects.get())[1], [])
+        self.assertEqual([st.key for st in TextStage.objects.order_by("order")], ["d001", "d004", "d005"])
+
+    def test_of_the_bills_a_committee_split_only_the_first_is_a_version(self):
+        def split_text(second):
+            return pdf([lines(("Proposition de loi scindée par la commission", "Door de commissie gesplitst wetsvoorstel"), ("Texte adopté", "Tekst aangenomen")),
+                        lines(("Article 1er", "Artikel 1"), ("La loi règle une matière.", "Deze wet regelt een aangelegenheid."), ("Art. 2", "Art. 2"), ("La loi entre en vigueur.", second))])
+        s = site(**{"56K0007004": split_text("De wet treedt in werking op 1 maart."), "56K0007005": split_text("De wet treedt in werking op 1 april.")})
+        self.read_pages(s)
+        self.texts(s)
+        self.assertEqual(rebuild_detected(Dossier.objects.get())[1],
+                         [("56K0007005", "a bill split off by the committee; document 004 is taken as the one that continues this bill")])
+        self.assertEqual([st.key for st in TextStage.objects.order_by("order")], ["d001", "d004"])
+
+    def test_version_far_longer_in_one_language_is_refused(self):
+        french = ["Texte adopté", "Article 1er", "La loi règle une matière."] + [f"Paragraphe {i} de la loi en français." for i in range(12)]
+        dutch = ["Tekst aangenomen", "Artikel 1", "Deze wet regelt een aangelegenheid."]
+        lopsided = pdf([lines(("Texte adopté", "Tekst aangenomen")), two_columns(french[1:], dutch[1:], gap_after=range(14))])
+        s = site(**{"56K0007004": lopsided})
+        self.read_pages(s)
+        self.texts(s)
+        reasons = dict(rebuild_detected(Dossier.objects.get())[1])
+        self.assertIn("differ too much in length", reasons["56K0007004"])
+        self.assertFalse(TextStage.objects.filter(key="d004").exists())
 
     def test_one_version_alone_is_not_listed_as_compared(self):
         s = site(**{"56K0007004": pdf([lines(("Scan", "Scan sans texte utile"))]), "56K0007005": pointer_pdf()})
