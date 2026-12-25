@@ -18,6 +18,7 @@ from legislation.models import TextStage
 from sources.models import Dossier, StageEvent
 
 from .changes import main_type, type_gloss
+from .site import feed_address
 
 # The labels of the rows as the Dutch dossier page prints them (keys of Dossier.extra).
 MAIN_DESCRIPTOR = "Eurovoc-hoofddescriptor"
@@ -31,6 +32,15 @@ def with_descriptor():
     """Dossiers whose page prints a main descriptor, each with it as `descriptor`."""
     return (Dossier.objects.filter(extra__has_key=MAIN_DESCRIPTOR).exclude(**{f"extra__{MAIN_DESCRIPTOR}": ""})
             .annotate(descriptor=KeyTextTransform(MAIN_DESCRIPTOR, "extra")))
+
+
+def printing(label: str):
+    """Dossiers whose page prints `label` as main descriptor. The label is compared as the JSON value it is stored as:
+    exactly, capitals and spaces included. A label no page could print (too long, or holding a NUL character, which
+    PostgreSQL refuses in a query) matches nothing."""
+    if len(label) > LABEL_MAX or "\x00" in label:
+        return Dossier.objects.none()
+    return Dossier.objects.filter(**{f"extra__{MAIN_DESCRIPTOR}": label})
 
 
 def printed_descriptors(dossier: Dossier) -> dict:
@@ -52,10 +62,7 @@ def topics(request):
 
 
 def topic(request, label: str):
-    if len(label) > LABEL_MAX or "\x00" in label:
-        raise Http404("No stored dossier prints that main descriptor.")
-    # The label is compared as the JSON value it is stored as: exactly, capitals and spaces included.
-    dossiers = (Dossier.objects.filter(**{f"extra__{MAIN_DESCRIPTOR}": label})
+    dossiers = (printing(label)
                 .annotate(n=Cast("number", IntegerField()), kind=main_type(),
                           compared=Exists(TextStage.objects.filter(dossier=OuterRef("pk"), order__gte=1)))  # a second version exists
                 .order_by("-legislature", "-n"))
@@ -69,4 +76,4 @@ def topic(request, label: str):
     rows = [{"dossier": d, "kind": d.kind, "gloss": type_gloss(d.kind), "status": " + ".join(d.status_labels), "last": last.get(d.pk),
              "compared": d.compared} for d in page]
     return render(request, "reader/topic.html", {"label": label, "rows": rows, "page": page, "count": paginator.count,
-                                                 "total": Dossier.objects.count()})
+                                                 "total": Dossier.objects.count(), "feed_url": feed_address(request, "topic-feed", label)})

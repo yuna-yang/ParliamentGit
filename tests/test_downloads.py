@@ -57,6 +57,25 @@ class CellTests(SimpleTestCase):
             with self.assertRaises(ImproperlyConfigured):
                 data_licence(name, url)
 
+    def test_licence_is_cc_by_unless_the_deployment_says_otherwise(self):
+        from parliamentgit.settings import data_licence_setting
+
+        cc_by = ("CC BY 4.0", "https://creativecommons.org/licenses/by/4.0/")
+        self.assertEqual(data_licence_setting({}), cc_by)
+        self.assertEqual(data_licence_setting({"DATA_LICENCE_NAME": "CC BY 4.0", "DATA_LICENCE_URL": cc_by[1]}), cc_by)
+        self.assertEqual(data_licence_setting({"DATA_LICENCE_NAME": ""}), ("", ""), "an empty name says that none is chosen")
+        self.assertEqual(data_licence_setting({"DATA_LICENCE_NAME": "CC0 1.0"}), ("CC0 1.0", ""), "another licence does not inherit the address")
+        with self.assertRaisesMessage(ImproperlyConfigured, "DATA_LICENCE_URL is set without DATA_LICENCE_NAME"):
+            data_licence_setting({"DATA_LICENCE_URL": cc_by[1]})
+
+    def test_the_running_settings_name_cc_by_when_the_environment_names_nothing(self):
+        import os
+
+        from django.conf import settings
+
+        if "DATA_LICENCE_NAME" not in os.environ and "DATA_LICENCE_URL" not in os.environ:
+            self.assertEqual((settings.DATA_LICENCE_NAME, settings.DATA_LICENCE_URL), ("CC BY 4.0", "https://creativecommons.org/licenses/by/4.0/"))
+
 
 class DownloadTests(ImportBase):
     def setUp(self):
@@ -75,7 +94,6 @@ class DownloadTests(ImportBase):
             for column in table.columns:
                 self.assertIn(html.escape(column.description), section, f"{table.name}.{column.name}")
         self.assertIn("Official acts carry no copyright in Belgium", page)
-        self.assertIn("licence not yet chosen by the publisher", page)
         self.assertIn("leading apostrophe", page)
         self.assertNotIn("<script", page)
         self.assertContains(self.client.get("/"), '<a href="/downloads/">Data and downloads</a>')
@@ -156,6 +174,9 @@ class DownloadTests(ImportBase):
             page = self.client.get("/downloads/").content.decode()
         self.assertIn('<a href="https://creativecommons.org/licenses/by/4.0/" rel="license">CC BY 4.0</a>', page)
         self.assertNotIn("licence not yet chosen", page)
+        self.assertIn("It covers these files, the JSON interface, the feeds and the data dictionary below", page)
+        with override_settings(DATA_LICENCE_NAME="", DATA_LICENCE_URL=""):
+            self.assertContains(self.client.get("/downloads/"), "licence not yet chosen by the publisher")
         with override_settings(DATA_LICENCE_NAME="CC0 1.0", DATA_LICENCE_URL=""):
             self.assertContains(self.client.get("/downloads/"), "<strong>CC0 1.0</strong>")
 

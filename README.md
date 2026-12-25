@@ -23,8 +23,9 @@ address restores the two versions, the language and the selected change; a dossi
 comparison under the release (`/r/<number>/d/<code>/compare/`), computed from the frozen texts. A mistyped
 parameter is refused instead of silently showing another view. The JSON interface has five paged lists (dossiers
 and members of a legislature; documents, text versions and roll calls with ballots of a dossier), and `/downloads/`
-offers a CSV file per table with a data dictionary and the terms of reuse. The licence of the compilation is the
-publisher's to choose (`DATA_LICENCE_NAME`); until then the page says it is not chosen.
+offers a CSV file per table with a data dictionary and the terms of reuse. The site's own compilation of the data
+is offered under CC BY 4.0 (the owner's choice of 25 December 2026; `LICENSE-DATA.md` says what that covers and what
+it does not; another deployment names its own licence with `DATA_LICENCE_NAME`). The code has no licence file yet.
 
 Search and topics (work item 23): `/search/` searches the Dutch title of every stored dossier and the stored
 paragraphs of the texts, and lists passages: the paragraph with the words marked, its language as stored, the dossier
@@ -43,6 +44,21 @@ that pending bills become searchable; it has been run for 15 documents only (see
 operator's. `/topics/` lists the Eurovoc main
 descriptors the Chamber prints on dossier pages, as printed, with a page per descriptor; nothing is translated, merged
 or assigned by software, and the page says how many dossiers print none.
+
+Follow (work item 27): what the refresh records can be followed from a feed reader, without an account or an e-mail
+address. `/changes/feed/` is an Atom feed of every recorded change (`?kind=` narrows it to one kind), `/d/<code>/feed/`
+of one dossier and `/topics/<descriptor>/feed/` of the dossiers that print that Eurovoc main descriptor, with the share
+of dossiers that print one stated in the feed. Each holds the newest 100 changes. An entry's title names the dossier
+and what changed with the values as printed; its summary gives the value before and after, the dossier title as
+printed, the time this site noticed the change (said to be that, not a date of the Chamber), a link to the dossier
+here and the official address of the source; a version found by software says that no editor checked it. A reader
+that asks again is answered "not modified" unless something changed. The addresses in a feed come from the setting
+`SITE_URL`, never from the request; without it the feeds are offered in debug mode only. The overview of a dossier,
+a topic page and `/changes/` link their feed and name it in the page head; `/changes/` says what a feed is. A
+dossier an editor prepared is not offered as a feed, because the refresh does not read it again; its pages say so.
+A stored character that XML does not allow is given as U+FFFD in a feed instead of failing it. There
+are no feeds per member. Nothing has been recorded yet outside tests (the local database holds no change event), and
+no feed reader has been pointed at the feeds.
 
 ## Run it (Windows, uv)
 
@@ -78,9 +94,10 @@ None of this has been executed yet: Docker and PostgreSQL are not installed here
 ## Layout
 
 `sources/` manifest, bounded fetcher, snapshot archive, dossier-page parser, importer, the bulk page step and the re-parse of stored pages (`import_legislature`, `reparse_pages`), the scheduled refresh with its record of changes and of runs (`refresh.py`, command `refresh`) and its check-in client (`checkin.py`), commands ·
-`legislation/` document text, amendments, the bulk text step (`import_texts`, with `--scope main` for the main document of every dossier; the refresh reads one document through its `read_document`) and the search index (`searchindex.py`, `build_search_index`) · `proceedings/` plenary reports and votes · `reader/` pages, the stored paragraph counts and the overview of a legislature (`build_change_summary`, `coverage`, `sample_comparisons`), the search (`search.py`), the topic pages (`topics.py`) and the pages of recent changes (`recent.py`) ·
+`legislation/` document text, amendments, the bulk text step (`import_texts`, with `--scope main` for the main document of every dossier; the refresh reads one document through its `read_document`) and the search index (`searchindex.py`, `build_search_index`) · `proceedings/` plenary reports and votes · `reader/` pages, the stored paragraph counts and the overview of a legislature (`build_change_summary`, `coverage`, `sample_comparisons`), the search (`search.py`), the topic pages (`topics.py`), the pages of recent changes (`recent.py`), the Atom feeds of those changes (`feeds.py`) and the site's own address for them (`site.py`) ·
 `manifests/` curated cases (TOML) · `tests/` · `docs/` (`docs/deploy/` holds the systemd unit and timer of the nightly refresh) · `openspec/` specifications and change history.
 `releases/` numbered releases, the JSON interface with its paged lists (`lists.py`) and the CSV downloads (`datasets.py`, `downloads.py`); references are built in `reader/citation.py`.
+`LICENSE-DATA.md` the licence of the site's own compilation of the data (CC BY 4.0) and what it does not cover.
 
 ## Verified
 
@@ -653,3 +670,76 @@ against the site or on real pages after the merge; the production PostgreSQL, th
 on GitHub (nothing was pushed). Known and left: the refresh reads the texts of a dossier that lists an adopted text;
 the main document of a new pending bill it finds is read by the next `import_texts --scope main`, so until then such
 a bill is found by its title only.
+
+2026-12-25, work item 27 (follow a dossier: Atom feeds; licence of the data), on branch `feature/feeds`, no request to
+any site: 628 tests run on SQLite in memory and pass (29 skipped: they need PostgreSQL), 37 of them new (35 in
+`tests/test_feeds.py`, which parse every feed with the standard library XML parser, and 2 for the licence setting);
+`openspec validate add-feeds` passed before archiving and `openspec validate --all` after it (25);
+`makemigrations --check --dry-run` finds no change (the item adds
+no table). On the copy of the local database (`var/wt/dev.sqlite3`: 1,963 dossiers, 738 of which print a main
+descriptor, no change event and no refresh run), through Django's test client with `SITE_URL=http://localhost:8000`:
+as the copy stands, `/changes/feed/` is a valid feed without entries (1,361 bytes) whose subtitle says that no change
+has been recorded yet. Then, inside one transaction that was rolled back, a run and 219 change events were written
+from real stored values (60 "new dossier", 60 "document listed", 56 "status changed", 23 "calendar line added", 10
+"text stored", 10 "version found"): the site feed held the newest 100 entries (145,772 bytes, every entry with id,
+title, updated, published and summary, ids unique and the same in a second answer); making it took 33 to 38 ms (median
+of 20 answers, three runs of the script) with one database query; the same request with `If-None-Match` was answered
+304 with no body in 5 to 8 ms, also one query, and with `If-Modified-Since` 304; `?kind=status-changed` gave 56
+entries; the feed of 56K251 gave its 4 entries (7,346 bytes), the feed of 56K1, which had none, a valid empty feed
+that says so; the feed of the topic ECONOMISCH BELEID gave 66 entries of 16 dossiers, all of which print that
+descriptor, and its subtitle says "738 of the 1963 stored dossiers (38%)"; an unknown dossier and an unknown
+descriptor were answered 404 and an unknown kind 400; `/changes/`, the overview of 56K251 and the topic page each
+carried the link in the page head and the "Follow" link. After the rollback the copy again held no event and no run.
+The events of that trial were made by a script, not by a refresh: the status changes read "from no status printed",
+which no real run would have recorded for these dossiers. Over HTTP (`runserver` on that copy, debug mode, no
+`SITE_URL`): the feed of 56K251 answered 200 as `application/atom+xml` with `ETag`, `Last-Modified` and
+`Cache-Control: public, max-age=3600`, the same request with its `ETag` 304 and 0 bytes, HEAD 200, POST refused
+(403 by the cross-site check; 405 in the tests, which do not run that check).
+Not checked: a feed reader or a feed validator service (the documents were parsed, not submitted anywhere); a
+browser (whether it offers the feed from the page head); PostgreSQL, the containers and the checks on GitHub (nothing
+was pushed); a feed of changes recorded by a real refresh; the times on a server. The statement that official acts
+carry no copyright was read in the 1994 Copyright Act in translation; its present article in the Code of Economic Law
+was found in a secondary source only (`LICENSE-DATA.md` says so). The citations of work item 20 still build their
+address from the request and not from `SITE_URL`.
+
+2026-12-25, work item 27, fixes after review, on branch `feature/feeds`, no request to any site: 634 tests run on
+SQLite in memory and pass (29 skipped: they need PostgreSQL), 6 of them new and 3 changed, all in
+`tests/test_feeds.py`, each seen failing before its fix; `openspec validate --all` passes (25);
+`makemigrations --check --dry-run` finds no change. What changed: (1) a character that XML 1.0 does not allow in
+a stored value (a control character, U+FFFE, U+FFFF) made every feed that words the value answer 500, or 200 with
+a document no parser reads; the feed writer now gives U+FFFD in its place and the stored value stays as it is.
+Checked on the way: the HTML parser that reads the Chamber's pages (lxml 6.2.1, libxml2 2.11.9) drops every such
+character, typed or as a numeric reference, so no page read today can store one; the fix guards the feeds against
+a value that arrives another way. (2) `Last-Modified` counts whole seconds, so a reader that sends only
+`If-Modified-Since` was told "not modified" for a change recorded in the same second as the newest one it held;
+the header is now sent only when the time of the feed is at least a minute old, and an answer before that has the
+`ETag` alone. (3) A feed without entries before any refresh run carried the time of the answer, so two answers
+differed; it now carries the time of the newest stored copy. (4) The overview of a dossier an editor prepared
+(55K3469, 55K3719) offered a feed that can bring nothing; it now shows no "Follow" link and says why, as does
+`/changes/?dossier=<code>`, and the feed of such a dossier says so also when it holds changes recorded earlier.
+(5) The page of a descriptor that ends in `/feed` was refused with 400 when asked with `?page=`; it is answered.
+On the copy of the local database (`var/wt/dev.sqlite3`, 1,963 dossiers, no change event, no refresh run),
+through Django's test client with `SITE_URL=http://localhost:8000`: as the copy stands, `/changes/feed/` (1,361
+bytes, no entry) carries `updated` 2026-12-25T13:19:36.073755+00:00, which is the newest stored copy, is the same
+document in a second answer, and is answered 304 to `If-Modified-Since` and to `If-None-Match` (3 queries). Then,
+inside one transaction that was rolled back, with the same 219 scripted events as above: the site feed again held
+100 entries in 145,772 bytes with one query; its median time over 20 answers was 48 to 60 ms in four runs and its
+304 took 10 to 28 ms, on a machine doing other work (33 to 38 ms and 5 to 8 ms earlier that day); taken in turn in
+one process, 40 answers each, twice, the answer took 38 and 39 ms with the replacement of characters and 36 and 37
+ms without. With U+001B put into the stored title of 56K1054 and U+000B and U+FFFE into the value of one event,
+the site feed, `?kind=other` and the feed of that dossier answered 200 and were well formed, with U+FFFD in the
+title of the entry and in the subtitle; the stored title still held U+001B. With two events 0.1 and 0.9 seconds
+into the same second, the answer after the first carried no `Last-Modified`, and a request with only
+`If-Modified-Since` of that second was answered 200 with the second event. The overviews of 55K3469 and 55K3719
+show no "Follow" link and no link in the page head and say why, and their `/changes/?dossier=` pages show no
+"Follow" link and say why; their feeds are valid, empty and say so; the overview of 56K251 keeps its link. A 304 of a dossier feed makes 6 queries (4 to
+11 ms), of a topic feed 4. After the rollback the copy again held no event and no run. Over HTTP (`runserver` on
+that copy, port 8793, debug mode, then stopped): `/changes/feed/` answered 200 with `Last-Modified: Fri, 25 Dec
+2026 13:19:36 GMT`, an `ETag` and `Cache-Control: public, max-age=3600`; 304 with 0 bytes to `If-Modified-Since`
+alone and to `If-None-Match`; two answers were the same 1,361 bytes; `/d/55K3719/` showed no "Follow" link and the
+sentence that says why.
+Not checked, as before: a feed reader, a feed validator, a browser, PostgreSQL, the containers, the checks on
+GitHub, a change recorded by a real refresh. Known and left: a reader that sends only `If-Modified-Since` does not
+learn of a corrected dossier title until the feed's next change (the `ETag` covers it); should dossiers ever print
+both a descriptor `X` and a descriptor `X/feed`, the page of the second cannot be reached (no stored descriptor
+holds a slash).

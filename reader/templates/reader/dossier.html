@@ -1,5 +1,6 @@
 {% extends "reader/base.html" %}
 {% block title %}{{ dossier.code }} · Parliament Git{% endblock %}
+{% block head %}{% if feed_url %}<link rel="alternate" type="application/atom+xml" title="Parliament Git: changes of dossier {{ dossier.code }}" href="{{ feed_url }}">{% endif %}{% endblock %}
 {% block main %}
   <p class="code">Belgian Chamber of Representatives · dossier {{ dossier.code }}</p>
   <h1 lang="nl">{{ dossier.title }}</h1>
@@ -56,6 +57,7 @@
   ({% if snapshot.origin == "offline" %}copy supplied by an editor, taken from the official site on {{ snapshot.retrieved_at|date:"j F Y" }}{% else %}retrieved by this application on {{ snapshot.retrieved_at|date:"j F Y" }}{% endif %});
   content digest <code title="{{ snapshot.sha256 }}">{{ snapshot.sha256|slice:":12" }}</code>.
   {% if dossier.last_run %}{% if dossier.last_run.origin == "reparse" %}{% if site_read_at %}Last read on {{ site_read_at|date:"j F Y" }}. {% endif %}Stored copy read again on{% else %}Last read on{% endif %} {{ dossier.last_run.started_at|date:"j F Y" }}.{% endif %}{% if unchanged_at %} Compared with the official site and found unchanged on {{ unchanged_at|date:"j F Y" }}.{% endif %}</p>
+  {% if feed_url %}<p class="small"><a href="{{ feed_url }}" type="application/atom+xml">Follow this dossier (Atom feed)</a>: what this site records as changed on the Chamber's page of this dossier, for a feed reader. No account and no e-mail address is needed; <a href="{% url 'changes' %}">Recent changes</a> says what a feed is.</p>{% elif not_followed %}<p class="small">An editor prepared this dossier, and the scheduled refresh does not follow such a dossier: no new change is recorded for it, so it is not offered as a feed.</p>{% endif %}
   {% if recent %}
   <h2>Recent changes</h2>
   <p class="small">What changed at the Chamber between two readings of this dossier by this application, newest first.</p>
