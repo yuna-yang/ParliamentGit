@@ -44,7 +44,12 @@ LINKED = """<tr><td class="td1x" valign="top"><img src="/s.gif"> Gekoppeld(e)/ve
 
 def fiche(code="55K9999", title="Test dossier about something", subdocs=None, voted="02/05/2024",
           law="15/05/2024", gazette_no="110", dossier="9999", leg="55", with_title=True, extra_header="",
-          main_authors="Sénat/Senaat (AUTEUR)<br>", after_main="", senate=False, linked=False, end=True):
+          main_authors="Sénat/Senaat (AUTEUR)<br>", after_main="", senate=False, linked=False, end=True,
+          status="AANGENOMEN KAMER <br> AANGENOMEN SENAAT", submitted="05/10/2023", submitted_label="Indieningsdatum",
+          main_filed="24/11/2023"):
+    """status=None leaves the status row out; submitted=None leaves the submission-date row out. The Chamber prints
+    pages without a status row whose submission-date row has an empty label (seen on 208 dossiers of legislature 56,
+    e.g. 56K0001): status=None, submitted_label="", and the same date as main_filed."""
     subdocs = subdocs if subdocs is not None else [
         sub_doc("002", "VERSLAG", "04/04/2024", "04/04/2024",
                 [author_row_b("Ann, Example", "cd&v"), author_row_a("Bea, Sample", "Ecolo-Groen", key="07108")]),
@@ -54,11 +59,14 @@ def fiche(code="55K9999", title="Test dossier about something", subdocs=None, vo
     ]
     h4 = f"<h4><center>{title}</center></h4>" if with_title else ""
     tail = ('<p><a href="showpage.cfm?x=chrono">Chronologisch overzicht van de vergaderingen</a></p>' if end else "")
+    status_row = f'<tr><td class="td1x"> </td><td class="td0x"> {status} </td></tr>' if status is not None else ""
+    submitted_row = (f'<tr><td class="td1x"> {submitted_label}</td><td class="td0x"> {submitted} </td></tr>'
+                     if submitted is not None else "")
     body = f"""<div id="Story"><h3><center>Parlementair Document {code}</center></h3>{h4}
 <table>
 <tr><td class="td0x"></td><td class="td0x"><A HREF="showpage.cfm?x=1">Volledige Fiche</A></td></tr>
-<tr><td class="td1x"> </td><td class="td0x"> AANGENOMEN KAMER <br> AANGENOMEN SENAAT </td></tr>
-<tr><td class="td1x"> Indieningsdatum</td><td class="td0x"> 05/10/2023 </td></tr>
+{status_row}
+{submitted_row}
 <tr><td class="td1x"> Stemming Kamer</td><td class="td0x">{voted}</td></tr>
 <tr><td class="td1x"> Datum wet</td><td class="td0x">{law}</td></tr>
 <tr><td class="td1x"> Staatsblad nr.</td><td class="td0x">{gazette_no}</td></tr>
@@ -66,7 +74,7 @@ def fiche(code="55K9999", title="Test dossier about something", subdocs=None, vo
 <tr><td class="td1x" valign="top"><b>Document Kamer </b></td><td class="td0x">
  <a href="/FLWB/PDF/{leg}/{dossier}/{leg}K{dossier}001.pdf"><img src="/i.gif"></a>&nbsp; <a href="/FLWB/PDF/{leg}/{dossier}/{leg}K{dossier}001.pdf">{code}001</a>
  &nbsp;&nbsp;173 Kb<br>OVERGEZONDEN ONTWERP <br>Zittingsperiode : 55 &nbsp;-&nbsp; Zitting : 2023/2024-0 </td></tr>
-<tr><td class="td1x"><img src="/s.gif"> Indieningsdatum</td><td class="td0x">24/11/2023</td></tr>
+<tr><td class="td1x"><img src="/s.gif"> Indieningsdatum</td><td class="td0x">{main_filed}</td></tr>
 <tr><td class="td1x"><img src="/s.gif"> Datum ronddeling</td><td class="td0x">28/11/2023</td></tr>
 <tr><td class="td1x" valign="top"><img src="/s.gif"> Auteur(s)</td><td class="td0x">{main_authors}</td></tr>
 {after_main}

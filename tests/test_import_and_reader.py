@@ -71,7 +71,7 @@ class ImportTests(ImportBase):
         self.assertEqual(d.documents.get(code_raw="55S0481001").body, "S")
         self.assertEqual([a.name_raw for a in d.documents.get(number="003", body="K").authors.all()], ["Cor, Tester", "Dan, Mock"])
         run = ImportRun.objects.get()
-        self.assertEqual(run.parser_versions, {"dossier-fiche": "fiche-nl-0.4"})
+        self.assertEqual(run.parser_versions, {"dossier-fiche": "fiche-nl-0.5"})
         self.assertEqual(d.last_run_id, run.id)
 
     def test_reimport_of_unchanged_page_is_idempotent_even_with_per_request_noise(self):

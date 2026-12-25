@@ -7,7 +7,7 @@ Scope (Belgian federal parliament only) and the work-item table: `docs/DEVELOPME
 ## Status
 
 Built so far (see the table in the plan): the evidence foundation, its hardening, document text,
-amendments with an editor's review desk, plenary votes, an XML form of each document rendered by XSLT, a comparison of text versions, numbered releases with a read-only JSON interface, a timeline, a second case, the dossier pages of the whole current legislature (`manage.py import_legislature 56`), the text of the bill and of each adopted text for the dossiers of that legislature that have one (`manage.py import_texts 56`), and for those dossiers a comparison of versions that software locates in the texts and marks as not checked by an editor (`manage.py find_versions 56`). The editor's review desk is at `/review/` (create a login with `manage.py createsuperuser`). The
+amendments with an editor's review desk, plenary votes, an XML form of each document rendered by XSLT, a comparison of text versions, numbered releases with a read-only JSON interface, a timeline, a second case, the dossier pages of the whole current legislature (`manage.py import_legislature 56`), the text of the bill and of each adopted text for the dossiers of that legislature that have one (`manage.py import_texts 56`), and for those dossiers a comparison of versions that software locates in the texts and marks as not checked by an editor (`manage.py find_versions 56`). After a change to the dossier-page parser, `manage.py reparse_pages 56` reads the stored pages again without asking the site and corrects the dossiers whose records differ. The editor's review desk is at `/review/` (create a login with `manage.py createsuperuser`). The
 application imports a Chamber dossier page and the PDFs of its documents into immutable snapshots and records (for a dossier read in bulk, only the PDFs of the main document and the adopted texts),
 reads the PDF text into language columns with citable anchors, checks a case against expectations declared by
 an editor, reads each amendment on an amendment sheet into its own record, and serves an overview page per
@@ -48,7 +48,7 @@ None of this has been executed yet: Docker and PostgreSQL are not installed here
 
 ## Layout
 
-`sources/` manifest, bounded fetcher, snapshot archive, dossier-page parser, importer, commands ·
+`sources/` manifest, bounded fetcher, snapshot archive, dossier-page parser, importer, the bulk page step and the re-parse of stored pages (`import_legislature`, `reparse_pages`), commands ·
 `legislation/` document text, amendments, and the bulk text step (`import_texts`) · `proceedings/` plenary reports and votes · `reader/` pages ·
 `manifests/` curated cases (TOML) · `tests/` · `docs/` · `openspec/` specifications and change history.
 
@@ -183,3 +183,27 @@ Known and stated on the page: footnotes at the foot of a page are compared with 
 date printed in one block with the last sentence stays in. Not checked: the command inside the containers and on
 PostgreSQL; the roughly 330 dossiers whose PDFs are not downloaded yet, where document layouts not seen so far may
 be refused or bounded wrongly; no person has read all 52 comparisons from start to end.
+
+2026-12-25, status field (work item 18): in the local database 208 of the 1,961 dossiers of legislature 56 held a
+date where the status should be, and none of the 208 had a submission date. Cause, found by reading the header rows
+of every stored page: those pages (184 reports, 8 lists, 4 budgets, 6 bills, 6 other documents) print no status row
+and print the submission-date row with an empty label, and the parser took the first unlabelled row for the status.
+The parser (now `fiche-nl-0.5`) accepts a status line only when it has a letter and no digit, and takes a header
+date without a label as the submission date only when it equals the filing date the same page prints, with its
+label, for the dossier's main document (true on all 208 pages); anything else stops that page with an error.
+`manage.py reparse_pages 56 --dry-run` and then `manage.py reparse_pages 56` were run on `var/dev.sqlite3` (SQLite,
+no request; the writing run took 21 seconds while the text step was writing to the same file): 1,961 stored pages
+parsed, none refused; 208 dossiers changed, each in `status_labels` and `submitted_on` and in no other field; 1,753
+unchanged; none skipped. Before and after: dossiers with a date in the status 208 and 0; without a status 2 and
+210; without a submission date 211 and 3. The printed statuses kept their counts: HANGEND KAMER 1,284; AANGENOMEN
+KAMER 341; VERWORPEN KAMER 43; ZONDER VOORWERP KAMER 38; KANDIDAAT AANGENOMEN KAMER 15; AANGENOMEN KAMER with
+BEEINDIGD SENAAT 11, with AANGENOMEN SENAAT 9, with HANGEND SENAAT 1; INGETROKKEN KAMER 7; BEEINDIGD KAMER 1;
+BEEINDIGDKAMER 1 (as printed). A second run changed nothing. A full trial on a copy of the database gave the same
+figures first. The overviews of 56K1, 56K501 and 56K1379 were opened through Django's test client on the corrected
+database: each shows the submission date and "Stored copy read again on 25 December 2026"; 56K1379 kept its texts
+and four versions found by software, and its comparison page answers. 305 tests pass on SQLite in memory. Not
+checked: the command on PostgreSQL and inside the containers (the tests run on PostgreSQL only on GitHub); the
+French page or the Chamber's full record of an affected dossier, since no page was fetched for this item, so "the
+unlabelled date is the submission date" rests on the labelled filing date of the main document on the same page;
+pages of other legislatures than the two cases of legislature 55. The status is still not shown on any page of the
+site; it is in the release JSON, where a dossier whose page prints no status has an empty list.

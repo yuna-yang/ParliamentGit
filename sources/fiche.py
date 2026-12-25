@@ -4,6 +4,11 @@ Pure: bytes in, dataclasses out. No Django, no network. Every value is kept as p
 None or empty. Anything that makes the page unusable (no dossier code, no title, no documents, a malformed date, a page
 cut off before its end) raises FicheParseError naming what is wrong. Rows the parser does not understand are kept in
 `extra` under their printed label, never dropped.
+
+The status is the header row with an empty label; some pages have none. On those the Chamber prints the submission-date
+row with an empty label as well (208 of the 1,961 pages of legislature 56 read on 2026-12-24, e.g. 56K0001: mostly
+reports and lists). Such a date is never a status. It is taken as the submission date only when the page confirms it:
+it must equal the filing date printed, with its label, for the dossier's own main document.
 """
 from __future__ import annotations
 
@@ -15,7 +20,7 @@ from urllib.parse import urljoin
 
 from lxml import html as lxml_html
 
-PARSER_VERSION = "fiche-nl-0.4"
+PARSER_VERSION = "fiche-nl-0.5"
 DEFAULT_ENCODING = "iso-8859-1"  # dekamer.be serves this without a charset header (observed 2026-12-24)
 END_MARKER = "Chronologisch overzicht"  # last link of every fiche seen; its absence means a truncated page
 
@@ -210,6 +215,7 @@ def parse_fiche(raw: bytes, *, base_url: str, encoding: str = DEFAULT_ENCODING) 
     sub: DocRec | None = None
     stage: tuple[str, str, str] | None = None
     seen: set[str] = set()
+    unlabelled_date: str = ""  # a header date printed with an empty label, as printed
 
     def add_doc(d: DocRec) -> None:
         if d.code_raw in seen:
@@ -314,8 +320,17 @@ def parse_fiche(raw: bytes, *, base_url: str, encoding: str = DEFAULT_ENCODING) 
             elif label == "Staatsblad nr.":
                 rec.gazette_number = vtext
             elif label == "" and value is not None:
-                if not value.xpath(".//a"):  # the "Volledige Fiche" link row is navigation, not a status
-                    rec.status_labels.extend(_lines(value))
+                if value.xpath(".//a"):  # the "Volledige Fiche" link row is navigation, not a status
+                    pass
+                elif _DATE_RE.match(vtext):  # the submission-date row of a page without a status; checked after the documents
+                    if unlabelled_date:
+                        raise FicheParseError(f"the header prints two dates without a label: {unlabelled_date} and {vtext}")
+                    unlabelled_date = vtext
+                else:
+                    for line in _lines(value):
+                        if any(ch.isdigit() for ch in line) or not any(ch.isalpha() for ch in line):
+                            raise FicheParseError(f"the status row prints {line!r}, which is not a status label (layout changed?)")
+                        rec.status_labels.append(line)
             elif value is not None and label:
                 _put(rec.extra, label, " | ".join(_lines(value)))
             continue
@@ -361,4 +376,14 @@ def parse_fiche(raw: bytes, *, base_url: str, encoding: str = DEFAULT_ENCODING) 
 
     if not rec.documents:
         raise FicheParseError("no documents found on the page (layout changed?)")
+    if unlabelled_date:
+        on = _parse_date(unlabelled_date, "header date without a label")
+        own_main = next((d for d in rec.documents if d.is_main and d.body == rec.chamber), None)
+        filed = own_main.filed_on if own_main is not None else None
+        if rec.submitted_on is not None or filed != on:
+            raise FicheParseError(
+                f"the header prints {unlabelled_date} without a label and the page does not say what that date is: "
+                f"header Indieningsdatum {rec.submitted_on or 'not printed'}, "
+                f"Indieningsdatum of the main document {filed or 'not printed'}")
+        rec.submitted_on = on
     return rec
