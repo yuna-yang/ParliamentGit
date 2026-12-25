@@ -128,12 +128,12 @@ Sizes are small / medium / large for one developer; no hours were estimated. One
 
 | # | Work item | Outcome you can see | Size | Depends on |
 |---|---|---|---|---|
-| 18 | Fix the status field | 208 of 1,961 dossiers hold a date where the status label should be (counted by a research agent on 2026-12-25, to be re-counted); pages re-parsed from stored snapshots | small | none |
+| 18 | Fix the status field | 208 of 1,961 dossiers hold a date where the status label should be (counted in the local database on 2026-12-25); pages re-parsed from stored snapshots | small | none |
 | 19 | Change overview | Per dossier: paragraphs unchanged, reworded, added, removed between the introduced and the adopted text; one page for the legislature with where bills stop, by government bill and member bill. Coverage is stated first. About 30 comparisons are read by hand before any total is published | small | 18 |
 | 20 | Citations and data | Copy-citation on paragraphs, changes and votes; links that restore the compared versions; paged JSON; CSV download | small | none |
 | 21 | First deployment and reader test | The public profile running with TLS; one journalist and one researcher use it; their reaction decides how much of item 25 is built | medium | 19 |
 | 22 | Scheduled refresh | See 7.2 | medium | 21 |
-| 23 | Texts of pending bills, then full-text search | Main document of every dossier read (about 1,700 more PDFs); search over the stored text in Dutch, French and German with passage results; topic pages from the descriptors the Chamber prints (present on about 37% of dossiers) | medium | 22 |
+| 23 | Texts of pending bills, then full-text search | Main document of every dossier read (1,643 dossiers had no stored text on 2026-12-25, while the text step for adopted dossiers was still running); search over the stored text in Dutch, French and German with passage results; topic pages from the descriptors the Chamber prints (present on 746 of 1,961 dossiers, 38%, on 2026-12-25) | medium | 22 |
 | 24 | Amendment sheets for every dossier | Each amendment as printed (number, signatories as printed, target, wording, justification), shown under the paragraph it matches. A 20-sheet trial and its refusal rate come first | large | 23 |
 | 25 | Votes for the whole legislature | Every named vote with each ballot, tied to the passage of the report. The reader built on two reports of legislature 55 fails on the first report of legislature 56 tried, so it is extended first | medium | 22 |
 | 26 | Person lookup | One person behind each printed name, and the political group on the date of the signature or vote, from the Chamber's data service, matched by name and never by number alone | medium | 24 or 25 |
@@ -152,7 +152,20 @@ Today every import is started by hand and a stored dossier page is not fetched a
 4. **Record what changed** in one table (new document, new stage, new version, new vote). The feeds of item 27 and a "changed since the last run" page read from it.
 5. **Fail loudly.** A run that stops, a layout that no longer parses or a count that does not add up is logged and reported to the owner; the previous data stay in place.
 
-Run by a timer on the host that starts a one-shot container, once a night. No queue, broker or workflow server: the volume is a few hundred requests a night. Not decided: where the host is, how failures are reported, and how long old snapshots of an unchanged-then-changed page are kept (the evidence rule says all of them).
+Run by a timer on the host that starts a one-shot container, once a night. No queue, broker or workflow server: the volume is a few hundred requests a night.
+
+### 7.3 Operating decisions (made on 2026-12-25 by the assistant at the owner's request; each can be overruled)
+
+| Question | Decision | Why |
+|---|---|---|
+| Where it runs | One small virtual server in the European Union running the existing compose stack (web, PostgreSQL, Caddy for TLS). No managed database, no cluster. The provider is chosen at item 21; nothing in the stack depends on it | The load is one read-only site and a few hundred fetches a night; one machine is the least to maintain, and the data stay under EU law |
+| Who starts the nightly run | A systemd timer on that server starts the one-shot `import` container. Not GitHub Actions: it would need the production database password outside the server | Keeps secrets on one machine |
+| How a failure reaches the owner | Two signals. (1) The run reports start, success or failure to a check-in monitor that sends an e-mail when a run fails **or does not report at all**. (2) Each run writes one row (start, end, counts, error) shown on the review desk | A job that silently stops running is the common failure, and only a missed check-in catches it |
+| Layout drift | A page that no longer parses stops that step, keeps the saved copy and opens a review item; the other steps continue | Existing "fail loudly" rule; one broken source must not block the rest |
+| Old snapshots | Kept for good, every one. A changed page adds a snapshot; none is replaced or deleted | The snapshot is the proof of what the source said on a date; the whole archive was 1.3 GB |
+| Backups | Nightly database dump and a copy of the snapshot files to storage outside the server, encrypted; 30 daily and 12 monthly copies kept; a restore is tried once before the site is announced and then twice a year | A backup that was never restored is not known to work |
+| Counts in `README.md` | "Verified" stays a dated log and is not rewritten. Current counts come from the database: a coverage block on the overview of item 19 and a `coverage` command printing the same figures | Hand-kept totals were already behind three times in one day |
+| Readers' data | No accounts, no e-mail addresses, no tracking cookies; server logs kept 14 days | Nothing to protect is the cheapest protection |
 
 ## 6. Source index (for the claims above)
 
