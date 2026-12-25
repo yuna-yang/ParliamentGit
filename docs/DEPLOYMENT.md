@@ -164,6 +164,22 @@ from the archive copies. After a restore, run `check_case` for every case. Dossi
 without the database their pages come back only by running `import_legislature` again (which asks the site), and
 their texts by running `import_texts` (which reads the archived PDFs and asks the site only for what is missing).
 
+## Data for reuse
+
+`/downloads/` offers one CSV file per table with a data dictionary, and `/api/v1/` paged lists; `docs/API.md`
+describes both. Nothing has to be run or scheduled: each answer is produced from the database when it is asked for.
+A CSV file is sent row by row and keeps one of the two web workers busy until the reader has it. Measured on the
+local database on 2026-12-25 (SQLite, 1,963 dossiers): the largest whole-table file (documents, 5,304 rows, 2.2 MB)
+took up to 1 second and the largest per-dossier paragraphs file (56K714, 121,511 rows, 29 MB) up to 4 seconds, against a
+worker limit of 30 seconds (`--timeout 30` in the `Dockerfile`). The paragraphs of the whole collection (1,164,686
+rows, 411 MB, 38 seconds) are not offered as one file for that reason. When a file comes near the limit, write the
+files with a command instead of streaming them (noted in `releases/downloads.py`).
+
+The terms on `/downloads/` name the licence of the site's own compilation from two optional settings:
+`DATA_LICENCE_NAME` (for example `CC BY 4.0`) and `DATA_LICENCE_URL` (an `https://` address). While the name is
+empty the page says "licence not yet chosen by the publisher". An address without a name, or one that is not
+`https://`, stops startup. Restart the web service after changing them.
+
 ## Front-end file
 
 `reader/static/reader/island/compare-island.js` is built from `frontend/` and committed, so the image needs no
@@ -172,7 +188,9 @@ Node. To change it: `cd frontend && npm ci && npm run build && npm test`, then c
 ## Known gaps
 
 - Importing, checking and publishing inside the containers, and the public profile, have not been executed (see the first paragraph).
-- No rate limiting or caching layer in front of the JSON interface.
+- No rate limiting or caching layer in front of the JSON interface and the CSV downloads; a slow or repeated
+  download holds a web worker (see "Data for reuse").
+- The licence of the site's own compilation of the data is not chosen yet (`DATA_LICENCE_NAME` is empty).
 - The report form has one limit for the whole site (`REPORTS_PER_HOUR`, counting reports no editor has settled). One
   sender can fill it and close the form for an hour at a time until an editor marks the junk. A limit per sender
   would have to be set in the proxy, which must then not keep addresses.

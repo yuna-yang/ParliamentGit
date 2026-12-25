@@ -1,0 +1,45 @@
+# data-downloads Specification
+
+## Purpose
+CSV files of the stored records for reuse, with the source of every row, a data dictionary made from the same definition, and the terms of reuse.
+
+## Requirements
+
+### Requirement: One CSV per table
+The system SHALL offer, by GET only, a CSV file for dossiers, documents, text versions, roll calls and ballots, and for the paragraphs of one dossier named in the address. Each file SHALL be UTF-8 with a header row and ISO dates, SHALL be produced as a stream without holding the table in memory, and SHALL carry on every row the official URL and the digest of the stored copy the row was read from.
+
+#### Scenario: Documents
+- **WHEN** the documents file is requested
+- **THEN** the first line is the header and each following line is one document with the URL and digest of the dossier page that lists it
+
+#### Scenario: Paragraphs need a dossier
+- **WHEN** the paragraphs file is requested without a dossier, or with a parameter the file does not take
+- **THEN** the answer is "bad request" with an explanation; an unknown dossier is "not found"
+
+### Requirement: Each row says who recorded it
+Every file SHALL have a column saying whether the row was read or found by software and checked by no editor, or entered by an editor. Links an editor made SHALL be in columns named as the editor's.
+
+#### Scenario: Detected and declared versions
+- **WHEN** the text versions file holds a version declared in a case file and one found by software
+- **THEN** the first has origin "editor" and the second "software" with the finder's version
+
+### Requirement: Data dictionary from the same definition
+The downloads page SHALL list every column of every file with a description, generated from the same definition that produces the files.
+
+#### Scenario: Header equals dictionary
+- **WHEN** a file is produced
+- **THEN** its header is exactly the list of column names the page prints for that file
+
+### Requirement: Cells cannot start a formula
+A text cell that begins with `=`, `+`, `-`, `@`, a tab or a carriage return SHALL be written with a leading apostrophe, and the page SHALL say so.
+
+#### Scenario: Title that starts with an equals sign
+- **WHEN** a dossier title begins with `=`
+- **THEN** its cell in the file begins with an apostrophe
+
+### Requirement: Terms of reuse
+The downloads page SHALL state that official acts carry no copyright in Belgium and that the files are this site's reading of them, and SHALL show the licence of the site's own compilation from configuration; when none is configured it SHALL say that the publisher has not chosen a licence yet.
+
+#### Scenario: No licence configured
+- **WHEN** the page is opened on a site with no licence configured
+- **THEN** it says the licence is not yet chosen by the publisher

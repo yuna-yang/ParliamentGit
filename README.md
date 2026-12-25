@@ -15,6 +15,16 @@ dossier, a text page per document, an amendments page and a votes page. From the
 roll call with every member's ballot, and each decision with the report's own sentences; an editor links
 decisions to amendments in the manifest.
 
+For reuse (work item 20, described in `docs/API.md`): every paragraph of a document text, every change in a
+comparison and every roll-call vote has a "cite" control that gives a reference in English, Dutch and French, as
+BibTeX and as CSL-JSON, built by the server from stored facts only, and usable without JavaScript. A comparison's
+address restores the two versions, the language and the selected change; a dossier with a release also has that
+comparison under the release (`/r/<number>/d/<code>/compare/`), computed from the frozen texts. A mistyped
+parameter is refused instead of silently showing another view. The JSON interface has five paged lists (dossiers
+and members of a legislature; documents, text versions and roll calls with ballots of a dossier), and `/downloads/`
+offers a CSV file per table with a data dictionary and the terms of reuse. The licence of the compilation is the
+publisher's to choose (`DATA_LICENCE_NAME`); until then the page says it is not chosen.
+
 ## Run it (Windows, uv)
 
 ```powershell
@@ -51,6 +61,7 @@ None of this has been executed yet: Docker and PostgreSQL are not installed here
 `sources/` manifest, bounded fetcher, snapshot archive, dossier-page parser, importer, the bulk page step and the re-parse of stored pages (`import_legislature`, `reparse_pages`), commands ·
 `legislation/` document text, amendments, and the bulk text step (`import_texts`) · `proceedings/` plenary reports and votes · `reader/` pages ·
 `manifests/` curated cases (TOML) · `tests/` · `docs/` · `openspec/` specifications and change history.
+`releases/` numbered releases, the JSON interface with its paged lists (`lists.py`) and the CSV downloads (`datasets.py`, `downloads.py`); references are built in `reader/citation.py`.
 
 ## Verified
 
@@ -261,3 +272,31 @@ French column quotes the Dutch wording of a law, that wording appears twice in D
 not be told appears in both languages. Of the bills a committee split, the document with the lowest number is taken
 as the continuation: a rule from the two dossiers seen (56K0743, 56K1236). Not checked: the commands on PostgreSQL
 and inside the containers; the middle of long texts, which the readers checked by pattern and at the ends only.
+
+2026-12-25, work item 20 (citations, restoring links, paged JSON, CSV downloads), on a copy of the local database
+(1,963 dossiers, 5,304 documents, 1,164,686 stored paragraphs, 1,158 text versions of which 1,152 found by
+software, 3 roll calls with 374 ballots, 2 releases), read through Django's test client; nothing was fetched.
+References: the cite page of paragraph p1-12 of 55K3719001 gives the five forms and names release 1, which holds
+that text; the document page carries a cite link on each of its 71 anchors; both votes of 55K3719 and the vote of
+55K3469 have a reference naming the release; a change between two versions of 56K129 that software found is cited
+with the words "found by software and not checked by an editor" and "no release holds this". A cite address
+without a paragraph or with an unknown parameter answers 400, an unknown paragraph or document 404.
+Restoring links: the comparison of 55K3469 with a selected change reopens with that change marked and its detail
+shown, on the working address and on `/r/2/d/55K3469/compare/`, which says the texts are frozen; an unknown or
+repeated parameter answers 400, an unknown version, an unknown release or another version of the comparison software 404.
+Paged lists: the 1,961 dossiers of legislature 56 were read by following `next` at 200 per page (10 requests,
+0.2 s, 1,961 distinct codes); a page of 50 takes 0.03 s; the member list has 150 entries (0.16 s); documents, text
+versions and roll calls of the two cases answer in under 0.03 s; `page_size=201`, `page=0` and an unknown
+parameter answer 400, a page past the end 404. The export of 13 dossiers has the same digests before and after its
+code was split into shared parts.
+CSV files (rows, seconds from the fastest to the slowest run made, size): dossiers 1,963, under 0.2 s, 0.79 MB · documents 5,304, 0.7 to
+1.0 s, 2.19 MB · text versions 1,158, under 0.2 s, 0.32 MB · roll calls 3, under 0.01 s, 3 kB · ballots 374, 0.02 s, 73 kB · paragraphs of
+55K3719 609, under 0.05 s, 0.25 MB · paragraphs of 56K714, the largest dossier, 121,511, 3.5 to 4.0 s, 29.2 MB, 5,157 text cells
+with the apostrophe that guards against formulas. The paragraphs of the whole collection were streamed without
+writing a file: 1,164,686 rows, 411 MB, 38 s (129 s before the rows were read one document at a time), more than
+the 30 seconds a web worker has, so that file is offered per dossier only. Every file's row count equals the
+table's. The downloads page lists 106 columns and says "licence not yet chosen by the publisher".
+360 tests pass on SQLite in memory (2 skipped). Not checked: PostgreSQL and the containers; a browser (the copy
+button was not pressed, and no screen reader was used); download time over a network; the Dutch and French
+wording by a native reader. The statement that official acts carry no copyright in Belgium was confirmed in
+secondary sources only, so the page cites no article of law.
