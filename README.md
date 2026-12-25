@@ -233,3 +233,31 @@ replaced 60 of them by 59 found with the older finder. `reparse_pages 56` is to 
 both branches are merged (no request, under a minute). 315 tests pass on SQLite in memory. Not checked: PostgreSQL
 and the containers; the French page of an affected dossier (no page was fetched, and a web search found no page of
 the Chamber that names the row). The stage remarks are stored but not yet shown on a page or exported.
+
+2026-12-25, versions found by software on the whole legislature (`harden-detected-versions`): `import_texts 56`
+fetched the remaining texts from the Chamber's site in 3 hours 26 minutes at one request per five seconds: 1,063
+documents stored, 177 already held, no request failed; 28 PDFs over the size limit were not fetched, 5 PDFs of more
+than 600 pages could not be read (56K0416001, 56K1215001, 56K1531001, 56K1880001, 56K1914001; the command ends with
+an error for these), one document has no file. The local database holds the texts of 1,240 documents of 378
+dossiers and grew to about 720 MB. `find_versions 56` with finder `stagefinder-0.2` stored 1,143 versions in 358
+dossiers (371 of them a document's own statement that its text is the same as another's); 350 dossiers have two or
+more versions and a comparison page. No version for 97 documents: 42 point to a document in which none was found
+(mostly a bill too large or unreadable), 23 main documents are of kinds not handled (10 changes to the Rules, 6
+reports, 3 transmitted drafts, 2 budgets, a committee of inquiry, a revision of the Constitution), 13 are tables or
+too long, 10 hold only some articles of the bill, 5 statements name no single document (the Chamber's own misprints,
+such as a wrong legislature or dossier number), 2 are later bills of a split, 2 hold several bills under one
+heading. First against last version was compared for all 350 dossiers in Dutch and in French on the local SQLite
+copy: no error, none slower than three seconds, 78 identical. An independent reading of the versions against the
+documents (four reviewers, each report checked by a second one) raised 28 reports, all reproduced; the faults were
+in the finder and are corrected, each with a test, and every reported dossier was read again afterwards: a French
+last article missing where a bill was signed on the 1st of a month or the French closing line stood further on (7
+bills); the French article of four bills giving assent to a cooperation agreement cut after "Assentiment est";
+signatures inside the last article of three members' bills; annexes inside three adopted texts; one committee's
+articles of three programme laws compared with the whole law; a statement of identity that named pages 36 to 54 of
+a text of 87 pages; more than a hundred versions named only "Adopted text" (now 4). 329 tests pass on SQLite in memory. Not
+corrected, and visible on comparison pages: a word hyphenated at the end of a line in one printing counts as
+reworded; a heading that one printing runs into the first article shows as an added or removed row; where the
+French column quotes the Dutch wording of a law, that wording appears twice in Dutch; a block whose language could
+not be told appears in both languages. Of the bills a committee split, the document with the lowest number is taken
+as the continuation: a rule from the two dossiers seen (56K0743, 56K1236). Not checked: the commands on PostgreSQL
+and inside the containers; the middle of long texts, which the readers checked by pattern and at the ends only.

@@ -117,8 +117,10 @@ later written for such a dossier, `import_case` removes the texts the file does 
 Each time a text is stored, the versions of the bill's text are looked for again in that dossier's stored texts
 (the bill as introduced, each adopted text) and kept as versions "found by software", which the comparison page
 shows with that warning. Nothing is stored for a document whose opening or closing marks are not found, whose kind
-is not handled (budgets, revisions of the Constitution, committees of inquiry) or that is mostly tables; the log
-line of that document says why. Texts stored before this step existed have no versions until the command below is
+is not handled (budgets, revisions of the Constitution, committees of inquiry, changes to the Rules), that is mostly
+tables, that holds only some articles of the bill (one committee's part of a programme law), that is the second or
+a later bill a committee split off, whose statement of identity names only some pages of the other text, or whose
+Dutch and French text found differ by more than a fifth in length; the log line of that document says why. Texts stored before this step existed have no versions until the command below is
 run once. Run it also after the finder itself changes; it rebuilds the versions of all bulk dossiers without any
 request:
 
