@@ -50,8 +50,8 @@ class Command(BaseCommand):
             f"Counted by {', '.join(code_versions().values())}.", "",
             "For each dossier: open the comparison beside the two official PDFs. Check that each version starts at the first article "
             "(or first division) of the bill's text and ends with its last article, and that the counts agree with what you read. "
-            "A moved paragraph counts as one removed and one added; footnotes are compared with the text; annexes are meant to be left out, "
-            "and a version found to run on into one is not counted and so not in this sample, but an annex the software does not "
+            "A moved paragraph counts as one removed and one added; footnotes are compared with the text; annexes are meant to be left out: a version ends where the software "
+            "recognises the heading of an annex, a version still found to run on into one is not counted and so not in this sample, but an annex the software does not "
             "recognise is counted as text (say so in the notes when you see one); where one printing runs paragraphs together that the other sets apart, unchanged text is counted as reworded or added.", "",
         ]
         for entry in sample:

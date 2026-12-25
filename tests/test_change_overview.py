@@ -249,12 +249,14 @@ class DossierBlockTests(Base):
                 text = block(self.client.get(url))
                 self.assertIn("Text changed in the Chamber", text)
                 self.assertIn("Text as introduced (document 001)", text)
-                self.assertIn("Adopted text (document 005)", text)
+                self.assertIn("Articles adopted at first reading (document 005)", text)  # named by the kind of document: its cover says no more
                 for lang, language, counts in (("nl", "Dutch", (1, 1, 0, 0)), ("fr", "French", (2, 0, 0, 0))):
                     for n, what in zip(counts, ("unchanged", "reworded", "removed", "added"), strict=True):
                         self.assertIn(count_link("56K7", "d001", "d005", lang, n, what, language), text)
                 for limit in ("counts as one removed and one added", "runs together what the other sets apart", "footnotes printed at the foot of a page are compared",
-                              "Annexes are meant to be left out", "an annex the software does not recognise is counted as text",
+                              "Annexes are meant to be left out", "a version ends where the software recognises the heading of an annex",
+                              "the heading of an annex is still found after the last article is not counted",
+                              "an annex the software does not recognise is counted as text",
                               "found by software and not checked by an editor", "do not say who changed it"):
                     self.assertIn(limit, text)
                 self.assertNotIn("annexes are left out", self.client.get(url).content.decode())  # not a fact: a version can run on into one
@@ -288,7 +290,7 @@ class DossierBlockTests(Base):
 
 
 def with_annex(*after):
-    """An adopted text whose last article is followed by an annex under a heading the version finder does not stop at."""
+    """An adopted text whose last article is followed by whatever is given: an annex, or more articles."""
     from .pdf_builder import pdf
     from .test_stagefinder import lines
 
@@ -298,18 +300,35 @@ def with_annex(*after):
 
 
 class AnnexTests(Base):
-    """Found by reading 56K963, the first row when ordering by changed paragraphs: its adopted version runs on into a
-    table of medicines under the heading "Bijlage", and 1,293 "added" paragraphs were mostly that table."""
+    """Found by reading 56K963, the first row when ordering by changed paragraphs: its adopted version ran on into a
+    table of medicines under the heading "Bijlage", and most of its "added" paragraphs were that table. The version
+    finder (stagefinder-0.2) now ends a version at that heading itself. What is left for the count to refuse is an
+    annex under a heading the finder does not end a version at: the word followed by a title or a letter, as the
+    documents of 56K1750 ("Bijlage Europees reparatie-informatieformulier ...") and 56K981 ("Bijlage B bij de wet
+    ...") print, and any annex heading before the date that closes a members' bill."""
 
-    ANNEX = (("Annexe", "Bijlage"), ("Liste des médicaments visés", "Lijst van de bedoelde geneesmiddelen"),
+    KNOWN = (("Annexe", "Bijlage"), ("Liste des médicaments visés", "Lijst van de bedoelde geneesmiddelen"),
+             ("Vu pour être annexé au projet", "Gezien om gevoegd te worden bij het ontwerp"))  # the shape of 56K963
+    ANNEX = (("Annexe Formulaire européen de réparation", "Bijlage Europees reparatie-informatieformulier"),
+             ("Liste des médicaments visés", "Lijst van de bedoelde geneesmiddelen"),
              ("Vu pour être annexé au projet", "Gezien om gevoegd te worden bij het ontwerp"))
+
+    def test_annex_under_a_heading_the_finder_knows_is_outside_the_version_and_the_text_is_counted(self):
+        self.load(site(**{"56K0007004": with_annex(*self.KNOWN)}))
+        for lang, last in (("nl", "De wet treedt in werking op 1 maart."), ("fr", "La loi entre en vigueur.")):
+            with self.subTest(lang=lang):
+                self.assertEqual(TextStage.objects.get(key="d004").paragraphs(lang)[-1][1], last)  # the version ends with its last article
+        self.assertIn("2 row(s) written, 0 already current, 0 not counted", self.build())
+        nl = ChangeSummary.objects.get(language="nl")
+        self.assertEqual((nl.not_counted, nl.unchanged, nl.reworded, nl.removed, nl.added), ("", 1, 1, 0, 0))  # as without the annex
+        self.assertNotIn("Not counted", block(self.client.get("/d/56K7/")))
 
     def test_version_that_runs_on_into_an_annex_is_not_counted_and_says_why(self):
         self.load(site(**{"56K0007004": with_annex(*self.ANNEX)}))
         self.assertIn("Lijst van de bedoelde geneesmiddelen", [t for _, t in TextStage.objects.get(key="d004").paragraphs("nl")])  # the finder kept it
         out = self.build()
         rows = {r.language: r for r in ChangeSummary.objects.all()}
-        for lang, heading in (("nl", "Bijlage"), ("fr", "Annexe")):
+        for lang, heading in (("nl", "Bijlage Europees reparatie-informatieformulier"), ("fr", "Annexe Formulaire européen de réparation")):
             with self.subTest(lang=lang):
                 row = rows[lang]
                 self.assertIn("latest version runs on into an annex", row.not_counted)
@@ -336,7 +355,7 @@ class AnnexTests(Base):
         self.assertNotIn("annexes are left out", text)
         self.assertEqual({f["key"]: f["value"] for f in coverage(56)}["not_counted"], 2)
         french = self.client.get("/overview/56/", {"lang": "fr"}).content.decode()
-        self.assertIn("“Annexe”", french)
+        self.assertIn("“Annexe Formulaire européen de réparation”", french)
         self.assertIn('href="/d/56K7/compare/?from=d001&amp;to=d005&amp;lang=fr"', french)
 
     def test_same_text_by_statement_stays_a_true_zero_when_that_text_runs_on_into_an_annex(self):
@@ -358,18 +377,26 @@ class AnnexTests(Base):
                           ("Art. 2", "Art. 2"), ("La loi entre en vigueur.", "De wet treedt in werking op 1 januari."),
                           ("Annexes", "Bijlagen"), ("Tableau des montants", "Tabel van de bedragen"), ("10 juillet 2024", "10 juli 2024"))])
         self.load(site(**{"56K0007001": bill}))
+        # in a members' bill the finder looks for the date and the signatures only, so the annex before them is kept
+        self.assertEqual([t for _, t in TextStage.objects.get(key="d001").paragraphs("nl")][-2:], ["Bijlagen", "Tabel van de bedragen"])
         self.build()
-        self.assertIn("earliest version runs on into an annex", ChangeSummary.objects.get(language="nl").not_counted)
+        for lang, heading in (("nl", "Bijlagen"), ("fr", "Annexes")):
+            with self.subTest(lang=lang):
+                row = ChangeSummary.objects.get(language=lang)
+                self.assertIn(f"The earliest version runs on into an annex: no article follows its heading “{heading}”", row.not_counted)
+                self.assertEqual((row.unchanged, row.reworded, row.removed, row.added), (0, 0, 0, 0))
 
     def test_annex_named_inside_the_text_is_counted(self):
         """An article that inserts or replaces an annex quotes its heading; articles follow it, so it is the bill's text.
-        A sentence that begins with the word is no heading either."""
-        inside = (("Art. 3", "Art. 3"), ("L'annexe suivante est insérée:", "De volgende bijlage wordt ingevoegd:"), ("Annexe", "Bijlage"),
+        A sentence that begins with the word is no heading either. (Under a heading the finder ends a version at, such
+        as a bare "Bijlage", the version would stop there: this is about the headings that reach the count.)"""
+        inside = (("Art. 3", "Art. 3"), ("L'annexe suivante est insérée:", "De volgende bijlage wordt ingevoegd:"), ("Annexe A", "Bijlage A"),
                   ("Liste des montants", "Lijst van de bedragen"), ("Art. 4", "Art. 4"), ("La même loi est modifiée.", "Dezelfde wet wordt gewijzigd."),
                   ("Annexe remplacée par ce qui suit.", "Bijlage wordt vervangen door wat volgt."))
         self.load(site(**{"56K0007004": with_annex(*inside)}))
         self.build()
-        self.assertEqual(normalise_paragraphs(TextStage.objects.get(key="d004").paragraphs("nl"))[-1][1], "Bijlage wordt vervangen door wat volgt.")
+        held = [t for _, t in normalise_paragraphs(TextStage.objects.get(key="d004").paragraphs("nl"))]
+        self.assertEqual(held[-4:], ["Bijlage A", "Lijst van de bedragen", "Art. 4 Dezelfde wet wordt gewijzigd.", "Bijlage wordt vervangen door wat volgt."])
         for lang in ("nl", "fr"):
             with self.subTest(lang=lang):
                 row = ChangeSummary.objects.get(language=lang)

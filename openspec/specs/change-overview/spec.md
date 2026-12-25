@@ -53,17 +53,25 @@ When the latest version only states that its text is the same as the earliest, t
 - **THEN** the dossier shows zeros and the words that the text is the same by the document's own statement
 
 ### Requirement: A version that runs on into an annex is not counted
-When a version found by software holds a paragraph that opens with the word "Bijlage", "Bijlagen", "Annexe" or "Annexes", is not a sentence and is followed by no further article, the system SHALL store no counts for that dossier and language and SHALL store the reason in their place, naming the version and the heading. The dossier's pages SHALL give that reason instead of counts, and the comparison SHALL stay available.
+When a version found by software, which the finder ends at the annex headings it recognises, still holds a paragraph that opens with the word "Bijlage", "Bijlagen", "Annexe" or "Annexes", is not a sentence and is followed by no further article, the system SHALL store no counts for that dossier and language and SHALL store the reason in their place, naming the version and the heading. The dossier's pages SHALL give that reason instead of counts, and the comparison SHALL stay available.
 
-#### Scenario: Adopted text followed by its annex
-- **WHEN** the adopted text of a dossier is found to run on past its last article into paragraphs under the heading "Bijlage"
-- **THEN** no counts are stored for the dossier, its page says the latest version runs on into an annex, and the command reports the dossier with that reason
+#### Scenario: Annex under a heading the finder recognises
+- **WHEN** an adopted text prints a block "Bijlage" and a list after its last article
+- **THEN** the version ends with the last article and the dossier is counted as it would be without the annex
+
+#### Scenario: Adopted text followed by an annex under another heading
+- **WHEN** the adopted text of a dossier prints "Bijlage Europees reparatie-informatieformulier" and a list after its last article, a heading at which the finder does not end the version
+- **THEN** no counts are stored for the dossier, its page says the latest version runs on into an annex and names the heading, and the command reports the dossier with that reason
+
+#### Scenario: Annex before the date that closes a members' bill
+- **WHEN** the text of a members' bill prints "Bijlagen" and a table between its last article and its date
+- **THEN** no counts are stored for the dossier and its page says the earliest version runs on into an annex
 
 ### Requirement: What is not taken for an annex
 The system SHALL NOT withhold the counts of a dossier because of a heading "Bijlage" or "Annexe" that is followed by a further article (an annex the bill itself inserts), because of a sentence that begins with that word, in a version declared by an editor, or when the latest version is the same text by statement.
 
 #### Scenario: Annex inserted by an article
-- **WHEN** an article inserts an annex whose heading "Bijlage" is followed by a further article
+- **WHEN** an article inserts an annex whose heading "Bijlage A", at which the finder does not end the version, is followed by a further article
 - **THEN** the dossier is counted
 
 #### Scenario: Version declared by an editor
@@ -82,11 +90,11 @@ Wherever the counts of a dossier are shown, the page SHALL state that a moved pa
 - **THEN** these limits and the notice that no editor checked the versions stand beside the counts
 
 ### Requirement: Leaving annexes out is stated as an aim, not as a fact
-For versions found by software, the pages that show counts SHALL say that a version found to run on into an annex is not counted and that an annex the software does not recognise is counted as text. No page SHALL state as a fact that annexes are left out.
+For versions found by software, the pages that show counts SHALL say that a version ends where the software recognises the heading of an annex, that a version still found to run on into an annex is not counted and that an annex the software does not recognise is counted as text. No page SHALL state as a fact that annexes are left out.
 
 #### Scenario: Page of a counted dossier
 - **WHEN** a reader opens a dossier whose versions were found by software
-- **THEN** the page says annexes are meant to be left out and what happens when a version runs on into one
+- **THEN** the page says annexes are meant to be left out, where a version ends, and what happens when a version runs on into an annex all the same
 
 ### Requirement: The wording names no actor
 Pages and commands SHALL describe the counts as text changed in the Chamber. They SHALL NOT say that members, parliament or the government changed the text, SHALL NOT give a percentage or a score, and SHALL NOT rank people or parties. Ordering the table of compared dossiers by changed paragraphs at a reader's request is an order of rows whose counts stay separate, not a score.

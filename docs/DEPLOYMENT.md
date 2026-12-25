@@ -150,9 +150,13 @@ writes one line per dossier to the `bulk` volume (`56K-changes-*.jsonl`). For a 
 is stored it stops with an error and writes nothing, so a mistyped number does not look like a finished count.
 
 A count is not made when the two versions have no text in common in a language, and when a version found by
-software runs on into an annex (a heading "Bijlage" or "Annexe" after its last article): the dossier then shows
-the reason instead of numbers and is named under the table of `/overview/56/`. An annex without such a heading is
-not recognised and is counted as text.
+software runs on into an annex: the dossier then shows the reason instead of numbers and is named under the table
+of `/overview/56/`. Since `stagefinder-0.2` the finder itself ends a version at the annex headings it knows
+("Bijlage" or "Annexe" alone, in capitals, numbered, or followed by "bij" or "au"), so the count refuses only what
+gets past it: a heading that opens with the word and continues otherwise ("Bijlage B bij de wet ...", "Bijlage
+Europees formulier") after the last article, and any such heading before the date that closes a members' bill.
+With the versions stored on 2026-12-25 this held back no dossier of legislature 56. An annex without such a
+heading is not recognised and is counted as text.
 
 The counts are part of the working-copy JSON of a dossier (`change_summary`) and of no release: running the
 command, or losing the counts when versions are stored again, never makes a dossier publishable as changed.

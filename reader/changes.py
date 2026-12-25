@@ -47,7 +47,10 @@ ANNEX_HEADING_MAX = 200  # characters; a longer paragraph is text, not a heading
 
 def annex_heading(paragraphs: list[str]) -> str:
     """The heading of an annex that a version runs on into, "" when none is seen. The version finder ends a version
-    where it recognises the start of an annex; this catches the headings it does not stop at (a bare "Bijlage").
+    where it recognises the start of an annex (`stagefinder.ANNEX`: the word alone, in capitals, numbered, or followed
+    by "bij" or "au"); this catches what gets past it: the word followed by a title or a letter ("Bijlage Europees
+    reparatie-informatieformulier", "Bijlage B bij de wet ..."), and any annex heading in a members' bill or a
+    resolution, where the finder looks for the date and the signatures only.
 
     A heading here is a paragraph that opens with the word "Bijlage(n)" or "Annexe(s)", is not a sentence (it has no
     closing punctuation) and has no article after it. Before the last article the word heads an annex that the bill

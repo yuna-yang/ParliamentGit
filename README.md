@@ -334,50 +334,72 @@ confirmed in secondary sources only, so the page cites no article of law.
 page give, per language, the paragraphs of the earliest version that are unchanged, reworded or removed in the
 latest one and the paragraphs added, each count a link to the comparison; `/overview/<legislature>/` gives the
 coverage, a table of the compared dossiers and the dossiers by printed status; the start page filters by printed
-status, type of main document and milestone dates, so that every count opens its dossiers. What was run, on a copy
-of the local database (`var/wt/dev.sqlite3`, SQLite; `var/dev.sqlite3` itself was not touched): `migrate` (one new
-table), then `build_change_summary 56`: 350 dossiers with two or more versions, 700 rows written (one per dossier
-and language) in 1 minute 23 seconds, none refused; a second run wrote nothing (2 seconds). `coverage 56`: 1,961
-dossiers stored, 378 list an adopted text, 350 have a comparison, all 350 found by software and none declared by an
-editor, 314 start from the main document (36 start from a later document, and say so), counts stored for 350 in
-Dutch and 350 in French. Sums of the stored counts, Dutch: 20,908 paragraphs unchanged, 9,270 reworded (810 of
-them only renumbered), 1,221 removed, 4,967 added; French: 21,258, 8,935 (786), 1,238, 4,984. In 64 dossiers the
-adopted text is the same by the document's own statement; 85 dossiers show no change at all in Dutch (82 in
-French). By type of main document (Dutch): 232 WETSONTWERP (18,014 unchanged, 7,938 reworded, 669 removed, 3,647
-added; 48 the same by statement), 70 WETSVOORSTEL (1,957, 937, 248, 707; 7), 33 resolutions (430, 352, 300, 605;
-none), 15 others. These sums are not a finding: nobody has read the comparisons, see below. Where bills stop,
-legislature 56: HANGEND KAMER 1,284 (786 WETSVOORSTEL, 394 resolutions, 14 WETSONTWERP), AANGENOMEN KAMER 341 (225
-WETSONTWERP, median 56 days from submission to the Chamber vote; 67 WETSVOORSTEL, median 105 days; 34 resolutions,
-median 228.5 days), no status printed 210, VERWORPEN KAMER 43 (median 315 days), ZONDER VOORWERP KAMER 38,
-KANDIDAAT AANGENOMEN KAMER 15, AANGENOMEN KAMER + BEEINDIGD SENAAT 11, AANGENOMEN KAMER + AANGENOMEN SENAAT 9,
-INGETROKKEN KAMER 7, and three labels with one dossier each; four dossiers print a vote dated before the
-submission date and are named on the page. Through Django's test client on the same copy: the overview in 0.2
-seconds; each of the 364 count links of "where bills stop" opened a list of exactly the number shown; the blocks
-of 56K1379, 56K963, 55K3719 (a true zero by statement) and 55K3469, a comparison page, the JSON of 56K1379 and the
-refusals (unknown sort order, unknown date filter, a legislature with nothing stored) were opened.
-`sample_comparisons 56` drew 30 dossiers (seed 2026: 20 WETSONTWERP, 6 WETSVOORSTEL, 3 resolutions, 1 report) into
-a checklist kept outside the repository; a second run refused to overwrite it. Spot check: for 8 of the 30, the
-first and last paragraphs of both versions and a selection of the changed paragraphs were read in Dutch against
-the stored text blocks around them (not against the PDFs). In all 8 both versions start and end where the text
-does. Six look right (56K1550, 56K1319, 56K1822, 56K1213, 56K572, 56K931). In 56K481 a few paragraphs are counted
-as reworded because a word is split differently ("duur zame"). In 56K1754 the introduced text is stored with
-chapter heading, article number and sentence in one block and the adopted text with each apart, so unchanged text
-is counted as reworded or added. Outside the sample, the dossier with the most added paragraphs (56K963, 1,293) was
-read as well: its adopted version runs on into an annex, so most of that count is wrong. The reading also found
-that the heading of a renumbered article ("Art. 61 (vroeger art. 51)") was counted as an added paragraph, 1,024
-times in Dutch; the comparison now joins such a heading to its article (`diff-0.2`, which changes the comparison
-page as well) and the counts tell "only renumbered" apart. Before that correction the Dutch sums were 21,218,
-9,277, 1,500 and 6,286. Which code counted: comparison `diff-0.2`, finder `stagefinder-0.1` (this branch), counting
-`summary-0.1`. The versions in the copy were located by a newer finder from a branch not merged yet (1,085 of the
-1,144 versions of the compared dossiers by `stagefinder-0.2`, 59 by `stagefinder-0.1`), and the newer finder also
-trims a version differently when it is read, so these numbers will change: `build_change_summary 56` is to be run
-again once both branches are merged (stored counts carry the finder version and are not shown under another one).
-351 tests pass on SQLite in memory (2 skipped). The new tests were written before the code but not run in a
-failing state first; instead the code was broken on purpose in eight ways and each time tests failed. Not checked:
-PostgreSQL and the containers (CI runs them); a browser, a keyboard or a screen reader; the 30 comparisons by a
-person, which decides whether any total may be published; the French side of the spot check; whether
-every main document printed WETSONTWERP is a government bill (the one stored bill sent on by the Senate, 55K3719,
-is printed OVERGEZONDEN ONTWERP and gets no gloss).
+status, type of main document and milestone dates, so that every count opens its dossiers. Every number below was
+made on 2026-12-25 on a copy of the local database (`var/wt/dev.sqlite3`, SQLite; `var/dev.sqlite3` itself was not
+touched) after the hardened finder of versions was merged: all 1,143 versions of legislature 56 in the copy were
+found by `stagefinder-0.2`. Which code counted, as the command prints it: `diff-0.2 stagefinder-0.2 summary-0.2`.
+What was run: `migrate` (one new table), then `build_change_summary 56`: 350 dossiers with two or more versions,
+700 rows stored (one per dossier and language, 91 seconds between the first and the last stored count), none
+refused; a later run wrote nothing ("0 row(s) written, 700 already current, 0 not counted"); `build_change_summary
+55` holds 4 rows for its 2 dossiers. As a check, all 352 compared dossiers of legislatures 55 and 56 were counted
+again inside transactions that were rolled back: none differed from its stored rows (92 seconds). `coverage 56`:
+1,961 dossiers stored, 378 list an adopted text, 350 have a comparison, all 350 found by software and none declared
+by an editor, 315 start from the main document (35 start from a later document, and say so), counts stored for 350
+in Dutch and 350 in French, no count not made, none waiting. Sums of the stored counts, Dutch: 21,330 paragraphs
+unchanged, 9,370 reworded (901 of them only renumbered), 1,222 removed, 3,227 added; French: 21,682, 9,041 (878),
+1,236, 3,196. In 63 dossiers the adopted text is the same by the document's own statement; 85 dossiers show no
+change at all in Dutch (83 in French). By type of main document, Dutch: 232 WETSONTWERP (18,433 unchanged, 8,040
+reworded of which 881 only renumbered, 670 removed, 1,907 added; 47 the same by statement), 70 WETSVOORSTEL (1,960,
+935 of which 20, 248, 707; 7), 33 resolutions (430, 352 of which none, 300, 605; none), 15 others (6 VOORSTEL
+REGLEMENT, 6 VERSLAG, one BEGROTING, one VOORSTEL ONDERZOEKSCOMMISSIE, one VOORSTEL TOT HERZIENING: 507, 43 of
+which none, 4, 8; 9). French: WETSONTWERP 18,719, 7,769 of which 858, 660, 1,862; WETSVOORSTEL 2,065, 862 of which
+20, 244, 699; resolutions 392, 367 of which none, 329, 628; the others 506, 43, 3, 7. The order by changed
+paragraphs begins, in Dutch, with 56K743 (478), 56K909 (409) and 56K1256 (381). These sums are not a finding:
+nobody has read the comparisons, see below. Annexes: nothing was held back. The count refuses a dossier in which a
+version found by software still holds the heading of an annex after its last article; the finder now ends a version
+at the headings "Bijlage" and "Annexe" it knows, and none of the 772 stored versions of legislature 56 that hold
+text of their own has, in either language, a paragraph that opens with one of these words. The four dossiers whose
+adopted text was seen to run on into an annex before the finder was hardened (56K963, 56K981, 56K1750, 56K1149)
+were looked at where their adopted text now ends: the next block is the heading of the annex, and all four are
+counted (56K963 in Dutch: 256 unchanged, 238 reworded of which 56 only renumbered, 7 removed, 127 added). 18 stored
+versions end right before an annex heading the finder knows; in one of them (56K1634, document 004) article
+headings follow that heading, and they belong to a regulation printed as the annex. The refusal is kept for what
+the finder does not end a version at: of 394 short blocks that open with "Bijlage" or "Annexe" in the documents
+that hold a version, 39 have a form its pattern does not match ("Bijlage Europees reparatie-informatieformulier –
+Artikel XIV.1", "Bijlage B bij de wet van ...", "Annexe(s)", "bijlage" in lower case); in the stored documents all
+of them stand outside the versions, and in a members' bill or a resolution the finder looks for the date and the
+signatures only. Where bills stop, legislature 56, counted again on the same copy: HANGEND KAMER 1,284 (786
+WETSVOORSTEL, 394 resolutions, 14 WETSONTWERP), AANGENOMEN KAMER 341 (225 WETSONTWERP, median 56 days from
+submission to the Chamber vote; 67 WETSVOORSTEL, median 105 days; 34 resolutions, median 228.5 days), no status
+printed 210, VERWORPEN KAMER 43 (median 315 days), ZONDER VOORWERP KAMER 38, KANDIDAAT AANGENOMEN KAMER 15,
+AANGENOMEN KAMER + BEEINDIGD SENAAT 11, AANGENOMEN KAMER + AANGENOMEN SENAAT 9, INGETROKKEN KAMER 7, and three
+labels with one dossier each; four dossiers print a vote dated before the submission date and are named on the
+page. Through Django's test client on the same copy: the overview in 0.2 seconds, with no list of dossiers that
+were not counted; each of the 364 count links of "where bills stop" opened a list of exactly the number shown; the
+blocks of 56K1379, 56K963, 56K981, 56K1750, 56K1149, 55K3719 (a true zero by statement) and 55K3469 show counts and
+name the three code versions. `sample_comparisons 56` drew 30 of the 350 (seed 2026: 20 WETSONTWERP, 6
+WETSVOORSTEL, 3 resolutions, 1 report) into a new checklist kept outside the repository: the same 30 dossiers as
+the draw made before the finder was merged, each with the same counts in both languages; three of them now carry
+the label printed on the cover of their adopted text. Spot check, made before the finder was merged and not
+repeated since (the counts of these eight dossiers are the same now): for 8 of the 30, the first and last
+paragraphs of both versions and a selection of the changed paragraphs were read in Dutch against the stored text
+blocks around them (not against the PDFs). In all 8 both versions started and ended where the text does. Six looked
+right (56K1550, 56K1319, 56K1822, 56K1213, 56K572, 56K931). In 56K481 a few paragraphs are counted as reworded
+because a word is split differently ("duur zame"). In 56K1754 the introduced text is stored with chapter heading,
+article number and sentence in one block and the adopted text with each apart, so unchanged text is counted as
+reworded or added. The same reading found that the heading of a renumbered article ("Art. 61 (vroeger art. 51)")
+was counted as an added paragraph; the comparison now joins such a heading to its article (`diff-0.2`, which
+changes the comparison page as well) and the counts tell "only renumbered" apart. 377 tests pass on SQLite in
+memory (2 skipped). The first tests were written before the code but not run in a failing state first; instead the
+code was broken on purpose and each time tests failed, again after the finder was merged (six ways, among them the
+refusal switched off, a heading before a further article refused, and the finder no longer ending a version at a
+bare "Bijlage"). Not checked: PostgreSQL and the containers (CI runs them); a browser, a keyboard or a screen
+reader; the 30 comparisons by a person, which decides whether any total may be published; the French side of the
+spot check; a comparison page, the JSON of a dossier and the refusals on this copy (the tests cover them); whether
+an annex that has no heading, or a heading the software does not take for one, stands inside a stored version (such
+an annex is counted as text, and nobody has looked for one); whether every main document printed WETSONTWERP is a
+government bill (the one stored bill sent on by the Senate, 55K3719, is printed OVERGEZONDEN ONTWERP and gets no
+gloss).
 
 2026-12-25, change overview, after an independent review (work item 19): the review raised six different points
 (eight findings, two of them made twice), each reproduced first and all handled. (1) The stored paragraph counts,
@@ -387,42 +409,25 @@ unchanged dossier publishable as changed. They are now in the working-copy JSON 
 inside a transaction that was rolled back left the digest of its export the same, and neither stored release holds
 the counts. (2) A paragraph that opens with a reference to an article ("Artikel 12 van dezelfde wet wordt
 opgeheven.", "Artikel 81 is van toepassing ...") was taken for a renumbered heading; an opening "Artikel N" is now
-a heading only when no lower-case word follows it. The review found one such pair, in 56K963; when the counts were
-made again, no count of another dossier changed. (3) The pages said "annexes are left out" beside counts that
-included an annex. A version found by software in which a heading "Bijlage" or "Annexe" stands after the last
-article is now not counted: the dossier shows the reason instead of numbers and is named under the table of the
-overview, and the pages say that annexes are meant to be left out and that an annex the software does not recognise
-is counted as text. In legislature 56 this holds back four dossiers, all WETSONTWERP, each read at the place where
-the annex begins (the adopted text runs on into it, the text as introduced does not): 56K963 (1,293 of its
-paragraphs had been counted as added in Dutch), 56K981 (32), 56K1750 (41) and 56K1149 (1, the bare heading). (4)
-and (5) The specification said that any unknown filter value on the start page is refused and that dossiers are
-never ranked; it now says what the code does: an unknown milestone or an oversized value is refused, a status or
-type that no dossier prints gives an empty list, and ordering the table by changed paragraphs on request is an
-order of rows, not a score. (6) `build_change_summary` for a legislature of which nothing is stored ends with an
-error and writes no log, and `sample_comparisons` says which of three reasons applies when it cannot draw. What was
-run, on the same copy (`var/wt/dev.sqlite3`, SQLite, no request): `build_change_summary 56` under the new counting
-version wrote all 700 rows again (65 seconds between the first and the last stored count); a later run wrote
-nothing and reported 8 counts not made. As a check, all 352 compared dossiers of legislatures 55 and 56 were
-counted again with the final code inside transactions that were rolled back: none differed from its stored rows (91
-seconds). `coverage 56`: 1,961 dossiers stored, 378 list an adopted text, 350 have a comparison (all found by
-software, 314 from the main document), counts stored for 346 in Dutch and 346 in French, 8 counts not made (four
-dossiers, two languages), none waiting. These figures replace the sums of the entry above. Dutch: 20,452 paragraphs
-unchanged, 8,914 reworded (747 of them only renumbered), 1,206 removed, 3,600 added; French: 20,829, 8,559 (720),
-1,222, 3,575. In 64 dossiers the adopted text is the same by statement; 85 show no change in Dutch, 82 in French.
-By type (Dutch): 228 WETSONTWERP (17,558 unchanged, 7,582 reworded, 654 removed, 2,280 added; 48 the same by
-statement); WETSVOORSTEL, resolutions and the 15 others as above. The order by changed paragraphs now begins with
-56K1378, 56K743 and 56K909. `build_change_summary 57` and `sample_comparisons 57` ended with "no dossier of
-legislature 57 is stored" and left no file; `sample_comparisons 55` said that no comparison of legislature 55 was
-found by software. `sample_comparisons 56` with seed 2026 drew the same 30 dossiers as before with the same counts
-(none of the four was among them), now out of 346; the checklist was written again under a new name outside the
-repository. Through Django's test client: the overview (0.3 seconds) names the four dossiers under its table in
-both languages, 56K963 shows the reason on its overview and on its comparison page, and the blocks of 56K1379,
-55K3719 and 55K3469 are as before. Which code counted: `diff-0.2`, `stagefinder-0.1`, `summary-0.2`; the note above
-on the newer finder holds unchanged, so `build_change_summary 56` is to be run again once both branches are merged.
-362 tests pass on SQLite in memory (2 skipped). Each fix was then broken on purpose (eleven ways) and tests failed
-every time. Not checked: PostgreSQL and the containers; a browser; how many versions run on into an annex that has
-no such heading or has articles of its own (those are still counted as text, and nobody has looked for them); the
-30 comparisons by a person, which still decides whether a total may be quoted. Seen and left alone: the two stored
-releases already differ from the working copy by fields that earlier work items added to the export (the origin and
-finder of a version, the note on an unlabelled submission date), so publishing either dossier again would make a
-new release; that predates this item.
+a heading only when no lower-case word follows it. The review found one such pair, in 56K963. (3) The pages said
+"annexes are left out" beside counts that included an annex. A version found by software in which a heading
+"Bijlage" or "Annexe" stands after the last article is now not counted: the dossier shows the reason instead of
+numbers and is named under the table of the overview, and the pages say that annexes are meant to be left out and
+that an annex the software does not recognise is counted as text. When the rule was written it held back the four
+dossiers named in the entry above. The finder merged since (`stagefinder-0.2`) ends a version at those headings
+itself, so the four are counted and the rule holds back no dossier of legislature 56; it stays for the headings the
+finder does not end a version at, the tests now use such headings (a heading the finder knows is tested as ending
+the version), and the pages add that a version ends where the software recognises the heading of an annex. (4) and
+(5) The specification said that any unknown filter value on the start page is refused and that dossiers are never
+ranked; it now says what the code does: an unknown milestone or an oversized value is refused, a status or type
+that no dossier prints gives an empty list, and ordering the table by changed paragraphs on request is an order of
+rows, not a score. (6) `build_change_summary` for a legislature of which nothing is stored ends with an error and
+writes no log, and `sample_comparisons` says which of three reasons applies when it cannot draw. The coverage, the
+sums and the code versions that counted are those of the entry above, made after the finder was merged; the figures
+this entry gave before were made with the older finder and are replaced by them. Each fix was broken on purpose
+when it was made, and tests failed every time. Not checked: PostgreSQL and the containers; a browser; how many
+versions run on into an annex that has no heading the software takes for one or has articles of its own (those are
+still counted as text, and nobody has looked for them); the 30 comparisons by a person, which still decides whether
+a total may be quoted. Seen and left alone: the two stored releases already differ from the working copy by fields
+that earlier work items added to the export (the origin and finder of a version, the note on an unlabelled
+submission date), so publishing either dossier again would make a new release; that predates this item.
