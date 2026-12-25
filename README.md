@@ -8,7 +8,7 @@ Scope (Belgian federal parliament only) and the work-item table: `docs/DEVELOPME
 
 Built so far (see the table in the plan): the evidence foundation, its hardening, document text,
 amendments with an editor's review desk, plenary votes, an XML form of each document rendered by XSLT, a comparison of text versions, numbered releases with a read-only JSON interface, a timeline, a second case, the dossier pages of the whole current legislature (`manage.py import_legislature 56`), the text of the bill and of each adopted text for the dossiers of that legislature that have one (`manage.py import_texts 56`), and for those dossiers a comparison of versions that software locates in the texts and marks as not checked by an editor (`manage.py find_versions 56`). For every dossier with two or more versions the paragraphs unchanged, reworded, removed and added between the earliest and the latest version are counted and stored (`manage.py build_change_summary 56`; a dossier in which a version is found to run on into an annex is not counted and is named with that reason), shown on the dossier and on its comparison page as "text changed in the Chamber", and listed for the whole legislature at `/overview/56/`, which opens with what is covered, says that no editor has checked the comparisons found by software, and counts the dossiers by the status the Chamber prints ("where bills stop"); `manage.py coverage 56` prints the same coverage figures. After a change to the dossier-page parser, `manage.py reparse_pages 56` reads the stored pages again without asking the site and corrects the dossiers whose records differ. To follow the legislature while it runs, `manage.py refresh 56` (work item 22; `docs/DEPLOYMENT.md`, "Nightly refresh") asks the site for new dossier numbers and for the dossiers that are not final, within a fixed number of requests a night, writes what changed and records each change with the value before and after; `/changes/` and `/changes/latest/` show them. It has run once, by hand, for 20 requests; the timer that would start it every night is written and not installed, because there is no server yet. Amendment sheets of the dossiers read in bulk are read by `manage.py import_amendments 56` (work item 24): each amendment as printed, marked as read by software and not checked by an editor, and what the reader cannot place is stored as not read with its reason and is never shown as read. Its sponsors are the heading and the signature lines as the sheet prints them: software joins no name to a person or to a political group. The comparison then shows, under a changed paragraph, which read amendment proposed matching wording, as a match made by software on wording and never as the cause of the change. So far the 20 sheets of a trial are read; the other 784 sheets of legislature 56 that can be asked for wait for that command to be run. Where the Chamber's page prints the submission date without its label (208 dossiers of legislature 56), the overview, the timeline and the JSON say so. The editor's review desk is at `/review/` (create a login with `manage.py createsuperuser`). The
-application imports a Chamber dossier page and the PDFs of its documents into immutable snapshots and records (for a dossier read in bulk, only the PDFs of the main document and the adopted texts),
+application imports a Chamber dossier page and the PDFs of its documents into immutable snapshots and records (for a dossier read in bulk, only the PDFs of the main document, the adopted texts and, with `import_amendments`, the amendment sheets),
 reads the PDF text into language columns with citable anchors, checks a case against expectations declared by
 an editor, reads each amendment on an amendment sheet into its own record, and serves an overview page per
 dossier, a text page per document, an amendments page and a votes page. From the plenary report it stores each
@@ -38,6 +38,9 @@ per paragraph in the configuration of the paragraph's language (`manage.py build
 when it is not complete). That index does not hold a language's very common words (de, het, le, la): the page says in
 which places such a word was left out, and refuses a query that excludes one with a minus sign or holds nothing else
 where it is searched. On SQLite it is a simple search for letters, labelled as such with its limits.
+The stored text of amendment sheets (work item 24) is searched too: a passage from a sheet shows the type the dossier
+page prints for the document and the label "amendment sheet: proposed wording and its justification, not the text of
+the bill", and the statement at the top says how many of the listed sheets are searched and how many are not yet.
 `manage.py import_texts 56 --scope main` extends the text step to the main document of every dossier, bills first, so
 that pending bills become searchable; it has been run for 15 documents only (see "Verified"), the full run is the
 operator's. `/topics/` lists the Eurovoc main
@@ -751,8 +754,9 @@ were read again from their stored text. What the review found and what was done:
   run.
 - **Two migrations numbered 0007.** `main` (work item 23) was merged into this branch and this item's migration is
   now `legislation.0008_amendment_origin_and_sheet_reading`, after `0007_search_index`. A database that had applied
-  it under its old number (only the local copy of this work) needs `migrate legislation 0008 --fake` once; any
-  other database takes it with a plain `migrate`.
+  it under its old number (only the local copy of this work) needs `migrate legislation 0008 --fake` once, and
+  keeps a record of the old name in `django_migrations` that nothing reads (removed from that copy, see the entry
+  below); any other database takes it with a plain `migrate`.
 - **The overview contradicted itself**, saying under its table that the amendments "have not been read here" while
   counting 216 read above it. The note now says what the column counts, and the figures add how many read
   amendments were read by software and not checked by an editor (216 of 216).
@@ -775,3 +779,38 @@ taken into the justification before it; a signature in a form the reader does no
 like a name, stays in the justification; the note on where a sheet starts rests on numbering that runs on from sheet
 to sheet, seen on first sheets only (11 of 11 start at 1, the two case files included), and has not fired on any
 real sheet. **The full fetch of the other 784 sheets has not been run.**
+
+2026-12-25, amendment sheets brought in step with the search of work item 23 (work item 24): `main` with work item
+23 was already merged into this branch (see the entry above); this entry settles what the two items mean for each
+other. The text of an amendment sheet is stored by the same step as every other text, so the search of work item 23
+found its paragraphs from the start, while the statement at the top of the search page still said that amendments
+are not searched and counted the stored sheets as "other documents of dossiers an editor prepared". Decision:
+**stored amendment sheets are searched, and the page says so.** A passage from a sheet shows the type the dossier
+page prints for the document, the label "amendment sheet: proposed wording and its justification, not the text of
+the bill" and a link to the amendments page of the dossier; the statement counts the sheets whose text is stored
+against the sheets the dossier pages list, and names the rest among what is not searched. On PostgreSQL a sheet is
+indexed in the transaction that stores it, like any text. 659 tests run on SQLite in memory (630 pass, 29 skipped:
+they need PostgreSQL or a saved page that is not in the repository) and 659 on the embedded PostgreSQL 16.2 of the
+Python package `pgserver` (652 pass, 7 skipped: 5 are for the simple SQLite search, 2 from earlier items), run with
+a scratch data folder and the same settings shim for the time zone as for work item 23. 3 tests are new: 2 in
+`tests/test_search.py`, 1 in `tests/test_bulkamendments.py` (sheets stored by `import_amendments` are found by a
+word of their justification without `build_search_index`, and the link opens the text page of the sheet at that
+paragraph). `makemigrations --check --dry-run` reports no changes; `openspec validate --all` passes for 25
+specifications. No request was made to any site.
+On the local database copy (SQLite, so the simple search): the record of the old migration name was removed from
+`django_migrations` and `showmigrations legislation` shows 0001 to 0008 applied. The search page states: 1,963
+dossiers, text stored for 386 of them (1,270 documents), "22 of the 809 amendment sheets the dossier pages list"
+(the 20 trial sheets and the 2 of the case files; 807 of the 809 are of legislature 56), "2 other documents of
+dossiers an editor prepared", and among what is not searched "the other 787 amendment sheets". `amendement` gives
+more than 1,000 passages, 16 of the first 20 from sheets, each labelled; `rechtvaardige fiscaliteit noodzakelijk`
+(three words of the justification of amendment 4 on 56K0909002) gives one passage, that paragraph, and its link opens
+`/d/56K909/doc/002/#p6-13` with that anchor on the page. Also opened through the application: the amendments page of
+56K909 (92 amendments marked as read by software), the comparisons of 56K963 (25 amendment lines under 21 paragraphs)
+and 56K909 (58 under 23), `/overview/56/`, `/downloads/` and `/downloads/amendments.csv` (223 rows: 220 software, 3
+editor), `/changes/`, `/topics/`; the header links Dossiers, Members, Search, Topics and Recent changes. `coverage 56`
+and `import_amendments 56 --dry-run` print the same figures as in the entry above.
+Not checked: the search of sheets on a PostgreSQL copy holding the real texts (on PostgreSQL only the tests ran;
+the ranking of sheet passages among bill passages was not looked at); the search page in a browser. The search has
+no filter that leaves amendment sheets out or shows only them, and it searches the sheet's stored paragraphs, not the
+amendment records: a passage does not say which amendment it belongs to, and the text of an amendment stored as not
+read is found as well, since it is printed on the sheet.

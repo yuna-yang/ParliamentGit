@@ -214,7 +214,9 @@ docker compose run --rm import build_search_index
 
 Run it once after the `migrate` of the upgrade that brings the search. It indexes one document text per transaction,
 prints its progress every 50 documents (`--every N`), and can be stopped and run again: it goes on with the texts not
-yet indexed. A text stored afterwards by `import_texts`, by the nightly `refresh` or by the import of a case is indexed in the same transaction,
+yet indexed. A text stored afterwards by `import_texts`, by `import_amendments` (the text of an amendment sheet is stored text
+like any other: the search finds it, labels the passage "amendment sheet" and counts the sheets in its statement of
+what is searched), by the nightly `refresh` or by the import of a case is indexed in the same transaction,
 so the command is not needed after an import. Until every stored text is indexed the search page says how many are
 not, and that their paragraphs are not found. `--rebuild` indexes every text again, for an upgrade that changes the
 indexing rule (the release notes say so; a text indexed by another rule counts as not indexed). Each paragraph is

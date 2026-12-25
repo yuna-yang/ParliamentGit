@@ -16,6 +16,13 @@ A command taking a legislature SHALL, for every Chamber document the dossier pag
 - **WHEN** a sheet of a dossier with stored text versions is read
 - **THEN** the versions and the stored paragraph counts of that dossier are unchanged
 
+### Requirement: The stored text of a sheet is searchable
+The text stored for an amendment sheet SHALL be stored through the same step as any document text, so that the search finds its paragraphs (on PostgreSQL without a separate run of the index command) and the search page counts the sheet among what is searched.
+
+#### Scenario: Sheet stored by the bulk step
+- **WHEN** `import_amendments` has stored the text of a sheet
+- **THEN** a word of a justification on it is found by the search, labelled as a passage from an amendment sheet
+
 ### Requirement: One sheet at a time, resumable
 Each sheet SHALL be stored in a transaction of its own, after the dossier is locked. A sheet whose text was read from the listed file by the running extractor and whose amendments were read by the running reader SHALL NOT be requested or read again. A sheet whose text is held and whose amendments were read by another reader version, or not at all, SHALL be read again from the stored text without a request. A copy already in the archive SHALL be used instead of a request.
 

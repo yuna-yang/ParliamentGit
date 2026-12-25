@@ -74,6 +74,26 @@ class BulkAmendmentTests(BulkAmendmentBase):
                          [("56K0007002", "stored", True, "full", 2), ("56K0007005", "stored", True, "full", 1)])
         self.assertEqual(TextStage.objects.count(), 0)
 
+    def test_text_of_a_stored_sheet_is_found_by_the_search_and_opens(self):
+        """The text step of the sheets stores text like any other, and the search searches stored text (work item 23):
+        a word of a justification is found without build_search_index, labelled, counted, and its link opens."""
+        site = self.site()
+        self.read_pages(site)
+        self.sheets(site)
+        response = self.client.get("/search/", {"q": "mensen", "in": "text"})
+        self.assertEqual(response.status_code, 200)
+        found = [(p["document"].code_raw, p["sheet"], p["language"]) for p in response.context["results"]["passages"]]
+        self.assertEqual(sorted(found), [("56K0007002", True, "nl"), ("56K0007002", True, "nl"), ("56K0007005", True, "nl")])
+        html = response.content.decode()
+        self.assertIn("2 of the 2 amendment sheets the dossier pages list", html)
+        self.assertNotIn("other document", html.split('id="searched"')[1].split("</p>")[0].split("What is not searched")[0])
+        self.assertEqual(response.context["coverage"]["not_indexed"], 0)
+        passage = response.context["results"]["passages"][0]
+        opened = self.client.get(passage["href"])
+        self.assertEqual(opened.status_code, 200)
+        self.assertIn(f'id="{passage["block"].anchor}"', opened.content.decode())
+        self.assertEqual(self.client.get("/d/56K7/amendments/").status_code, 200)
+
     def test_second_run_requests_nothing_and_a_new_reader_reads_the_stored_text_again(self):
         site = self.site()
         self.read_pages(site)

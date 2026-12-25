@@ -25,7 +25,7 @@ The site SHALL offer a search page that looks for the reader's words in the Dutc
 - **THEN** the paragraphs follow the first titles, and the page says how many titles match and links to all of them
 
 ### Requirement: The page states what is searched
-Every search page, with or without results, SHALL state first, with numbers computed from the database, how many dossiers have stored text out of how many are stored, and that documents other than the stored main documents and adopted texts (amendments, reports, opinions) are not searched. When texts of other documents are stored for dossiers an editor prepared, the statement SHALL count them as searched and SHALL except them from what it says is not searched.
+Every search page, with or without results, SHALL state first, with numbers computed from the database, how many dossiers have stored text out of how many are stored, and that documents other than the stored main documents and adopted texts (amendments, reports, opinions) are not searched. When the text of amendment sheets is stored (by the bulk amendment step, by the scheduled refresh or for a dossier an editor prepared), the statement SHALL say how many of the amendment sheets the dossier pages list are searched, SHALL NOT say that amendments are not searched, and SHALL say how many amendment sheets are not searched as long as there are any. When texts of other documents are stored for dossiers an editor prepared, the statement SHALL count them as searched, apart from the amendment sheets, and SHALL except them from what it says is not searched.
 
 #### Scenario: Small coverage
 - **WHEN** 2 of 3 stored dossiers have stored text
@@ -34,6 +34,21 @@ Every search page, with or without results, SHALL state first, with numbers comp
 #### Scenario: Report of a dossier an editor prepared
 - **WHEN** the text of a committee report is stored
 - **THEN** the statement counts one other document as searched and says that other documents are not searched except that one
+
+#### Scenario: Amendment sheets read in part
+- **WHEN** the text of 1 of the 2 amendment sheets the dossier pages list is stored
+- **THEN** the statement says that 1 of the 2 amendment sheets is searched and names the other 1 among what is not searched
+
+### Requirement: A passage from an amendment sheet is labelled
+The stored text of an amendment sheet SHALL be searched like any other stored text, and SHALL be indexed in the transaction that stores it. A passage from a document that the dossier page lists as an amendment sheet SHALL show the document's type as printed and a label saying that it is an amendment sheet, that is wording its authors propose and their justification and not the text of the bill, with a link to the amendments page of the dossier. A passage from any other document SHALL NOT carry that label.
+
+#### Scenario: Word of a justification
+- **WHEN** a reader searches a word that stands in the justification of an amendment on a stored sheet
+- **THEN** the passage is listed with the printed type of the document and the amendment-sheet label, and its link opens the text page of the sheet at that paragraph
+
+#### Scenario: Word of a bill
+- **WHEN** the passage stands in a main document
+- **THEN** it carries no amendment-sheet label
 
 ### Requirement: Query language
 A query SHALL be read as: several words, all of which must occur in the passage; a phrase in double quotes; a word or phrase with a leading minus sign, which must not occur; and OR between groups of words, either of which may match. An empty query SHALL show the form and the explanation and no results. A query without a wanted word that holds at least two letters or digits together (so `a_b` and `a:b:c`, which a database may read as single letters, are too short), with only excluded words, longer than 100 characters or with more than 12 terms SHALL be refused with an explanation and SHALL NOT be run. Everything a reader typed SHALL be escaped wherever it is shown.
