@@ -169,6 +169,7 @@ def dossier_overview(request, code: str):
     unchanged_at = dossier.page_checked_at if dossier.page_checked_at and (last_live is None or dossier.page_checked_at > last_live) else None
     from .changes import change_block
     from .recent import for_dossier
+    from .site import feed_address
     from .topics import printed_descriptors
 
     return render(request, "reader/dossier.html", {
@@ -178,6 +179,7 @@ def dossier_overview(request, code: str):
         **for_dossier(dossier),
         "snapshot_href": snap.url if snap and is_safe_link(snap.url) else "",
         "releases": apps.get_model("releases", "Release").objects.filter(dossier_code=dossier.code),
+        "feed_url": feed_address(request, "dossier-feed", dossier.code),
     })
 
 

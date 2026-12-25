@@ -15,6 +15,8 @@ from sources.hosts import is_safe_link
 from sources.models import ChangeEvent, RefreshRun
 from sources.refresh import COMPARED
 
+from .citation import SITE
+from .site import feed_address
 from .views import PER_PAGE, BadQuery, get_dossier, read_query
 
 KIND_LABELS = dict(ChangeEvent.KINDS)
@@ -133,14 +135,20 @@ def _page(events, number: int):
     return paginator, paginator.page(number)
 
 
+def checked_kind(params: dict) -> str:
+    """The kind of change a query asks for ("" for every kind), for the page and for the feed alike."""
+    kind = params.get("kind", "")
+    if kind and kind not in KIND_LABELS:
+        raise BadQuery(f"Unknown kind of change. This address takes: {', '.join(KIND_LABELS)}.")
+    return kind
+
+
 @require_safe
 def recent_changes(request):
     """Every recorded change, newest first, fifty to a page; optionally of one kind or one dossier."""
     try:
         params = read_query(request.GET, ("kind", "dossier", "page"))
-        kind, code, number = params.get("kind", ""), params.get("dossier", ""), _page_number(params)
-        if kind and kind not in KIND_LABELS:
-            raise BadQuery(f"Unknown kind of change. This address takes: {', '.join(KIND_LABELS)}.")
+        kind, code, number = checked_kind(params), params.get("dossier", ""), _page_number(params)
         if code and not _DOSSIER.fullmatch(code):
             raise BadQuery("Parameter 'dossier' must be a dossier code such as 56K0456.")
     except BadQuery as exc:
@@ -157,6 +165,11 @@ def recent_changes(request):
         "keep": urlencode([(k, v) for k, v in (("kind", kind), ("dossier", dossier.code if dossier else "")) if v]),
         "any_recorded": bool(paginator.count) or ChangeEvent.objects.exists(),
         "last_run": RefreshRun.objects.filter(ended_at__isnull=False).first(),
+        # The feed of what is listed: of the dossier when one is selected (every kind), else of the site, of the kind selected.
+        "feed_url": (feed_address(request, "dossier-feed", dossier.code) if dossier is not None
+                     else feed_address(request, "changes-feed", query=urlencode({"kind": kind}) if kind else "")),
+        "feed_title": (f"{SITE}: changes of dossier {dossier.code}" if dossier is not None
+                       else f"{SITE}: recorded changes{f' ({KIND_LABELS[kind]})' if kind else ''}"),
     })
 
 

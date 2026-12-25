@@ -858,11 +858,11 @@ class PagesTests(RefreshBase):
         self.assertContains(first, "Page 1 of 2")
         self.assertContains(first, 'href="?page=2"')
         self.assertNotContains(first, "nieuw 05")
-        self.assertEqual(first.content.count(b"<tr>"), 51)  # the heading and fifty changes
+        self.assertEqual(first.content.count(b"<tr"), 51)  # the heading and fifty changes (each row of a change carries its anchor)
         second = self.client.get("/changes/latest/?page=2")
         self.assertContains(second, "nieuw 05")
         self.assertContains(second, "60 changes in 2 dossiers")
-        self.assertEqual(second.content.count(b"<tr>"), 11)
+        self.assertEqual(second.content.count(b"<tr"), 11)
         self.assertEqual(self.client.get("/changes/latest/?page=3").status_code, 404)
         self.assertEqual(self.client.get("/changes/latest/?page=0").status_code, 400)
         self.assertEqual(self.client.get("/changes/latest/?kind=other").status_code, 400)

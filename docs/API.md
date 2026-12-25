@@ -1,9 +1,15 @@
-# Read-only data: JSON lists, CSV files, stable addresses
+# Read-only data: JSON lists, CSV files, feeds, stable addresses
 
-Everything here answers GET only (anything else: 405), needs no key and sends `Access-Control-Allow-Origin: *`.
+Everything here answers GET only (anything else: 405; the feeds also answer HEAD), needs no key and sends
+`Access-Control-Allow-Origin: *`.
 A release never changes and is the form to cite; every other answer is the working copy, the current state, which may
 change. The code: `releases/views.py` (dossier and release), `releases/lists.py` (paged lists),
-`releases/datasets.py` and `releases/downloads.py` (CSV), `reader/citation.py` (references).
+`releases/datasets.py` and `releases/downloads.py` (CSV), `reader/citation.py` (references), `reader/feeds.py` (feeds).
+
+**Licence.** The site's own compilation of the data (the JSON answers, the CSV files with their data dictionary, the
+feeds, the releases) is offered under CC BY 4.0, <https://creativecommons.org/licenses/by/4.0/>, unless the running
+site names another licence on `/downloads/`. The official documents themselves carry no copyright in Belgium and
+remain the authority. `LICENSE-DATA.md` in the repository says what is covered and what is not; the code is not.
 
 The examples were taken on 2026-12-25 from the local database through Django's test client, which is why the
 addresses start with `http://localhost`. Where an answer is shortened, a line says so.
@@ -307,6 +313,63 @@ dossier,key,position,label,document,from_anchor,to_anchor,same_as,evidence_ancho
 55K3469,bill,0,Bill as introduced by the government (document 001),55K3469001,p29-17,p35-10,,,55K3469001,,editor,,https://www.dekamer.be/FLWB/PDF/55/3469/55K3469001.pdf,db75356577319012e6f25e10a873b6be45ec4d9c7f08bff18500eca43fd6793b,2026-12-24T11:34:49+00:00
 56K129,d001,0,Text as introduced (document 001),56K0129001,p9-5,p12-2,,,56K0129001,,software,stagefinder-0.2,https://www.dekamer.be/FLWB/PDF/56/0129/56K0129001.pdf,4e1d4cc2cfa76f19eae7f28c4dfd208d190a78abe4931748afb9c768ccbef144,2026-12-24T18:49:08.734091+00:00
 ```
+
+## Feeds of recorded changes
+
+Atom 1.0 (`application/atom+xml`), made from the changes the scheduled refresh records (`/changes/` shows the same
+rows as a page). No account, no key, no e-mail address.
+
+| Address | Entries |
+|---|---|
+| `/changes/feed/` | every recorded change |
+| `/changes/feed/?kind=<kind>` | one kind: `dossier-new`, `document-listed`, `status-changed`, `milestone-added`, `calendar-added`, `text-stored`, `version-found`, `version-changed`, `other` |
+| `/d/<code>/feed/` | the changes of one dossier |
+| `/topics/<descriptor>/feed/` | the changes of the dossiers whose page prints that Eurovoc main descriptor, exactly as printed (percent-encoded in the address) |
+
+- Newest first, at most 100 entries; older changes are on `/changes/`. There is no feed per member.
+- What is recorded: a dossier read for the first time, a document newly listed, the status, the dates and the calendar
+  lines as the Chamber's page prints them, a text stored by this site and a version located in it by software. Changes
+  are recorded only from the site's first refresh run onwards. Dossiers prepared by an editor, the content of
+  amendments and the votes are not followed. A topic feed covers only the dossiers that print a main descriptor;
+  its subtitle gives the share (738 of 1,963 stored dossiers, 38%, on 2026-12-25).
+- An entry: `title` names the dossier and what changed with the values as printed; `summary` (HTML) gives the value
+  before and after, the dossier title as printed, when the change was recorded, and the source; `link rel="alternate"`
+  is the dossier's page on this site; `link rel="via"` is the official address of the stored copy that shows the
+  change. `updated` and `published` are the time this site noticed the change, which can be days after the Chamber
+  made it; a date the Chamber's page prints is in the summary. A version found by software says in the title and in
+  the summary that no editor checked it.
+- `id` of an entry is `<site address>/changes/#event-<number>`. It never changes for a change and is the same in
+  every feed; opening it shows the list of recent changes, at the row when the row is on the first page.
+- Every answer carries `ETag`, `Last-Modified` and `Cache-Control: public, max-age=3600`. Send `If-None-Match` (or
+  `If-Modified-Since`) with the values of your last answer: when nothing changed the answer is `304` without a body.
+  Asking more often than once an hour brings nothing: the refresh runs once a night.
+- The addresses inside a feed come from the site's configured address (`SITE_URL`). An unknown dossier or
+  descriptor is 404; a parameter the feed does not take, or an unknown kind, is 400. On a site without a configured
+  address the feeds are 404.
+- `rights` names the licence above; `link rel="license"` gives its address.
+
+A real entry, from `/d/56K251/feed/` on the local database on 2026-12-25. The change event behind it was written by
+a script for the trial and rolled back afterwards (no refresh has recorded a change yet), which is why it reads
+"from no status printed":
+
+```xml
+<entry>
+  <title>56K251: status changed from no status printed to HANGEND KAMER</title>
+  <link href="http://localhost:8000/d/56K251/" rel="alternate"/>
+  <published>2026-12-25T09:58:26+00:00</published>
+  <updated>2026-12-25T09:58:26+00:00</updated>
+  <id>http://localhost:8000/changes/#event-2</id>
+  <summary type="html">&lt;p&gt;Status as printed. Dossier &lt;a href="http://localhost:8000/d/56K251/"&gt;56K251&lt;/a&gt;: &lt;span lang="nl"&gt;Wetsvoorstel tot wijziging van het Wetboek van economisch recht, teneinde krimpflatie en andere voor de consument misleidende marketingpraktijken te bestrijden.&lt;/span&gt; (the title as the Chamber prints it).&lt;/p&gt;
+&lt;p&gt;Before: no status printed&lt;/p&gt;
+&lt;p&gt;After: &lt;span lang="nl"&gt;HANGEND KAMER&lt;/span&gt;&lt;/p&gt;
+&lt;p&gt;Recorded on 25 December 2026 at 09:58 UTC. That is when this site noticed the change on reading the source again, not when it happened at the Chamber.&lt;/p&gt;
+&lt;p&gt;Source: &lt;a href="https://www.dekamer.be/flwb/html/56/N/56K0251.html"&gt;official dossier page&lt;/a&gt;; SHA-256 of the stored copy that shows the change: e27bae2708d2450f551ae052241bc0df4ff0d7b72e9afa885e985f2f0d1d7c2c.&lt;/p&gt;
+</summary>
+  <link href="https://www.dekamer.be/flwb/html/56/N/56K0251.html" rel="via"/>
+</entry>
+```
+
+(Line breaks between the elements were added here; the document has none.)
 
 ## Addresses that restore a view
 

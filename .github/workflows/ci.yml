@@ -38,6 +38,7 @@ jobs:
         env:
           DJANGO_HTTPS: "1"
           DJANGO_SECRET_KEY: ci-only-0123456789-0123456789-0123456789-0123456789-0123456789
+          SITE_URL: https://ci.example
         run: uv run python manage.py check --deploy --fail-level WARNING
   frontend:
     runs-on: ubuntu-latest

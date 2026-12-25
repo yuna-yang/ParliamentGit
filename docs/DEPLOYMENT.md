@@ -27,6 +27,9 @@ docker compose up -d --build --wait
 curl --fail http://127.0.0.1:8000/healthz
 ```
 
+The feeds and the "Follow" links need the site's address: for a local trial add `SITE_URL=http://localhost:8000` to
+`.env` (see "Feeds"). Without it the pages work and show no feed link.
+
 ## Bringing a case in
 
 Official files are not in the repository. Either put copies in `var/inbox/` and name them in the manifest (`file`
@@ -55,7 +58,8 @@ Then open `/review/`. Review items can be resolved or dismissed with a note; eve
 ## Public deployment
 
 1. In `.env`: `DJANGO_HTTPS=1`, a real `DJANGO_SECRET_KEY` (a placeholder is refused), `DJANGO_ALLOWED_HOSTS` and
-   `DJANGO_CSRF_TRUSTED_ORIGINS` for your host, `SITE_ADDRESS=your.host`, and a database password of your own in
+   `DJANGO_CSRF_TRUSTED_ORIGINS` for your host, `SITE_ADDRESS=your.host`, `SITE_URL=https://your.host` (required:
+   the application does not start in public mode without it; see "Feeds"), and a database password of your own in
    both `DATABASE_URL` and the `db` service.
 2. `docker compose --profile public up -d --build --wait`
 3. `docker compose run --rm import check --deploy --fail-level WARNING`
@@ -303,10 +307,35 @@ What remains limited:
   file; they are offered per dossier. If downloads come to keep the threads busy, write the files with a command
   and let the static file server send them (noted in `releases/downloads.py`).
 
-The terms on `/downloads/` name the licence of the site's own compilation from two optional settings:
-`DATA_LICENCE_NAME` (for example `CC BY 4.0`) and `DATA_LICENCE_URL` (an `https://` address). While the name is
-empty the page says "licence not yet chosen by the publisher". An address without a name, or one that is not
-`https://`, stops startup. Restart the web service after changing them.
+The terms on `/downloads/` and the rights statement of the feeds name the licence of the site's own compilation
+from two settings: `DATA_LICENCE_NAME` and `DATA_LICENCE_URL` (an `https://` address). When neither is set the
+licence is CC BY 4.0 with its address, the choice of this project's owner (`LICENSE-DATA.md`); `.env.example`
+carries the same two values. Someone who publishes another collection names their own licence there; a name
+without an address is shown without a link, and `DATA_LICENCE_NAME=` with nothing after it makes the page say
+"licence not yet chosen by the publisher". An address without a name, or one that is not `https://`, stops
+startup. Restart the web service after changing them.
+
+### Feeds
+
+`/changes/feed/`, `/d/<code>/feed/` and `/topics/<descriptor>/feed/` are Atom feeds of the changes the nightly
+refresh records (`docs/API.md`, "Feeds of recorded changes"). Nothing has to be run or scheduled for them: a feed is
+made from the table of changes when it is asked for, and holds the newest 100.
+
+- **`SITE_URL`** is the address readers reach the site under, as `https://your.host` (a port may follow; no path).
+  Every address in a feed and the id of every entry is built from it, never from the `Host` header of the request.
+  With `DJANGO_HTTPS=1` the application refuses to start without it, and refuses an `http://` address. Left empty
+  outside public mode, the feeds are offered only with `DJANGO_DEBUG=1` (from the address of the request, for local
+  trials); otherwise they answer 404 and the pages show no "Follow" link.
+- **Do not change `SITE_URL` once readers follow the site** unless the site really moves: the id of every entry
+  holds it, so every feed reader shows all 100 entries of each feed as new once.
+- A feed reader that sends back the `ETag` or the `Last-Modified` it received is answered `304` without a body when
+  nothing changed. On the local database with 100 entries (SQLite, 2026-12-25) a full answer took 33 to 38 ms and
+  146 kB, a 304 took 5 to 8 ms; both make one database query. Answers carry `Cache-Control: public, max-age=3600`,
+  so a cache in front of the site may keep a feed for an hour; the refresh runs once a night.
+- A feed is only as fresh as the refresh. If the nightly run stops, the feeds stay valid and simply bring nothing
+  new: the check-in monitor and the run rows on the review desk (see "Nightly refresh") are what tell you.
+- When the wording of the entries is changed in the code, raise `WORDING` in `reader/feeds.py`, so that readers
+  fetch the documents once more instead of being told that nothing changed.
 
 ## Nightly refresh
 
@@ -449,7 +478,8 @@ hours of grace. No such service has been chosen and no check-in has been sent to
 - Empty (the default): nothing is sent.
 
 Not covered by the refresh: plenary sittings held since the last run (roll calls are read from a case file),
-feeds (work item 27), backups (see "What to back up"). The refresh does not send conditional requests: every
+backups (see "What to back up"). The feeds (see "Feeds" under "Data for reuse") read what the refresh records and
+need no step of their own. The refresh does not send conditional requests: every
 comparison downloads the page.
 
 ## Front-end file
@@ -468,7 +498,12 @@ Node. To change it: `cd frontend && npm ci && npm run build && npm test`, then c
   versions (56K909, 7 versions; local database, 2026-12-25) and under 0.2 seconds for the two cases. Of 632 such
   pages tried, five took over 2 seconds. The time goes into following the paragraph through every version, which
   the change detail has done since work item 11.
-- The licence of the site's own compilation of the data is not chosen yet (`DATA_LICENCE_NAME` is empty).
+- The code has no licence file. The licence of the data (CC BY 4.0, `LICENSE-DATA.md`) does not cover it.
+- The feeds have been read by the standard XML parser in the tests and on the local database only: no feed reader
+  and no feed validator has been pointed at them, and no change recorded by a real refresh has been in one yet.
+  They have no paging: a change older than the newest 100 of its feed is on `/changes/` only.
+- The references of the "cite" controls build this site's address from the request (limited by
+  `DJANGO_ALLOWED_HOSTS`), not from `SITE_URL`.
 - The report form has one limit for the whole site (`REPORTS_PER_HOUR`, counting reports no editor has settled). One
   sender can fill it and close the form for an hour at a time until an editor marks the junk. A limit per sender
   would have to be set in the proxy, which must then not keep addresses.

@@ -170,8 +170,8 @@ REFRESH_CHECKIN_URL = refresh_checkin_url(os.environ.get("REFRESH_CHECKIN_URL", 
 
 
 def data_licence(name: str, url: str) -> tuple[str, str]:
-    """The licence of this site's own compilation of the data, as the publisher chose it. Empty = not chosen yet:
-    the downloads page then says so. The official documents themselves are official acts and carry no copyright."""
+    """The licence of this site's own compilation of the data, as the publisher chose it. Empty = not chosen:
+    the downloads page and the feeds then say so. The official documents themselves are official acts and carry no copyright."""
     name, url = name.strip(), url.strip()
     if url and not name:
         raise ImproperlyConfigured("DATA_LICENCE_URL is set without DATA_LICENCE_NAME; name the licence the address belongs to.")
@@ -180,4 +180,46 @@ def data_licence(name: str, url: str) -> tuple[str, str]:
     return name, url
 
 
-DATA_LICENCE_NAME, DATA_LICENCE_URL = data_licence(os.environ.get("DATA_LICENCE_NAME", ""), os.environ.get("DATA_LICENCE_URL", ""))
+# The owner of this project chose CC BY 4.0 for its own compilation (2026-12-25; LICENSE-DATA.md says what that covers).
+DATA_LICENCE_DEFAULT = ("CC BY 4.0", "https://creativecommons.org/licenses/by/4.0/")
+
+
+def data_licence_setting(environ) -> tuple[str, str]:
+    """The licence the environment names. Neither variable set = the project's own choice. A deployment by another
+    publisher names its licence, or sets DATA_LICENCE_NAME to nothing to say that none is chosen; a licence named
+    without an address gets none (the default address belongs to the default name only)."""
+    if "DATA_LICENCE_NAME" not in environ and "DATA_LICENCE_URL" not in environ:
+        return DATA_LICENCE_DEFAULT
+    return data_licence(environ.get("DATA_LICENCE_NAME", ""), environ.get("DATA_LICENCE_URL", ""))
+
+
+DATA_LICENCE_NAME, DATA_LICENCE_URL = data_licence_setting(os.environ)
+
+
+def site_url(value: str, https: bool) -> str:
+    """The address readers reach this site under, as `https://host` (a port may follow; nothing else). The feeds
+    build every absolute address and every entry id from it, never from the Host header of a request, so that an
+    id stays the same whatever name a request used. Empty is allowed outside public mode only: the feeds are then
+    offered in debug mode alone (see reader.site)."""
+    from urllib.parse import urlsplit
+
+    value = value.strip()
+    if not value:
+        if https:
+            raise ImproperlyConfigured("SITE_URL is required when DJANGO_HTTPS=1: the address readers reach the site under, such as https://example.org.")
+        return ""
+    refused = ImproperlyConfigured(f"SITE_URL must be a scheme and a host such as https://example.org, without a path, a query or a login; got {value!r}.")
+    try:
+        parts = urlsplit(value)
+        parts.port  # a port that is not a number is refused here
+    except ValueError:
+        raise refused from None
+    if (parts.scheme not in ("https", "http") or not parts.hostname or parts.path not in ("", "/") or parts.query or parts.fragment
+            or parts.username is not None or parts.password is not None or any(c.isspace() for c in value) or "?" in value or "#" in value):
+        raise refused
+    if https and parts.scheme != "https":
+        raise ImproperlyConfigured(f"SITE_URL must be an https:// address when DJANGO_HTTPS=1, got {value!r}.")
+    return f"{parts.scheme}://{parts.netloc}"
+
+
+SITE_URL = site_url(os.environ.get("SITE_URL", ""), HTTPS)
