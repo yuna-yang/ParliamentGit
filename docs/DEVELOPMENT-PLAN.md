@@ -1,6 +1,6 @@
 # Parliament Git — development plan
 
-Draft 1 · 24 December 2026 · replaces nothing: the product design stays in `Who-Wrote-the-Law.md` (Belgium, two cases, reader experience, data model). This plan answers three questions that document left open: **which country, what is the real gap, and in what order to build**.
+Draft 1 · 24 December 2026, section 7 added 25 December 2026 · replaces nothing: the product design stays in `Who-Wrote-the-Law.md` (Belgium, two cases, reader experience, data model). This plan answers three questions that document left open: **which country, what is the real gap, and in what order to build**.
 
 Evidence labels: **probed** = fetched live on 2026-12-24 and re-checked by a second agent; **documented** = read in official documentation; **second-hand** = search snippet or a summary, not opened. 
 
@@ -109,6 +109,50 @@ See `README.md` ("Verified") for the current list; it is updated with every work
 
 **Verified where:** on the authoring machine, tests run on SQLite in memory and the second case was fetched live through the project's own fetcher. The checks on GitHub (first passed 2026-12-24) run the migrations and tests on PostgreSQL, including the trigger that protects snapshots, and build and start the container stack. Not yet tried anywhere: an import inside the containers and the public profile with TLS. Saved official pages and PDFs are read from `var/inbox/`.
 **Out of scope so far:** French page labels, the Senate site (it blocks scripts), scanned PDFs. **Out of scope for good:** other countries (Denmark was considered and dropped).
+
+---
+
+## 7. Next scope (decided by the owner on 25 December 2026)
+
+**The site is about documents.** A member appears only where a document names them: as a signatory of a bill or an amendment, or as a ballot in a vote on a text. There are no member scores, rankings, cohesion figures, co-signature tables or lists of written questions per member.
+
+**No other level of government.** The Senate, the regional and community parliaments, local councils and the European Parliament are not planned. The Flemish Parliament has a usable official interface (`https://ws.vlpar.be/e/opendata`, checked by a research agent on 2026-12-25) and would be the first candidate if this rule is ever lifted.
+
+**Sources stay stored, not fetched when a reader opens a page.** The Chamber offers no interface for bill texts, amendment sheets or plenary reports (PDF and HTML only); reading a PDF into comparable text is too slow for a page request; the site fetches one page per 5 seconds; search and the overview need every text at once; and the stored snapshot is the proof of what the source said on a date. `var/` with the database was 1.3 GB on 2026-12-25.
+
+**Correction to section 1.1 and section 6:** `https://data.dekamer.be/` is no longer only the 2016 concept page. On 2026-12-25 `https://data.dekamer.be/opda/v3/api-docs` and `https://data.dekamer.be/opda/actr/6383` answered with JSON (members, bodies, written questions). Every answer carries the Chamber's own notice that the data are test data and not necessarily complete or up to date, so it can support a lookup but not be the only source of a published fact. It still has no bill, amendment or vote records.
+
+### 7.1 Work items, in order
+
+Sizes are small / medium / large for one developer; no hours were estimated. One pull request per item; the owner reviews and merges each before the next starts.
+
+| # | Work item | Outcome you can see | Size | Depends on |
+|---|---|---|---|---|
+| 18 | Fix the status field | 208 of 1,961 dossiers hold a date where the status label should be (counted by a research agent on 2026-12-25, to be re-counted); pages re-parsed from stored snapshots | small | none |
+| 19 | Change overview | Per dossier: paragraphs unchanged, reworded, added, removed between the introduced and the adopted text; one page for the legislature with where bills stop, by government bill and member bill. Coverage is stated first. About 30 comparisons are read by hand before any total is published | small | 18 |
+| 20 | Citations and data | Copy-citation on paragraphs, changes and votes; links that restore the compared versions; paged JSON; CSV download | small | none |
+| 21 | First deployment and reader test | The public profile running with TLS; one journalist and one researcher use it; their reaction decides how much of item 25 is built | medium | 19 |
+| 22 | Scheduled refresh | See 7.2 | medium | 21 |
+| 23 | Texts of pending bills, then full-text search | Main document of every dossier read (about 1,700 more PDFs); search over the stored text in Dutch, French and German with passage results; topic pages from the descriptors the Chamber prints (present on about 37% of dossiers) | medium | 22 |
+| 24 | Amendment sheets for every dossier | Each amendment as printed (number, signatories as printed, target, wording, justification), shown under the paragraph it matches. A 20-sheet trial and its refusal rate come first | large | 23 |
+| 25 | Votes for the whole legislature | Every named vote with each ballot, tied to the passage of the report. The reader built on two reports of legislature 55 fails on the first report of legislature 56 tried, so it is extended first | medium | 22 |
+| 26 | Person lookup | One person behind each printed name, and the political group on the date of the signature or vote, from the Chamber's data service, matched by name and never by number alone | medium | 24 or 25 |
+| 27 | Follow a dossier | Atom feeds for new documents, stages, versions and votes. No e-mail | small | 22 |
+| 28 | Why it changed | Passage of the committee report and its printed vote line for each changed article, then the opinion of the Council of State. About 30 reports are labelled by hand before anything is shown | large | 24 |
+
+Examined and not planned: export in Akoma Ntoso or Popolo (no reader asked for it); joining written questions to bills by a shared subject term (it would attach unrelated questions); showing the lobby register or mandate declarations beside a member (fairness); automatic flags that the Dutch and French versions differ (most would be extraction errors).
+
+### 7.2 Scheduled refresh (item 22)
+
+Today every import is started by hand and a stored dossier page is not fetched again. A site that follows a running legislature needs a repeated extract, transform and load step:
+
+1. **Find what may have changed.** New dossier numbers above the highest one stored; dossiers whose status is not final; plenary sittings held since the last run.
+2. **Fetch at the site's pace** through the existing fetcher (allowlisted hosts, one request per 5 seconds). A page whose content digest equals the stored one adds no snapshot.
+3. **Parse and load** with the existing commands (`import_legislature`, `import_texts`, `find_versions`, later the amendment and vote steps), each resumable, one dossier or document per transaction.
+4. **Record what changed** in one table (new document, new stage, new version, new vote). The feeds of item 27 and a "changed since the last run" page read from it.
+5. **Fail loudly.** A run that stops, a layout that no longer parses or a count that does not add up is logged and reported to the owner; the previous data stay in place.
+
+Run by a timer on the host that starts a one-shot container, once a night. No queue, broker or workflow server: the volume is a few hundred requests a night. Not decided: where the host is, how failures are reported, and how long old snapshots of an unchanged-then-changed page are kept (the evidence rule says all of them).
 
 ## 6. Source index (for the claims above)
 
