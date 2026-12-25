@@ -1,3 +1,4 @@
+import json
 import subprocess
 import sys
 from pathlib import Path
@@ -51,3 +52,23 @@ class DatabaseUrlTests(SimpleTestCase):
         self.assertNotEqual(proc.returncode, 0)
         self.assertIn("DJANGO_SECRET_KEY", proc.stderr)
         self.assertEqual(self.run_check().returncode, 0)
+
+
+class WebServerTests(SimpleTestCase):
+    """How the container starts the web process. The image is built and started by CI; this pins the one choice that
+    decides whether a long download survives."""
+
+    def options(self) -> dict:
+        line = next(text for text in (BASE / "Dockerfile").read_text(encoding="utf8").splitlines() if text.startswith("CMD "))
+        command = json.loads(line[4:])
+        self.assertEqual(command[:2], ["gunicorn", "parliamentgit.wsgi:application"])
+        return dict(zip(command[2::2], command[3::2]))
+
+    def test_a_reader_on_a_slow_line_is_not_cut_off_by_the_worker_limit(self):
+        # gunicorn's "sync" worker reports to the arbiter only between requests (gunicorn/workers/sync.py), so the
+        # arbiter kills it when one answer takes longer than --timeout to send. Its threaded worker reports from its
+        # main loop while threads answer (gunicorn/workers/gthread.py).
+        options = self.options()
+        self.assertEqual(options.get("--worker-class"), "gthread")
+        self.assertGreaterEqual(int(options.get("--threads", "1")), 2)
+        self.assertEqual(options["--workers"], "2")

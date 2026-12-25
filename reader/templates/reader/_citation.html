@@ -1,0 +1,7 @@
+{% for f in cite.formats %}<figure class="cite-form">
+  <figcaption>{{ f.label }}</figcaption>
+  <pre{% if f.lang %} lang="{{ f.lang }}"{% endif %}>{{ f.text }}</pre>
+  <button type="button" class="copy">Copy<span class="vh"> the reference: {{ f.label }}</span></button> <span role="status" class="small"></span>
+</figure>{% endfor %}
+<p class="small">Full SHA-256 digest of the stored cop{{ cite.sources|pluralize:"y,ies" }}: {% for s in cite.sources %}{% if s.label %}{{ s.label }} {% endif %}<code>{{ s.sha256 }}</code>{% if not forloop.last %}; {% endif %}{% endfor %}.
+The reference is made only from records this site stores. The official document is the authority.</p>

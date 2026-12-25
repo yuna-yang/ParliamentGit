@@ -1,0 +1,1 @@
+{% if change_error %}<p class="gap">{{ change_error }}</p>{% elif selected and not error %}{% include "reader/_change_detail.html" %}{% else %}<p class="small hint">No change selected.</p>{% endif %}

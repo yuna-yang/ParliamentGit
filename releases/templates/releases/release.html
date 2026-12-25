@@ -7,6 +7,7 @@
     {% if newer %}<strong>A newer release exists:</strong> <a href="{% url 'release' newer.number newer.dossier_code %}">release {{ newer.number }}</a>.{% else %}It is the latest release of this dossier.{% endif %}
     {% if current %}The <a href="{% url 'dossier' r.dossier_code %}">working pages</a> show the current state, with the full texts, and may differ.{% endif %}</p>
   <p>{{ r.note }}</p>
+  {% if p.text_stages|length >= 2 %}<p><a href="{% url 'release-compare' r.number r.dossier_code %}">Compare the {{ p.text_stages|length }} versions of the text frozen in this release</a></p>{% endif %}
   <p class="small">Data: <a href="{% url 'api-release' r.number %}">JSON of this release</a> · digest <code title="{{ r.sha256 }}">{{ r.sha256|slice:":12" }}</code>
     {% if r.open_review_items %} · published with {{ r.open_review_items }} point{{ r.open_review_items|pluralize }} still under an editor's review, listed below{% endif %}</p>
 

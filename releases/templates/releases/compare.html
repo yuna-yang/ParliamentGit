@@ -1,0 +1,26 @@
+{% extends "reader/base.html" %}
+{% load static %}
+{% block title %}Compare versions · release {{ release.number }} · {{ dossier.code }} · Parliament Git{% endblock %}
+{% block main %}
+  <p class="code">Release {{ release.number }} · dossier {{ dossier.code }}</p>
+  <h1>Compare versions as frozen in release {{ release.number }}</h1>
+  <p class="panel">This page compares the texts frozen in <a href="{% url 'release' release.number release.dossier_code %}">release {{ release.number }}</a>, published on {{ release.created_at|date:"j F Y" }}. The texts do not change, so this address can be cited.{% if engine %} The marking of the changes is made by the comparison software running now ({{ engine }}).{% endif %}
+    {% if newer %}<strong>A newer release exists:</strong> <a href="{% url 'release' newer.number newer.dossier_code %}">release {{ newer.number }}</a>.{% endif %}
+    {% if current %}The <a href="{% url 'compare' dossier.code %}">working comparison</a> shows the current state and may differ; the paragraph links below open the working pages.{% else %}This dossier is no longer among the working pages, so the paragraph links below do not open; the <a href="{% url 'api-release' release.number %}">JSON of the release</a> holds the texts.{% endif %}</p>
+  {% if stages|length >= 2 %}
+  <form class="inline" method="get" action="{{ urls.compare }}" hx-get="{{ urls.compare }}" hx-target="#compare-result" hx-push-url="true" hx-trigger="change, submit">
+    <div><label for="from">Earlier version</label><select id="from" name="from">{% for s in stages %}<option value="{{ s.key }}"{% if left and s.key == left.key %} selected{% endif %}>{{ s.label }}</option>{% endfor %}</select></div>
+    <div><label for="to">Later version</label><select id="to" name="to">{% for s in stages %}<option value="{{ s.key }}"{% if right and s.key == right.key %} selected{% endif %}>{{ s.label }}</option>{% endfor %}</select></div>
+    <div><label for="lang">Language</label><select id="lang" name="lang">{% for c, name in languages %}<option value="{{ c }}"{% if c == lang %} selected{% endif %}>{{ name }}</option>{% endfor %}</select></div>
+    <button type="submit">Compare</button>
+  </form>
+  {% endif %}
+  {% if detected %}<p class="gap">These versions were found by software, from the headings and closing lines the Chamber prints in its documents. No editor has checked them: a version may start or end a few lines off.</p>{% endif %}
+  {% if plain %}<p><a href="{{ plain }}">Open the comparison of this release</a></p>{% endif %}
+  <div id="compare-tools"></div>
+  <div class="compare-layout">
+    <div id="compare-result" aria-live="polite">{% include "reader/_compare_result.html" %}</div>
+    <aside id="change-detail" aria-label="The selected change" aria-live="polite">{% include "reader/_selected_change.html" %}</aside>
+  </div>
+{% endblock %}
+{% block scripts %}<meta name="htmx-config" content='{"includeIndicatorStyles": false, "allowEval": false}'><script src="{% static 'reader/vendor/htmx.min.js' %}" defer></script><script src="{% static 'reader/change.js' %}" defer></script><script src="{% static 'reader/cite.js' %}" defer></script><script src="{% static 'reader/island/compare-island.js' %}" defer></script>{% endblock %}

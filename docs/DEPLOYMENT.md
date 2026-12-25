@@ -11,7 +11,7 @@ what you verify in `README.md` under "Verified".
 
 | Part | What it is |
 |---|---|
-| `web` | Django under gunicorn, port 8000, reads the evidence archive read-only |
+| `web` | Django under gunicorn (2 worker processes of 4 threads each), port 8000, reads the evidence archive read-only |
 | `db` | PostgreSQL 16 |
 | `migrate` | one-shot: applies migrations, then exits |
 | `import` (profile `tools`) | one-shot commands that write: import a case, check it, publish a release, read a legislature's pages and texts |
@@ -164,6 +164,47 @@ from the archive copies. After a restore, run `check_case` for every case. Dossi
 without the database their pages come back only by running `import_legislature` again (which asks the site), and
 their texts by running `import_texts` (which reads the archived PDFs and asks the site only for what is missing).
 
+## Data for reuse
+
+`/downloads/` offers one CSV file per table with a data dictionary, and `/api/v1/` paged lists; `docs/API.md`
+describes both. Nothing has to be run or scheduled: each answer is produced from the database when it is asked for.
+A CSV file is sent row by row and keeps one thread of the web service busy until the reader has the whole file.
+How long that takes depends on the reader's line, not on the database: produced on the local database on 2026-12-25
+(SQLite, 1,963 dossiers), the largest whole-table file (documents, 5,304 rows, 2.2 MB) took about 1 second and the
+largest per-dossier paragraphs file (56K714, 121,511 rows, 29 MB) between 3.5 and 5.7 seconds over the runs made,
+but a reader on a line of 5 Mbit/s needs about 47 seconds to receive those 29 MB.
+
+That is why the web service runs gunicorn's threaded workers (`--worker-class gthread --workers 2 --threads 4` in
+the `Dockerfile`), and why this must not be changed back to the default worker. `--timeout 30` is not a limit on
+one answer: it is the time after which gunicorn stops a worker process that no longer reports. The default "sync"
+worker reports only between two requests, so with it every answer that takes a reader more than 30 seconds to
+receive is cut off part-way, after the status 200 was sent, and the reader keeps part of a file. A threaded worker
+reports from its main loop while its threads answer, so a slow download is not cut and the other threads go on
+answering pages. (Read in the source of the pinned gunicorn 27.0.1, `workers/sync.py` and `workers/gthread.py`, and
+in its description of the `timeout` setting. **Not executed**: gunicorn does not run on the authoring machine, so
+no slow download was made against a running container; do that once after the first deployment, for example
+`curl --limit-rate 500k -o p.csv "https://<site>/downloads/paragraphs.csv?dossier=56K714"` must end without an
+error after about a minute, with 29,228,902 bytes for the data as it was on 2026-12-25.) A test reads the
+`Dockerfile` and fails when the worker class is changed.
+
+What remains limited:
+
+- Eight answers at a time (2 processes of 4 threads). Nothing bounds how long one slow reader holds a thread, so
+  eight very slow downloads at once make every other page wait; a limit per address belongs in the proxy (see
+  "Known gaps").
+- When the web service is restarted (a deployment), a download still running is cut: gunicorn lets running
+  answers finish for 30 seconds at most, and Docker stops a container 10 seconds after asking it to, unless
+  `stop_grace_period` is set. The fetching program reports such a transfer as failed, because the answer is sent
+  in chunks and the closing chunk is missing; a file is complete only when the transfer ended normally.
+- The paragraphs of the whole collection (1,164,686 rows, 411 MB, 38 seconds to produce) are not offered as one
+  file; they are offered per dossier. If downloads come to keep the threads busy, write the files with a command
+  and let the static file server send them (noted in `releases/downloads.py`).
+
+The terms on `/downloads/` name the licence of the site's own compilation from two optional settings:
+`DATA_LICENCE_NAME` (for example `CC BY 4.0`) and `DATA_LICENCE_URL` (an `https://` address). While the name is
+empty the page says "licence not yet chosen by the publisher". An address without a name, or one that is not
+`https://`, stops startup. Restart the web service after changing them.
+
 ## Front-end file
 
 `reader/static/reader/island/compare-island.js` is built from `frontend/` and committed, so the image needs no
@@ -172,7 +213,15 @@ Node. To change it: `cd frontend && npm ci && npm run build && npm test`, then c
 ## Known gaps
 
 - Importing, checking and publishing inside the containers, and the public profile, have not been executed (see the first paragraph).
-- No rate limiting or caching layer in front of the JSON interface.
+- No rate limiting or caching layer in front of the JSON interface and the CSV downloads; a slow or repeated
+  download holds one of the eight threads of the web service for as long as it lasts (see "Data for reuse").
+- The threaded web workers and a download slower than 30 seconds have not been tried against a running container
+  (see "Data for reuse" for the command to try).
+- The page that restores a comparison with a selected change takes 2.8 to 3.5 seconds for the dossier with the most
+  versions (56K909, 7 versions; local database, 2026-12-25) and under 0.2 seconds for the two cases. Of 632 such
+  pages tried, five took over 2 seconds. The time goes into following the paragraph through every version, which
+  the change detail has done since work item 11.
+- The licence of the site's own compilation of the data is not chosen yet (`DATA_LICENCE_NAME` is empty).
 - The report form has one limit for the whole site (`REPORTS_PER_HOUR`, counting reports no editor has settled). One
   sender can fill it and close the form for an hour at a time until an editor marks the junk. A limit per sender
   would have to be set in the proxy, which must then not keep addresses.

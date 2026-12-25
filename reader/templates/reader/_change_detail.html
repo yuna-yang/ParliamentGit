@@ -21,6 +21,15 @@
     {% if row.right_ref %}<li>Later: <a href="{% url 'document' dossier.code right_doc.number %}#{{ row.right_ref }}">{{ right_doc.code_raw }}, block {{ row.right_ref }}</a></li>{% endif %}
   </ul>
 
+  <details class="cite"><summary>{{ cite.summary }}</summary>
+    <p class="small">Link that reopens this change in the comparison: <a href="{{ restore }}">{{ request.scheme }}://{{ request.get_host }}{{ restore }}</a>{% if frozen %}. It shows the texts frozen in release {{ release.number }}, which do not change{% elif pinned %}. It shows the working copy, which may change; the reference below gives the permanent address in release {{ pinned.number }}{% else %}. It shows the working copy, which may change{% endif %}.</p>
+    {% include "reader/_citation.html" %}
+  </details>
+
+  {% if frozen %}
+  <h3>Amendments and decisions</h3>
+  <p class="small">Amendments are not matched against the frozen texts on this page. The amendments and plenary decisions this release froze are listed on <a href="{% url 'release' release.number release.dossier_code %}">the page of release {{ release.number }}</a>.</p>
+  {% else %}
   <h3>Which amendment proposes this wording</h3>
   {% for card in cards %}
   <div class="panel">
@@ -39,6 +48,7 @@
     {% if committee_reports %}The committee report may say why the text changed: {% for d in committee_reports %}<a href="{% url 'document' dossier.code d.number %}">{{ d.code_raw }}</a>{% if not forloop.last %}, {% endif %}{% endfor %}.{% endif %}</p>
   {% endfor %}
   <p class="note">A match is a comparison of texts made by software ({{ matcher }}). The documents do not say which amendment produced a change, and this site does not read committee votes; a match shows where the wording was proposed, not that the proposal was adopted.</p>
+  {% endif %}
 
   <h3>This paragraph in every version</h3>
   <ol class="history">

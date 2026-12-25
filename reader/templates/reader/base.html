@@ -11,7 +11,7 @@
 <main id="main">
 {% block main %}{% endblock %}
 </main>
-<footer class="site"><a href="{% url 'corrections' %}">Corrections</a> · <a href="{% url 'report' %}{% if request.path != '/report/' and request.path != '/report/sent/' %}?page={{ request.get_full_path|urlencode:'' }}{% endif %}">Report an error on this page</a></footer>
+<footer class="site"><a href="{% url 'downloads' %}">Data and downloads</a> · <a href="{% url 'corrections' %}">Corrections</a> · <a href="{% url 'report' %}{% if request.path != '/report/' and request.path != '/report/sent/' %}?page={{ request.get_full_path|urlencode:'' }}{% endif %}">Report an error on this page</a></footer>
 {% block scripts %}{% endblock %}
 </body>
 </html>

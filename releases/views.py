@@ -5,7 +5,7 @@ from django.shortcuts import redirect, render
 from django.utils.http import parse_etags
 from django.views.decorators.http import require_GET
 
-from reader.views import get_dossier, is_safe_link
+from reader.views import change_response, compare_response, get_dossier, is_safe_link, statements
 from sources.models import Dossier
 
 from .export import FORMAT, export_dossier
@@ -40,7 +40,13 @@ def api_index(request):
         "format": FORMAT,
         "about": "Read-only. A release never changes and is the form to cite; a working copy is the current state and may change.",
         "endpoints": {"dossiers": "/api/v1/dossiers/", "dossier working copy": "/api/v1/dossiers/<code>/",
-                      "releases": "/api/v1/releases/", "release": "/api/v1/releases/<number>/"},
+                      "releases": "/api/v1/releases/", "release": "/api/v1/releases/<number>/",
+                      # Lists with page and page_size (see releases.lists and docs/API.md).
+                      "dossiers of a legislature, paged": "/api/v1/legislatures/<number>/dossiers/",
+                      "documents of a dossier, paged": "/api/v1/dossiers/<code>/documents/",
+                      "text versions of a dossier, paged": "/api/v1/dossiers/<code>/text-versions/",
+                      "roll calls of a dossier with ballots, paged": "/api/v1/dossiers/<code>/roll-calls/",
+                      "members of a legislature as printed, paged": "/api/v1/legislatures/<number>/members/"},
     })
 
 
@@ -104,3 +110,46 @@ def release_page(request, number: str, code: str):
     newer = Release.objects.filter(dossier_code=code, number__gt=r.number).first()
     return render(request, "releases/release.html", {"r": r, "p": p, "decisions": decisions, "newer": newer,
                                                      "current": Dossier.objects.filter(legislature=p["dossier"]["legislature"], chamber=p["dossier"]["chamber"], number=p["dossier"]["number"]).exists()})
+
+
+def _pin(request, number: str, code: str):
+    """What the comparison views need to work from the frozen texts of a release, or the page that says the release
+    cannot be displayed."""
+    from types import SimpleNamespace
+
+    from django.urls import reverse
+
+    from reader.citation import Source
+
+    from .frozen import frozen_stages
+
+    r = _release(number)
+    if r.dossier_code != code:
+        raise Http404("That release is of another dossier.")
+    try:
+        stages = frozen_stages(r.payload)
+        dossier = SimpleNamespace(code=code, title=r.payload["dossier"]["title"])
+        # Checked here so that a payload of another layout gives the "cannot display" page, not an error later. A version
+        # rests on the document its paragraphs are in and on each document that states those paragraphs are its text.
+        sources = {d.code_raw: Source.of_export(d.source, d.code_raw)
+                   for s in stages for d in [s.source().document, *(p.document for p in statements(s))]}
+    except (KeyError, TypeError, ValueError):
+        return None, render(request, "releases/unreadable.html", {"r": r}, status=200)
+    urls = {"compare": reverse("release-compare", args=[r.number, code]), "change": reverse("release-change", args=[r.number, code])}
+    current = Dossier.objects.filter(legislature=r.payload["dossier"]["legislature"], chamber=r.payload["dossier"]["chamber"],
+                                     number=r.payload["dossier"]["number"]).exists()
+    return dossier, {"stages": stages, "urls": urls, "sources": lambda document: sources[document.code_raw], "release_number": r.number,
+                     "extra": {"release": r, "current": current, "newer": Release.objects.filter(dossier_code=code, number__gt=r.number).first()}}
+
+
+@require_GET
+def release_compare(request, number: str, code: str):
+    """The comparison of two versions as release `number` froze them: the address restores versions, language and change."""
+    dossier, pin = _pin(request, number, code)
+    return pin if dossier is None else compare_response(request, dossier, page="releases/compare.html", pin=pin)
+
+
+@require_GET
+def release_change(request, number: str, code: str):
+    dossier, pin = _pin(request, number, code)
+    return pin if dossier is None else change_response(request, dossier, page="releases/change.html", pin=pin)
