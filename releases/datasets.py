@@ -16,7 +16,7 @@ from typing import Callable, Iterable, Iterator
 from django.db.models import IntegerField
 from django.db.models.functions import Cast
 
-from legislation.models import DocumentText, TextStage
+from legislation.models import Amendment, DocumentText, TextStage
 from proceedings.models import Ballot, Decision, Intervention
 from sources.bulk import PAGE_KIND
 from sources.models import Document, Dossier, ImportRun
@@ -128,6 +128,28 @@ def _text_versions() -> Iterable:
             .iterator(chunk_size=CHUNK))
 
 
+def _amendments() -> Iterable:
+    return (Amendment.objects.select_related("document__dossier", "document__text__snapshot").prefetch_related("parts")
+            .annotate(n=Cast("document__dossier__number", IntegerField()))
+            .order_by("document__dossier__legislature", "document__dossier__chamber", "n", "document__number", "number", "id")
+            .iterator(chunk_size=CHUNK))
+
+
+def _part(language: str, role: str) -> Callable:
+    """The paragraphs of an amendment stored under one heading in one language, in printed order, a blank line between
+    two. The parts come from the prefetch: no query per cell."""
+    return lambda am: "\n\n".join(p.text for p in am.parts.all() if p.language == language and p.role == role)
+
+
+def _part_columns() -> tuple:
+    what = {"target": "what the amendment is about (an article, a chapter, the title), as printed under its heading",
+            "instruction": "the instruction (what to replace, insert or delete)",
+            "proposed": "the wording the amendment proposes, as printed between quotation marks",
+            "justification": "the justification the sponsor gives"}
+    return tuple(Column(f"{role}_{lang}", f"{name}: {text}. Empty when the amendment was not read or prints none.", _part(lang, role))
+                 for role, text in what.items() for lang, name in (("nl", "Dutch"), ("fr", "French")))
+
+
 def _roll_calls() -> Iterable:
     return (Decision.objects.filter(roll_call__isnull=False).select_related("dossier", "sitting__snapshot", "roll_call", "amendment__document")
             .order_by("sitting__held_on", "sitting__number", "index", "id").iterator(chunk_size=CHUNK))
@@ -221,6 +243,34 @@ TABLES = (
                    "and checked by no editor; it may start or end a few lines off.", lambda st: SOFTWARE if st.origin == "detected" else EDITOR),
             Column("finder_version", "For a version found by software: the version of the finder.", lambda st: st.finder_version),
             *_source("", "the PDF of the document named in the column document", lambda st: st.document.text.snapshot),
+        ),
+    ),
+    Table(
+        name="amendments", title="Amendments",
+        row_is="One row per amendment found on an amendment sheet whose text is stored: read, or found and not read (then not_read gives the reason and the "
+               "text columns are empty). An amendment is a proposal; nothing here says whether it was adopted.",
+        rows=_amendments, count=Amendment.objects.count,
+        columns=(
+            Column("dossier", "Code of the dossier.", lambda am: am.document.dossier.code),
+            Column("document", "Code of the amendment sheet.", lambda am: am.document.code_raw),
+            Column("number", "Number of the amendment as printed in its heading.", lambda am: am.number),
+            Column("sub_amendment_of", "Number of the amendment this one amends, when the sheet prints that under the heading; empty otherwise.", lambda am: am.parent_number),
+            Column("heading_nl", "The sponsors as printed in the Dutch heading (“Nr. 3 van …”), without the number.", lambda am: am.sponsor_printed_nl),
+            Column("heading_fr", "The sponsors as printed in the French heading (“N° 3 de …”).", lambda am: am.sponsor_printed_fr),
+            Column("withdrawn_printed_nl", "The marker printed under the Dutch heading when the sheet marks the amendment as withdrawn; empty otherwise.", lambda am: am.withdrawn_printed_nl),
+            Column("withdrawn_printed_fr", "The same marker, French.", lambda am: am.withdrawn_printed_fr),
+            Column("signed_printed", "The signature lines printed under the amendment, as printed, separated by “; ”. No person is identified beyond the printed name.",
+                   lambda am: "; ".join(s["text"] for s in am.signatures)),
+            *_part_columns(),
+            Column("first_anchor", "Anchor of the block the amendment's heading stands in, in the stored text of the sheet.",
+                   lambda am: next((p.anchor for p in am.parts.all() if p.role == "heading"), "")),
+            Column("not_read", "Empty when the amendment was read. Otherwise the reason the software gave for not placing its text; read the amendment in the official PDF.",
+                   lambda am: am.not_read),
+            Column("reader_version", "Version of the software that read the amendment.", lambda am: am.parser_version),
+            Column("origin", "“software”: read by software from the sheet, checked by no editor; a paragraph may stand under the wrong heading. "
+                   "“editor”: read by the same software for a case file, where an editor follows up what it could not settle.",
+                   lambda am: SOFTWARE if am.origin == "software" else EDITOR),
+            *_source("", "the PDF of the amendment sheet", lambda am: am.document.text.snapshot),
         ),
     ),
     Table(

@@ -427,7 +427,9 @@ class OverviewTests(Base):
         figures = coverage(56)
         self.assertEqual({f["key"]: f["value"] for f in figures},
                          {"dossiers": 3, "adopted": 2, "compared": 2, "by_software": 2, "by_editor": 0, "from_main": 2,
-                          "counted_nl": 2, "counted_fr": 2, "not_counted": 0, "waiting": 0})
+                          "counted_nl": 2, "counted_fr": 2, "not_counted": 0, "waiting": 0,
+                          "sheets": 2, "sheets_read": 0, "amendments_read": 0, "amendments_by_software": 0, "amendments_not_read": 0,
+                          "compared_with_amendments": 0})
         response = self.client.get("/overview/56/")
         text = response.content.decode()
         out = StringIO()

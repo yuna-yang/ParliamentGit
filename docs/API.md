@@ -28,6 +28,12 @@ Since the change overview (work item 19) the working copy of a dossier, `/api/v1
 language, empty until `build_change_summary` has run. Everything else in that answer is as before. The counts are
 in no release, no paged list and no CSV file.
 
+Since the amendment sheets (work item 24) each entry under `amendments` in that answer also has `origin`,
+`not_read`, `sub_amendment_of` and `signed_printed` (explained under "Amendments of a dossier" below), and `parts`
+can hold the roles `marker` and `footnote`. Fields were added and none renamed, so the layout name
+`parliamentgit-dossier-1` is unchanged. A release made from now on holds these fields; releases made before are as
+they were.
+
 ## Paged lists
 
 Each list has one fixed order, stated in the answer. Parameters: `page` (from 1, default 1) and `page_size`
@@ -101,6 +107,7 @@ Order: chamber, then dossier number as a number. `GET /api/v1/legislatures/56/do
     "working_copy": "/api/v1/dossiers/56K2/",
     "documents": "/api/v1/dossiers/56K2/documents/",
     "text_versions": "/api/v1/dossiers/56K2/text-versions/",
+    "amendments": "/api/v1/dossiers/56K2/amendments/",
     "roll_calls": "/api/v1/dossiers/56K2/roll-calls/",
     "page": "/d/56K2/"
    }
@@ -197,6 +204,71 @@ the entry in `results` (the French and German paragraphs are left out here; the 
 }
 ```
 
+### Amendments of a dossier: `/api/v1/dossiers/<code>/amendments/`
+
+Added with work item 24. Order: document number of the sheet, then number of the amendment. One entry per amendment
+found on a sheet whose text is stored, with the fields the dossier's own answer gives under `amendments` and, in
+addition, `document_code`, `page` (the amendment on the site) and `source` (the stored copy of the sheet's PDF).
+
+- `origin` is `software` for an amendment read in bulk and checked by no editor, `editor` for one read for a case
+  file. `parser` names the reader's version.
+- `not_read` is empty for an amendment that was read. Otherwise it holds the reason the reader gave for not placing
+  its text, and `parts` then holds only the heading and the lines printed in brackets under it: read the amendment
+  in the official PDF. Nothing is guessed.
+- `parts` are in printed order; `role` is `heading`, `marker` (a line in brackets under the heading, as printed),
+  `target`, `instruction`, `proposed`, `justification` or `footnote`; `text` keeps one printed line per line.
+- `sub_amendment_of` is the number of the amendment this one amends when the sheet prints that, else `null`.
+  `signed_printed` are the signature lines as printed. `withdrawn_printed` is the sheet's own marker. Nothing in an
+  entry says whether the amendment was adopted.
+
+`GET /api/v1/dossiers/56K1957/amendments/` on 2026-12-25 (the envelope said `"count": 1`; of the 24 parts the
+heading, target, instruction and proposed wording in Dutch are shown, and long texts are cut with "…"):
+
+```json
+{
+ "document": "002",
+ "number": 1,
+ "sponsor_printed": {"fr": "M. Van Hecke et Mme Hugon Lecharlier", "nl": "de heer Van Hecke en mevrouw Hugon Lecharlier"},
+ "withdrawn_printed": {"fr": "", "nl": ""},
+ "sponsors": [
+  {"name_printed": "Van Hecke", "listed_author": null},
+  {"name_printed": "Hugon Lecharlier", "listed_author": null}
+ ],
+ "parts": [
+  {"language": "nl", "role": "heading", "anchor": "p2-1", "text": "Nr. 1 van de heer Van Hecke en mevrouw Hugon\nLecharlier"},
+  {"language": "nl", "role": "target", "anchor": "p2-3", "text": "Art. 2"},
+  {"language": "nl", "role": "instruction", "anchor": "p2-5", "text": "In de voorgestelde paragraaf 3, tussen het tweede\nen het derde lid, en lid invoegen, luidende:"},
+  {"language": "nl", "role": "proposed", "anchor": "p2-7", "text": "“De organisator van de wapenexpo laat geen bezoe-\nkers jonger dan achttien jaar toe tot de wapenexpo. …"}
+ ],
+ "parser": "amendments-0.3",
+ "origin": "software",
+ "not_read": "",
+ "sub_amendment_of": null,
+ "signed_printed": [
+  {"text": "Stefaan Van Hecke (Ecolo-Groen)", "anchor": "p3-9"},
+  {"text": "Claire Hugon Lecharlier (Ecolo-Groen)", "anchor": "p3-9"}
+ ],
+ "document_code": "56K1957002",
+ "page": "/d/56K1957/amendments/#a-002-1",
+ "source": {
+  "url": "https://www.dekamer.be/FLWB/PDF/56/1957/56K1957002.pdf",
+  "kind": "pdf",
+  "sha256": "8a240e66480909ed2800aaefa551298a50ee3f0c99bc3f4b43d0efec73d475f3",
+  "content_sha256": "8a240e66480909ed2800aaefa551298a50ee3f0c99bc3f4b43d0efec73d475f3",
+  "retrieved_at": "2026-12-25T14:17:52.092420+00:00",
+  "origin": "live"
+ }
+}
+```
+
+The names under `sponsors` are the family names read from the heading. `listed_author` is always `null` for an
+amendment read by software (`origin` `software`): no name on a sheet is joined to a person, to an author of the
+dossier page or to a political group when no editor follows the link up. For an amendment of a case file (`origin`
+`editor`) it is the author line the Chamber's dossier page prints for that sheet, with the group printed there,
+linked only when exactly one listed author has that family name, and followed up by an editor. A group appears in an
+entry read by software only where the sheet itself prints it, in `signed_printed`. In `signed_printed` a minister's
+title and the name printed under it are one line, with the anchor of the title.
+
 ### Roll calls of a dossier, with every ballot: `/api/v1/dossiers/<code>/roll-calls/`
 
 Order: date of the sitting, sitting number, vote number. `names` lists every member as printed under the vote;
@@ -279,6 +351,7 @@ the columns.
 | `/downloads/dossiers.csv` | a dossier |
 | `/downloads/documents.csv` | a document listed on a dossier page |
 | `/downloads/text_versions.csv` | a version of a bill's text located in the stored documents |
+| `/downloads/amendments.csv` | an amendment found on an amendment sheet whose text is stored, read or not |
 | `/downloads/roll_calls.csv` | a question of a dossier decided by a roll call |
 | `/downloads/ballots.csv` | a name printed under a roll call |
 | `/downloads/paragraphs.csv?dossier=<code>` | a block of stored text, for one dossier |
@@ -298,6 +371,21 @@ the columns.
   answer's headers. A transfer that breaks off is reported as failed by the program that fetches it (the answer is
   sent in chunks and the closing chunk is then missing); a file is complete only when the transfer ended normally.
   The number of rows of each whole-table file is shown on `/downloads/`.
+
+The header of `/downloads/amendments.csv` (work item 24), and what a row holds for an amendment that was not read
+(56K0963003 no. 6 on 2026-12-25; the empty cells are left out here):
+
+```text
+dossier,document,number,sub_amendment_of,heading_nl,heading_fr,withdrawn_printed_nl,withdrawn_printed_fr,signed_printed,target_nl,target_fr,instruction_nl,instruction_fr,proposed_nl,proposed_fr,justification_nl,justification_fr,first_anchor,not_read,reader_version,origin,source_url,source_sha256,source_retrieved_at
+dossier=56K963 document=56K0963003 number=6 heading_nl=de regering heading_fr=gouvernement first_anchor=p10-1
+not_read=amendment 6 (nl): a line in capitals at p16-1 is not a heading the reader knows ('ADVIES VAN DE RAAD VAN STATE'); amendment 6 (fr): a line in capitals at p16-2 is not a heading the reader knows ('AVIS DU CONSEIL D’ÉTAT'); amendment 6: the text at p18-17 stands in several columns within one language (a table?), which the reader does not rebuild
+reader_version=amendments-0.3 origin=software source_url=https://www.dekamer.be/FLWB/PDF/56/0963/56K0963003.pdf
+```
+
+In that file `origin` is `software` for an amendment read in bulk and `editor` for one read for a case file; the
+text columns keep one printed line per line and put a blank line between two paragraphs. On 2026-12-25 the file had
+223 rows on the local database: 220 read by software from the 20 trial sheets (4 of them not read) and 3 of case
+files.
 
 Real first lines of `/downloads/ballots.csv`:
 

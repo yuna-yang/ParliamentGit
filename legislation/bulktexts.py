@@ -249,13 +249,16 @@ def import_texts(legislature: int, first: int = 1, last: int = 99999, *, limit: 
 
 
 def read_document(doc: Document, policy: FetchPolicy, refetch_unreadable: bool = False, *, allow_request: bool = True,
-                  around_store: Callable | None = None) -> tuple[str, str, bool]:
+                  around_store: Callable | None = None, after_text: Callable | None = None) -> tuple[str, str, bool]:
     """Obtain, read and store the text of one document: (outcome, message, whether a request was made).
 
     The scheduled refresh (sources.refresh) uses the two keyword arguments. allow_request=False: where the site would
     have to be asked, nothing is asked, the document is left as it is and the outcome is "no-budget" (not one of
     OUTCOMES; import_texts with the scope "main" counts such a document as waiting for a next run). around_store(dossier, document, snapshot) gives a context manager entered inside the storing transaction,
-    around the write: what it records is committed or rolled back with the text."""
+    around the write: what it records is committed or rolled back with the text.
+
+    after_text(document) -> [notes] is for a document that prints no version of the bill's text (an amendment sheet, see
+    legislation.bulkamendments): it runs in the storing transaction in place of the version finder."""
     code, url, requested = doc.code_raw, doc.pdf_url, False
     try:
         if not url:
@@ -299,7 +302,10 @@ def read_document(doc: Document, policy: FetchPolicy, refetch_unreadable: bool =
             with around_store(dossier, current, snapshot) if around_store is not None else nullcontext():
                 store_text(current, snapshot, parsed)
                 unopened = sum(1 for d, _ in rebuild_xml(dossier) if d.pk == current.pk)
-                unfound = [why for code, why in rebuild_detected(dossier)[1] if code == current.code_raw]
+                if after_text is not None:
+                    unfound = after_text(current)
+                else:
+                    unfound = [f"no version of the text found: {why}" for code, why in rebuild_detected(dossier)[1] if code == current.code_raw]
     except _Skip as exc:
         return "skipped", f"{code}: {exc}", requested
     except FetchTooLarge as exc:
@@ -315,7 +321,7 @@ def read_document(doc: Document, policy: FetchPolicy, refetch_unreadable: bool =
     except archive.ArchiveError as exc:
         return "failed", f"{code}: {type(exc).__name__}: {exc}", requested
     notes = ([] if requested else ["from the archive"]) + ([f"{unopened} reference(s) to other documents cannot be opened"] if unopened else [])
-    notes += [f"no version of the text found: {why}" for why in unfound]
+    notes += unfound
     return "stored", "; ".join(notes), requested
 
 

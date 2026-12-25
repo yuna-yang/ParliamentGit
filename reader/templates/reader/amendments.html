@@ -4,30 +4,47 @@
   <p class="code">Belgian Chamber of Representatives · dossier {{ dossier.code }}</p>
   <h1>Amendments</h1>
   {% include "reader/_tabs.html" with current="amendments" %}
-  <p class="note">Each amendment is shown as printed on its sheet, French and Dutch side by side. Tabling an amendment does not show how its sponsor, or anyone, voted on it. A withdrawal marker is the sheet's own; a withdrawn amendment was not voted on and is not a rejected one.</p>
+  <p class="note">Each amendment is shown as printed on its sheet, French and Dutch side by side. For an amendment read by software the sponsors are the heading and the signature lines as the sheet prints them: no name is joined to a person or to a political group. Tabling an amendment does not show how its sponsor, or anyone, voted on it. A withdrawal marker is the sheet's own; a withdrawn amendment was not voted on and is not a rejected one.</p>
+  {% if by_software %}<p class="gap">These amendments were read by software ({{ reader_version }}) from the sheets the Chamber prints, and not checked by an editor: a paragraph may stand under the wrong heading (instruction, proposed wording, justification). What the software could not place is not shown as read: it is listed below as not read, with the reason. The official PDF of each sheet is the authority.</p>{% endif %}
   {% if open_reviews %}<p class="gap">{{ open_reviews }} point{{ open_reviews|pluralize }} on this page could not be settled by the software and wait{{ open_reviews|pluralize:"s," }} for an editor.</p>{% endif %}
-  {% for d in unread %}<p class="gap">The sheet {{ d.code_raw }} is listed for this dossier but its text has not been imported.</p>{% endfor %}
+  {% if sheets %}<p>{{ sheets|length }} amendment sheet{{ sheets|length|pluralize }} listed for this dossier; {{ cards|length }} amendment{{ cards|length|pluralize }} read{% if not_read or unparsed or unread %}, {{ not_read|length }} not read{% if unparsed %}, {{ unparsed|length }} sheet{{ unparsed|length|pluralize }} from which none could be read{% endif %}{% if unread %}, {{ unread|length }} sheet{{ unread|length|pluralize }} whose text is not stored{% endif %} (<a href="#not-read">listed below</a>){% endif %}.</p>{% endif %}
   {% for card in cards %}
   <article class="panel" id="a-{{ card.doc.number }}-{{ card.am.number }}" aria-labelledby="h-{{ card.doc.number }}-{{ card.am.number }}">
-    <h2 id="h-{{ card.doc.number }}-{{ card.am.number }}">Amendment {{ card.am.number }} <span class="small">on sheet <a href="{% url 'document' dossier.code card.doc.number %}">{{ card.doc.code_raw }}</a>{% if card.doc.filed_on %}, filed {{ card.doc.filed_on|date:"j F Y" }}{% endif %}</span></h2>
-    <p>Tabled by {% for s in card.sponsors %}{% if s.listed_author %}{{ s.listed_author.name_raw }}{% if s.listed_author.party_raw %} ({{ s.listed_author.party_raw }}){% endif %}{% else %}{{ s.name_printed }} <span class="tag">not matched to a listed author</span>{% endif %}{% if not forloop.last %}; {% endif %}{% endfor %}
+    <h2 id="h-{{ card.doc.number }}-{{ card.am.number }}">Amendment {{ card.am.number }} <span class="small">on sheet <a href="{% url 'document' dossier.code card.doc.number %}">{{ card.doc.code_raw }}</a>{% if card.doc.filed_on %}, filed {{ card.doc.filed_on|date:"j F Y" }}{% endif %}{% if card.pdf_href %} · <a href="{{ card.pdf_href }}">official PDF</a>{% endif %}</span>{% if card.am.origin == "software" %} <span class="tag">read by software, not checked by an editor</span>{% endif %}</h2>
+    {% if card.am.origin == "editor" and card.sponsors %}<p>Tabled by {% for s in card.sponsors %}{% if s.listed_author %}{{ s.listed_author.name_raw }}{% if s.listed_author.party_raw %} ({{ s.listed_author.party_raw }}){% endif %}{% else %}{{ s.name_printed }} <span class="tag">not matched to a listed author</span>{% endif %}{% if not forloop.last %}; {% endif %}{% endfor %}
       <span class="small">· heading as printed: <span lang="fr">{{ card.am.sponsor_printed_fr }}</span> / <span lang="nl">{{ card.am.sponsor_printed_nl }}</span></span></p>
+    {% else %}<p>Heading as printed: <span lang="fr">{{ card.am.sponsor_printed_fr }}</span> / <span lang="nl">{{ card.am.sponsor_printed_nl }}</span></p>{% endif %}
     {% if card.withdrawn %}<p><span class="tag">Marked on the sheet: {{ card.withdrawn }}</span> Withdrawn by its sponsor; it was not put to a vote.</p>{% endif %}
+    {% if card.am.parent_number %}<p><span class="tag">Sub-amendment</span> The sheet prints that it is about amendment {{ card.am.parent_number }}.</p>{% endif %}
     <div class="cols">
       {% for lang, lang_name, side in card.sides %}
       <div lang="{{ lang }}">
         <h3 lang="en">{{ lang_name }}</h3>
+        {% for p in side.marker %}<p class="small"><span lang="en">Printed under the heading:</span> {{ p.text }} <a class="anchor" lang="en" href="{% url 'document' dossier.code card.doc.number %}#{{ p.anchor }}">{{ p.anchor }}</a></p>{% endfor %}
         {% for p in side.target %}<p><strong>{{ p.text }}</strong> <a class="anchor" lang="en" href="{% url 'document' dossier.code card.doc.number %}#{{ p.anchor }}">{{ p.anchor }}</a></p>{% endfor %}
         {% for p in side.instruction %}<p>{{ p.text }} <a class="anchor" lang="en" href="{% url 'document' dossier.code card.doc.number %}#{{ p.anchor }}">{{ p.anchor }}</a></p>{% endfor %}
         {% for p in side.proposed %}<blockquote class="src">{{ p.text }} <a class="anchor" lang="en" href="{% url 'document' dossier.code card.doc.number %}#{{ p.anchor }}">{{ p.anchor }}</a></blockquote>{% endfor %}
         {% if side.justification %}<details><summary lang="en">Justification given by the sponsor ({{ side.justification|length }} paragraph{{ side.justification|length|pluralize }})</summary>
-          {% for p in side.justification %}<p>{{ p.text }} <a class="anchor" lang="en" href="{% url 'document' dossier.code card.doc.number %}#{{ p.anchor }}">{{ p.anchor }}</a></p>{% endfor %}</details>{% endif %}
+          {% for p in side.justification %}<p>{{ p.text }} <a class="anchor" lang="en" href="{% url 'document' dossier.code card.doc.number %}#{{ p.anchor }}">{{ p.anchor }}</a></p>{% endfor %}
+          {% for p in side.footnote %}<p class="small"><span lang="en">Footnote as printed:</span> {{ p.text }} <a class="anchor" lang="en" href="{% url 'document' dossier.code card.doc.number %}#{{ p.anchor }}">{{ p.anchor }}</a></p>{% endfor %}</details>
+        {% else %}{% for p in side.footnote %}<p class="small"><span lang="en">Footnote as printed:</span> {{ p.text }} <a class="anchor" lang="en" href="{% url 'document' dossier.code card.doc.number %}#{{ p.anchor }}">{{ p.anchor }}</a></p>{% endfor %}{% endif %}
       </div>
       {% endfor %}
     </div>
     {% for sig in card.am.signatures %}<p class="small">Signed as printed: {{ sig.text }} <a class="anchor" href="{% url 'document' dossier.code card.doc.number %}#{{ sig.anchor }}">{{ sig.anchor }}</a></p>{% endfor %}
   </article>
   {% endfor %}
-  {% for d in unparsed %}<p class="gap">No amendment could be read from the sheet <a href="{% url 'document' dossier.code d.number %}">{{ d.code_raw }}</a>; read it there or in the official PDF.</p>{% endfor %}
+  {% if not_read or unparsed or unread or noted %}
+  <section class="panel" id="not-read" aria-labelledby="h-not-read">
+    <h2 id="h-not-read">Not read</h2>
+    <p class="note">Listed here is everything on the sheets of this dossier that is not shown above. Nothing of it was guessed at; read it in the official PDF.</p>
+    <ul>
+    {% for card in not_read %}<li id="a-{{ card.doc.number }}-{{ card.am.number }}">Amendment {{ card.am.number }} on sheet <a href="{% url 'document' dossier.code card.doc.number %}{% if card.heading_anchor %}#{{ card.heading_anchor }}{% endif %}">{{ card.doc.code_raw }}</a>{% if card.pdf_href %} (<a href="{{ card.pdf_href }}">official PDF</a>){% endif %}, heading as printed: <span lang="fr">{{ card.am.sponsor_printed_fr|default:"(none read)" }}</span> / <span lang="nl">{{ card.am.sponsor_printed_nl|default:"(none read)" }}</span>. Not read: {{ card.am.not_read }}.</li>{% endfor %}
+    {% for d in unparsed %}<li>No amendment could be read from the sheet <a href="{% url 'document' dossier.code d.number %}">{{ d.code_raw }}</a>{% if d.sheet_reading.refused %}: {{ d.sheet_reading.refused }}{% endif %}; read it there or in the {% if d.pdf_href %}<a href="{{ d.pdf_href }}">official PDF</a>{% else %}official PDF{% endif %}.</li>{% endfor %}
+    {% for d in noted %}{% for note in d.sheet_reading.notes %}<li>Sheet <a href="{% url 'document' dossier.code d.number %}{% if note.anchor %}#{{ note.anchor }}{% endif %}">{{ d.code_raw }}</a>: {{ note.message }}.</li>{% endfor %}{% endfor %}
+    {% for d in unread %}<li>The sheet {{ d.code_raw }} is listed for this dossier but its text has not been imported{% if d.pdf_href %}; read it in the <a href="{{ d.pdf_href }}">official PDF</a>{% endif %}.</li>{% endfor %}
+    </ul>
+  </section>
+  {% endif %}
   {% if not sheets %}<p>No amendment sheet is listed for this dossier.</p>{% endif %}
 {% endblock %}

@@ -25,10 +25,11 @@ from django.shortcuts import render
 from django.urls import reverse
 
 from legislation.bulktexts import adopted_text_q
+from legislation.handlers import amendment_sheet_q, is_amendment_sheet
 from legislation.models import DocumentText, TextBlock, TextStage
 from legislation.pdftext import flow
 from legislation.searchindex import CONFIGS, backend, not_indexed, search_text
-from sources.models import Dossier
+from sources.models import Document, Dossier
 
 from .changes import NONE, main_type, type_gloss
 from .members import on_author
@@ -398,6 +399,8 @@ def passages(query: Query, hits: list[tuple[str, int]], reading: Reading | None 
         out.append({"kind": "text", "dossier": dossier, "document": document, "block": block, "language": block.language,
                     "language_name": LANGUAGE_NAMES[block.language], "parts": shorten(parts),
                     "href": reverse("document", args=[dossier.code, document.number]) + f"#{block.anchor}",
+                    # A sheet prints wording its authors propose and why: a reader must not take it for the text of the bill.
+                    "sheet": is_amendment_sheet(document),
                     "by_software": "detected" in origins.get(document.pk, ()), "by_editor": "editor" in origins.get(document.pk, ())})
     return out
 
@@ -428,13 +431,20 @@ def coverage() -> dict:
     """What the search covers, counted from the database for the statement at the top of the page."""
     texts = DocumentText.objects.all()
     listed = on_author(Q(is_main=True) | adopted_text_q())  # the same conditions, read from the text's document
+    # Amendment sheets (legislation.handlers.is_amendment_sheet): their text is stored by the bulk amendment step
+    # (import_amendments, the scheduled refresh) and for dossiers an editor prepared, and is searched like any stored text.
+    sheet = amendment_sheet_q() & ~(Q(is_main=True) | adopted_text_q())
     figures = {
         "dossiers": Dossier.objects.count(),
         "dossiers_with_text": texts.order_by().values("document__dossier").distinct().count(),
         "texts": texts.count(),
-        "other_texts": texts.exclude(listed).count(),  # documents an editor's case file names besides the versions of the text
+        "sheet_texts": texts.filter(on_author(sheet)).count(),
+        "sheets_listed": Document.objects.filter(sheet, body=F("dossier__chamber")).count(),
+        # documents an editor's case file names besides the versions of the text and the amendment sheets
+        "other_texts": texts.exclude(listed).exclude(on_author(sheet)).count(),
         "not_indexed": not_indexed().count() if backend() == "postgres" else 0,
     }
+    figures["sheets_without_text"] = max(figures["sheets_listed"] - figures["sheet_texts"], 0)
     figures["dossiers_without_text"] = figures["dossiers"] - figures["dossiers_with_text"]
     return figures
 

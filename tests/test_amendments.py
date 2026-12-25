@@ -14,8 +14,14 @@ from .pdf_builder import pdf, two_columns
 from .test_import_and_reader import CaseDir, ImportBase
 
 
-def blk(language, text, n, columns=2, role="body"):
-    return SimpleNamespace(language=language, text=text, anchor=f"p1-{n}", columns=columns, role=role)
+def blk(language, text, n, columns=2, role="body", column=None, x0=None, x1=None, band=None):
+    """A text block as the extractor gives it. French stands left and Dutch right, as on the sheets of legislature 55;
+    a block of one column is centred under the left column unless told otherwise."""
+    column = (0 if language == "fr" else 1) if column is None else column
+    if x0 is None:
+        x0, x1 = (76.0, 228.0) if columns == 1 else ((50.0, 289.0) if column == 0 else (308.0, 547.0))
+    return SimpleNamespace(language=language, text=text, anchor=f"p1-{n}", columns=columns, column=column if columns > 1 else 0, role=role,
+                           page=1, band=n if band is None else band, x0=x0, x1=x1)
 
 
 def sheet_blocks(marker_fr="", marker_nl="", second=True):
@@ -42,8 +48,9 @@ class ParserTests(SimpleTestCase):
         a1, a2 = ams
         self.assertEqual((a1.number, a1.sponsors_printed), (1, {"fr": "M. Tester", "nl": "de heer Tester"}))
         self.assertEqual(a1.text("nl", "target"), "Art. 3")
-        self.assertEqual(a1.text("fr", "instruction"), "Remplacer le premier alinéa par ce qui suit:")
-        self.assertEqual(a1.text("nl", "proposed"), "“De nieuwe tekst.”\n\nTweede lid van de tekst.")  # continues after the quote opens
+        self.assertEqual(a1.text("fr", "instruction"), "Remplacer le premier alinéa par ce qui suit:\n\nDeuxième alinéa du texte.")
+        self.assertEqual(a1.text("nl", "proposed"), "“De nieuwe tekst.”")
+        self.assertEqual(a1.text("nl", "instruction"), "Het eerste lid vervangen als volgt:\n\nTweede lid van de tekst.")  # the quotation closed
         self.assertEqual(a1.text("fr", "justification"), "Parce que c'est mieux.")
         self.assertEqual(a1.signatures, [("Cor Tester (Open Vld)", "p1-50")])
         self.assertEqual(a2.text("nl", "instruction"), "Dit artikel weglaten.")
@@ -66,7 +73,7 @@ class ParserTests(SimpleTestCase):
         self.assertEqual({i.key for i in issues}, {"target-1-fr", "target-1-nl"})
         blocks = [b for b in sheet_blocks() if not b.text.startswith("Nr. 2")]
         _, issues = parse_amendments(blocks)
-        self.assertIn("no nl heading", " ".join(i.message for i in issues))
+        self.assertIn("no Dutch heading", " ".join(i.message for i in issues))
         gap = [b for b in sheet_blocks()]
         gap[-6].text, gap[-5].text = "N° 5 de Mme Mock", "Nr. 5 van mevrouw Mock"
         _, issues = parse_amendments(gap)

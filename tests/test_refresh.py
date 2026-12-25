@@ -122,11 +122,45 @@ class RefreshTests(RefreshBase):
         self.store({1: page(1, voted="")})
         self.refresh(Site({1: page(1, voted="18/12/2026", kinds=[("002", "AMENDEMENT")], calendar_extra="18/12/2026 &nbsp; GESTEMD <br>")}))
         events = {e.kind: e for e in ChangeEvent.objects.all()}
-        self.assertEqual(sorted(events), ["calendar-added", "document-listed", "milestone-added"])
+        # The newly listed amendment sheet is fetched as a text is (work item 24), which the event for its text records.
+        self.assertEqual(sorted(events), ["calendar-added", "document-listed", "milestone-added", "text-stored"])
+        self.assertEqual(events["text-stored"].subject, "56K0001002")
         self.assertEqual((events["document-listed"].subject, events["document-listed"].after["type_label"]), ("56K0001002", "AMENDEMENT"))
         self.assertEqual((events["milestone-added"].subject, events["milestone-added"].before, events["milestone-added"].after),
                          ("chamber_vote_on", None, "2026-12-18"))
         self.assertEqual((events["calendar-added"].after["on"], events["calendar-added"].after["label"]), ("2026-12-18", "GESTEMD"))
+
+    def test_newly_listed_amendment_sheet_is_fetched_and_its_amendments_are_read_by_software(self):
+        from legislation.models import Amendment, SheetReading
+
+        from .test_bulkamendments import sheet_pdf
+
+        self.store({1: page(1)})
+        listed = {1: page(1, kinds=[("002", "AMENDEMENT")])}
+        site = Site(listed, bodies={"56K0001002": sheet_pdf(1, 2)})
+        run = self.refresh(site)
+        self.assertEqual(site.pdfs(), ["56K0001002"])
+        self.assertEqual(list(Amendment.objects.values_list("document__code_raw", "number", "origin", "not_read")),
+                         [("56K0001002", 1, "software", ""), ("56K0001002", 2, "software", "")])
+        self.assertEqual((SheetReading.objects.get().origin, run.counts["texts"]["stored"], self.kinds()), ("software", 1, ["document-listed", "text-stored"]))
+        self.assertEqual(ReviewItem.objects.count(), 0)  # nobody is assigned to a sheet read in bulk
+        again = Site(listed, bodies={"56K0001002": sheet_pdf(1, 2)})
+        self.refresh(again)
+        self.assertEqual((again.pdfs(), Amendment.objects.count(), self.kinds()), ([], 2, ["document-listed", "text-stored"]))  # held and read: not asked again
+
+    def test_amendment_sheet_waits_for_the_next_run_when_the_limit_of_requests_is_reached(self):
+        from legislation.models import Amendment
+
+        from .test_bulkamendments import sheet_pdf
+
+        self.store({1: page(1)})
+        listed = {1: page(1, kinds=[("002", "AMENDEMENT")])}
+        site = Site(listed, bodies={"56K0001002": sheet_pdf(1, 2)})
+        self.refresh(site, max_requests=1)  # the page takes the one request
+        self.assertEqual((site.pdfs(), Amendment.objects.count()), ([], 0))
+        later = Site(listed, bodies={"56K0001002": sheet_pdf(1, 2)})
+        self.refresh(later)
+        self.assertEqual((later.pdfs(), Amendment.objects.count()), (["56K0001002"], 2))  # owed by the earlier run
 
     def test_a_change_that_fits_no_kind_is_recorded_as_other(self):
         self.store({1: page(1)})
@@ -319,7 +353,7 @@ class RefreshTests(RefreshBase):
         first = ChangeEvent.objects.count()
         snapshots, runs = SourceSnapshot.objects.count(), ImportRun.objects.count()
         run = self.refresh(Site(changed))
-        self.assertEqual((first, ChangeEvent.objects.count(), SourceSnapshot.objects.count(), ImportRun.objects.count()), (3, 3, snapshots, runs))
+        self.assertEqual((first, ChangeEvent.objects.count(), SourceSnapshot.objects.count(), ImportRun.objects.count()), (4, 4, snapshots, runs))
         self.assertEqual((run.counts["pages"]["unchanged"], run.counts["events"]), (2, {}))
 
     def test_reading_stored_pages_again_creates_no_events(self):

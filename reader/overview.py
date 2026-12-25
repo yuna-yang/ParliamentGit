@@ -44,7 +44,7 @@ def compared_rows(legislature: int, lang: str, kind: str, sort: str, page_number
         names = committees.setdefault(event.dossier_id, [])
         if stage_lane(event.stage_label) == "committee" and event.organ and event.organ not in names:
             names.append(event.organ)
-    # Amendment documents as the dossier page lists them; the sheets themselves have not been read for these dossiers.
+    # Amendment documents as the dossier page lists them; how many of the sheets were read is in the coverage figures.
     amendments = dict(Document.objects.filter(dossier__in=ids, body=F("dossier__chamber"), type_label__istartswith="AMENDEMENT")
                       .order_by().values_list("dossier").annotate(count=Count("id")))
     for row in page:

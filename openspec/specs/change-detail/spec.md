@@ -24,7 +24,7 @@ The detail SHALL show the wording before and after, a link to the block of each 
 - **THEN** the detail says the earlier version has no such paragraph and links to the later document's block
 
 ### Requirement: Amendments are matched by text and never presented as cause
-The detail SHALL list the tabled amendments of the dossier whose proposed text, in the language shown, contains the added words (additions of at least 24 letters and digits) or is at least 90% the same as the later paragraph, each with its sponsors as printed, a link to the proposed text, and the plenary decisions stored for it. It SHALL state that a match shows where wording was proposed and not that it was adopted. Differences of line-end hyphens, spacing and quotation marks SHALL NOT prevent a match.
+The detail SHALL list the amendments read for the dossier, whether for a case file or by software, whose proposed text, in the language shown, contains the added words (additions of at least 24 letters and digits) or is at least 90% the same as the later paragraph, each with its sponsors as printed, a link to the proposed text, and the plenary decisions stored for it. An amendment stored as not read SHALL match nothing. The detail SHALL say of an amendment read by software that it was, and SHALL state that a match shows where wording was proposed and not that it was adopted. Differences of line-end hyphens, spacing and quotation marks SHALL NOT prevent a match.
 
 #### Scenario: Wording taken from an amendment
 - **WHEN** an added paragraph stands word for word in the proposed text of amendment 1
@@ -37,6 +37,10 @@ The detail SHALL list the tabled amendments of the dossier whose proposed text, 
 #### Scenario: Nothing matches
 - **WHEN** no amendment proposes the wording
 - **THEN** the detail says so and points to the committee report documents of the dossier, if any
+
+#### Scenario: Amendment read by software
+- **WHEN** the matching amendment was read by the bulk step
+- **THEN** it is listed with the statement that software read it and no editor checked it
 
 ### Requirement: Addresses that name no change are explained
 A request for a change that is not part of the comparison (unknown or negative position, an unchanged paragraph, unknown versions) SHALL get an explanation instead of another change's detail; as a page it SHALL answer 404.

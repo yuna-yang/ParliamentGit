@@ -549,15 +549,19 @@ class _Refresh:
 
     def texts(self, dossier: Dossier, *, page_written: bool) -> None:
         """The documents that print a version of the dossier's text, through the bulk text step (which asks the site
-        only for a text it does not hold); for a dossier whose page was not written in this run, only the texts an
-        earlier run owes. Then the count of the dossier's changed paragraphs, when its page or one of its texts was
+        only for a text it does not hold), and then its amendment sheets, through the bulk amendment step (which also
+        reads the amendments); for a dossier whose page was not written in this run, only the texts an earlier run
+        owes. Then the count of the dossier's changed paragraphs, when its page or one of its texts was
         written: at once, also when the limit of requests ends the step halfway, so that a run that is interrupted
         later leaves the dossier counted."""
+        from legislation.bulkamendments import sheet_documents
         from legislation.bulktexts import version_documents
 
         wrote = page_written
         try:
-            for doc in version_documents(Dossier.objects.prefetch_related("documents").get(pk=dossier.pk)):
+            listed = Dossier.objects.prefetch_related("documents").get(pk=dossier.pk)
+            # The amendment sheets come after the versions of the text: when the limit ends the step, the versions are in.
+            for doc in version_documents(listed) + sheet_documents(listed):
                 if page_written or (doc.pdf_url and not hasattr(doc, "text") and not SourceSnapshot.objects.filter(kind="pdf", url=doc.pdf_url).exists()):
                     wrote = self.text(doc) or wrote
         except _Stop:
@@ -587,12 +591,19 @@ class _Refresh:
 
     def text(self, doc: Document) -> bool:
         """Read one document; True when its text was stored. Raises _Stop when the limit of requests is reached."""
+        from legislation.bulkamendments import is_current, read_sheet_document
         from legislation.bulktexts import PROBLEMS, read_document
         from legislation.bulktexts import _DatabaseLost as TextDatabaseLost
+        from legislation.handlers import is_amendment_sheet
 
         allowed = self.left() >= 1
         try:
-            outcome, message, requested = read_document(doc, self.policy, allow_request=allowed, around_store=self.text_events)
+            if not is_amendment_sheet(doc):
+                outcome, message, requested = read_document(doc, self.policy, allow_request=allowed, around_store=self.text_events)
+            elif is_current(doc):
+                outcome, message, requested = "fresh", "", False
+            else:  # an amendment sheet: its text is stored as any text is, and its amendments are read from it
+                outcome, message, requested, _ = read_sheet_document(doc, self.policy, allow_request=allowed, around_store=self.text_events)
         except (TextDatabaseLost, OperationalError, InterfaceError):
             raise  # the connection is gone: the next document would fail the same way, so the run ends and says so
         except Exception as exc:

@@ -118,6 +118,36 @@ class SharedSearchTests(Shared):
         self.assertIn("documents other than main documents and adopted texts (amendments, reports, opinions of the Council of State), except the 1 named above", html)
         self.assertEqual(self.found("verslagwoord"), [("text", "56K7", "003", "p1-1")], "and that document is searched")
 
+    def test_amendment_sheet_with_stored_text_is_searched_labelled_and_counted(self):
+        make.document(self.k8, "002", "AMENDEMENT")
+        make.text(self.k8, "002", [("nl", "Omdat het sheetwoord beter is voor de wet."), ("fr", "Parce que c'est mieux.")])
+        make.document(self.k8, "005", "AMENDEMENTEN")  # listed, its text not stored
+        make.document(self.k7, "003", "VERSLAG")
+        make.text(self.k7, "003", [("nl", "De commissie heeft het verslagwoord besproken.")])
+        response = self.get("sheetwoord")
+        html = response.content.decode()
+        self.assertEqual(self.found("sheetwoord"), [("text", "56K8", "002", "p1-1")])
+        (p,) = response.context["results"]["passages"]
+        self.assertTrue(p["sheet"])
+        self.assertIn('document 002 <span lang="nl">AMENDEMENT</span>', html)  # the type as printed
+        self.assertIn("amendment sheet: proposed wording and its justification, not the text of the bill", html)
+        self.assertIn('href="/d/56K8/amendments/"', html)
+        self.assertIn("(5 documents)", html)
+        self.assertIn("1 of the 2 amendment sheets the dossier pages list", html)
+        self.assertIn("and 1 other document of dossiers an editor prepared", html, "a sheet is not counted among the other documents")
+        self.assertIn("documents other than main documents and adopted texts (the other 1 amendment sheet, reports, opinions of the Council of State), "
+                      "except the 1 named above", html)
+        self.assertNotIn("(amendments, reports", html, "the statement no longer says that amendments are not searched")
+        figures = response.context["coverage"]
+        self.assertEqual((figures["texts"], figures["sheet_texts"], figures["sheets_listed"], figures["sheets_without_text"], figures["other_texts"]), (5, 1, 2, 1, 1))
+        make.text(self.k8, "005", [("nl", "Nog een sheet.")])
+        self.assertIn("documents other than main documents and adopted texts (reports, opinions of the Council of State), except", self.get().content.decode())
+
+    def test_passage_of_a_main_document_is_not_labelled_an_amendment_sheet(self):
+        response = self.get("zelfstandigen", **TEXT)
+        self.assertFalse(response.context["results"]["passages"][0]["sheet"])
+        self.assertNotIn("amendment sheet:", response.content.decode())
+
     def test_passage_shows_the_paragraph_marked_with_its_place_and_links_to_its_anchor(self):
         response = self.get("zelfstandigen", **TEXT)
         (p,) = response.context["results"]["passages"]

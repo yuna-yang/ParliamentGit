@@ -100,20 +100,30 @@ def decision_entry(d) -> dict:
     }
 
 
+def amendments_of(dossier: Dossier):
+    """The amendments stored for a dossier, read or not, by sheet and number."""
+    return (Amendment.objects.filter(document__dossier=dossier).select_related("document")
+            .prefetch_related("parts", "sponsors__listed_author").order_by("document__number", "number", "id"))
+
+
+def amendment_entry(am) -> dict:
+    """One amendment as stored. `origin` says who read it; `not_read` is empty, or the reason the reader gave for not
+    placing its text (then `parts` holds only what is printed above the text: the heading and the lines under it)."""
+    return {
+        "document": am.document.number, "number": am.number,
+        "sponsor_printed": {"fr": am.sponsor_printed_fr, "nl": am.sponsor_printed_nl},
+        "withdrawn_printed": {"fr": am.withdrawn_printed_fr, "nl": am.withdrawn_printed_nl},
+        "sponsors": [{"name_printed": s.name_printed, "listed_author": s.listed_author.printed if s.listed_author else None}
+                     for s in am.sponsors.all()],
+        "parts": [{"language": p.language, "role": p.role, "anchor": p.anchor, "text": p.text} for p in am.parts.all()],
+        "parser": am.parser_version,
+        "origin": am.origin, "not_read": am.not_read, "sub_amendment_of": am.parent_number, "signed_printed": am.signatures,
+    }
+
+
 def export_dossier(dossier: Dossier) -> dict:
     documents = [document_entry(doc) for doc in documents_of(dossier)]
-    amendments = []
-    for am in (Amendment.objects.filter(document__dossier=dossier).select_related("document")
-               .prefetch_related("parts", "sponsors__listed_author").order_by("document__number", "number")):
-        amendments.append({
-            "document": am.document.number, "number": am.number,
-            "sponsor_printed": {"fr": am.sponsor_printed_fr, "nl": am.sponsor_printed_nl},
-            "withdrawn_printed": {"fr": am.withdrawn_printed_fr, "nl": am.withdrawn_printed_nl},
-            "sponsors": [{"name_printed": s.name_printed, "listed_author": s.listed_author.printed if s.listed_author else None}
-                         for s in am.sponsors.all()],
-            "parts": [{"language": p.language, "role": p.role, "anchor": p.anchor, "text": p.text} for p in am.parts.all()],
-            "parser": am.parser_version,
-        })
+    amendments = [amendment_entry(am) for am in amendments_of(dossier)]
     stages = [stage_entry(st) for st in dossier.text_stages.select_related("document", "same_as")]
     decisions = list(dossier.decisions.select_related("sitting", "roll_call", "amendment__document").order_by("sitting__held_on", "sitting__number", "index"))
     sittings = []

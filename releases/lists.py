@@ -20,7 +20,7 @@ from reader.members import PROFILE_URL, signed, summaries
 from reader.views import BadQuery, get_dossier, read_query
 from sources.models import Dossier
 
-from .export import _d, _source, decision_entry, document_entry, documents_of, dossier_entry, roll_call_entry, stage_entry
+from .export import _d, _source, amendment_entry, amendments_of, decision_entry, document_entry, documents_of, dossier_entry, roll_call_entry, stage_entry
 from .models import Release
 
 PAGE_SIZE = 50
@@ -86,7 +86,8 @@ def paged(request, rows, entry, order: str, after_slice=None) -> JsonResponse:
 
 def _links(code: str) -> dict:
     base = f"/api/v1/dossiers/{code}/"
-    return {"working_copy": base, "documents": base + "documents/", "text_versions": base + "text-versions/", "roll_calls": base + "roll-calls/",
+    return {"working_copy": base, "documents": base + "documents/", "text_versions": base + "text-versions/", "amendments": base + "amendments/",
+            "roll_calls": base + "roll-calls/",
             "page": f"/d/{code}/"}
 
 
@@ -128,6 +129,18 @@ def dossier_text_versions(request, code: str):
     rows = dossier.text_stages.select_related("document", "same_as").order_by("order", "id")
     return paged(request, rows, lambda st: {**stage_entry(st), "source": _source(st.source().document.text.snapshot)},
                  "order of the versions in the procedure, as declared or found")
+
+
+@require_GET
+@json_not_found
+def dossier_amendments(request, code: str):
+    """Every amendment stored for the dossier, read or not. The PDF of its sheet is the source of each."""
+    dossier = get_dossier(code)
+    rows = amendments_of(dossier).select_related("document__text__snapshot")
+    return paged(request, rows, lambda am: {**amendment_entry(am), "document_code": am.document.code_raw,
+                                            "page": f"/d/{dossier.code}/amendments/#a-{am.document.number}-{am.number}",
+                                            "source": _source(am.document.text.snapshot)},
+                 "document number of the sheet, then number of the amendment, ascending")
 
 
 @require_GET

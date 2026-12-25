@@ -159,6 +159,53 @@ docker compose run --rm import find_versions 56
 It prints how many dossiers have two or more versions and each reason for a refusal, and writes one line per
 dossier to the `bulk` volume (`56K-versions-*.jsonl`). Dossiers with a case file are left alone.
 
+### Reading the amendment sheets
+
+```
+docker compose run --rm import import_amendments 56 --dry-run
+docker compose run --rm import import_amendments 56
+```
+
+Run it after the pages are in; it does not depend on `import_texts`. For every dossier without a case file it
+fetches the PDF of each document the dossier page lists as an amendment sheet, at the same pace and through the same
+fetcher as the texts, stores the copy and its text, and reads the amendments. `--dry-run` asks nothing and prints
+the plan: how many sheets are listed, how many are up to date, how many will be read again from stored text or from
+the archive without a request, how many will be asked of the site and how long that takes, and how many are not
+asked for (no file on the dossier page, or listed as larger than the fetch limit). On 25 December 2026 the plan for
+legislature 56 was 807 sheets listed, 20 up to date, 784 to ask of the site (about 91 minutes: 65 of them waiting
+between requests), 2 without a file and 1 over the limit.
+
+`--limit N` stops after N sheets for which the site was asked or a stored text was read (not an error); `--from` and
+`--to` bound the dossier numbers. A sheet that is up to date is not counted, and neither is a sheet for which nothing
+can be done (no file on the dossier page, listed over the fetch limit, an archived copy that cannot be read): those
+are reported on every run without using up the limit, so the same command with the same limit goes on where the last
+run stopped. A sheet whose request fails, or whose answer is not a PDF, is asked for again on every run and does
+count: when the log shows such sheets, use a limit larger than their number. The command can be stopped and run
+again: a sheet read by the running reader is skipped, and after an upgrade that changes the reader every stored sheet
+is read again from its stored text without a request (if the database refuses what was read from one sheet, that
+sheet is logged as a problem, its earlier reading is kept and the run goes on). It stops by itself when requests keep
+failing or the site answers with something that is not a PDF (`--stop-after-failures`, `--stop-after-not-pdf`). No
+versions are looked for and no review items are opened.
+
+What the reader cannot place it does not guess: an amendment with a table, with text across both language columns,
+without a target line, with quotation marks that do not pair, printed before a gap in the numbering, followed by
+something an amendment does not print after its justification (a heading in capitals such as an attached opinion of
+the Council of State, a second justification heading, a target marked as new, an article line with quoted wording
+after it), cut by a line that reads as a heading already on the sheet, or ending on a line that reads like a
+signature the reader does not know, is stored as "not read" with the reason and with none of its text, and a
+document without any amendment heading is stored as a refused sheet. A sheet also gets a note, and counts as read in
+part, when lines before its first heading read like an amendment, when it does not start at the number after the
+last amendment of the sheet listed before it (as far as that sheet was read; the note follows when that sheet is
+read later), or when the first sheet of a dossier does not start at 1. All of it is shown on the dossier's
+amendments page with a link to the official PDF. The sponsors of an amendment read by software are its heading and
+its signature lines as printed: no name is joined to a listed author, a person or a political group. One line per sheet
+goes to the `bulk` volume (`56K-amendments-*.jsonl`) with the outcome, the amendments read and not read, and each
+reason. **The command ends with an error when any request failed, any file could not be read, or anything on a sheet
+was not read**, so expect an error from a full run and read the log: on the trial of 20 sheets, 4 of 220 amendments
+were not read. The overview of the legislature (`/overview/56/`) and `manage.py coverage 56` then say how many
+sheets and amendments were read and how many dossiers have both a comparison and a read amendment. The amendment
+lines of the comparison page are computed when the page is asked for; nothing else has to be run.
+
 ### The search index
 
 `/search/` searches the Dutch titles and the stored paragraphs. On PostgreSQL it reads an index that `migrate` creates
@@ -171,7 +218,9 @@ docker compose run --rm import build_search_index
 
 Run it once after the `migrate` of the upgrade that brings the search. It indexes one document text per transaction,
 prints its progress every 50 documents (`--every N`), and can be stopped and run again: it goes on with the texts not
-yet indexed. A text stored afterwards by `import_texts`, by the nightly `refresh` or by the import of a case is indexed in the same transaction,
+yet indexed. A text stored afterwards by `import_texts`, by `import_amendments` (the text of an amendment sheet is stored text
+like any other: the search finds it, labels the passage "amendment sheet" and counts the sheets in its statement of
+what is searched), by the nightly `refresh` or by the import of a case is indexed in the same transaction,
 so the command is not needed after an import. Until every stored text is indexed the search page says how many are
 not, and that their paragraphs are not found. `--rebuild` indexes every text again, for an upgrade that changes the
 indexing rule (the release notes say so; a text indexed by another rule counts as not indexed). Each paragraph is
@@ -379,7 +428,8 @@ on where it stopped. In this order:
 A page that is the same as the stored copy adds nothing: no copy, no import run, only the time of the comparison,
 which the dossier's overview shows ("found unchanged on"). A page that changed is stored and written exactly as a
 page import writes it; the main document and the adopted texts it lists are then read as `import_texts` reads them,
-and the versions found by software are rebuilt. Every difference between the dossier's stored records before and
+and the versions found by software are rebuilt; after those, the amendment sheets it lists are read as
+`import_amendments` reads them (a sheet the night's requests did not reach is read on a later night). Every difference between the dossier's stored records before and
 after is recorded as a change with both values, and is shown on `/changes/`, `/changes/latest/` and the dossier's
 overview. A dossier that has a case file is never asked for and never written. Reading stored pages again
 (`reparse_pages`) and finding versions again (`find_versions`) record no change: nothing changed at the Chamber.
