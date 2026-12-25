@@ -1,0 +1,13 @@
+{% extends "reader/base.html" %}
+{% block title %}Topics · Parliament Git{% endblock %}
+{% block main %}
+<h1>Topics</h1>
+<p class="note">The Chamber prints a Eurovoc main descriptor on the page of some dossiers. This list holds every main descriptor printed on a stored dossier page, exactly as printed (in Dutch, in capitals), with the number of dossiers that print it. <strong>{{ covered }} of the {{ total }} stored dossier{{ total|pluralize }} ({{ percent }}%) print a main descriptor; the other {{ without }} are under no topic here</strong>, whatever they are about. Nothing is translated or merged, and no software assigns a dossier to a topic. To find words in titles and texts, use the <a href="{% url 'search' %}">search</a>.</p>
+{% if topics %}<table class="topics">
+  <caption>Eurovoc main descriptors as printed, and the dossiers that print them</caption>
+  <thead><tr><th scope="col">Main descriptor as printed</th><th scope="col" class="num">Dossiers</th></tr></thead>
+  <tbody>
+  {% for t in topics %}<tr><th scope="row"><a href="{% url 'topic' t.descriptor %}" lang="nl">{{ t.descriptor }}</a></th><td class="num">{{ t.dossiers }}</td></tr>
+  {% endfor %}</tbody>
+</table>{% else %}<p>No stored dossier page prints a main descriptor.</p>{% endif %}
+{% endblock %}

@@ -124,6 +124,20 @@ The overview of a dossier and its comparison page SHALL show the stored paragrap
 - **WHEN** a dossier has two versions and the counting command has not run
 - **THEN** both pages say that the paragraphs have not been counted yet
 
+### Requirement: The site leads to the search and the topics
+The header of every page SHALL link to the search and to the topics. The start page SHALL offer the search of titles and texts as its own form, and SHALL keep the filter of its list by words of the title or a dossier number.
+
+#### Scenario: Start page
+- **WHEN** a reader opens the start page
+- **THEN** a form sends a query to the search page, and the list can still be filtered by title words
+
+### Requirement: The dossier overview shows the printed descriptors
+The overview of a dossier SHALL show the Eurovoc main descriptor, the descriptors and the free keywords exactly as the dossier page prints them, when it prints them, and SHALL link the main descriptor to its topic page.
+
+#### Scenario: Dossier with a main descriptor
+- **WHEN** the dossier page prints a main descriptor
+- **THEN** the overview shows it as a link to the topic page of that descriptor
+
 ### Requirement: The overview says when the page was last compared and what changed
 When the scheduled refresh compared a dossier's page with the official site after the stored copy was taken, the overview SHALL give the date of that comparison and say that the page was found unchanged. The overview SHALL list the dossier's most recent recorded changes, newest first, with a link to all of them, and SHALL show nothing of the kind for a dossier without recorded changes.
 

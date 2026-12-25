@@ -3,8 +3,13 @@
 <h1>Dossiers</h1>
 <p class="note">{{ total }} dossier{{ total|pluralize }} of the Belgian Chamber of Representatives, each read from the Chamber's own dossier page: title, dates, documents, authors and the procedure calendar. For {{ compared_total }} of them two or more versions of the text have been located, so that they can be compared word by word; these are marked “text compared”. For a few an editor chose the versions and traced amendments and votes; for the others software found the versions from the headings the Chamber prints, and the comparison page says so.</p>
 {% if legislatures %}<p>Overview of a legislature, with how much text changed in the Chamber and where its dossiers stand: {% for l in legislatures %}<a href="{% url 'overview' l %}">legislature {{ l }}</a>{% if not forloop.last %}, {% endif %}{% endfor %}.</p>{% endif %}
-<form class="inline" method="get" action="{% url 'index' %}" role="search">
-  <div><label for="q">Words of the title, or a dossier number</label><input type="search" id="q" name="q" value="{{ query }}" maxlength="100" size="32"></div>
+<form class="inline" method="get" action="{% url 'search' %}" role="search" aria-label="Search titles and texts">
+  <div><label for="search-q">Search the titles and the stored texts</label><input type="search" id="search-q" name="q" maxlength="100" size="32"></div>
+  <button type="submit">Search</button>
+</form>
+<p class="small">The search finds paragraphs inside the bills, with the words marked. <a href="{% url 'search' %}">What is searched, and how to ask</a> · <a href="{% url 'topics' %}">Dossiers by topic</a></p>
+<form class="inline" method="get" action="{% url 'index' %}" role="search" aria-label="Filter the list of dossiers">
+  <div><label for="q">Filter this list: words of the title, or a dossier number</label><input type="search" id="q" name="q" value="{{ query }}" maxlength="100" size="32"></div>
   {% if legislatures|length > 1 %}<div><label for="legislature">Legislature</label><select id="legislature" name="legislature"><option value="">All</option>{% for l in legislatures %}<option value="{{ l }}"{% if l == legislature %} selected{% endif %}>{{ l }}</option>{% endfor %}</select></div>{% endif %}
   <div><label for="compared"><input type="checkbox" id="compared" name="compared" value="1"{% if compared_only %} checked{% endif %}> Only with text compared</label></div>
   {% for name, value in printed %}<input type="hidden" name="{{ name }}" value="{{ value }}">{% endfor %}

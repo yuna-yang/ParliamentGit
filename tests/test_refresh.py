@@ -6,12 +6,12 @@ import signal
 from datetime import date, timedelta
 from io import StringIO
 from pathlib import Path
-from unittest import mock
+from unittest import mock, skipUnless
 
 from django.contrib.auth import get_user_model
 from django.core.exceptions import ImproperlyConfigured
 from django.core.management import CommandError, call_command
-from django.db import IntegrityError, OperationalError, transaction
+from django.db import IntegrityError, OperationalError, connection, transaction
 from django.test import SimpleTestCase, override_settings
 from django.utils import timezone
 
@@ -406,6 +406,39 @@ class RefreshTests(RefreshBase):
         self.assertEqual(nxt.requested, ["56K0007002", "56K0008", "56K0007"])
         self.assertEqual((DocumentText.objects.count(), TextStage.objects.count()), (2, 2))
         self.assertEqual(self.kinds(), ["document-listed", "text-stored", "text-stored", "version-found", "version-found"])
+
+    def test_text_stored_by_a_refresh_goes_into_the_search_index(self):
+        # Work item 23: storing a text indexes it. The refresh stores through the same step, so the index is asked
+        # for each text it stores, inside the storing transaction (on SQLite the call does nothing).
+        from legislation import searchindex
+
+        self.store({7: law(page(7))})
+        site = Site({7: law(page(7, kinds=ADOPTED))}, bodies={"56K0007001": bill_pdf(), "56K0007002": adopted_pdf()})
+        seen = []
+
+        def index_text(doc_text):
+            seen.append((doc_text.document.code_raw, transaction.get_connection().in_atomic_block))
+            return real(doc_text)
+
+        real = searchindex.index_text
+        with mock.patch("legislation.searchindex.index_text", index_text):
+            run = self.refresh(site, stop_after_missing=1)
+        self.assertEqual((seen, run.counts["texts"]["stored"]), ([("56K0007001", True), ("56K0007002", True)], 2))
+
+    @skipUnless(connection.vendor == "postgresql", "needs the PostgreSQL full-text index; on SQLite the search reads the stored text")
+    def test_text_stored_by_a_refresh_is_found_by_the_search_without_running_the_build(self):
+        from legislation.models import BlockSearch
+        from legislation.searchindex import not_indexed
+
+        self.store({7: law(page(7))})
+        site = Site({7: law(page(7, kinds=ADOPTED))}, bodies={"56K0007001": bill_pdf(), "56K0007002": adopted_pdf()})
+        self.refresh(site, stop_after_missing=1)
+        self.assertEqual((DocumentText.objects.count(), not_indexed().count()), (2, 0))
+        indexed = set(BlockSearch.objects.values_list("block__doc_text__document__code_raw", flat=True))
+        self.assertEqual(indexed, {"56K0007001", "56K0007002"})
+        word = next(w for w in re.findall(r"[a-z]{8,}", DocumentText.objects.get(document__code_raw="56K0007002").blocks.filter(role="body", language="nl").first().text.lower()))
+        passages = self.client.get("/search/", {"q": word}).context["results"]["passages"]
+        self.assertIn("56K0007002", {p["document"].code_raw for p in passages})
 
     def test_text_that_cannot_be_read_opens_an_item_that_a_page_import_leaves_open(self):
         self.store({7: law(page(7))})

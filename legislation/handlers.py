@@ -33,6 +33,9 @@ def store_text(doc: Document, snapshot, parsed) -> DocumentText:
             columns=b.columns, language=b.language, role=b.role, text=b.text, x0=b.x0, top=b.top, x1=b.x1, bottom=b.bottom,
         ))
     TextBlock.objects.bulk_create(rows)
+    from .searchindex import index_text
+
+    index_text(text)  # on PostgreSQL the new paragraphs are searchable at once; elsewhere there is no index
     return text
 
 

@@ -4,6 +4,9 @@ For a dossier that lists at least one adopted text, the PDF of the main document
 (from the archive when it is already there, otherwise from the official site at the pace it asks for), its text is
 extracted with the same extractor as case imports, and stored one document at a time. Which part of a document is the
 bill's text is then looked for by legislation.stagefinder.
+
+With the scope "main" the same is done for the main document of every dossier, so that the text of bills that never
+moved can be read and searched; no version of the text is looked for in a dossier without an adopted text.
 """
 from __future__ import annotations
 
@@ -34,6 +37,16 @@ ADOPTED_PREFIXES = ("AANGENOMEN TEKST", "ARTIKELEN")
 # not-pdf: the site answered with something that is not the document. unreadable: a PDF whose text cannot be used.
 OUTCOMES = ("stored", "fresh", "no-file", "too-large", "skipped", "not-pdf", "unreadable", "failed")
 PROBLEMS = ("not-pdf", "unreadable", "failed")
+# adopted: the main document and the adopted texts of dossiers that list an adopted text. main: the main document of every dossier.
+SCOPES = ("adopted", "main")
+# The order of the scope "main", read from the type label printed for the main document: bills, then other proposals
+# (resolutions, revisions of the Constitution, rules of the Chamber), then everything else (reports, lists, budgets).
+BILL_PREFIXES = ("WETSONTWERP", "WETSVOORSTEL", "OVERGEZONDEN ONTWERP")
+PROPOSAL_PREFIX = "VOORSTEL"
+# Seconds one requested document takes beyond the pause: download, reading the PDF and storing its text. The mean of
+# the live trial of 15 main documents on 2026-12-25 (101 s from the first to the fifteenth, so 7.2 s each; see README,
+# "Verified"); only used to announce a duration.
+READ_SECONDS = 2.2
 
 
 class _Skip(Exception):
@@ -71,26 +84,141 @@ def version_documents(dossier: Dossier) -> list[Document]:
 class TextReport:
     counts: dict = field(default_factory=lambda: dict.fromkeys(OUTCOMES, 0))
     problems: list = field(default_factory=list)  # (document code, outcome, message)
-    dossiers: int = 0  # dossiers with version documents that were gone through
+    dossiers: int = 0  # dossiers with version documents that were gone through; scope "main": main documents gone through
     curated: int = 0
+    waiting: int = 0  # scope "main": documents that still need a request, left for a next run by the limit
     stopped: str = ""
     limit_reached: bool = False
 
 
+def main_rank(type_label: str) -> int:
+    """The place of a main document in the order of the scope "main": 0 a bill, 1 another proposal, 2 anything else."""
+    label = type_label.upper()
+    return 0 if label.startswith(BILL_PREFIXES) else 1 if label.startswith(PROPOSAL_PREFIX) else 2
+
+
+def is_fresh(doc: Document) -> bool:
+    """The document holds a text made by the current extractor from the address the dossier page gives now."""
+    held = getattr(doc, "text", None)
+    return held is not None and held.extractor_version == EXTRACTOR_VERSION and held.snapshot.url == doc.pdf_url
+
+
+@dataclass
+class MainPlan:
+    """What a run with the scope "main" is about to do, counted before the first request."""
+
+    documents: list  # main documents to obtain, in the order they are gone through
+    fresh: int  # main documents that hold a current text: nothing to do
+    curated: int  # main documents of dossiers with case-file records: not touched
+    to_request: int
+    archived: int  # a PDF answer for the address is in the archive: read from there
+    too_large: int  # listed over the size limit: not requested
+    no_file: int  # the dossier page prints no file
+
+    def requests(self, limit: int, again: int = 0) -> int:
+        """The most requests the run makes. again: archived copies that are asked for again if they cannot be read
+        (refetch_unreadable); whether they can is only known when each is read, so they count as an upper bound."""
+        most = self.to_request + again
+        return min(most, limit) if limit else most
+
+    def seconds(self, policy: FetchPolicy, limit: int, again: int = 0) -> float:
+        return self.requests(limit, again) * (policy.min_interval + READ_SECONDS)
+
+
+def plan_main(legislature: int, first: int, last: int, policy: FetchPolicy) -> MainPlan:
+    """The Chamber main documents of a legislature whose text is not current, bills first (see main_rank), the newest
+    dossier first inside each group."""
+    docs = [d for d in Document.objects.filter(dossier__jurisdiction="BE", dossier__chamber="K", dossier__legislature=legislature,
+                                               is_main=True, body="K").select_related("dossier", "text__snapshot")
+            if d.dossier.number.isdigit() and first <= int(d.dossier.number) <= last]
+    todo = [d for d in docs if not is_fresh(d)]
+    curated = [d for d in todo if curated_reason(d.dossier.code, d.dossier)]
+    held = {d.pk for d in curated}
+    todo = sorted((d for d in todo if d.pk not in held), key=lambda d: (main_rank(d.type_label), -int(d.dossier.number), d.number))
+    latest = {}  # address -> digest of the last answer kept for it, the one read_document reads
+    for url, digest in (SourceSnapshot.objects.filter(kind="pdf", url__in=[d.pdf_url for d in todo if d.pdf_url])
+                        .order_by("retrieved_at", "id").values_list("url", "sha256")):
+        latest[url] = digest
+    counts = dict.fromkeys(("no_file", "archived", "too_large", "to_request"), 0)
+    for d in todo:  # the same order of questions as read_document asks them
+        counts["no_file" if not d.pdf_url else "archived" if d.pdf_url in latest and _archived_pdf(latest[d.pdf_url])
+               else "too_large" if not policy_allows(d, policy) else "to_request"] += 1
+    return MainPlan(documents=todo, fresh=len(docs) - len(todo) - len(curated), curated=len(curated), **counts)
+
+
+def _archived_pdf(digest: str) -> bool:
+    """Whether the archived answer is a PDF, by its first bytes: the test read_document applies to the whole file. An answer that
+    was something else (a maintenance page, a block) is kept as evidence under the same kind and is asked for again.
+    A file that cannot be opened counts as a PDF here: read_document makes no request for it and lists it as failed."""
+    try:
+        with archive.archive_path(digest).open("rb") as held:
+            return held.read(5) == b"%PDF-"
+    except OSError:
+        return True
+
+
 def import_texts(legislature: int, first: int = 1, last: int = 99999, *, limit: int = 0, stop_after_failures: int = 5,
-                 stop_after_not_pdf: int = 10, refetch_unreadable: bool = False, policy: FetchPolicy | None = None,
+                 stop_after_not_pdf: int = 10, refetch_unreadable: bool = False, scope: str = "adopted",
+                 announce: Callable[[MainPlan, FetchPolicy], None] = lambda plan, policy: None, policy: FetchPolicy | None = None,
                  log: Callable[[dict], None] = lambda entry: None) -> TextReport:
-    """limit: go through at most this many dossiers that have version documents (0 = all).
-    refetch_unreadable: ask the site again for a document whose archived PDF cannot be read (a damaged download)."""
+    """limit: scope "adopted": go through at most this many dossiers that have version documents; scope "main": make
+    at most this many requests (0 = no limit).
+    refetch_unreadable: ask the site again for a document whose archived PDF cannot be read (a damaged download).
+    announce: scope "main" only, called with the plan of the run and its fetch policy before the first document is gone through."""
     if not (1 <= legislature <= 999 and 1 <= first <= last <= 99999):
         raise ValueError("legislature must be 1-999 and 1 <= first <= last <= 99999")
     if min(limit, stop_after_failures, stop_after_not_pdf) < 0:
         raise ValueError("limit and the two stop limits must not be negative")
+    if scope not in SCOPES:
+        raise ValueError(f"scope must be one of {', '.join(SCOPES)}")
     policy = policy or FetchPolicy.from_settings()  # one policy for the whole run, so the pause between requests holds
     report = TextReport()
     failure_run = not_pdf_run = 0
     at = f"{legislature}K"
+
+    def obtain(doc: Document, allow_request: bool = True) -> bool:
+        """Go through one document and keep the books; True when a request was made. Sets report.stopped when a
+        stop rule ends the run. A document left waiting for a next run is counted and nothing else."""
+        nonlocal failure_run, not_pdf_run
+        outcome, message, requested = read_document(doc, policy, refetch_unreadable, allow_request=allow_request)
+        if outcome == "no-budget":
+            report.waiting += 1
+            return False
+        report.counts[outcome] += 1
+        if outcome in PROBLEMS:
+            report.problems.append((doc.code_raw, outcome, message))
+        log({"code": doc.code_raw, "outcome": outcome, "message": message, "requested": requested,
+             "at": timezone.now().isoformat(timespec="seconds")})
+        if not requested:
+            return False  # nothing was asked of the site, so nothing was learnt about its state
+        # Counted in a row of requests. A PDF that came back, readable or not, shows the site serves documents.
+        failure_run = failure_run + 1 if outcome == "failed" else 0
+        not_pdf_run = not_pdf_run + 1 if outcome == "not-pdf" else 0
+        if stop_after_failures and failure_run >= stop_after_failures:
+            report.stopped = f"{failure_run} requests in a row failed: the site or the connection is in trouble, stopped to avoid hammering it"
+        elif stop_after_not_pdf and not_pdf_run >= stop_after_not_pdf:
+            report.stopped = (f"{not_pdf_run} answers in a row were not PDF files: the site may be answering with something else "
+                              "(maintenance, a block); stopped")
+        return True
+
     try:
+        if scope == "main":
+            plan = plan_main(legislature, first, last, policy)
+            report.counts["fresh"], report.curated = plan.fresh, plan.curated
+            announce(plan, policy)
+            requests = 0
+            for doc in plan.documents:
+                at = doc.code_raw
+                # Past the limit the run goes on without requests: what the archive holds is still read.
+                waiting = report.waiting
+                requests += obtain(doc, allow_request=not limit or requests < limit)
+                report.dossiers += report.waiting == waiting  # counted as it goes, so a run that is stopped says how far it came
+                if report.stopped:
+                    return report
+            if report.waiting:
+                report.stopped, report.limit_reached = (f"the limit of {limit} requests was reached; {report.waiting} document(s) still need a "
+                                                        "request; run again to go on"), True
+            return report
         numbers = sorted(int(n) for n in Dossier.objects.filter(jurisdiction="BE", chamber="K", legislature=legislature)
                          .values_list("number", flat=True) if n.isdigit() and first <= int(n) <= last)
         for number in numbers:
@@ -109,23 +237,8 @@ def import_texts(legislature: int, first: int = 1, last: int = 99999, *, limit: 
             report.dossiers += 1
             for doc in docs:
                 at = doc.code_raw
-                outcome, message, requested = read_document(doc, policy, refetch_unreadable)
-                report.counts[outcome] += 1
-                if outcome in PROBLEMS:
-                    report.problems.append((doc.code_raw, outcome, message))
-                log({"code": doc.code_raw, "outcome": outcome, "message": message, "requested": requested,
-                     "at": timezone.now().isoformat(timespec="seconds")})
-                if not requested:
-                    continue  # nothing was asked of the site, so nothing was learnt about its state
-                # Counted in a row of requests. A PDF that came back, readable or not, shows the site serves documents.
-                failure_run = failure_run + 1 if outcome == "failed" else 0
-                not_pdf_run = not_pdf_run + 1 if outcome == "not-pdf" else 0
-                if stop_after_failures and failure_run >= stop_after_failures:
-                    report.stopped = f"{failure_run} requests in a row failed: the site or the connection is in trouble, stopped to avoid hammering it"
-                    return report
-                if stop_after_not_pdf and not_pdf_run >= stop_after_not_pdf:
-                    report.stopped = (f"{not_pdf_run} answers in a row were not PDF files: the site may be answering with something else "
-                                      "(maintenance, a block); stopped")
+                obtain(doc)
+                if report.stopped:
                     return report
     except KeyboardInterrupt:
         report.stopped = f"interrupted by the user at {at}; run again to continue"
@@ -140,8 +253,8 @@ def read_document(doc: Document, policy: FetchPolicy, refetch_unreadable: bool =
     """Obtain, read and store the text of one document: (outcome, message, whether a request was made).
 
     The scheduled refresh (sources.refresh) uses the two keyword arguments. allow_request=False: where the site would
-    have to be asked, nothing is asked and the outcome is "no-budget" (not one of OUTCOMES: import_texts never sees
-    it). around_store(dossier, document, snapshot) gives a context manager entered inside the storing transaction,
+    have to be asked, nothing is asked, the document is left as it is and the outcome is "no-budget" (not one of
+    OUTCOMES; import_texts with the scope "main" counts such a document as waiting for a next run). around_store(dossier, document, snapshot) gives a context manager entered inside the storing transaction,
     around the write: what it records is committed or rolled back with the text."""
     code, url, requested = doc.code_raw, doc.pdf_url, False
     try:
