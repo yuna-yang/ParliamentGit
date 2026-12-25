@@ -446,7 +446,7 @@ database (SQLite, 1,961 dossiers of legislature 56, highest number 56K1980):
 the rule for final dossiers gives 347 final (240 `AANGENOMEN KAMER` with a Gazette date, 43 `VERWORPEN KAMER`, 38
 `ZONDER VOORWERP KAMER`, 11 and 8 adopted with `BEEINDIGD SENAAT` and `AANGENOMEN SENAAT`, 7 `INGETROKKEN KAMER`) and
 1,614 not final (1,284 `HANGEND KAMER`, 210 without a printed status, 102 adopted without a Gazette date, 15
-`KANDIDAAT AANGENOMEN KAMER`, 2 `BEEINDIGD KAMER`, 1 adopted and pending in the Senate). With the default of 600
+`KANDIDAAT AANGENOMEN KAMER`, 1 `BEEINDIGD KAMER` and 1 `BEEINDIGDKAMER` (printed without a space), 1 adopted and pending in the Senate). With the default of 600
 requests a night, 25 go to numbers that are not stored and 575 to stored pages, so every open dossier is compared
 again within 3 nights. A check that writes nothing, over all 1,961 stored pages (83 seconds): the stored copy read
 with the current parser gives the stored records for every one, the counts of documents and calendar lines add up
@@ -470,3 +470,32 @@ set on top of it, a test now lets a refresh count the two versions of a built do
 per language), and the pages above were opened again on the database copy after its migration. On real data that
 step has not run inside a refresh either, for the same reason: no run wrote a dossier. Plenary sittings held since
 the last run are not looked for.
+
+2026-12-25, work item 22, after an independent review of the branch (no request to the Chamber's site was made for
+this): 503 tests run on SQLite in memory (501 pass, 2 skipped), 64 of them in `tests/test_refresh.py`. What the
+review found and what changed: (1) a page that failed or could not be read kept its place at the head of the
+queue, so five or ten such pages would have ended every nightly run before any other open dossier was compared;
+the time of a failed attempt is now stored (`Dossier.page_failed_at`, migration `sources.0006`) and such a page goes
+to the back like one that was compared. (2) The count of changed paragraphs is made right after each dossier is
+written instead of at the end of the run, and a run first makes the counts that a run that did not complete left
+(`RefreshRun.completed`, same migration). (3) An error nobody foresaw while one dossier or one document is handled
+stops that dossier or document, with a review item, instead of the run. (4) The check-in address is also refused
+when it names a source host with a closing dot or a name under it. (5) `/changes/latest/` says when the last run did
+not finish, is paged by fifty, and both pages answer HEAD requests; only what the source printed is marked as Dutch
+in the tables. (6) Items the refresh opens for a failed step are left out of a dossier's public JSON and of releases.
+(7) The command prints the number of runs for a full round only for a run that used its whole limit.
+Checked on real pages without the site, on a scratch copy of the database copy (1,961 dossiers, 1,614 not final):
+four runs of `refresh 56` with the default limits against a stand-in that served each stored page as stored, except
+that the ten dossiers first in the queue (56K13 to 15 and 19 to 25) answered with a page the parser refuses on every
+night and one page (56K1653, which has two versions) printed `AANGENOMEN KAMER` in place of `HANGEND KAMER`. Night 1:
+35 requests, stopped on "10 pages in a row could not be read". Nights 2 and 3: 600 requests each, 575 stored pages
+each, none of the ten. Night 4: 489 requests, the remaining 454 pages and then the ten again, stopped on the same
+message. All 1,604 other open dossiers were compared in those four nights. (The review had run the same kind of
+check before the change, with ten other dossiers: those ten were then the only stored pages asked for, on each of
+three nights.) The changed page gave one "status changed" event with both
+values and the two count rows of its dossier were made in the same run; snapshots went from 3,220 to 3,231 (ten
+copies of the refused page, one changed page) and import runs from 2,412 to 2,413, all in the scratch copy, whose new
+files went to a scratch folder and not to the archive. The change in that page was made for the test, so a change
+made by the Chamber has still not been seen. On the database copy itself only `migrate` was run (`sources.0006`):
+its one run record is marked as completed, and it still holds 3,220 snapshots, 2,412 import runs, no change event
+and no review item.

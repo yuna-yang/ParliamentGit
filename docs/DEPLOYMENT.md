@@ -269,13 +269,16 @@ on where it stopped. In this order:
 2. Numbers that are not stored: those at most 200 below the highest stored number (`--gap-window`; a number can be
    given before its page is online), then upward until 20 numbers in a row do not exist (`--stop-after-missing`).
    On 25 December 2026 this cost 25 requests for legislature 56.
-3. Stored dossiers that are not final, the one compared with the site longest ago first. Final means: the page
+3. Stored dossiers that are not final, the one asked for longest ago first. A page whose request failed, or that
+   could not be read, was asked for too: it goes to the back of the queue like a page that was compared, so pages
+   that fail every night cannot keep the others waiting. Final means: the page
    prints `VERWORPEN KAMER`, `INGETROKKEN KAMER` or `ZONDER VOORWERP KAMER` alone, or `AANGENOMEN KAMER` (alone, or
    with `AANGENOMEN SENAAT` or `BEEINDIGD SENAAT`) together with a date of publication in the Official Gazette.
    Everything else is asked for again, also a page without a status, an adopted resolution (it is never published
    in the Gazette) and a status that is not in this list. On 25 December 2026, 347 of the 1,961 dossiers of
    legislature 56 were final and 1,614 were not; at 575 pages a night every one of those is compared again within
-   3 nights. The command prints this figure for the run it made.
+   3 nights. The command prints this figure for a run that used its whole limit of requests; a run that was
+   stopped earlier because the site was in trouble says instead that it did not go through the open dossiers.
 
 A page that is the same as the stored copy adds nothing: no copy, no import run, only the time of the comparison,
 which the dossier's overview shows ("found unchanged on"). A page that changed is stored and written exactly as a
@@ -285,9 +288,13 @@ after is recorded as a change with both values, and is shown on `/changes/`, `/c
 overview. A dossier that has a case file is never asked for and never written. Reading stored pages again
 (`reparse_pages`) and finding versions again (`find_versions`) record no change: nothing changed at the Chamber.
 
-The count of changed paragraphs per dossier (`build_change_summary`, work item 19) is brought up to date for the
-dossiers a run wrote, without a request. The refresh looks for that code instead of requiring it: a checkout
-without it records "not installed" in the run and is otherwise the same.
+The count of changed paragraphs per dossier (`build_change_summary`, work item 19) is brought up to date for each
+dossier right after the run wrote its page and texts, without a request, so a run that is stopped later leaves the
+dossiers it wrote counted. What can still be missing is the count of the one dossier a run was writing when it was
+interrupted or killed: the next run makes it before it asks for anything (it counts the dossiers written by runs
+that did not complete since the last one that did, and a dossier whose count failed and whose review item is still
+open). The refresh looks for that code instead of requiring it: a checkout without it records "not installed" in
+the run and is otherwise the same.
 
 ### Installing the timer
 
@@ -318,21 +325,38 @@ kept, and the run goes on with the next one. Where to look:
 
 - The review desk, "Refresh runs" (`/review/sources/refreshrun/`): one row per run with its start and end, the
   requests made, the counts per step, why it stopped early, and under "problems" one entry per failed step with the
-  dossier or document and the reason. A row without an end is running, or was killed.
+  dossier or document and the reason. A row without an end is running, or was killed. "Completed" is yes for a
+  run that went through its steps to their end, also when the limit of requests or trouble at the site stopped the
+  fetching; it is no for a run that was interrupted, ended on an error or was closed by an operator.
+  `/changes/latest/` tells readers that such a run did not finish.
 - The review desk, "Review items": one open item per failed step, closed by a later run in which the step succeeds.
   `refresh-page`: the parser refuses the page (a parser gap; the saved copy is the evidence to extend the parser
-  with), or the records written did not match what was parsed and the write was undone. `refresh-fetch`: the
-  request failed; the dossier is first in line the next night. `refresh-text`: a PDF could not be read (a scan, or
-  the site answered with something else) or could not be obtained; one that was obtained is not asked for again,
-  `import_texts 56 --refetch-unreadable` does that. `refresh-summary`: the count of changed paragraphs failed for
-  that dossier. An item for a number that is not stored yet has no dossier; its key is the dossier code.
+  with), the records written did not match what was parsed and the write was undone, or the code that handles the
+  dossier raised an error nobody foresaw (the message names it: a fault to repair in the code). `refresh-fetch`:
+  the request failed. In both cases the dossier is asked for again when its turn comes, after the open dossiers
+  that were asked for longer ago: within the number of nights the command prints, not the next night.
+  `refresh-text`: a PDF could not be read (a scan, or the site answered with something else) or could not be
+  obtained; one that was obtained is not asked for again, `import_texts 56 --refetch-unreadable` does that.
+  `refresh-summary`: the count of changed paragraphs failed for that dossier; every later run tries it again,
+  until it succeeds or the item is resolved or dismissed on the desk.
+  An item for a number that is not stored yet has no dossier; its key is the dossier code. These items report a
+  failed step, not a point an editor must read: they are listed on the review desk only, and are left out of the
+  dossier's public data (`/api/v1/dossiers/<code>/`), of the check before a release and of the release itself.
 - The journal (`journalctl -u parliamentgit-refresh.service`): the summary the command prints and one line for each
   failed step.
 - The `bulk` volume, `56K-refresh-<time>.jsonl`: one line for every number, page and document the run handled.
 
 Five failed requests in a row, or ten pages in a row that are not readable dossier pages, stop the fetching for
 that run (`--stop-after-failures`, `--stop-after-unreadable`): the site is down, blocks the requests, or changed its
-layout. Look at one of the saved copies before the next night.
+layout. Look at one of the saved copies before the next night. The pages that failed go to the back of the queue,
+so the next night starts with other dossiers. Stored pages that fail every night (a dossier that was withdrawn from
+the site, a layout the parser refuses) stay together in the queue: when their turn comes again, five or ten of them
+end that one run early, and the night after goes on with the dossiers behind them. Until the cause is repaired
+this costs part of one night in each round and an error on that night, never the round itself.
+
+A run that was interrupted (Ctrl-C, `docker stop`, the unit's timeout) or that ended on an error needs no repair by
+hand: what it wrote stays, the pages it did not reach are asked for by the next runs, and the next run first makes
+the counts of changed paragraphs it left. `build_change_summary 56` does the same at once, without a request.
 
 ### Clearing a lock that a killed run left
 
@@ -360,7 +384,8 @@ command then requests `<address>/start` when it begins, and `<address>` after a 
 hours of grace. No such service has been chosen and no check-in has been sent to a real one yet.
 
 - The address must be `https://`, on the default port, without a user name, password or query, and its host must
-  not be one the sources are fetched from; any other value stops startup and names the setting.
+  not be one the sources are fetched from, nor a name under one (`www.dekamer.be.` with a closing dot and
+  `data.dekamer.be` are refused like `www.dekamer.be`); any other value stops startup and names the setting.
 - The request carries nothing about the run, the site or the operator: a GET with a fixed client name, no body. The
   service learns the server's network address and the times, and whatever is in the address it issued.
 - It goes through a client of its own (`sources/checkin.py`), not through the fetcher of the sources: ten seconds

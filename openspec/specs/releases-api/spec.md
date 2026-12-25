@@ -17,11 +17,15 @@ The system SHALL publish a release as a numbered, complete copy of what it state
 - **THEN** the operation is refused
 
 ### Requirement: Publication conditions
-Publishing SHALL be refused when the case check fails, when the note is empty, when nothing changed since the dossier's previous release, or when review items are open, unless the editor explicitly allows publishing them as open, in which case the release SHALL list them.
+Publishing SHALL be refused when the case check fails, when the note is empty, when nothing changed since the dossier's previous release, or when review items are open, unless the editor explicitly allows publishing them as open, in which case the release SHALL list them. Items opened by the scheduled refresh for a failed step are not counted here and are never listed in a release or in the working data of a dossier.
 
 #### Scenario: Open review items
 - **WHEN** an editor publishes a case with an open review item without the explicit option
 - **THEN** nothing is published and the message says how many items are open
+
+#### Scenario: Item left by the scheduled refresh
+- **WHEN** a dossier that now has a case file still has an open item from a failed request of the scheduled refresh
+- **THEN** it is published without the explicit option, and the release counts and lists no point under review
 
 #### Scenario: Nothing changed
 - **WHEN** the export is identical to the previous release of the dossier

@@ -69,7 +69,7 @@ class ImportRunAdmin(ReadOnlyAdmin):
 class RefreshRunAdmin(ReadOnlyAdmin):
     """Every run of the scheduled refresh. A row without an end is running, or was killed (see docs/DEPLOYMENT.md)."""
 
-    list_display = ("started_at", "ended_at", "legislature", "requests", "outcome", "stopped")
+    list_display = ("started_at", "ended_at", "legislature", "requests", "completed", "outcome", "stopped")
     list_filter = ("legislature",)
 
     @admin.display(description="Outcome")

@@ -132,7 +132,7 @@ def export_dossier(dossier: Dossier) -> dict:
         "text_stages": stages,
         "sittings": sittings,
         "decisions": [decision_entry(d) for d in decisions],
-        "open_review_items": [{"kind": r.kind, "message": r.message} for r in dossier.review_items.filter(status="open").order_by("kind", "key")],
+        "open_review_items": [{"kind": r.kind, "message": r.message} for r in dossier.review_items.editorial().filter(status="open").order_by("kind", "key")],
     }
 
 

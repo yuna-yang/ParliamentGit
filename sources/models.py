@@ -88,6 +88,9 @@ class Dossier(models.Model):
     last_run = models.ForeignKey(ImportRun, null=True, blank=True, on_delete=models.PROTECT, related_name="+")
     page_checked_at = models.DateTimeField(null=True, blank=True, help_text=(
         "When the scheduled refresh last compared the dossier page with the official site, changed or not"))
+    page_failed_at = models.DateTimeField(null=True, blank=True, help_text=(
+        "When the scheduled refresh last asked for the dossier page and could not compare it: the request failed or the "
+        "page could not be read. With the time above it gives the dossier's place in the queue of the next runs"))
 
     class Meta:
         constraints = [
@@ -177,12 +180,21 @@ class StageEvent(models.Model):
         constraints = [models.UniqueConstraint(fields=["dossier", "position"], name="uniq_stage_event_position")]
 
 
+class ReviewItemQuerySet(models.QuerySet):
+    def editorial(self):
+        """The points an editor must read. Not the items the scheduled refresh opens for a step that failed: those
+        say that a request or a reading went wrong, are an operator's to follow up, and are never published with a
+        dossier or a release."""
+        return self.exclude(kind__startswith="refresh-")
+
+
 class ReviewItem(models.Model):
     """Something the software could not settle and an editor must look at. Never deleted by an import.
 
     Items of a kind that starts with "refresh-" are opened by the scheduled refresh for a step that failed (see
     sources.refresh). They have no import run, and no dossier when they concern a number that is not stored yet:
-    the key is then the dossier code."""
+    the key is then the dossier code. They are listed on the review desk and left out of everything public
+    (`editorial()`)."""
 
     STATUS = [("open", "open"), ("resolved", "resolved by an editor"), ("dismissed", "dismissed by an editor"),
               ("gone", "no longer raised by the import")]
@@ -197,6 +209,8 @@ class ReviewItem(models.Model):
     first_seen = models.DateTimeField()
     last_seen = models.DateTimeField()
     last_run = models.ForeignKey(ImportRun, null=True, blank=True, on_delete=models.PROTECT, related_name="+")
+
+    objects = ReviewItemQuerySet.as_manager()
 
     class Meta:
         ordering = ["dossier_id", "status", "kind", "key"]
@@ -224,6 +238,9 @@ class RefreshRun(models.Model):
     problems = models.JSONField(default=list, help_text="[{code, step, outcome, message}] for every step that failed")
     stopped = models.TextField(blank=True, default="", help_text="Why the run ended before going through everything; empty when it did")
     error = models.TextField(blank=True, default="", help_text="Empty when nothing failed")
+    completed = models.BooleanField(default=False, help_text=(
+        "Yes when the run went through its steps to their end, also when it stopped at its limit of requests or because "
+        "the site was in trouble. No while it runs, and for a run that was interrupted, ended on an error or was closed by an operator"))
 
     class Meta:
         ordering = ["-started_at", "-id"]

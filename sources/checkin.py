@@ -20,7 +20,8 @@ SUFFIXES = ("/start", "", "/fail")  # the convention of such services: started, 
 
 def checked_url(value: str, source_hosts) -> str:
     """The check-in address without a trailing slash, or "" when none is configured. Raises ValueError saying why an
-    address is refused: not https, not the default port, credentials or a query in it, or a host sources are fetched from."""
+    address is refused: not https, not the default port, credentials or a query in it, or a host sources are fetched
+    from (or any name under it, with or without the closing dot of a full DNS name)."""
     value = (value or "").strip()
     if not value:
         return ""
@@ -33,7 +34,7 @@ def checked_url(value: str, source_hosts) -> str:
         raise ValueError(f"it is not a valid address ({exc})") from exc
     if parts.scheme != "https":
         raise ValueError("only an https:// address is accepted")
-    host = (parts.hostname or "").lower()
+    host = (parts.hostname or "").lower().rstrip(".")  # "www.dekamer.be." is the same host, written in full
     if not host:
         raise ValueError("it names no host")
     if parts.username is not None or parts.password is not None:
@@ -42,9 +43,9 @@ def checked_url(value: str, source_hosts) -> str:
         raise ValueError("only the default https port is accepted")
     if parts.query or parts.fragment:
         raise ValueError("it must not hold a query or a fragment: /start and /fail are added to the path")
-    bare = host.removeprefix("www.")
-    if any(bare == h.lower().removeprefix("www.") for h in source_hosts):
-        raise ValueError(f"{host} is a host that sources are fetched from; the check-in must go to the monitoring service")
+    refused = {h.lower().rstrip(".").removeprefix("www.") for h in source_hosts}
+    if any(host == name or host.endswith("." + name) for name in refused):
+        raise ValueError(f"{host} is a host that sources are fetched from, or a part of its site; the check-in must go to the monitoring service")
     return value.rstrip("/")
 
 

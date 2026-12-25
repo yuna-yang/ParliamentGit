@@ -28,7 +28,7 @@ def raise_item(ctx, kind: str, key: str, message: str, *, on_dossier=None, **det
 def close_stale(ctx) -> None:
     """Open items the import no longer raises are marked 'gone' (kept for the record, not deleted). Items opened by
     the scheduled refresh are not the import's: the refresh closes them itself when the failed step succeeds."""
-    for item in ReviewItem.objects.filter(dossier=ctx.dossier, status="open").exclude(kind__startswith="refresh-"):
+    for item in ReviewItem.objects.editorial().filter(dossier=ctx.dossier, status="open"):
         if (item.kind, item.key) not in ctx.raised:
             item.status = "gone"
             item.save(update_fields=["status"])

@@ -1,6 +1,7 @@
 """The scheduled refresh: what it asks the site for, what it records, how it fails, the lock, the check-in, the pages."""
 import json
 import os
+import re
 import signal
 from datetime import date, timedelta
 from io import StringIO
@@ -10,7 +11,7 @@ from unittest import mock
 from django.contrib.auth import get_user_model
 from django.core.exceptions import ImproperlyConfigured
 from django.core.management import CommandError, call_command
-from django.db import IntegrityError, transaction
+from django.db import IntegrityError, OperationalError, transaction
 from django.test import SimpleTestCase, override_settings
 from django.utils import timezone
 
@@ -185,6 +186,7 @@ class RefreshTests(RefreshBase):
         self.assertEqual(site.requested, ["56K0004", "56K0001", "56K0002", "56K0003"])
         untouched = Dossier.objects.get(number="2")
         self.assertEqual((untouched.status_labels, untouched.page_checked_at), (["HANGEND KAMER"], None))
+        self.assertGreaterEqual(untouched.page_failed_at, run.started_at)
         self.assertTrue(SourceSnapshot.objects.filter(url__endswith="56K0002.html").exclude(pk=untouched.latest_snapshot_id).exists(), "the refused page is kept")
         self.assertEqual((ImportRun.objects.count(), ChangeEvent.objects.count()), (runs + 2, 2))
         item = ReviewItem.objects.get()
@@ -219,8 +221,90 @@ class RefreshTests(RefreshBase):
         self.assertEqual(sorted(ReviewItem.objects.values_list("kind", "key")), [("refresh-fetch", "56K1"), ("refresh-fetch", "56K2")])
         again = Site(pages)
         self.refresh(again, stop_after_missing=1)
-        self.assertEqual(again.requested[1:3], ["56K0001", "56K0002"])  # not marked as compared, so first again
+        # the two that failed were asked for, so they come after the three that were not reached
+        self.assertEqual(again.requested, ["56K0006", "56K0003", "56K0004", "56K0005", "56K0001", "56K0002"])
         self.assertEqual(set(ReviewItem.objects.values_list("status", flat=True)), {"gone"})
+
+    def three_nights_with_two_bad_pages(self, limit: str, message: str, **trouble) -> None:
+        """Eight open dossiers of which the pages of 1 and 2 never answer properly again, and a limit of two in a row."""
+        pages = {n: page(n) for n in range(1, 9)}
+        self.store(pages)
+        served, broken = pages | trouble.get("pages", {}), trouble.get("broken", ())
+        first = Site(served, broken=broken)
+        run = self.refresh(first, stop_after_missing=1, **{limit: 2})
+        self.assertEqual(first.requested, ["56K0009", "56K0001", "56K0002"])
+        self.assertIn(message, run.stopped)
+        failed = Dossier.objects.get(number="1")
+        self.assertEqual((failed.page_checked_at, failed.page_failed_at >= run.started_at), (None, True))
+        served = served | {8: page(8, status="AANGENOMEN KAMER")}  # a change waits behind the two bad pages
+        for night in (2, 3):
+            site = Site(served, broken=broken)
+            self.refresh(site, stop_after_missing=1, **{limit: 2})
+            with self.subTest(night=night):  # every other open dossier is compared before the two are tried again
+                self.assertEqual(site.requested, ["56K0009"] + [f"56K{n:04d}" for n in (3, 4, 5, 6, 7, 8, 1, 2)])
+        self.assertEqual((Dossier.objects.get(number="8").status_labels, self.kinds()), (["AANGENOMEN KAMER"], ["status-changed"]))
+
+    def test_requests_that_fail_every_night_do_not_keep_the_other_dossiers_waiting(self):
+        self.three_nights_with_two_bad_pages("stop_after_failures", "2 requests in a row failed", broken={"56K0001", "56K0002"})
+
+    def test_pages_the_parser_refuses_every_night_do_not_keep_the_other_dossiers_waiting(self):
+        self.three_nights_with_two_bad_pages("stop_after_unreadable", "2 pages in a row could not be read", pages={1: GARBLED, 2: GARBLED})
+
+    def test_an_unexpected_error_on_one_dossier_stops_that_dossier_only(self):
+        self.store({1: page(1), 2: page(2)})
+        from legislation import stagefinder
+
+        real = stagefinder.rebuild_detected
+
+        def finder(dossier):
+            if dossier.number == "1":
+                raise RuntimeError("finder bug")
+            return real(dossier)
+
+        with mock.patch("legislation.stagefinder.rebuild_detected", finder):
+            run = self.refresh(Site({1: page(1, status="AANGENOMEN KAMER"), 2: page(2, status="VERWORPEN KAMER")}))
+        self.assertEqual([d.status_labels for d in Dossier.objects.order_by("number")], [["HANGEND KAMER"], ["VERWORPEN KAMER"]])
+        item = ReviewItem.objects.get()
+        self.assertEqual((item.kind, item.key, item.status), ("refresh-page", "56K1", "open"))
+        self.assertIn("RuntimeError: finder bug", item.message)
+        self.assertEqual((run.counts["pages"]["unreadable"], run.counts["pages"]["changed"], ChangeEvent.objects.count()), (1, 1, 1))
+        self.assertIn("1 step(s) failed", run.error)
+        self.assertTrue(run.completed)
+
+    def test_an_unexpected_error_on_one_text_stops_that_document_only(self):
+        self.store({7: law(page(7)), 8: page(8)})
+        from legislation import bulktexts
+
+        real = bulktexts.read_document
+
+        def reader(doc, *args, **kw):
+            if doc.code_raw == "56K0007002":
+                raise RuntimeError("extractor bug")
+            return real(doc, *args, **kw)
+
+        site = Site({7: law(page(7, kinds=ADOPTED)), 8: page(8, status="AANGENOMEN KAMER")}, bodies={"56K0007001": bill_pdf()})
+        with mock.patch("legislation.bulktexts.read_document", reader):
+            run = self.refresh(site, stop_after_missing=1)
+        item = ReviewItem.objects.get()
+        self.assertEqual((item.kind, item.key, item.dossier.code), ("refresh-text", "56K0007002", "56K7"))
+        self.assertIn("RuntimeError: extractor bug", item.message)
+        self.assertEqual(Dossier.objects.get(number="8").status_labels, ["AANGENOMEN KAMER"])  # the run went on
+        self.assertEqual((site.requested, run.requests), (["56K0009", "56K0007", "56K0007001", "56K0008"], 5))  # the request that may have been made is counted
+        self.assertIn("1 step(s) failed", run.error)
+
+    def test_a_lost_database_connection_still_ends_the_run(self):
+        self.store({7: law(page(7)), 8: page(8)})
+        from legislation import bulktexts
+
+        for lost in (bulktexts._DatabaseLost("OperationalError: server closed the connection"), OperationalError("server closed the connection")):
+            site = Site({7: law(page(7, kinds=ADOPTED, title=f"Titel {type(lost).__name__}")), 8: page(8, status="AANGENOMEN KAMER")})
+            with self.subTest(lost=type(lost).__name__), mock.patch("legislation.bulktexts.read_document", side_effect=lost), self.assertRaises(type(lost)):
+                self.refresh(site, stop_after_missing=1)
+            run = RefreshRun.objects.first()
+            # nothing is asked for after the document: the run did not go on to dossier 8, and reported no failed step
+            self.assertEqual((site.requested[-1:], run.completed, ReviewItem.objects.count()), (["56K0007"] if site.requested else [], False, 0))
+            self.assertEqual(Dossier.objects.get(number="8").status_labels, ["HANGEND KAMER"])
+            self.assertIn("the run ended on an error", run.error)
 
     def test_stored_dossier_whose_page_is_gone_is_a_failure_not_a_missing_number(self):
         self.store({1: page(1)})
@@ -363,6 +447,63 @@ class RefreshTests(RefreshBase):
         self.assertIn("cannot count", item.message)
         self.assertEqual((Dossier.objects.get(number="1").status_labels, ChangeEvent.objects.count(), run.counts["summary"]), (["AANGENOMEN KAMER"], 1, {"dossiers": 0}))
         self.assertIn("1 step(s) failed", run.error)
+        # the next run tries the count again, although the page is unchanged, and closes the item when it succeeds
+        seen = []
+        with mock.patch("sources.refresh.change_summariser", return_value=lambda dossier: seen.append(dossier.code) or []):
+            again = self.refresh(Site({1: page(1, status="AANGENOMEN KAMER"), 2: page(2)}))
+        self.assertEqual((seen, again.counts["summary"], again.error, ReviewItem.objects.get().status), (["56K1"], {"dossiers": 1}, "", "gone"))
+
+    def test_a_count_that_is_owed_is_not_made_for_a_dossier_that_got_a_case_file(self):
+        self.store({1: page(1), 2: page(2)})
+
+        def killed(dossier):
+            raise KeyboardInterrupt
+
+        with mock.patch("sources.refresh.change_summariser", return_value=killed), self.assertRaises(KeyboardInterrupt):
+            self.refresh(Site({1: page(1, status="AANGENOMEN KAMER"), 2: page(2)}))
+        ImportRun.objects.create(case_code="56K1", started_at=timezone.now(), origin="offline", parser_versions={"dossier-fiche": "x", "plenary-report": "y"})
+        seen = []
+        with mock.patch("sources.refresh.change_summariser", return_value=lambda dossier: seen.append(dossier.code) or []):
+            run = self.refresh(Site({1: page(1, status="AANGENOMEN KAMER"), 2: page(2)}))
+        self.assertEqual((seen, run.counts["summary"], run.error), ([], {"dossiers": 0}, ""))
+
+    def two_versions(self) -> dict:
+        """Dossier 7 with a bill and an adopted text, both read, and its changed paragraphs counted; dossier 8 beside it."""
+        from reader.changes import summarise
+
+        pages = {7: law(page(7, kinds=ADOPTED)), 8: page(8)}
+        self.store(pages)
+        self.texts(Site(pages, bodies={"56K0007001": bill_pdf(), "56K0007002": adopted_pdf()}))
+        with transaction.atomic():
+            summarise(Dossier.objects.get(number="7"))
+        self.assertEqual(ChangeSummary.objects.filter(dossier__number="7").counted().count(), 2)
+        return pages
+
+    def test_an_interrupted_run_leaves_the_dossiers_it_wrote_counted(self):
+        pages = self.two_versions()
+        site = Site(pages | {7: law(page(7, kinds=ADOPTED, status="AANGENOMEN KAMER"))}, interrupt={"56K0008"})
+        with self.assertRaises(KeyboardInterrupt):
+            self.refresh(site, stop_after_missing=1)
+        run = RefreshRun.objects.get()
+        self.assertEqual((self.kinds(), run.completed, run.counts["summary"]), (["status-changed"], False, {"dossiers": 1}))
+        self.assertEqual(ChangeSummary.objects.filter(dossier__number="7").counted().count(), 2)
+
+    def test_the_next_run_counts_what_a_run_that_did_not_finish_left_uncounted(self):
+        pages = self.two_versions()
+        changed = pages | {7: law(page(7, kinds=ADOPTED, status="AANGENOMEN KAMER"))}
+
+        def killed(dossier):
+            raise KeyboardInterrupt
+
+        with mock.patch("sources.refresh.change_summariser", return_value=killed), self.assertRaises(KeyboardInterrupt):
+            self.refresh(Site(changed), stop_after_missing=1)
+        self.assertEqual((self.kinds(), ChangeSummary.objects.filter(dossier__number="7").count()), (["status-changed"], 0))
+        run = self.refresh(Site(changed), stop_after_missing=1)
+        self.assertEqual((run.counts["summary"], run.counts["events"], run.error), ({"dossiers": 1}, {}, ""))
+        self.assertEqual(ChangeSummary.objects.filter(dossier__number="7").counted().count(), 2)
+        with mock.patch("sources.refresh.change_summariser", side_effect=AssertionError("nothing is left to count")):
+            later = self.refresh(Site(changed), stop_after_missing=1)
+        self.assertEqual(later.counts["summary"], {})
 
     def test_bulk_import_counts_a_comparison_by_the_refresh_as_a_reading(self):
         pages = {1: page(1)}
@@ -469,6 +610,15 @@ class CommandTests(RefreshBase):
         self.assertIn("56K1: unreadable", self.err)
         self.assertEqual(Dossier.objects.get(number="2").status_labels, ["AANGENOMEN KAMER"])  # the run went on
 
+    def test_command_promises_no_revisit_when_the_run_stopped_on_trouble(self):
+        self.store({n: page(n) for n in range(1, 6)})
+        with self.assertRaisesMessage(CommandError, "2 requests in a row failed"):
+            self.command(Site({}, broken={"56K0001", "56K0002"}), "--stop-after-failures", "2")
+        self.assertIn("requests made: 3 of at most", self.out)
+        self.assertNotIn("revisited within", self.out)
+        self.assertNotIn("was gone through", self.out)
+        self.assertIn("this run stopped before it had gone through the open dossiers", self.out)
+
     @override_settings(REFRESH_CHECKIN_URL="https://checks.example.org/ping/abc")
     def test_a_run_that_is_told_to_stop_closes_its_row_and_checks_in_as_failed(self):
         self.store({1: page(1), 2: page(2)})
@@ -540,9 +690,11 @@ class CheckinTests(SimpleTestCase):
     def test_address_must_be_https_and_not_a_source_host(self):
         self.assertEqual(checkin.checked_url("", self.HOSTS), "")
         self.assertEqual(checkin.checked_url(" https://checks.example.org/ping/abc/ ", self.HOSTS), "https://checks.example.org/ping/abc")
+        self.assertEqual(checkin.checked_url("https://notdekamer.be/x", self.HOSTS), "https://notdekamer.be/x")  # another name, not a part of it
         for bad in ("http://checks.example.org/ping/abc", "https://www.dekamer.be/x", "https://DEKAMER.be/x", "https://lachambre.be/x", "ftp://example.org/x",
                     "https://user:secret@example.org/x", "https://example.org:8443/x", "https:///x", "checks.example.org/ping", "https://example.org/x?run=1",
-                    "https://example.org/x#frag", "https://exa mple.org/x"):
+                    "https://example.org/x#frag", "https://exa mple.org/x", "https://www.dekamer.be./x", "https://dekamer.be./x",
+                    "https://DeKamer.BE../x", "https://data.dekamer.be/x", "https://www.lachambre.be.:443/x"):
             with self.subTest(bad=bad), self.assertRaises(ValueError):
                 checkin.checked_url(bad, self.HOSTS)
 
@@ -639,6 +791,79 @@ class PagesTests(RefreshBase):
         self.assertContains(response, "compared 2 dossier pages")
         self.refresh(Site({1: GARBLED, 7: law(page(7, kinds=ADOPTED))}))
         self.assertContains(self.client.get("/changes/latest/"), "met problems")
+
+    def test_a_run_that_did_not_finish_is_not_shown_as_a_run_that_found_nothing(self):
+        self.store({1: page(1), 2: page(2)})
+        with self.assertRaises(KeyboardInterrupt):
+            self.refresh(Site({1: page(1), 2: page(2)}, interrupt={"56K0001"}))
+        run = RefreshRun.objects.get()
+        self.assertEqual((run.problems, run.completed, "interrupted" in run.error), ([], False, True))
+        response = self.client.get("/changes/latest/")
+        self.assertContains(response, "This run did not finish")
+        self.assertNotContains(response, "found no change")
+        self.assertContains(response, "recorded no change before it ended")
+        self.assertNotContains(response, "interrupted before it finished")  # the messages are the review desk's
+        self.store({3: page(3)})
+        done = self.refresh(Site({1: page(1), 2: page(2), 3: page(3)}))
+        self.assertTrue(done.completed)
+        self.assertNotContains(self.client.get("/changes/latest/"), "did not finish")
+
+    def test_a_run_closed_by_an_operator_is_shown_as_not_finished(self):
+        self.store({1: page(1)})
+        RefreshRun.objects.create(legislature=56, started_at=timezone.now() - timedelta(hours=3), alive_at=timezone.now() - timedelta(hours=2), max_requests=5)
+        call_command("refresh", "56", "--clear-stale-lock", stdout=StringIO())
+        self.assertContains(self.client.get("/changes/latest/"), "This run did not finish")
+
+    def test_changed_since_the_last_run_is_paged(self):
+        run = self.changed()
+        event = ChangeEvent.objects.filter(kind="status-changed").get()
+        ChangeEvent.objects.bulk_create(ChangeEvent(dossier=event.dossier, kind="other", subject=f"title {i:02d}", before={"title": f"oud {i:02d}"},
+                                                    after={"title": f"nieuw {i:02d}"}, snapshot=event.snapshot, run=run,
+                                                    detected_at=run.started_at - timedelta(minutes=60 - i)) for i in range(54))
+        first = self.client.get("/changes/latest/")
+        self.assertContains(first, "60 changes in 2 dossiers")
+        self.assertContains(first, "Page 1 of 2")
+        self.assertContains(first, 'href="?page=2"')
+        self.assertNotContains(first, "nieuw 05")
+        self.assertEqual(first.content.count(b"<tr>"), 51)  # the heading and fifty changes
+        second = self.client.get("/changes/latest/?page=2")
+        self.assertContains(second, "nieuw 05")
+        self.assertContains(second, "60 changes in 2 dossiers")
+        self.assertEqual(second.content.count(b"<tr>"), 11)
+        self.assertEqual(self.client.get("/changes/latest/?page=3").status_code, 404)
+        self.assertEqual(self.client.get("/changes/latest/?page=0").status_code, 400)
+        self.assertEqual(self.client.get("/changes/latest/?kind=other").status_code, 400)
+
+    def test_the_pages_answer_a_head_request(self):
+        self.changed()
+        for url in ("/changes/", "/changes/latest/", "/d/56K1/"):
+            with self.subTest(url=url):
+                self.assertEqual(self.client.head(url).status_code, 200)
+        self.assertEqual(self.client.post("/changes/").status_code, 405)
+
+    def test_only_what_the_source_printed_is_marked_as_dutch(self):
+        self.store({1: page(1), 7: law(page(7))})
+        self.refresh(Site({1: page(1, status="AANGENOMEN KAMER", title="Een andere titel"), 4: page(4), 7: law(page(7, kinds=ADOPTED))},
+                          bodies={"56K0007001": bill_pdf(), "56K0007002": adopted_pdf()}), stop_after_missing=3, gap_window=5)
+        html = self.client.get("/changes/").content.decode()
+        self.assertNotIn('<td lang="nl">', html)
+        for dutch in ("HANGEND KAMER", "AANGENOMEN KAMER", "Wetsvoorstel nummer 4", "AANGENOMEN TEKST", "Een andere titel"):
+            with self.subTest(dutch=dutch):
+                self.assertIn(f'<span lang="nl">{dutch}</span>', html)
+        marked = " ".join(re.findall(r'<span lang="nl">(.*?)</span>', html, re.S))
+        for english in ("document(s) listed", "status printed", "filed ", "page(s) read", "digest of the copy", "Text adopted in committee"):
+            with self.subTest(english=english):
+                self.assertIn(english, html)
+                self.assertNotIn(english, marked)
+
+    def test_a_failed_step_of_the_refresh_is_not_published_with_the_dossier(self):
+        self.store({1: page(1)})
+        run = self.refresh(Site({1: page(1)}, broken={"56K0001"}))
+        dossier = Dossier.objects.get()
+        self.assertEqual((ReviewItem.objects.get().kind, dossier.review_items.filter(status="open").count()), ("refresh-fetch", 1))
+        self.assertEqual(len(run.problems), 1)
+        self.assertEqual(self.client.get("/api/v1/dossiers/56K1/").json()["open_review_items"], [])
+        self.assertEqual(dossier.review_items.editorial().count(), 0)
 
     def test_overview_lists_the_recent_changes_of_the_dossier(self):
         self.changed()

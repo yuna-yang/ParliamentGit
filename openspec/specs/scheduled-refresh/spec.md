@@ -36,11 +36,21 @@ A stored dossier SHALL be final, and SHALL NOT be requested by the refresh, only
 - **THEN** the refresh requests its page
 
 ### Requirement: Open dossiers are revisited oldest first
-Among the dossiers that are not final, the refresh SHALL request first the one whose page was compared with the site longest ago, a dossier never compared by a refresh coming before all others. It SHALL record for each dossier when its page was last compared, and SHALL print in how many runs of the same size every open dossier is revisited.
+Among the dossiers that are not final, the refresh SHALL request first the one whose page was asked for longest ago, a dossier never asked for by a refresh coming before all others. It SHALL record for each dossier when its page was last compared and, apart from that, when asking for it last failed or gave a page that could not be read; the later of the two SHALL give the dossier's place in the order, so that a page that keeps failing waits its turn like any other and cannot keep the other open dossiers from being compared.
+
+A run that used its whole limit of requests SHALL print in how many runs of the same size every open dossier is revisited. A run that stopped earlier because the site was in trouble SHALL instead say that it did not go through the open dossiers, and SHALL NOT print that figure.
 
 #### Scenario: Two runs with a small budget
 - **WHEN** four open dossiers are stored and two runs are made that may each request two pages
 - **THEN** the second run requests the two dossiers the first did not
+
+#### Scenario: Pages that fail every night
+- **WHEN** eight open dossiers are stored, the pages of two of them fail at every request, and the limit of failed requests in a row is two
+- **THEN** the first run stops at those two, and each later run compares the six others before it asks for the two again
+
+#### Scenario: Run stopped on trouble
+- **WHEN** a run is stopped because requests in a row failed, with requests to spare
+- **THEN** the command says that the run did not go through the open dossiers and gives no number of runs
 
 ### Requirement: Numbers that are not stored are asked for
 The refresh SHALL request the page of each number that is not stored within a configured distance below the highest stored number, and then of each number above it until a configured count of numbers in a row does not exist. A number whose page exists SHALL be imported like any dossier page read in bulk.
@@ -69,11 +79,19 @@ When the content digest of a fetched page equals that of the dossier's stored co
 - **THEN** the second run records no change event
 
 ### Requirement: A changed page is written, its texts are read and its versions found
-When the records read in a fetched page differ from the dossier's stored rows, the refresh SHALL store the page as a new snapshot and write the dossier's records through the same code as a page import, one dossier per transaction. It SHALL then obtain and read the documents that print a version of the dossier's text (the main document and each adopted text, under the rule of the bulk text step) that hold no text yet, and the versions found by software SHALL be rebuilt. When the code that counts changed paragraphs per dossier is installed, the refresh SHALL run it for the dossiers it touched, and otherwise SHALL say in the run's record that the step is not installed.
+When the records read in a fetched page differ from the dossier's stored rows, the refresh SHALL store the page as a new snapshot and write the dossier's records through the same code as a page import, one dossier per transaction. It SHALL then obtain and read the documents that print a version of the dossier's text (the main document and each adopted text, under the rule of the bulk text step) that hold no text yet, and the versions found by software SHALL be rebuilt. When the code that counts changed paragraphs per dossier is installed, the refresh SHALL run it for each dossier right after it wrote that dossier's page and texts, and otherwise SHALL say in the run's record that the step is not installed. A run SHALL first, without a request, make the counts that earlier runs owe: for the dossiers written by runs of the legislature that did not complete since the last one that did, and for a dossier whose count failed and whose review item is still open.
 
 #### Scenario: Adopted text newly listed
 - **WHEN** a stored dossier's page now also lists an adopted text
 - **THEN** the page is written, the main document and the adopted text are requested and their text stored, and the dossier has versions found by software
+
+#### Scenario: Run interrupted after a write
+- **WHEN** a run writes the changed page of a dossier with two versions and is interrupted while it asks for the next dossier
+- **THEN** the changed paragraphs of the first dossier are counted
+
+#### Scenario: Count owed by a run that did not finish
+- **WHEN** a run was interrupted between writing a dossier and counting it, and the next run finds the page unchanged
+- **THEN** the next run counts that dossier
 
 ### Requirement: A dossier built by an editor is never touched by the refresh
 The refresh SHALL skip a dossier under the same rule as the bulk import (a case file, editor-declared records, or an earlier import of another kind of source), make no request for it, and check the rule again inside the transaction that writes.
@@ -109,7 +127,7 @@ Reading stored pages again with a newer parser, and finding versions again with 
 - **THEN** the only event recorded is the calendar line
 
 ### Requirement: A failed step stops that dossier only, and is reported
-A page the parser refuses, a request that fails, a document whose text cannot be read or obtained, a dossier whose changed paragraphs cannot be counted, and a write after which the stored documents or calendar lines do not match what was parsed SHALL each leave that dossier's or document's records as they were, keep the saved copy, open a review item that names the dossier or document and the reason, and be listed in the run's record; the run SHALL continue with the next dossier. A configured count of failed requests in a row, or of unreadable pages in a row, SHALL stop the fetching steps. The command SHALL exit with an error when anything failed or the run was stopped for trouble. A review item opened this way SHALL be marked as gone by the refresh when the same step later succeeds.
+A page the parser refuses, a request that fails, a document whose text cannot be read or obtained, a dossier whose changed paragraphs cannot be counted, and a write after which the stored documents or calendar lines do not match what was parsed SHALL each leave that dossier's or document's records as they were, keep the saved copy, open a review item that names the dossier or document and the reason, and be listed in the run's record; the run SHALL continue with the next dossier. Any other error raised while one dossier's page or one document is handled SHALL be treated the same way, as a page or a text that could not be read, with the kind of error in the message; only the loss of the database connection and an interruption SHALL end the run. A configured count of failed requests in a row, or of unreadable pages in a row, SHALL stop the fetching steps. The command SHALL exit with an error when anything failed or the run was stopped for trouble. A review item opened this way SHALL be marked as gone by the refresh when the same step later succeeds.
 
 #### Scenario: Parser refuses one page
 - **WHEN** the changed page of one of three open dossiers cannot be parsed
@@ -119,8 +137,12 @@ A page the parser refuses, a request that fails, a document whose text cannot be
 - **WHEN** a later run reads that dossier's page without trouble
 - **THEN** the review item is marked as gone
 
+#### Scenario: Unexpected error on one dossier
+- **WHEN** the code that finds versions raises an error for the first of two changed dossiers
+- **THEN** the first dossier is left as it was and a review item names it with the error, and the second dossier is written
+
 ### Requirement: Every run leaves one record
-Each run SHALL write one record with its start, its end, its last sign of life, the requests made, counts per step, the problems met, what stopped it and the error if any. The records SHALL be listed on the review desk and SHALL NOT be editable there. One line per dossier or document handled SHALL be written to a log file.
+Each run SHALL write one record with its start, its end, its last sign of life, the requests made, counts per step, the problems met, what stopped it, the error if any, and whether it completed: a run that went through its steps to their end completed, also when its limit of requests or trouble at the site stopped the fetching; a run that was interrupted, ended on an error or was closed by an operator did not. The records SHALL be listed on the review desk and SHALL NOT be editable there. One line per dossier or document handled SHALL be written to a log file.
 
 #### Scenario: Run with nothing to do
 - **WHEN** a run finds every page unchanged
@@ -142,7 +164,7 @@ The system SHALL allow one refresh run without an end at a time, for all legisla
 - **THEN** the command refuses and the run stays open
 
 ### Requirement: A check-in monitor is told that a run started and how it ended
-When `REFRESH_CHECKIN_URL` is set, the command SHALL request that address followed by `/start` when it begins, and at the end the address itself after a run without failure or the address followed by `/fail` otherwise, including when another run holds the lock. The requests SHALL go through a client of their own that accepts only the configured host over https on the default port, follows no redirect, waits at most ten seconds, and sends nothing about the run or the operator. The address SHALL be refused when it is not https or names a host that sources are fetched from. A check-in that fails SHALL be reported on the error output and SHALL NOT change the run or its exit status. When the setting is empty no request SHALL be made.
+When `REFRESH_CHECKIN_URL` is set, the command SHALL request that address followed by `/start` when it begins, and at the end the address itself after a run without failure or the address followed by `/fail` otherwise, including when another run holds the lock. The requests SHALL go through a client of their own that accepts only the configured host over https on the default port, follows no redirect, waits at most ten seconds, and sends nothing about the run or the operator. The address SHALL be refused when it is not https, or when it names a host that sources are fetched from or any name under such a host, however the name is written (capitals, the closing dot of a full DNS name). A check-in that fails SHALL be reported on the error output and SHALL NOT change the run or its exit status. When the setting is empty no request SHALL be made.
 
 #### Scenario: Successful run
 - **WHEN** the setting holds an address and a run ends without failure
@@ -160,8 +182,12 @@ When `REFRESH_CHECKIN_URL` is set, the command SHALL request that address follow
 - **WHEN** the setting names `https://www.dekamer.be/x` or an `http://` address
 - **THEN** the address is refused and no request is made to it
 
+#### Scenario: Source host written in full
+- **WHEN** the setting names `https://www.dekamer.be./x`
+- **THEN** the address is refused
+
 ### Requirement: Readers can see what changed
-The site SHALL offer a page of recent changes, newest first, fifty to a page, that can be filtered by kind and by dossier, and a page of the changes found by the last finished run that says when that run ended, how many pages it compared and whether it met problems. Each change SHALL show its dossier, what changed with the values before and after as printed, when it was detected, and the snapshot that shows it. A version found by software SHALL be shown with the statement that no editor checked it. An unknown parameter or kind SHALL be refused.
+The site SHALL offer a page of recent changes, newest first, fifty to a page, that can be filtered by kind and by dossier, and a page of the changes found by the last run that ended, newest first and fifty to a page, that says when that run ended, how many pages it compared and whether it met problems. When that run did not complete, the page SHALL say that the run did not finish and SHALL NOT say that it found no change. Each change SHALL show its dossier, what changed with the values before and after as printed, when it was detected, and the snapshot that shows it. Of the values shown, the parts the source printed SHALL be marked as Dutch and the wording of this application SHALL NOT. A version found by software SHALL be shown with the statement that no editor checked it. An unknown parameter or kind SHALL be refused. Both pages SHALL answer a HEAD request as they answer a GET.
 
 #### Scenario: Filter by kind
 - **WHEN** the page of recent changes is opened with the kind "status changed"
@@ -174,3 +200,11 @@ The site SHALL offer a page of recent changes, newest first, fifty to a page, th
 #### Scenario: Last run found nothing
 - **WHEN** the last finished run recorded no change
 - **THEN** the page says so and gives the number of pages compared
+
+#### Scenario: Last run was interrupted
+- **WHEN** the last run was interrupted before it compared a page
+- **THEN** the page says that the run did not finish and does not say that it found no change
+
+#### Scenario: Last run recorded many changes
+- **WHEN** the last run recorded sixty changes
+- **THEN** its page lists fifty and links to a second page with ten

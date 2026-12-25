@@ -6,7 +6,9 @@ A run goes through three fetching steps, in this order, with one budget of reque
    obtained (the budget ran out, or the request failed);
 2. numbers that are not stored: the ones just below the highest stored number, then upward until a row of numbers
    does not exist;
-3. stored dossiers that are not final (`is_final`), the one compared with the site longest ago first.
+3. stored dossiers that are not final (`is_final`), the one asked for longest ago first. A page that failed or could
+   not be read was asked for too: it goes to the back like the others, so pages that keep failing cannot keep the
+   rest waiting.
 
 A page whose content is the stored copy's adds nothing but the time of the comparison. A page that changed is written
 through the same code as a page import, its version documents are read with the bulk text step, and every difference
@@ -15,8 +17,9 @@ Nothing is inferred, and a change of software is not a change at the source: row
 first read again from the stored copy, and versions are first brought up to the current finder, without events.
 
 A dossier with a case file is never touched (`sources.bulk.curated_reason`). A step that fails leaves that dossier or
-document as it was, opens a review item, and the run goes on. Each run is one RefreshRun row; the row without an end
-is the lock.
+document as it was, opens a review item, and the run goes on. The changed paragraphs of a dossier (work item 19) are
+counted right after it is written; what a run that did not finish left uncounted is counted when the next one starts.
+Each run is one RefreshRun row; the row without an end is the lock.
 """
 from __future__ import annotations
 
@@ -279,7 +282,6 @@ class _Refresh:
         self.stop_after_failures, self.stop_after_unreadable = stop_after_failures, stop_after_unreadable
         self.counts = {"candidates": {}, "numbers": dict.fromkeys(NUMBER_OUTCOMES, 0), "pages": dict.fromkeys(PAGE_OUTCOMES, 0),
                        "texts": {}, "events": {}, "summary": {}}
-        self.touched: list[int] = []  # dossiers written in this run, in order
         self._written: Dossier | None = None
         self.failure_run = self.unreadable_run = 0
         self.trouble = ""
@@ -344,6 +346,7 @@ class _Refresh:
         stored = list(self.stored().only("status_labels", "gazette_published_on"))
         final = sum(1 for d in stored if is_final(d.status_labels, d.gazette_published_on))
         self.counts["candidates"] = {"open": len(stored) - final, "final": final}
+        self.owed_summaries()
         try:
             self.owed_texts()
             self.new_numbers()
@@ -351,23 +354,32 @@ class _Refresh:
         except _Stop as stop:
             self.run.stopped = str(stop)
             self.trouble = str(stop) if stop.trouble else ""
-        self.summaries()
+
+    def owed_summaries(self) -> None:
+        """Counts of changed paragraphs that earlier runs owe, made before anything is asked for. No request.
+
+        A run counts each dossier right after writing it, so what is owed is little: the dossier a run was writing when
+        it was interrupted, crashed or was killed (the runs of this legislature that did not complete since the last
+        one that did), and a dossier whose count failed and still has its review item open."""
+        unfinished = RefreshRun.objects.filter(legislature=self.legislature, completed=False).exclude(pk=self.run.pk)
+        last_completed = RefreshRun.objects.filter(legislature=self.legislature, completed=True).first()  # newest first
+        if last_completed is not None:
+            unfinished = unfinished.filter(started_at__gt=last_completed.started_at)
+        written = ChangeEvent.objects.filter(run__in=unfinished).values("dossier")
+        failed = ReviewItem.objects.filter(kind=SUMMARY_ITEM, status="open").values("dossier")
+        for pk in self.stored().filter(Q(pk__in=written) | Q(pk__in=failed)).order_by("pk").values_list("pk", flat=True):
+            self.summary(pk)
 
     def owed_texts(self) -> None:
         """Version documents of dossiers an earlier refresh wrote, whose file was never obtained and that hold no text:
         the limit was reached before them, or the request failed."""
-        from legislation.bulktexts import version_documents
-
         listed = ChangeEvent.objects.filter(dossier__in=self.stored()).values("dossier")
         obtained = SourceSnapshot.objects.filter(kind="pdf").values("url")
         owed = (Document.objects.filter(dossier__in=listed, body="K", text__isnull=True).exclude(pdf_url="").exclude(pdf_url__in=obtained)
                 .values_list("dossier", flat=True).distinct())
-        for dossier in self.stored().filter(pk__in=list(owed)).prefetch_related("documents").order_by("pk"):
-            if curated_reason(dossier.code, dossier):
-                continue
-            for doc in version_documents(dossier):
-                if doc.pdf_url and not hasattr(doc, "text") and not SourceSnapshot.objects.filter(kind="pdf", url=doc.pdf_url).exists():
-                    self.text(doc)
+        for dossier in self.stored().filter(pk__in=list(owed)).order_by("pk"):
+            if not curated_reason(dossier.code, dossier):
+                self.texts(dossier, page_written=False)
 
     def new_numbers(self) -> None:
         have = {int(n) for n in self.stored().values_list("number", flat=True) if n.isdigit()}
@@ -392,20 +404,28 @@ class _Refresh:
         self.beat()
         self.after_request(outcome)
         if written is not None:
-            self.texts(written)
+            self.texts(written, page_written=True)
         return outcome
 
     def candidates(self) -> list[Dossier]:
-        """Stored dossiers that are not final and were not handled in this run, the one compared longest ago first;
-        one never compared by a refresh comes before all others, by the day its stored copy was taken."""
-        dossiers = [d for d in self.stored().select_related("latest_snapshot", "last_run")
-                    if not is_final(d.status_labels, d.gazette_published_on)
-                    and not (d.page_checked_at and d.page_checked_at >= self.run.started_at) and d.number.isdigit()]
+        """Stored dossiers that are not final and were not handled in this run, the one asked for longest ago first:
+        by the last time its page was compared or, when that is later, the last time asking for it failed. One never
+        asked for by a refresh comes before all others, by the day its stored copy was taken.
+
+        A page that failed goes to the back like one that was compared. Were it first again the next night, a handful
+        of pages that fail every night (withdrawn, or in a layout the parser refuses) would reach the "in a row" limits
+        at the start of every run, and no other open dossier would be compared again."""
+
+        def asked(d: Dossier):
+            return max((at for at in (d.page_checked_at, d.page_failed_at) if at is not None), default=None)
 
         def order(d: Dossier):
             taken = d.latest_snapshot.retrieved_at if d.latest_snapshot is not None else self.run.started_at
-            return (d.page_checked_at is not None, d.page_checked_at or taken, int(d.number))
+            return (asked(d) is not None, asked(d) or taken, int(d.number))
 
+        dossiers = [d for d in self.stored().select_related("latest_snapshot", "last_run")
+                    if not is_final(d.status_labels, d.gazette_published_on) and d.number.isdigit()
+                    and not (asked(d) is not None and asked(d) >= self.run.started_at)]
         return sorted(dossiers, key=order)
 
     def open_dossiers(self) -> None:
@@ -414,11 +434,12 @@ class _Refresh:
             self.counts["pages"][outcome] += 1
             self.note("pages", dossier.code, outcome, message)
             if outcome in ("unreadable", "failed"):
+                Dossier.objects.filter(pk=dossier.pk).update(page_failed_at=timezone.now())  # its place in the next runs' queue
                 self.problem("pages", dossier.code, outcome, message, dossier, "refresh-fetch" if outcome == "failed" else "refresh-page", dossier.code)
             self.beat()
             self.after_request(outcome)
             if written is not None:
-                self.texts(written)
+                self.texts(written, page_written=True)
 
     def page(self, number: int, dossier: Dossier | None) -> tuple[str, str, Dossier | None]:
         """Compare one dossier page with the site, and write it when it differs. (outcome, message, the dossier when
@@ -516,18 +537,35 @@ class _Refresh:
             return "unreadable", f"{code}: the database refused this dossier's records ({type(exc).__name__}: {exc}); nothing was written for it"
         except ArchiveError as exc:
             return "failed", f"{code}: {type(exc).__name__}: {exc}"
+        except Exception as exc:
+            # Not one of the failures above, so a fault in the code that reads or writes one dossier (the parser's
+            # apply step, the version finder, the comparison of the rows). It stops this dossier, is reported like a
+            # page that cannot be read and counts towards that limit; the run goes on with the next dossier.
+            return "unreadable", (f"{code}: stopped by an unexpected error ({type(exc).__name__}: {exc}); the page that was fetched was "
+                                  f"not written (snapshot {snapshot.sha256[:12]} kept as evidence)")
         settle_refresh_items(written, PAGE_ITEMS, code)
-        self.touched.append(written.pk)
         self._written = written
         return ("new" if dossier is None else "changed"), "; ".join(result.messages)
 
-    def texts(self, dossier: Dossier) -> None:
+    def texts(self, dossier: Dossier, *, page_written: bool) -> None:
         """The documents that print a version of the dossier's text, through the bulk text step (which asks the site
-        only for a text it does not hold)."""
+        only for a text it does not hold); for a dossier whose page was not written in this run, only the texts an
+        earlier run owes. Then the count of the dossier's changed paragraphs, when its page or one of its texts was
+        written: at once, also when the limit of requests ends the step halfway, so that a run that is interrupted
+        later leaves the dossier counted."""
         from legislation.bulktexts import version_documents
 
-        for doc in version_documents(Dossier.objects.prefetch_related("documents").get(pk=dossier.pk)):
-            self.text(doc)
+        wrote = page_written
+        try:
+            for doc in version_documents(Dossier.objects.prefetch_related("documents").get(pk=dossier.pk)):
+                if page_written or (doc.pdf_url and not hasattr(doc, "text") and not SourceSnapshot.objects.filter(kind="pdf", url=doc.pdf_url).exists()):
+                    wrote = self.text(doc) or wrote
+        except _Stop:
+            if wrote:
+                self.summary(dossier.pk)
+            raise
+        if wrote:
+            self.summary(dossier.pk)
 
     @contextmanager
     def text_events(self, dossier: Dossier, doc: Document, snapshot: SourceSnapshot):
@@ -547,10 +585,20 @@ class _Refresh:
         events = [_event("text-stored", doc.code_raw, was, {"copy": snapshot.sha256, "pages": pages})]
         self.record(dossier, events + version_events(before, versions_state(dossier)), snapshot)
 
-    def text(self, doc: Document) -> None:
+    def text(self, doc: Document) -> bool:
+        """Read one document; True when its text was stored. Raises _Stop when the limit of requests is reached."""
         from legislation.bulktexts import PROBLEMS, read_document
+        from legislation.bulktexts import _DatabaseLost as TextDatabaseLost
 
-        outcome, message, requested = read_document(doc, self.policy, allow_request=self.left() >= 1, around_store=self.text_events)
+        allowed = self.left() >= 1
+        try:
+            outcome, message, requested = read_document(doc, self.policy, allow_request=allowed, around_store=self.text_events)
+        except (TextDatabaseLost, OperationalError, InterfaceError):
+            raise  # the connection is gone: the next document would fail the same way, so the run ends and says so
+        except Exception as exc:
+            # A fault in the code that reads one document: it stops this document and is reported; the run goes on.
+            # Whether the site was asked before it happened is not known here, so a request is counted.
+            outcome, message, requested = "unreadable", f"{doc.code_raw}: stopped by an unexpected error ({type(exc).__name__}: {exc}); its text was not stored", allowed
         if requested:
             self.run.requests += 1
         self.counts["texts"][outcome] = self.counts["texts"].get(outcome, 0) + 1
@@ -559,7 +607,6 @@ class _Refresh:
             self.problem("texts", doc.code_raw, outcome, message, doc.dossier, TEXT_ITEM, doc.code_raw)
         elif outcome == "stored":
             settle_refresh_items(doc.dossier, (TEXT_ITEM,), doc.code_raw)
-            self.touched.append(doc.dossier_id)
         self.beat()
         if outcome == "no-budget":
             raise self.out_of_budget()
@@ -567,34 +614,32 @@ class _Refresh:
             self.failure_run = self.failure_run + 1 if outcome == "failed" else 0
             if self.failure_run >= self.stop_after_failures:
                 raise _Stop(f"{self.failure_run} requests in a row failed: the site or the connection is in trouble, stopped to avoid hammering it", trouble=True)
+        return outcome == "stored"
 
-    def summaries(self) -> None:
-        """Counts of changed paragraphs (work item 19) for the dossiers written in this run. No request."""
-        touched = list(dict.fromkeys(self.touched))
-        if not touched:
-            return
-        summarise = change_summariser()
+    def summary(self, pk: int) -> None:
+        """Count the changed paragraphs (work item 19) of one dossier, in a transaction of its own. No request."""
+        summarise, counted = change_summariser(), self.counts["summary"]
         if summarise is None:
-            self.counts["summary"] = {"not installed": len(touched)}
+            counted["not installed"] = counted.get("not installed", 0) + 1
             return
-        done = 0
-        for pk in touched:
-            try:
-                with transaction.atomic():
-                    # The lock puts this count and a step that stores the dossier's versions again one after the other.
-                    locked = Dossier.objects.select_for_update().filter(pk=pk).first()
-                    if locked is None:
-                        continue
-                    summarise(locked)
-                    done += 1
-            except (OperationalError, InterfaceError):
-                raise
-            except Exception as exc:  # the counting is another step's code: a dossier it cannot count must not undo the run
-                dossier = Dossier.objects.get(pk=pk)
-                message = f"{dossier.code}: the change summary failed with {type(exc).__name__}: {exc}"
-                self.note("summary", dossier.code, "failed", message)
-                self.problem("summary", dossier.code, "failed", message, dossier, SUMMARY_ITEM, dossier.code)
-        self.counts["summary"] = {"dossiers": done}
+        counted.setdefault("dossiers", 0)
+        try:
+            with transaction.atomic():
+                # The lock puts this count and a step that stores the dossier's versions again one after the other.
+                locked = Dossier.objects.select_for_update().filter(pk=pk).first()
+                if locked is None or curated_reason(locked.code, locked):
+                    return
+                summarise(locked)
+        except (OperationalError, InterfaceError):
+            raise
+        except Exception as exc:  # the counting is another step's code: a dossier it cannot count must not undo the run
+            dossier = Dossier.objects.get(pk=pk)
+            message = f"{dossier.code}: the change summary failed with {type(exc).__name__}: {exc}"
+            self.note("summary", dossier.code, "failed", message)
+            self.problem("summary", dossier.code, "failed", message, dossier, SUMMARY_ITEM, dossier.code)
+            return
+        settle_refresh_items(locked, (SUMMARY_ITEM,), locked.code)
+        counted["dossiers"] += 1
 
 
 def _close(run: RefreshRun, work: _Refresh, crash: str = "") -> None:
@@ -603,7 +648,7 @@ def _close(run: RefreshRun, work: _Refresh, crash: str = "") -> None:
     parts += [work.trouble] if work.trouble else []
     parts += [f"{failed} step(s) failed; each is listed with this run and as a review item"] if failed else []
     run.counts, run.error, run.ended_at = work.counts, "; ".join(parts), timezone.now()
-    run.alive_at = run.ended_at
+    run.alive_at, run.completed = run.ended_at, not crash
     run.save()
 
 

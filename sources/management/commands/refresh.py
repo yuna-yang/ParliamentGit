@@ -91,16 +91,20 @@ class Command(BaseCommand):
         if counts["summary"]:
             out("change summary: " + ", ".join(f"{name}: {n}" for name, n in counts["summary"].items()))
         open_now = counts["candidates"]["open"]
-        compared = sum(n for name, n in counts["pages"].items() if name != "curated")  # every outcome but "curated" cost a request
-        # What this run spent on anything else than comparing stored pages comes back every night in about the same size.
-        per_run = run.max_requests - (run.requests - compared) if run.stopped else None
+        asked = sum(n for name, n in counts["pages"].items() if name != "curated")  # every outcome but "curated" cost a request
         line = f"{open_now} dossier(s) not final, {counts['candidates']['final']} final and not asked for"
-        if per_run is None:
+        if not run.stopped:
             line += "; every open dossier was gone through in this run"
+        elif run.requests < run.max_requests:
+            # Stopped on trouble with requests to spare: how far a run gets says nothing about a normal night.
+            line += (f"; this run stopped before it had gone through the open dossiers ({asked} stored page(s) asked for): "
+                     "the next runs go on with the ones asked for longest ago")
         else:
+            # What this run spent on anything else than stored pages comes back every night in about the same size.
+            per_run = run.max_requests - (run.requests - asked)
             needed = nights(open_now, per_run)
             line += (f"; at {per_run} page(s) a run, every open dossier is revisited within {needed} run(s)" if needed is not None
-                     else "; this run compared no stored page: raise --max-requests")
+                     else "; this run asked for no stored page: raise --max-requests")
         out(line)
         if run.stopped:
             out(f"stopped: {run.stopped}")

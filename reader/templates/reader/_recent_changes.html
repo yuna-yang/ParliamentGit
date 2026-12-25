@@ -6,8 +6,8 @@
     <td><time datetime="{{ row.event.detected_at|date:'c' }}">{{ row.event.detected_at|date:"j M Y" }}</time><br><span class="small">{{ row.event.detected_at|date:"H:i" }} UTC</span></td>
     {% if not hide_dossier %}<td><a href="{% url 'dossier' row.event.dossier.code %}">{{ row.event.dossier.code }}</a><br><span class="small" lang="nl">{{ row.event.dossier.title|truncatechars:90 }}</span></td>{% endif %}
     <td>{{ row.what }}{% if row.note %}<br><span class="tag">{{ row.note }}</span>{% endif %}<br><span class="small">{% if row.source_href %}<a href="{{ row.source_href }}">{% if row.is_page %}official dossier page{% else %}official PDF{% endif %}</a>, {% endif %}stored copy <code title="{{ row.event.snapshot.sha256 }}">{{ row.event.snapshot.sha256|slice:":12" }}</code></span></td>
-    <td lang="nl">{% for line in row.before %}{{ line }}{% if not forloop.last %}<br>{% endif %}{% empty %}–{% endfor %}</td>
-    <td lang="nl">{% for line in row.after %}{{ line }}{% if not forloop.last %}<br>{% endif %}{% empty %}–{% endfor %}</td>
+    <td>{% for line in row.before %}{% for part in line %}{% if part.nl %}<span lang="nl">{{ part.text }}</span>{% else %}{{ part.text }}{% endif %}{% endfor %}{% if not forloop.last %}<br>{% endif %}{% empty %}–{% endfor %}</td>
+    <td>{% for line in row.after %}{% for part in line %}{% if part.nl %}<span lang="nl">{{ part.text }}</span>{% else %}{{ part.text }}{% endif %}{% endfor %}{% if not forloop.last %}<br>{% endif %}{% empty %}–{% endfor %}</td>
   </tr>
   {% endfor %}
   </tbody>
