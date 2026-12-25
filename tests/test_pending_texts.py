@@ -128,6 +128,27 @@ class MainScopeTests(BulkTextBase):
         report = self.main(site, stop_after_failures=2)
         self.assertEqual((site.pdfs(), report.counts["failed"], report.limit_reached), (["56K0003001", "56K0002001"], 2, False))
         self.assertIn("2 requests in a row failed", report.stopped)
+        self.assertEqual(report.dossiers, 2, "the documents gone through before the stop are counted")
+
+    def test_documents_gone_through_are_counted_when_the_run_is_interrupted(self):
+        site = Site({n: page(n, kinds=PENDING) for n in (1, 2, 3)}, interrupt={"56K0001001"})
+        self.read_pages(site)
+        report = self.main(site)
+        self.assertEqual((report.counts["stored"], report.dossiers), (2, 2))
+        self.assertIn("interrupted by the user at 56K0001001", report.stopped)
+
+    def test_answer_that_was_not_a_pdf_is_announced_as_a_request_on_the_next_run(self):
+        notice = b"<html><body>Onderhoud</body></html>"  # kept in the archive as the answer for the address, and asked for again
+        site = Site({n: page(n, kinds=PENDING) for n in (1, 2, 3)}, bodies={"56K0003001": notice, "56K0002001": notice})
+        self.read_pages(site)
+        report = self.main(site)
+        self.assertEqual((report.counts["not-pdf"], report.counts["stored"]), (2, 1))
+        del site.requested[:]
+        seen = []
+        report = self.main(site, limit=1, announce=lambda plan, policy: seen.append(plan))
+        (plan,) = seen
+        self.assertEqual((plan.to_request, plan.archived, plan.requests(1), plan.requests(0)), (2, 0, 1, 2))
+        self.assertEqual((site.pdfs(), report.waiting), (["56K0003001"], 1), "what was announced is what is done")
 
     def test_plan_is_announced_before_the_first_request(self):
         site = Site({n: page(n, kinds=PENDING) for n in range(1, 7)})
@@ -186,6 +207,21 @@ class MainScopeCommandTests(BulkTextBase):
         self.assertIn("stored: 1", out)
         self.assertIn("fresh: 2", out)
         self.assertEqual(failure, "")
+
+    def test_command_counts_archived_copies_that_a_refetch_asks_for_again(self):
+        site = Site({n: page(n, kinds=PENDING) for n in (1, 2)}, bodies={"56K0002001": pdf([[(50, 100, "x")]])})  # a scan: archived, unreadable
+        self.read_pages(site)
+        self.run_command(site, "--scope", "main")
+        del site.requested[:]
+        out, err, failure = self.run_command(site, "--scope", "main")
+        self.assertIn("to be requested from the site: 0 (this run: at most 0)", out)
+        self.assertIn("read without a request: 1\n", out)
+        self.assertEqual(site.pdfs(), [])
+        out, err, failure = self.run_command(site, "--scope", "main", "--refetch-unreadable")
+        self.assertIn("to be requested from the site: 0 (this run: at most 1)", out)
+        self.assertIn("read without a request: 1 (with --refetch-unreadable each of them that cannot be read is requested again: up to 1 more request, counted", out)
+        self.assertIn("estimated duration of the requests: 0 minutes (1 x (", out)
+        self.assertEqual(site.pdfs(), ["56K0002001"], "what was announced is what is done")
 
     def test_command_fails_loudly_when_a_main_document_cannot_be_read(self):
         site = Site({1: page(1, kinds=PENDING)}, bodies={"56K0001001": pdf([[(50, 100, "x")]])})

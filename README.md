@@ -31,12 +31,16 @@ paragraphs of the texts, and lists passages: the paragraph with the words marked
 and document, a link to the paragraph on the document's text page, and the standing warning when the version of the
 text in that document was found by software. Several words must all be present, quotation marks keep a phrase, a minus
 sign excludes, OR in capitals joins alternatives; results can be narrowed by language, by the type printed for the
-main document and by the printed status, and are paged. Every page opens with what is searched and what is not, with
-figures counted from the database. On PostgreSQL it uses a full-text index per paragraph in the configuration of the
-paragraph's language (`manage.py build_search_index` fills it; the page says when it is not complete); on SQLite it is
-a simple search for letters, labelled as such with its limits. `manage.py import_texts 56 --scope main` extends the
-text step to the main document of every dossier, bills first, so that pending bills become searchable; it has been
-run for 15 documents only (see "Verified"), the full run is the operator's. `/topics/` lists the Eurovoc main
+main document and by the printed status, and are paged. Where titles and texts are searched together the first ten
+titles come before the paragraphs, with the number of titles that match and a link to all of them. Every page opens
+with what is searched and what is not, with figures counted from the database. On PostgreSQL it uses a full-text index
+per paragraph in the configuration of the paragraph's language (`manage.py build_search_index` fills it; the page says
+when it is not complete). That index does not hold a language's very common words (de, het, le, la): the page says in
+which places such a word was left out, and refuses a query that excludes one with a minus sign or holds nothing else
+where it is searched. On SQLite it is a simple search for letters, labelled as such with its limits.
+`manage.py import_texts 56 --scope main` extends the text step to the main document of every dossier, bills first, so
+that pending bills become searchable; it has been run for 15 documents only (see "Verified"), the full run is the
+operator's. `/topics/` lists the Eurovoc main
 descriptors the Chamber prints on dossier pages, as printed, with a page per descriptor; nothing is translated, merged
 or assigned by software, and the page says how many dossiers print none.
 
@@ -492,3 +496,69 @@ and 0.01 s on PostgreSQL; the page of a descriptor with many dossiers (ECONOMISC
 Not checked: the production PostgreSQL and the containers; a browser and a screen reader (pages were read as HTML
 from the test client); the `unaccent` extension, which is not used (accents count, the page says so); the full run of
 the text step; the relevance of the ranking beyond the queries above. No JSON form of the search was built.
+
+2026-12-25, pending texts and search, after an independent review (work item 23): the review raised nine findings.
+Each was reproduced first on the code as it was (the search ones on the same PostgreSQL 16.2 copy and SQLite copy as
+the entry above, the two on the text step in tests), and all nine were real and are fixed. Nothing was fetched.
+(1) An excluded word that the index of a language does not hold was dropped without a word: on the PostgreSQL copy
+`pensioen -het` in Dutch paragraphs listed the same passages as `pensioen`, the first ones holding "het".
+(2) With only such words wanted, the exclusion was all that was left: `de -wet` in titles listed more than 1,000
+titles with nothing marked, while `de` alone found none and the page said "No title or stored paragraph holds de".
+(3) The explanation on the page said common words are not searched in paragraphs without a determined language; it
+is the other way round (`het` found 362 passages there and "nothing" in Dutch paragraphs).
+For these three the database is now asked, before the search, what each text search configuration would drop: of
+every term whether anything is left of it, and of every word in it as the index reads words (`van_wet` is "van" and
+"wet", `l'article` is "l" and "article"). A query that excludes such a word, alone or inside a phrase, where it
+cannot be told is refused with the reason (`pensioen -het` in Dutch paragraphs: status 400, "-het cannot be applied:
+het is too common to be looked for in Dutch paragraphs"); a query that holds nothing else in every place searched is
+refused (`de` and `de -wet` in titles, `het` in Dutch paragraphs); otherwise the search runs and the page says which
+places were not searched and which words were left out where (`het` everywhere: 963 passages, "Not searched for this
+query: titles and Dutch paragraphs"; `de pensioenen van zelfstandigen`: 195 passages, "left out of the search there:
+de (titles, Dutch paragraphs, French paragraphs); van (titles, Dutch paragraphs)"), and "nothing found" no longer
+claims that no paragraph holds the words when a place was not searched. The explanation is corrected.
+(4) `a_b` was searched as the letters a and b on PostgreSQL (578 passages) although `a` is refused; the length rule
+now counts letters and digits that stand together, on both databases (status 400 for `a_b` and `a:b:c`).
+(5) Titles came first without a bound: `wetsvoorstel` (799 titles) filled the first 40 pages with titles on
+PostgreSQL, and on SQLite `wet` and `voorstel` (more than 1,000 titles each) listed no paragraph at all. At most ten
+titles are now listed before the paragraphs, with the number of titles that match and a link to all of them
+(`wetsvoorstel`: ten titles of 799, then paragraphs from the first page on; `wijziging`: ten of 829); "titles only"
+lists every title.
+(6) The statement of what is searched named 4 other documents as searched and then said such documents are not; it
+now excepts them ("except the 4 named above" on the local copy).
+(7) With the filter on the type of the main document PostgreSQL left the index: for "WETSONTWERP - KAMER" (832
+document texts) the plan walked 914,649 paragraphs and tested each (1.9 s in the database), and the query for the
+paragraphs, three times each, took 2.4 to 5.3 s for `artikel`, 1.8 to 2.0 s for `de`, 1.6 to 2.3 s for `pensioen OR
+pension`, 1.9 to 3.5 s for `wet` and 1.5 to 1.7 s for `loi`. The filter is now turned into the list of document texts
+it leaves before the index is read: the same queries took 0.21 to 0.24, 0.04 to 0.07, 0.05 to 0.10, 0.10 to 0.17 and
+0.13 to 0.17 s, and the plan reads the GIN index (0.27 s in the database for `artikel`). Whole pages through the test
+client, three times each: with that filter `artikel` 0.26 to 0.29 s, `wet` 0.18 to 0.23 s, `loi` 0.25 to 0.28 s,
+`pensioen OR pension` 0.13 to 0.17 s, `dierenwelzijn` 0.09 to 0.15 s; with the status HANGEND KAMER `artikel` 0.32
+to 0.41 s. Without a filter the five queries of the entry above took 0.07 to 0.15 s, `wet` 0.22 s and `artikel` 0.21
+to 0.24 s. The first searches after the server was started took 2 to 6 s (nothing in its memory yet, default
+settings, other work running on the laptop).
+(8) The announcement of `import_texts --scope main` counted an address as "in the archive" whenever any answer was
+kept for it; an answer that was not a PDF is kept as evidence and asked for again, so after such a run the next one
+announced too few requests. An address now counts as in the archive only when the last answer kept for it starts as
+a PDF does. On the local copy all 1,270 PDF snapshots do, so the plan is unchanged: 1,543 requests, 185 minutes.
+(9) The number of main documents gone through was set only when a run reached its end, so a run ended by a stop rule
+or by the user printed 0; it is now counted as the run goes.
+Found while fixing, same kinds of fault, fixed too: a query with "titles only" and a language other than Dutch left
+nothing to search and was answered "No title or stored paragraph holds ..."; it is now refused with the reason. With
+`--refetch-unreadable` an archived PDF that cannot be read is asked for again, which the announcement did not count;
+it now says so and counts every archived document as a possible request (on the local copy 5: at most 1,548 requests,
+186 minutes). The label of the simple search now says that each search reads every stored paragraph.
+Tests: `manage.py test tests` passes with 524 tests on SQLite (28 skipped: 26 need PostgreSQL and say so, 2 from
+earlier items) and with 524 on the local PostgreSQL (7 skipped: 5 are for the simple SQLite search, 2 from earlier
+items); `makemigrations --check --dry-run` reports no changes on both; `openspec validate --all` passes (23). Run
+against the code as it was before the fixes, 16 search tests and 3 tests of the text step failed on PostgreSQL, and 6
+and 3 on SQLite. Thirteen of the fixed rules were then broken on purpose one at a time and the tests failed every time.
+Search on SQLite again, three times each, while other work was running on the laptop: `flexi-job` 0.9 to 1.1 s after
+a first run of 40 s (the 935 MB file was not in memory), `dierenwelzijn` 1.0 to 1.3 s, `"koninklijk besluit"` 0.2 s,
+`pension OR pensioen` 0.3 to 0.4 s, `tijdelijke werkloosheid overmacht` 0.8 to 1.1 s, `wet` 0.04 s and `voorstel`
+0.3 s (ten titles, then paragraphs); with the type filter `artikel` 0.8 to 1.1 s (2.8 s the first time), `pensioen OR
+pension` 0.8 s, `dierenwelzijn` 0.7 s. So the simple search answers in about a second once the file is in memory and
+far slower before that; it was not restricted further, and its label says so.
+Not checked: the production PostgreSQL, the containers and the automatic checks on GitHub (nothing was pushed); a
+browser; whether readers understand the notes about common words. Known and left: a wanted phrase that begins or ends
+with a common word finds every passage with the other words of the phrase in their places (the page names the words
+left out); an excluded term such as `-l'article` is refused in French paragraphs where `-article` is not.

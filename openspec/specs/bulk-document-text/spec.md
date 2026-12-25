@@ -101,8 +101,20 @@ With the scope `main` the documents SHALL be gone through in this order, read fr
 - **THEN** the bill of dossier 3 is requested before the report of dossier 5
 
 ### Requirement: The run is announced and bounded
-With the scope `main` the command SHALL print, before the first request, how many documents are to be obtained, how many of them need a request, how many are in the archive, how many are listed over the size limit and how many have no file, and the estimated duration of the requests. A limit given with this scope SHALL be the largest number of requests of the run; documents that need no request SHALL not count towards it, and reaching it SHALL not be an error.
+With the scope `main` the command SHALL print, before the first request, how many documents are to be obtained, how many of them need a request, how many are in the archive, how many are listed over the size limit and how many have no file, and the estimated duration of the requests. A limit given with this scope SHALL be the largest number of requests of the run; documents that need no request SHALL not count towards it, and reaching it SHALL not be an error. A document is counted as in the archive only when the last answer kept for its address is a PDF: an answer that was something else (a maintenance page, a block) is kept as evidence and asked for again, so it SHALL be counted among the requests. When the run is told to ask again for archived documents that cannot be read, the command SHALL say that each document in the archive may add a request and SHALL count them in the number of requests and the duration it announces for the run. The number of documents gone through SHALL be counted as the run goes, so that a run ended by a stop rule or an interruption reports how far it came.
 
 #### Scenario: Limit of two
 - **WHEN** five main documents need a request and the limit is 2
 - **THEN** two requests are made, the run says the limit was reached, and a second run requests the next two
+
+#### Scenario: Run after answers that were not PDF files
+- **WHEN** an earlier run kept a maintenance page as the answer for two main documents
+- **THEN** the next run announces two requests for them and none as read from the archive
+
+#### Scenario: Refetch of an unreadable archived document
+- **WHEN** one main document is in the archive as a PDF that cannot be read and the run is told to ask again for such documents
+- **THEN** the announcement says at most one request for this run, and one request is made
+
+#### Scenario: Run stopped by failures
+- **WHEN** a run is stopped after two requests in a row failed
+- **THEN** it reports two documents gone through

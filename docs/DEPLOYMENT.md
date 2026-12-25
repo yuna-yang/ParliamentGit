@@ -126,8 +126,10 @@ alone). The order is fixed and read from the type label printed for the main doc
 start with WETSONTWERP, WETSVOORSTEL or OVERGEZONDEN ONTWERP), then the other proposals (other labels that start with
 VOORSTEL: resolutions, revisions of the Constitution, changes to the Rules), then everything else (reports, lists,
 budgets); inside each group the dossier with the highest number first. Before the first request the command prints
-how many documents are to be obtained, how many of them need a request, how many are in the archive, how many are
-listed over the size limit and how many have no file, and the estimated duration (requests times the pause plus
+how many documents are to be obtained, how many of them need a request, how many are in the archive (an address
+whose last answer was not a PDF, such as a maintenance page, counts as a request: it is asked for again; with
+`--refetch-unreadable` every document in the archive may add a request, and the announcement counts them), how many
+are listed over the size limit and how many have no file, and the estimated duration (requests times the pause plus
 2.2 seconds, the reading time measured in the trial of 25 December 2026). With this scope `--limit N` is the largest
 number of requests of the run, not a number of dossiers: documents that need no request are always gone through, and
 reaching the limit is not an error. For legislature 56 on 25 December 2026 the announcement was 1,543 requests and
@@ -175,6 +177,14 @@ is needed. On a copy of the local database in a PostgreSQL 16.2 on a laptop (25 
 seconds for 1,265 document texts and 1,087,328 paragraphs; the table with its index took 278 MB, the GIN index 43 MB
 of that. On SQLite the command changes nothing and says so: there the page runs a simple search without an index and
 labels it as such.
+
+What a reader may report as an error and is not one: the PostgreSQL configurations do not index a language's very
+common words (de, het, van in Dutch; le, la, de in French; der, die in German). The page names the places where such
+a word was left out, and answers with status 400 and the reason when a query excludes one with a minus sign or holds
+nothing else in every place searched; it also answers 400 for "titles only" with a language other than Dutch, since
+titles are stored in Dutch only. On the laptop copy a search page took 0.1 to 0.4 s once the server had the index in
+memory, with or without the filters on type and status, and 2 to 6 s for the first searches after a start (25
+December 2026, while other work ran on the laptop; not the production machine).
 
 ### Counting the changed paragraphs
 

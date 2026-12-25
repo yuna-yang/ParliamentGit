@@ -114,11 +114,14 @@ class MainPlan:
     too_large: int  # listed over the size limit: not requested
     no_file: int  # the dossier page prints no file
 
-    def requests(self, limit: int) -> int:
-        return min(self.to_request, limit) if limit else self.to_request
+    def requests(self, limit: int, again: int = 0) -> int:
+        """The most requests the run makes. again: archived copies that are asked for again if they cannot be read
+        (refetch_unreadable); whether they can is only known when each is read, so they count as an upper bound."""
+        most = self.to_request + again
+        return min(most, limit) if limit else most
 
-    def seconds(self, policy: FetchPolicy, limit: int) -> float:
-        return self.requests(limit) * (policy.min_interval + READ_SECONDS)
+    def seconds(self, policy: FetchPolicy, limit: int, again: int = 0) -> float:
+        return self.requests(limit, again) * (policy.min_interval + READ_SECONDS)
 
 
 def plan_main(legislature: int, first: int, last: int, policy: FetchPolicy) -> MainPlan:
@@ -131,12 +134,26 @@ def plan_main(legislature: int, first: int, last: int, policy: FetchPolicy) -> M
     curated = [d for d in todo if curated_reason(d.dossier.code, d.dossier)]
     held = {d.pk for d in curated}
     todo = sorted((d for d in todo if d.pk not in held), key=lambda d: (main_rank(d.type_label), -int(d.dossier.number), d.number))
-    archived_urls = set(SourceSnapshot.objects.filter(kind="pdf", url__in=[d.pdf_url for d in todo if d.pdf_url]).values_list("url", flat=True))
+    latest = {}  # address -> digest of the last answer kept for it, the one _one reads
+    for url, digest in (SourceSnapshot.objects.filter(kind="pdf", url__in=[d.pdf_url for d in todo if d.pdf_url])
+                        .order_by("retrieved_at", "id").values_list("url", "sha256")):
+        latest[url] = digest
     counts = dict.fromkeys(("no_file", "archived", "too_large", "to_request"), 0)
     for d in todo:  # the same order of questions as _one asks them
-        counts["no_file" if not d.pdf_url else "archived" if d.pdf_url in archived_urls
+        counts["no_file" if not d.pdf_url else "archived" if d.pdf_url in latest and _archived_pdf(latest[d.pdf_url])
                else "too_large" if not policy_allows(d, policy) else "to_request"] += 1
     return MainPlan(documents=todo, fresh=len(docs) - len(todo) - len(curated), curated=len(curated), **counts)
+
+
+def _archived_pdf(digest: str) -> bool:
+    """Whether the archived answer is a PDF, by its first bytes: the test _one applies to the whole file. An answer that
+    was something else (a maintenance page, a block) is kept as evidence under the same kind and is asked for again.
+    A file that cannot be opened counts as a PDF here: _one makes no request for it and lists it as failed."""
+    try:
+        with archive.archive_path(digest).open("rb") as held:
+            return held.read(5) == b"%PDF-"
+    except OSError:
+        return True
 
 
 def import_texts(legislature: int, first: int = 1, last: int = 99999, *, limit: int = 0, stop_after_failures: int = 5,
@@ -192,10 +209,11 @@ def import_texts(legislature: int, first: int = 1, last: int = 99999, *, limit: 
             for doc in plan.documents:
                 at = doc.code_raw
                 # Past the limit the run goes on without requests: what the archive holds is still read.
+                waiting = report.waiting
                 requests += obtain(doc, allow_request=not limit or requests < limit)
+                report.dossiers += report.waiting == waiting  # counted as it goes, so a run that is stopped says how far it came
                 if report.stopped:
                     return report
-            report.dossiers = len(plan.documents) - report.waiting
             if report.waiting:
                 report.stopped, report.limit_reached = (f"the limit of {limit} requests was reached; {report.waiting} document(s) still need a "
                                                         "request; run again to go on"), True

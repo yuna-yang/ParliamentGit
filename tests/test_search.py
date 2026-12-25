@@ -9,6 +9,7 @@ from unittest import mock, skipUnless
 from django.core.management import CommandError, call_command
 from django.db import connection
 from django.test import SimpleTestCase, TestCase
+from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
 
 from legislation.models import BlockSearch, DocumentText, TextStage
@@ -36,13 +37,15 @@ class ParseTests(SimpleTestCase):
         self.assertEqual(parse("or goud").alternatives, ((Term(("or",)), Term(("goud",))),), "only OR in capitals is the operator: 'or' is a French word")
         self.assertEqual(parse('"een woord" x').wanted, ["een", "woord", "x"])
         self.assertEqual(parse("artikel 5").wanted, ["artikel", "5"])
+        self.assertEqual(parse("x_ab").wanted, ["x_ab"], "two letters together are enough")
 
     def test_empty_is_no_query(self):
         for raw in ("", "   ", "\t\n"):
             self.assertIsNone(parse(raw))
 
     def test_queries_that_are_not_searched_say_why(self):
-        for raw, words in (("a", "too short"), ("5 -pensioen", "too short"), ("-pensioen", "excluded words only"), ('-"tweede pijler"', "excluded words only"),
+        for raw, words in (("a", "too short"), ("5 -pensioen", "too short"), ("a_b", "too short"), ("a&b", "too short"), ("a|b", "too short"),
+                           ("a:b:c", "too short"), ("l'a", "too short"), ('"a b" -pensioen', "too short"), ("-pensioen", "excluded words only"), ('-"tweede pijler"', "excluded words only"),
                            ("pensioen OR -loon", "excluded words only"), ("pensioen OR", "nothing on one side"), ("OR", "nothing on one side"),
                            ("OR pensioen", "nothing on one side"), ('"" ---', "no letters or digits"), ("?!", "no letters or digits"),
                            ("x" * 101, "101 characters long"), (" ".join(f"w{i}" for i in range(13)), "more than 12")):
@@ -107,6 +110,14 @@ class SharedSearchTests(Shared):
         self.assertIn("documents other than main documents and adopted texts (amendments, reports, opinions of the Council of State)", html)
         self.assertIn('<a href="/search/" aria-current="page">Search</a>', html)
 
+    def test_statement_does_not_deny_the_other_documents_it_counts(self):
+        make.document(self.k7, "003", "VERSLAG")
+        make.text(self.k7, "003", [("nl", "De commissie heeft het verslagwoord besproken.")])
+        html = self.get().content.decode()
+        self.assertIn("and 1 other document of dossiers an editor prepared", html)
+        self.assertIn("documents other than main documents and adopted texts (amendments, reports, opinions of the Council of State), except the 1 named above", html)
+        self.assertEqual(self.found("verslagwoord"), [("text", "56K7", "003", "p1-1")], "and that document is searched")
+
     def test_passage_shows_the_paragraph_marked_with_its_place_and_links_to_its_anchor(self):
         response = self.get("zelfstandigen", **TEXT)
         (p,) = response.context["results"]["passages"]
@@ -124,6 +135,30 @@ class SharedSearchTests(Shared):
         self.assertEqual(sorted(found[:2]), [("title", "56K7", "", ""), ("title", "56K9", "", "")])
         self.assertEqual(sorted(found[2:]), [("text", "56K7", "001", "p1-1"), ("text", "56K7", "001", "p1-5"), ("text", "56K8", "001", "p1-1")])
 
+    def test_only_the_first_titles_are_listed_before_the_paragraphs_and_the_page_links_to_all_of_them(self):
+        with mock.patch("reader.search.TITLES_FIRST", 1):
+            response = self.get("pensioenen", lang="nl")
+        results = response.context["results"]
+        self.assertEqual([p["kind"] for p in results["passages"]], ["title", "text", "text", "text"])
+        self.assertEqual((results["matched"], results["listed"], results["more"], results["titles"]), (5, 4, False, {"matched": 2, "more": False, "listed": 1}))
+        self.assertContains(response, "5 passages match pensioenen.")
+        self.assertContains(response, 'Of the 2 titles that match, the first 1 is listed here: <a href="?q=pensioenen&amp;lang=nl&amp;in=title">all titles that match</a>.')
+        with mock.patch("reader.search.TITLES_FIRST", 1):
+            self.assertEqual(len(self.found("pensioenen", **{"in": "title"})), 2, "titles only lists every title")
+            self.assertNotContains(self.get("pensioenen", **{"in": "title"}), "all titles that match")
+        self.assertNotContains(self.get("pensioenen"), "all titles that match", msg_prefix="nothing is said when every title is listed")
+
+    def test_titles_beyond_the_cap_do_not_take_the_place_of_paragraphs(self):
+        with mock.patch("reader.search.TITLES_FIRST", 1), mock.patch("reader.search.RESULTS_MAX", 1):
+            response = self.get("pensioenen")
+        results = response.context["results"]
+        self.assertEqual((results["listed"], results["more"], results["titles"]), (1, True, {"matched": 1, "more": True, "listed": 1}))
+        self.assertContains(response, "More than 1 passages match pensioenen; 1 is listed")
+        self.assertContains(response, "Of the more than 1 titles that match, the first 1 is listed here")
+        with mock.patch("reader.search.TITLES_FIRST", 1), mock.patch("reader.search.RESULTS_MAX", 3):
+            kinds = [p["kind"] for p in self.get("pensioenen").context["results"]["passages"]]
+        self.assertEqual(kinds, ["title", "text", "text"], "one title, and the paragraphs have the other places")
+
     def test_page_headers_and_footers_are_not_searched(self):
         self.assertEqual(self.found("kop"), [])
 
@@ -139,6 +174,17 @@ class SharedSearchTests(Shared):
         self.assertContains(self.get("pensions", lang="fr"), "Titles are Dutch and are left out with this language.")
         self.assertEqual(self.found("Art", lang="und"), [("text", "56K7", "001", "p1-3")])
         self.assertEqual(len(self.found("pensioenen", lang="nl")), 5)
+
+    def test_titles_only_with_another_language_is_refused_because_nothing_would_be_searched(self):
+        for language in ("fr", "de", "und"):
+            with self.subTest(language=language), mock.patch("reader.search.find") as find:
+                response = self.get("pensioenen", lang=language, **{"in": "title"})
+                self.assertEqual(response.status_code, 400)
+                self.assertContains(response, "Titles are stored in Dutch only", status_code=400)
+                self.assertNotContains(response, "No title or stored paragraph holds", status_code=400)
+                find.assert_not_called()
+        self.assertEqual(self.get(lang="fr", **{"in": "title"}).status_code, 200, "the form alone is shown")
+        self.assertEqual(len(self.found("pensioenen", lang="nl", **{"in": "title"})), 2)
 
     def test_type_status_and_place_filters(self):
         self.assertEqual(sorted(self.found("pensioenen", type="WETSONTWERP - KAMER")), [("text", "56K8", "001", "p1-1")])
@@ -197,7 +243,7 @@ class SharedSearchTests(Shared):
         make.text(many, "001", [("nl", f"Alinea {i} over het zeldzaamwoord.") for i in range(1, 26)])
         response = self.get("zeldzaamwoord", lang="nl")
         results = response.context["results"]
-        self.assertEqual((len(results["passages"]), results["found"], results["more"], results["page"].paginator.num_pages), (20, 25, False, 2))
+        self.assertEqual((len(results["passages"]), results["matched"], results["listed"], results["more"], results["page"].paginator.num_pages), (20, 25, 25, False, 2))
         self.assertContains(response, 'href="?q=zeldzaamwoord&amp;lang=nl&amp;page=2" rel="next"')
         second = self.get("zeldzaamwoord", lang="nl", page="2")
         self.assertEqual(len(second.context["results"]["passages"]), 5)
@@ -208,8 +254,8 @@ class SharedSearchTests(Shared):
         with mock.patch("reader.search.RESULTS_MAX", 3):
             response = self.get("pensioenen")
         results = response.context["results"]
-        self.assertEqual((results["found"], results["more"], len(results["passages"])), (3, True, 3))
-        self.assertContains(response, "More than 3 passages match pensioenen; the first 3 are listed")
+        self.assertEqual((results["listed"], results["more"], len(results["passages"])), (3, True, 3))
+        self.assertContains(response, "More than 3 passages match pensioenen; 3 are listed")
 
     def test_long_paragraph_is_shortened_around_the_word(self):
         make.text(make.dossier(21, "Lang"), "001", [("nl", "begin " + "vulling " * 300 + "naaldwoord " + "vulling " * 300 + "einde")])
@@ -278,7 +324,9 @@ class FullTextSearchTests(Shared):
         make.text(d, "001", [("und", "Tabel der uitkeringen en vergoedingen")])
         self.assertEqual(self.found("uitkering", **TEXT), [])
         self.assertEqual(self.found("uitkeringen", **TEXT), [("text", "56K30", "001", "p1-1")])
-        self.assertEqual(self.found("der", **TEXT), [("text", "56K30", "001", "p1-1")], "no stop words in the simple configuration")
+        response = self.get("der", **TEXT)
+        self.assertEqual([p["dossier"].code for p in response.context["results"]["passages"]], ["56K30"], "no stop words in the simple configuration")
+        self.assertContains(response, "Not searched for this query: Dutch paragraphs and German paragraphs. der is too common to be looked for there.")
         self.assertEqual(list(BlockSearch.objects.filter(block__doc_text__document__dossier=d).values_list("config", flat=True)), ["simple"])
 
     def test_each_language_has_its_configuration(self):
@@ -309,14 +357,88 @@ class FullTextSearchTests(Shared):
                              ("nl", "Vogelgriep, vogelgriep en nog eens vogelgriep.")])
         self.assertEqual(self.found("vogelgriep"), [("text", "56K34", "001", "p1-2"), ("text", "56K34", "001", "p1-1")])
 
-    def test_common_words_are_ignored_and_a_query_of_them_finds_nothing(self):
-        self.assertEqual(self.found("de pensioenen van zelfstandigen", **TEXT), [("text", "56K7", "001", "p1-1")])
-        self.assertEqual(self.found("de het", lang="nl", **TEXT), [])
+    def refused(self, q, *words, **params):
+        with mock.patch("reader.search.find") as find:
+            response = self.get(q, **params)
+        self.assertEqual(response.status_code, 400, q)
+        find.assert_not_called()
+        for word in words:
+            self.assertContains(response, word, status_code=400)
+        return response
+
+    def test_common_word_among_others_is_left_out_and_the_page_says_where(self):
+        response = self.get("de pensioenen van zelfstandigen", **TEXT)
+        self.assertEqual([p["block"].anchor for p in response.context["results"]["passages"]], ["p1-1"])
+        self.assertContains(response, "Too common to be looked for, and left out of the search there: de (Dutch paragraphs, French paragraphs); van (Dutch paragraphs).")
+
+    def test_query_of_common_words_only_is_refused_where_none_of_them_is_searched(self):
+        self.refused("de het", "too common to be looked for in Dutch paragraphs", lang="nl", **TEXT)
+        self.refused("de", "too common to be looked for in titles", **{"in": "title"})
+        self.refused("het", "too common", lang="nl")
+
+    def test_common_words_with_an_excluded_term_do_not_turn_into_everything_without_that_term(self):
+        self.refused("de -dierenwelzijn", "too common to be looked for in titles", **{"in": "title"})
+        self.refused('"van de" -zzzzqqqq', "too common to be looked for in Dutch paragraphs", lang="nl", **TEXT)
+        # where another place is searched, the common words find nothing in the places that drop them
+        d = make.dossier(40, "Lijst")
+        make.text(d, "001", [("und", "Tabel de pensioenen"), ("und", "Tabel de dieren"), ("nl", "De dieren van de buren.")])
+        response = self.get("de -pensioenen", **TEXT)
+        self.assertEqual([(p["dossier"].code, p["block"].anchor) for p in response.context["results"]["passages"]], [("56K40", "p1-2")])
+        self.assertContains(response, "Not searched for this query: Dutch paragraphs and French paragraphs. de is too common to be looked for there.")
+
+    def test_no_result_for_a_common_word_is_not_said_to_be_an_absence(self):
+        response = self.get("het", **TEXT)
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.context["results"]["passages"], [])
+        self.assertNotContains(response, "No title or stored paragraph holds")
+        self.assertContains(response, "Nothing was found for het where it was looked for")
+        self.assertContains(response, "Not searched for this query: Dutch paragraphs.")
+
+    def test_excluded_common_word_is_refused_where_it_cannot_be_told_and_applied_where_it_can(self):
+        self.refused("pensioenen -het", "-het cannot be applied", "too common to be looked for in Dutch paragraphs", lang="nl", **TEXT)
+        self.refused("pensioenen -de", "titles, Dutch paragraphs and French paragraphs")
+        self.refused('pensioenen -"van de"', "cannot be applied", lang="nl")
+        self.refused('pensioenen -"van de wet"', "van and de are too common to be looked for in titles and Dutch paragraphs", lang="nl")
+        d = make.dossier(41, "Lijst")
+        make.text(d, "001", [("und", "Tabel het overzicht pensioenen"), ("und", "Tabel overzicht pensioenen")])
+        self.assertEqual(self.found("pensioenen -het", lang="und"), [("text", "56K41", "001", "p1-2")])
+
+    def test_excluded_term_is_checked_word_by_word_as_the_index_reads_it(self):
+        # The index reads van_wet as "van" then "wet" and l'article as "l" then "article": the common half would be
+        # dropped and everything holding the other half left out.
+        self.refused("pensioenen -van_wet", "-van_wet cannot be applied: van is too common to be looked for in Dutch paragraphs", lang="nl", **TEXT)
+        self.refused("pensions -l'article", "l is too common to be looked for in French paragraphs", lang="fr")
+        d = make.dossier(42, "Lijst")
+        make.text(d, "001", [("und", "Tabel pensioenen van wet"), ("und", "Tabel pensioenen wet")])
+        self.assertEqual(self.found("pensioenen -van_wet", lang="und"), [("text", "56K42", "001", "p1-2")], "applied where both halves are looked for")
+
+    def test_term_of_which_the_index_keeps_nothing_is_not_searched_though_a_word_in_it_is_indexed(self):
+        # de<wet>het: the index reads <wet> as a tag and drops it with the two common words; "wet" alone is looked for.
+        self.refused("de<wet>het -pensioenen", "de and het are too common to be looked for in Dutch paragraphs", lang="nl", **TEXT)
+
+    def test_common_words_in_a_wanted_phrase_are_said(self):
+        response = self.get('"de pensioenen van zelfstandigen"', lang="nl", **TEXT)
+        self.assertEqual([p["block"].anchor for p in response.context["results"]["passages"]], ["p1-1"])
+        self.assertContains(response, "left out of the search there: de (Dutch paragraphs); van (Dutch paragraphs).")
+
+    def test_one_side_of_or_made_of_common_words_finds_nothing_where_they_are_dropped(self):
+        response = self.get("de OR dierenwelzijn", lang="nl", **TEXT)
+        self.assertEqual(sorted((p["dossier"].code, p["document"].number) for p in response.context["results"]["passages"]), [("56K8", "001"), ("56K8", "004")])
+        self.assertTrue(all(any(hit for _, hit in p["parts"]) for p in response.context["results"]["passages"]), "every listed passage holds a marked word")
+        self.assertContains(response, "left out of the search there: de (Dutch paragraphs).")
+
+    def test_type_filter_is_resolved_to_document_texts_before_the_index_is_read(self):
+        with CaptureQueriesContext(connection) as queries:
+            self.assertEqual(self.found("pensioenen", type="WETSONTWERP - KAMER", **TEXT), [("text", "56K8", "001", "p1-1")])
+        index_reads = [q["sql"] for q in queries if "legislation_blocksearch" in q["sql"] and "ts_rank" in q["sql"]]
+        self.assertEqual(len(index_reads), 1)
+        self.assertNotIn("sources_dossier", index_reads[0], "the planner must not be led to walk every paragraph of the filtered dossiers")
 
     def test_page_says_how_the_published_search_reads_words(self):
         response = self.get("pensioen")
         self.assertNotContains(response, "Simple local search")
         self.assertContains(response, "Words are matched in their word forms")
+        self.assertContains(response, "are not searched in paragraphs of that language, nor the Dutch ones in titles")
         self.assertContains(response, "the best matches first")
 
     def test_gin_index_exists(self):

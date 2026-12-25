@@ -18,6 +18,7 @@ from urllib.parse import urlencode
 
 from django.contrib.postgres.search import SearchHeadline, SearchQuery, SearchRank, SearchVector
 from django.core.paginator import Paginator
+from django.db import connection
 from django.db.models import Case, F, FloatField, IntegerField, Q, TextField, Value, When
 from django.db.models.functions import Cast
 from django.shortcuts import render
@@ -35,13 +36,17 @@ from .views import LANGUAGE_NAMES, BadQuery, read_query
 
 QUERY_MAX = 100  # characters
 TERMS_MAX = 12
-WORD_MIN = 2  # characters of the longest word a query (each alternative of it) must hold
+WORD_MIN = 2  # letters or digits together in the longest word a query (each alternative of it) must hold
 PER_PAGE = 20
 RESULTS_MAX = 1000  # passages listed for one query; the page says when more match
+TITLES_FIRST = 10  # titles listed before the paragraphs when both are searched; "titles only" lists them all
 PASSAGE_MAX = 700  # characters of a passage shown; a longer paragraph is cut around its first marked word
 PARAMS = ("q", "lang", "type", "status", "in", "page")
 PLACES = (("", "titles and texts"), ("title", "titles only"), ("text", "texts only"))
 TITLE_LANGUAGE = "nl"  # the dossier page read is the Dutch one
+# The places a search looks in, as the page names them: the titles, and the paragraphs by their stored language.
+TITLES = "titles"
+PARAGRAPHS = {"nl": "Dutch paragraphs", "fr": "French paragraphs", "de": "German paragraphs", "und": "paragraphs without a determined language"}
 STATUS_SEPARATOR = "|"  # between the labels of one printed status, in the address
 # Marks around a matched word in a passage made by the database. Private-use characters: they occur in no stored text
 # (checked on the local database), and a passage is escaped piece by piece whatever it holds.
@@ -62,6 +67,12 @@ class Term:
     @property
     def text(self) -> str:
         return " ".join(self.words)
+
+    @property
+    def runs(self) -> tuple[str, ...]:
+        """The letters and digits that stand together in the term: what the full-text search reads as its words
+        (a_b and a:b are the letters a and b to it, l'article is l and article)."""
+        return tuple(run for word in self.words for run in _RUN.findall(word))
 
     def __str__(self) -> str:
         return ("-" if self.negated else "") + (f'"{self.text}"' if len(self.words) > 1 else self.text)
@@ -84,6 +95,7 @@ class Query:
 
 _TOKEN = re.compile(r'(-?)"([^"]*)"|(\S+)')
 _EDGES = re.compile(r"^[\W_]+|[\W_]+$")
+_RUN = re.compile(r"[^\W_]+")  # letters and digits that stand together, see Term.runs
 
 
 def _words(text: str) -> tuple[str, ...]:
@@ -116,12 +128,12 @@ def parse(raw: str) -> Query | None:
     if sum(len(terms) for terms in alternatives) > TERMS_MAX:
         raise QueryError(f"The query has more than {TERMS_MAX} words or phrases; search for fewer at a time.")
     for terms in alternatives:
-        wanted = [word for term in terms if not term.negated for word in term.words]
+        wanted = [run for term in terms if not term.negated for run in term.runs]
         if not wanted:
             raise QueryError("A query cannot consist of excluded words only: name at least one word that must occur"
                              + (" on each side of OR." if len(alternatives) > 1 else "."))
-        if max(len(word) for word in wanted) < WORD_MIN:
-            raise QueryError(f"The query is too short: give at least one word of {WORD_MIN} or more characters.")
+        if max(len(run) for run in wanted) < WORD_MIN:
+            raise QueryError(f"The query is too short: give at least one word with {WORD_MIN} or more letters or digits together.")
     return Query(tuple(tuple(terms) for terms in alternatives))
 
 
@@ -137,14 +149,79 @@ def like(query: Query, field: str) -> Q:
     return reduce(or_, (reduce(and_, (term_q(term) for term in terms)) for terms in query.alternatives))
 
 
-def tsquery(query: Query, config: str):
-    """The query as PostgreSQL reads it in one text search configuration: each term a phrase of adjacent words in their
-    word forms; a word the configuration drops (de, het, le, la) is ignored."""
-    def term_q(term: Term):
+def listing(names: list[str]) -> str:
+    return names[0] if len(names) == 1 else ", ".join(names[:-1]) + " and " + names[-1]
+
+
+@dataclass(frozen=True)
+class Reading:
+    """A query as the full-text search reads it: per text search configuration what PostgreSQL is asked (None where
+    nothing of the query can be looked for), and what the page says about the words that are not looked for."""
+
+    queries: dict
+    notes: tuple = ()
+
+
+def read_full_text(query: Query, places: list[tuple[str, str]]) -> Reading:
+    """Read the query in the configuration of every place searched: (name on the page, configuration). Each term is a
+    phrase of adjacent words in their word forms.
+
+    A configuration keeps nothing of its language's very common words (de, het; le, la). PostgreSQL drops them from
+    the query without a word, which turns "de -wet" into "everything without wet", "-het" into nothing and
+    -"van de wet" into "without wet". So the database is asked first what it would drop: of every term whether anything
+    is left of it, and of every word in it (Term.runs) whether it is looked for. Then: an excluded term with a word
+    that is not looked for is refused (QueryError); a side of OR with no wanted term left finds nothing in that
+    configuration; a query of which nothing is left anywhere is refused; and whatever was left out is said in the notes."""
+    configs = list(dict.fromkeys(config for _, config in places))
+    terms = list(dict.fromkeys(term for side in query.alternatives for term in side))
+    pairs = [(config, text) for config in configs for text in dict.fromkeys(text for term in terms for text in (term.text, *term.runs))]
+    if not pairs:  # no place to search: nothing is asked and nothing is found
+        return Reading({})
+    with connection.cursor() as cursor:
+        cursor.execute("SELECT " + ", ".join(["numnode(phraseto_tsquery(%s::regconfig, %s))"] * len(pairs)), [value for pair in pairs for value in pair])
+        dropped = {pair for pair, nodes in zip(pairs, cursor.fetchone()) if not nodes}
+
+    def gone(term: Term, config: str) -> list[str]:
+        """The words of the term the configuration does not look for; the whole term when nothing is left of it though
+        each of its words is looked for alone."""
+        return [run for run in term.runs if (config, run) in dropped] or ([term.text] if (config, term.text) in dropped else [])
+
+    def is_are(words: list[str]) -> str:
+        return f"{listing(words)} {'is' if len(words) == 1 else 'are'}"
+
+    for term in (term for term in terms if term.negated):
+        where = [name for name, config in places if gone(term, config)]
+        if where:
+            words = list(dict.fromkeys(word for _, config in places for word in gone(term, config)))
+            raise QueryError(f"{term} cannot be applied: {is_are(words)} too common to be looked for in {listing(where)}, so this page cannot "
+                             "tell which passages hold it. Take it out of the query, or search only a place where it is looked for.")
+
+    def term_q(term: Term, config: str):
         held = SearchQuery(term.text, config=config, search_type="phrase")
         return ~held if term.negated else held
 
-    return reduce(or_, (reduce(and_, (term_q(term) for term in terms)) for terms in query.alternatives))
+    queries = {}
+    for config in configs:  # a term is left when the database keeps something of it
+        sides = [[term for term in side if (config, term.text) not in dropped] for side in query.alternatives]
+        sides = [reduce(and_, (term_q(term, config) for term in side)) for side in sides if any(not term.negated for term in side)]
+        queries[config] = reduce(or_, sides) if sides else None
+    wanted = [term for term in terms if not term.negated]
+    skipped = [name for name, config in places if queries[config] is None]
+    notes = []
+    if skipped:
+        common = list(dict.fromkeys(word for name, config in places if name in skipped for term in wanted for word in gone(term, config)))
+        if len(skipped) == len(places):
+            raise QueryError(f"This query is not searched: {is_are(common)} too common to be looked for in {listing(skipped)}. Add a less common word.")
+        notes.append(f"Not searched for this query: {listing(skipped)}. {is_are(common)} too common to be looked for there.")
+    left_out: dict[str, list[str]] = {}
+    for name, config in places:
+        if name not in skipped:
+            for word in dict.fromkeys(word for term in wanted for word in gone(term, config)):
+                left_out.setdefault(word, []).append(name)
+    if left_out:
+        notes.append("Too common to be looked for, and left out of the search there: "
+                     + "; ".join(f"{word} ({', '.join(names)})" for word, names in left_out.items()) + ".")
+    return Reading(queries, tuple(notes))
 
 
 def pieces(marked: str) -> list[tuple[str, bool]]:
@@ -196,6 +273,18 @@ class Filters:
     place: str = ""  # "", "title" or "text"
 
 
+def searches_titles(filters: Filters) -> bool:
+    return filters.place != "text" and filters.language in ("", TITLE_LANGUAGE)
+
+
+def places(filters: Filters) -> list[tuple[str, str]]:
+    """(name on the page, text search configuration) of every place the filters leave to search, titles first."""
+    out = [(TITLES, CONFIGS[TITLE_LANGUAGE])] if searches_titles(filters) else []
+    if filters.place != "title":
+        out += [(PARAGRAPHS[language], CONFIGS[language]) for language in ([filters.language] if filters.language else CONFIGS)]
+    return out
+
+
 def dossiers_within(filters: Filters):
     """The dossiers the filters on type and status leave, as a query of ids; None when neither is set."""
     if not filters.kind and filters.status is None:
@@ -208,16 +297,19 @@ def dossiers_within(filters: Filters):
     return dossiers.values("pk")
 
 
-def title_hits(query: Query, filters: Filters, limit: int) -> list[int]:
-    if filters.place == "text" or filters.language not in ("", TITLE_LANGUAGE):
+def title_hits(query: Query, filters: Filters, limit: int, reading: Reading | None = None) -> list[int]:
+    """reading: the query as the full-text search reads it; None for the simple search."""
+    if not searches_titles(filters):
         return []
     dossiers = Dossier.objects.annotate(n=Cast("number", IntegerField()))
     within = dossiers_within(filters)
     if within is not None:
         dossiers = dossiers.filter(pk__in=within)
-    if backend() == "postgres":
+    if reading is not None:
         config = CONFIGS[TITLE_LANGUAGE]
-        found = tsquery(query, config)
+        found = reading.queries[config]
+        if found is None:
+            return []
         dossiers = (dossiers.annotate(words=SearchVector("title", config=config)).filter(words=found)
                     .annotate(rank=SearchRank(F("words"), found)).order_by("-rank", "-legislature", "-n"))
     else:
@@ -225,18 +317,25 @@ def title_hits(query: Query, filters: Filters, limit: int) -> list[int]:
     return list(dossiers.values_list("pk", flat=True)[:limit])
 
 
-def block_hits(query: Query, filters: Filters, limit: int) -> list[int]:
+def block_hits(query: Query, filters: Filters, limit: int, reading: Reading | None = None) -> list[int]:
     if filters.place == "title" or limit <= 0:
         return []
     blocks = TextBlock.objects.filter(role="body")
     if filters.language:
         blocks = blocks.filter(language=filters.language)
     within = dossiers_within(filters)
-    if within is not None:
-        blocks = blocks.filter(doc_text__document__dossier__in=within)
-    if backend() == "postgres":
-        configs = [CONFIGS[filters.language]] if filters.language else list(CONFIGS.values())
-        found = {config: tsquery(query, config) for config in configs}
+    if reading is not None:
+        if within is not None:
+            # The filter on type or status is turned into the document texts it leaves (a few thousand numbers at most)
+            # before the index is read. Given as a condition on the dossier, PostgreSQL walked every paragraph of those
+            # dossiers and tested each one, without the index: 1.5 to 3.5 s for a common word against 0.04 to 0.24 s
+            # this way (measured 2026-12-25, see README "Verified").
+            blocks = blocks.filter(doc_text__in=list(DocumentText.objects.filter(document__dossier__in=within).values_list("pk", flat=True)))
+        found = {config: reading.queries[config] for config in ([CONFIGS[filters.language]] if filters.language else CONFIGS.values())
+                 if reading.queries[config] is not None}
+        if not found:
+            return []
+        configs = list(found)
         # A paragraph is matched, ranked and marked in the configuration its vector was built with. The rank is the
         # database's own (how often the words occur); it is not divided by the length of the paragraph, which would put
         # headings of one or two words first.
@@ -244,6 +343,8 @@ def block_hits(query: Query, filters: Filters, limit: int) -> list[int]:
         rank = Case(*[When(search__config=config, then=SearchRank(F("search__vector"), found[config])) for config in configs],
                     default=Value(0.0), output_field=FloatField())
         return list(blocks.filter(matched).annotate(rank=rank).order_by("-rank", "pk").values_list("pk", flat=True)[:limit])
+    if within is not None:
+        blocks = blocks.filter(doc_text__document__dossier__in=within)
     # One pass over the block table in the order of its index, stopped at the limit; what it finds is then put in the
     # order of the dossiers, newest first. shortcut: no ranking and no index, about a second per search on 1.2 million
     # blocks; local runs only.
@@ -254,9 +355,9 @@ def block_hits(query: Query, filters: Filters, limit: int) -> list[int]:
     return [row[0] for row in rows]
 
 
-def passages(query: Query, hits: list[tuple[str, int]]) -> list[dict]:
+def passages(query: Query, hits: list[tuple[str, int]], reading: Reading | None = None) -> list[dict]:
     """The page's hits with everything the page shows about them, in the order given."""
-    postgres = backend() == "postgres"
+    postgres = reading is not None
     wanted = query.wanted
     title_ids = [pk for kind, pk in hits if kind == "title"]
     block_ids = [pk for kind, pk in hits if kind == "block"]
@@ -264,11 +365,15 @@ def passages(query: Query, hits: list[tuple[str, int]]) -> list[dict]:
     blocks = TextBlock.objects.filter(pk__in=block_ids).select_related("doc_text__document__dossier")
     if postgres:
         def marked(expression, config):
-            return SearchHeadline(expression, tsquery(query, config), config=config, start_sel=START, stop_sel=STOP, highlight_all=True)
+            return SearchHeadline(expression, reading.queries[config], config=config, start_sel=START, stop_sel=STOP, highlight_all=True)
 
-        titles = titles.annotate(marked=marked("title", CONFIGS[TITLE_LANGUAGE]))
-        blocks = blocks.annotate(marked=Case(*[When(search__config=config, then=marked(search_text(), config)) for config in CONFIGS.values()],
-                                             default=Value(""), output_field=TextField()))
+        # A hit lies in a place whose configuration has a query: the others found nothing.
+        if title_ids:
+            titles = titles.annotate(marked=marked("title", CONFIGS[TITLE_LANGUAGE]))
+        if block_ids:
+            blocks = blocks.annotate(marked=Case(*[When(search__config=config, then=marked(search_text(), config))
+                                                   for config in CONFIGS.values() if reading.queries.get(config) is not None],
+                                                 default=Value(""), output_field=TextField()))
     titles = {d.pk: d for d in titles}
     blocks = {b.pk: b for b in blocks}
     documents = {b.doc_text.document_id for b in blocks.values()}
@@ -297,13 +402,23 @@ def passages(query: Query, hits: list[tuple[str, int]]) -> list[dict]:
     return out
 
 
-def find(query: Query, filters: Filters, page_number) -> dict:
-    """One page of results: {"page", "passages", "found", "more"}. Titles come first, then paragraphs."""
-    hits = [("title", pk) for pk in title_hits(query, filters, RESULTS_MAX + 1)]
-    hits += [("block", pk) for pk in block_hits(query, filters, RESULTS_MAX + 1 - len(hits))]
-    more = len(hits) > RESULTS_MAX
+def find(query: Query, filters: Filters, page_number, reading: Reading | None = None) -> dict:
+    """One page of results: {"page", "passages", "listed", "matched", "more", "titles"}. Titles come first, then
+    paragraphs. Where both are searched only the first TITLES_FIRST titles are listed, so that a word of many titles
+    (wet, voorstel) does not push every paragraph out of the list; "titles only" lists them all.
+
+    more: over RESULTS_MAX passages match, and `matched` is then not known. titles: how many match (up to RESULTS_MAX,
+    with its own `more`) and how many are listed."""
+    title_ids = title_hits(query, filters, RESULTS_MAX + 1, reading)
+    titles = {"matched": min(len(title_ids), RESULTS_MAX), "more": len(title_ids) > RESULTS_MAX}
+    listed = title_ids[:RESULTS_MAX if filters.place == "title" else TITLES_FIRST]
+    titles["listed"] = len(listed)
+    block_ids = block_hits(query, filters, RESULTS_MAX + 1 - len(listed), reading)
+    hits = [("title", pk) for pk in listed] + [("block", pk) for pk in block_ids]
+    more = titles["more"] or len(hits) > RESULTS_MAX
     page = Paginator(hits[:RESULTS_MAX], PER_PAGE).get_page(page_number)  # an unknown or out-of-range page number gives the nearest page
-    return {"page": page, "passages": passages(query, list(page.object_list)), "found": min(len(hits), RESULTS_MAX), "more": more}
+    return {"page": page, "passages": passages(query, list(page.object_list), reading), "listed": min(len(hits), RESULTS_MAX),
+            "matched": None if more else len(title_ids) + len(block_ids), "more": more, "titles": titles}
 
 
 # ---------------------------------------------------------------- what is searched
@@ -371,18 +486,25 @@ def search(request):
         ctx["filters"] = filters = read_filters(params, choices)
         ctx["status"] = params.get("status", "")
         query = parse(ctx["query"])
+        if query is not None and not places(filters):
+            raise QueryError("Titles are stored in Dutch only, so with “titles only” and a language other than Dutch there is nothing to "
+                             "search. Choose “titles and texts” or “texts only”, or Dutch.")
+        reading = read_full_text(query, places(filters)) if query is not None and backend() == "postgres" else None
     except (BadQuery, QueryError) as exc:
         ctx["error"], status, query = str(exc), 400, None
     if query is not None:
         ctx["understood"] = str(query)
-        ctx["results"] = results = find(query, filters, params.get("page"))
+        ctx["notes"] = reading.notes if reading is not None else ()
+        ctx["results"] = results = find(query, filters, params.get("page"), reading)
         kept = [(name, params[name]) for name in ("q", "lang", "type", "status", "in") if params.get(name)]
         ctx["keep"] = urlencode(kept)
+        ctx["all_titles"] = urlencode([pair for pair in kept if pair[0] != "in"] + [("in", "title")])
         ctx["applied"] = ([LANGUAGE_NAMES[filters.language] + " paragraphs only"] if filters.language else []) \
             + (["main document printed as " + filters.kind if filters.kind != NONE else "no type printed for the main document"] if filters.kind else []) \
             + ([("status printed on the dossier page: " + " + ".join(filters.status)) if filters.status else "no status printed on the dossier page"]
                if filters.status is not None else []) \
             + ([dict(PLACES)[filters.place]] if filters.place else [])
         ctx["titles_left_out"] = bool(filters.language not in ("", TITLE_LANGUAGE) and filters.place != "text")
+        ctx["titles_held_back"] = filters.place != "title" and (results["titles"]["more"] or results["titles"]["listed"] < results["titles"]["matched"])
         ctx["no_results"] = not results["passages"]
     return render(request, "reader/search.html", ctx, status=status)

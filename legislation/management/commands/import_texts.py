@@ -40,12 +40,15 @@ class Command(BaseCommand):
                 self.stderr.write(f"{entry['code']}: {entry['outcome']}: {entry['message']}")
 
         def announce(plan, policy) -> None:
-            requests = plan.requests(limit)
-            minutes = plan.seconds(policy, limit) / 60
+            again = plan.archived if refetch_unreadable else 0
+            requests = plan.requests(limit, again)
+            minutes = plan.seconds(policy, limit, again) / 60
             self.stdout.write(f"main documents to obtain: {len(plan.documents)} (already current: {plan.fresh}; of dossiers with a case file, not touched: {plan.curated})")
             self.stdout.write(f"  to be requested from the site: {plan.to_request} (this run: at most {requests}"
                               + (f", the limit is {limit})" if limit else ")"))
-            self.stdout.write(f"  with a copy in the archive, read without a request: {plan.archived}")
+            self.stdout.write(f"  with a copy in the archive, read without a request: {plan.archived}"
+                              + (" (with --refetch-unreadable each of them that cannot be read is requested again: up to "
+                                 f"{again} more request{'' if again == 1 else 's'}, counted in this run's number and duration)" if again else ""))
             self.stdout.write(f"  listed over the size limit of {policy.max_bytes // 1024} kB, not requested: {plan.too_large}")
             self.stdout.write(f"  without a file on the dossier page: {plan.no_file}")
             self.stdout.write(f"estimated duration of the requests: {minutes:.0f} minute{'' if round(minutes) == 1 else 's'} "
