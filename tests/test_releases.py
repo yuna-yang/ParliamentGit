@@ -71,6 +71,49 @@ class ReleaseTests(ImportBase):
         self.assertEqual([r["number"] for r in self.client.get("/api/v1/releases/").json()["releases"]], [2, 1])
         self.assertEqual(self.client.get("/api/v1/dossiers/").json()["dossiers"][0]["latest_release"], 2)
 
+    def test_counting_the_paragraphs_is_not_a_change_of_the_dossier(self):
+        """The stored paragraph counts are derived from the versions a release already holds; they come and go with
+        every count run (and carry its time), so they are no part of what a release freezes."""
+        from legislation.models import ChangeSummary
+        from reader.changes import summarise
+
+        d = Dossier.objects.get()
+        before = digest(export_dossier(d))
+        publish(self.case)
+        self.assertEqual(len(summarise(d)), 2)  # counted for the first time: Dutch and French
+        self.assertEqual(digest(export_dossier(d)), before)
+        with self.assertRaisesMessage(CommandError, "nothing changed since release 1"):
+            publish(self.case, note="after the first count")
+        counted = self.client.get("/api/v1/dossiers/55K9999/").json()["change_summary"]
+        ChangeSummary.objects.all().delete()  # what storing the versions again does
+        self.assertEqual(digest(export_dossier(d)), before)
+        self.assertTrue(all(entry["written"] for entry in summarise(d)))  # the same counts, made at another moment
+        with self.assertRaisesMessage(CommandError, "nothing changed since release 1"):
+            publish(self.case, note="after counting again")
+        self.assertEqual(Release.objects.count(), 1)
+        again = self.client.get("/api/v1/dossiers/55K9999/").json()["change_summary"]
+        self.assertEqual([(e["language"], e["unchanged"], e["reworded"]) for e in again], [(e["language"], e["unchanged"], e["reworded"]) for e in counted])
+        self.assertEqual(len(again), 2)
+        self.assertNotIn("change_summary", Release.objects.get().payload)
+        self.assertNotIn("change_summary", self.client.get("/api/v1/releases/1/").json())
+
+    def test_comparison_of_a_release_shows_no_stored_counts(self):
+        """The stored counts are of the working copy's first and last version and are remade at any time; the comparison
+        under a release shows only what the release froze, so the block of counts stands on the working page alone."""
+        from reader.changes import summarise
+
+        publish(self.case)
+        self.assertEqual(len(summarise(Dossier.objects.get())), 2)
+        working = self.client.get("/d/55K9999/compare/")
+        self.assertContains(working, 'id="text-changed"')
+        self.assertContains(working, "Text changed in the Chamber")
+        for url in ("/r/1/d/55K9999/compare/", "/r/1/d/55K9999/compare/?lang=fr", "/r/1/d/55K9999/"):
+            with self.subTest(url=url):
+                frozen = self.client.get(url)
+                self.assertEqual(frozen.status_code, 200)
+                self.assertNotContains(frozen, 'id="text-changed"')
+                self.assertNotContains(frozen, "Text changed in the Chamber")
+
     def test_refusals(self):
         with self.assertRaisesMessage(CommandError, "--note must say"):
             publish(self.case, note="  ")

@@ -1,6 +1,6 @@
 from django.urls import path, re_path
 
-from . import members, views
+from . import members, overview, views
 
 CODE = r"(?P<code>\d{1,3}[A-Z]\d{1,5})"
 
@@ -8,6 +8,7 @@ urlpatterns = [
     path("", views.index, name="index"),
     path("healthz", views.healthz, name="healthz"),
     path("members/", members.members, name="members"),
+    re_path(r"^overview/(?P<legislature>\d{1,3})/$", overview.overview, name="overview"),
     re_path(r"^m/(?P<key>[0-9A-Za-z_]{1,20})/$", members.member, name="member"),
     re_path(rf"^d/{CODE}/$", views.dossier_overview, name="dossier"),
     re_path(rf"^d/{CODE}/amendments/$", views.amendments, name="amendments"),

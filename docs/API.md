@@ -17,6 +17,11 @@ addresses start with `http://localhost`. Where an answer is shortened, a line sa
 | `/api/v1/dossiers/<code>/` | The whole working copy of one dossier |
 | `/api/v1/releases/` , `/api/v1/releases/<number>/` | The releases; one release with its digest and frozen content |
 
+Since the change overview (work item 19) the working copy of a dossier, `/api/v1/dossiers/<code>/`, also has a list
+`change_summary`: the stored counts of changed paragraphs between its first and last version, one entry per
+language, empty until `build_change_summary` has run. Everything else in that answer is as before. The counts are
+in no release, no paged list and no CSV file.
+
 ## Paged lists
 
 Each list has one fixed order, stated in the answer. Parameters: `page` (from 1, default 1) and `page_size`

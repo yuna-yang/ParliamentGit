@@ -5,6 +5,7 @@
   <p class="code">Belgian Chamber of Representatives · dossier {{ dossier.code }}</p>
   <h1>Compare versions of the text</h1>
   {% include "reader/_tabs.html" with current="compare" %}
+  {% include "reader/_change_summary.html" %}
   {% if stages|length >= 2 %}
   <form class="inline" method="get" action="{{ urls.compare }}" hx-get="{{ urls.compare }}" hx-target="#compare-result" hx-push-url="true" hx-trigger="change, submit">
     <div><label for="from">Earlier version</label><select id="from" name="from">{% for s in stages %}<option value="{{ s.key }}"{% if left and s.key == left.key %} selected{% endif %}>{{ s.label }}</option>{% endfor %}</select></div>
@@ -13,7 +14,7 @@
     <button type="submit">Compare</button>
   </form>
   {% endif %}
-  {% if detected and stages|length >= 2 %}<p class="gap">These versions were found by software, from the headings and closing lines the Chamber prints in its documents. No editor has checked them: a version may start or end a few lines off, a date may appear as a change, footnotes printed at the foot of a page are compared along with the text, and annexes are left out. The official documents are the authority; each version links to its document below.</p>
+  {% if detected and stages|length >= 2 %}<p class="gap">These versions were found by software, from the headings and closing lines the Chamber prints in its documents. No editor has checked them: a version may start or end a few lines off, a date may appear as a change, footnotes printed at the foot of a page are compared along with the text, and annexes are meant to be left out (a version ends where the software recognises the heading of an annex), but a version can still run on into one. The official documents are the authority; each version links to its document below.</p>
   <p class="small">Select any marked word to see the wording before and after and where it is printed. Amendments and votes have not been read for this dossier.</p>
   {% elif detected and only %}<p class="small">The one version found is “{{ only.label }}”, in <a href="{% url 'document' dossier.code only.document.number %}#{{ only.from_anchor }}">{{ only.document.code_raw }}</a>. In the other documents the software did not find the marks that open and close the text, or the text is mostly tables.</p>
   {% else %}<p class="small">Select any marked word to see how it was changed: the wording before and after, where it is printed, which tabled amendment proposes it, and how that amendment was decided.</p>{% endif %}

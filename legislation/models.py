@@ -173,3 +173,61 @@ class TextStage(models.Model):
         start, end = anchors.index(src.from_anchor), anchors.index(src.to_anchor)
         found = {b.language for b in blocks[start : end + 1]}
         return [lang for lang in ("nl", "fr", "de") if lang in found]
+
+
+# The counting rule of reader.changes; raise it when the meaning of a count changes.
+# 0.2: a version that runs on into an annex is not counted; an opening "Artikel 12 van ..." is wording, not a heading.
+SUMMARY_VERSION = "summary-0.2"
+
+
+def code_versions() -> dict:
+    """The versions of the code that shape a count: the comparison, the finder (its own_text trims a detected version
+    whenever it is read) and the counting rule. A stored count made with other versions is outdated."""
+    from .diffing import ENGINE_VERSION
+    from .stagefinder import FINDER_VERSION
+
+    return {"engine_version": ENGINE_VERSION, "finder_version": FINDER_VERSION, "summary_version": SUMMARY_VERSION}
+
+
+class ChangeSummaryQuerySet(models.QuerySet):
+    def current(self):
+        """Rows made by the running code. Rows made for versions that were stored again no longer exist (cascade)."""
+        return self.filter(**code_versions())
+
+    def counted(self):
+        return self.current().filter(not_counted="")
+
+
+class ChangeSummary(models.Model):
+    """How many paragraphs of a dossier's earliest version are unchanged, reworded or removed in its latest version,
+    and how many were added, in one language. Derived from the comparison of those two versions by
+    `build_change_summary`, so that an overview need not compare hundreds of texts per request. The comparison page is
+    the authority; this row only repeats its counts."""
+
+    dossier = models.ForeignKey("sources.Dossier", on_delete=models.CASCADE, related_name="change_summaries")
+    language = models.CharField(max_length=3)
+    # Versions are replaced, never edited: when a dossier's versions are stored again, its counts go with the old rows.
+    from_stage = models.ForeignKey(TextStage, on_delete=models.CASCADE, related_name="+")
+    to_stage = models.ForeignKey(TextStage, on_delete=models.CASCADE, related_name="+")
+    unchanged = models.PositiveIntegerField(default=0)
+    reworded = models.PositiveIntegerField(default=0, help_text="Paired with a paragraph of the later version that is at least half alike")
+    renumbered = models.PositiveIntegerField(default=0, help_text="Of the reworded: those that differ only in the article number that opens them")
+    removed = models.PositiveIntegerField(default=0)
+    added = models.PositiveIntegerField(default=0)
+    same_by_statement = models.BooleanField(default=False, help_text="The later version only states that its text is the earlier one")
+    not_counted = models.TextField(blank=True, default="", help_text="Why no count could be made; the counts are then zero and mean nothing")
+    engine_version = models.CharField(max_length=40)
+    finder_version = models.CharField(max_length=40, help_text="Finder of the code that counted, not of the versions")
+    summary_version = models.CharField(max_length=40)
+    computed_at = models.DateTimeField()
+
+    objects = ChangeSummaryQuerySet.as_manager()
+
+    class Meta:
+        ordering = ["dossier_id", "language"]
+        constraints = [models.UniqueConstraint(fields=["dossier", "language"], name="uniq_change_summary")]
+
+    @property
+    def changed(self) -> int:
+        """Paragraphs whose wording changed, was removed or was added; a paragraph that was only renumbered is not one."""
+        return self.reworded - self.renumbered + self.removed + self.added

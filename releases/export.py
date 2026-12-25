@@ -2,6 +2,10 @@
 
 The same function feeds the working-copy API and the frozen payload of a release, so the two cannot drift.
 Layout version FORMAT changes when a field is renamed or removed; adding a field does not change it.
+
+Only stored facts belong in `export_dossier`: its digest decides whether a release may be published ("nothing changed
+since release N"). What is derived from those facts by a command that can be run again at any time, such as the stored
+paragraph counts, is given by a function of its own and added to the working copy alone.
 """
 from __future__ import annotations
 
@@ -130,3 +134,18 @@ def export_dossier(dossier: Dossier) -> dict:
         "decisions": [decision_entry(d) for d in decisions],
         "open_review_items": [{"kind": r.kind, "message": r.message} for r in dossier.review_items.filter(status="open").order_by("kind", "key")],
     }
+
+
+def change_summary(dossier: Dossier) -> list[dict]:
+    """Counts of changed paragraphs between the first and the last version, as stored by build_change_summary; only
+    those made by the running code. The comparison itself is the authority: these repeat its counts.
+
+    Not part of `export_dossier`, so not of a release: the rows are deleted whenever the dossier's versions are stored
+    again, are missing until the count command has run, and carry the time and code versions of the run. A release
+    that held them would differ from its predecessor although nothing the dossier states had changed."""
+    return [{
+        "language": c.language, "from": c.from_stage.key, "to": c.to_stage.key, "unchanged": c.unchanged, "reworded": c.reworded,
+        "renumbered_only": c.renumbered,  # of the reworded: only the article number that opens the paragraph differs
+        "removed": c.removed, "added": c.added, "same_by_statement": c.same_by_statement, "not_counted": c.not_counted,
+        "engine": c.engine_version, "finder": c.finder_version, "summary": c.summary_version, "counted_at": c.computed_at.isoformat(),
+    } for c in dossier.change_summaries.current().select_related("from_stage", "to_stage")]

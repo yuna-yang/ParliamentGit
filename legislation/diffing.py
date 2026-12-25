@@ -18,7 +18,7 @@ import unicodedata
 from dataclasses import dataclass, field
 from difflib import SequenceMatcher
 
-ENGINE_VERSION = "diff-0.1"
+ENGINE_VERSION = "diff-0.2"  # 0.2: a heading "Art. 4 (vroeger art. 3)" or "Art. 3 (nieuw)" is joined to its paragraph
 SIMILAR = 0.5
 _TOKEN = re.compile(r"\s+|[^\W_]+(?:[-’'][^\W_]+)*-?|[^\w\s]|_", re.UNICODE)
 _QUOTES = str.maketrans({"’": "'", "‘": "'", "“": '"', "”": '"', "«": '"', "»": '"', "\u00a0": " ", "\u202f": " "})
@@ -46,7 +46,12 @@ def _keys(text: str) -> list[str]:
     return [k for k in (key(t) for t in tokens(text)) if k != " " and k != ""]
 
 
-_ARTICLE_ONLY = re.compile(r"^Art(?:icle|ikel|ikel\.|\.)?\s*\d+(?:er|[a-z]+)?(?:/\d+)?\.?$", re.IGNORECASE)
+# An adopted text prints the number an article had before ("Art. 4 (vroeger art. 3)", "(ancien art. 3)", also
+# "... partim") or that it is new ("(nieuw)", "(nouveau)"). That note belongs to the heading, not to the wording.
+_NOTE = r"(?:\s*\((?:(?:vroeger|ancien)\s+art(?:ikel|icle|\.)?\s*\d+[\w/.]*(?:\s+partim)?|nieuw|nouveau)\))?"
+_NUMBER = r"\s*\d+(?:er|[a-z]+)?(?:/\d+)?"
+_ARTICLE_ONLY = re.compile(rf"^Art(?:icle|ikel|ikel\.|\.)?{_NUMBER}{_NOTE}\.?$", re.IGNORECASE)
+_ARTICLE_HEAD = re.compile(rf"^Art(?:icle|ikel|\.){_NUMBER}{_NOTE}\.?\s+", re.IGNORECASE)
 
 
 def join_article_headings(paragraphs: list[tuple[str, str]]) -> list[tuple[str, str]]:
@@ -65,6 +70,29 @@ def join_article_headings(paragraphs: list[tuple[str, str]]) -> list[tuple[str, 
     if pending is not None:
         out.append(pending)
     return out
+
+
+def heading_length(text: str) -> int:
+    """How many characters of a paragraph are the article heading that opens it, with the space after it; 0 when it
+    opens with none. What follows a heading is the article's first sentence, so it never starts with a lower-case
+    letter: "Artikel 12 van dezelfde wet wordt opgeheven." opens with a reference to an article of another act, and
+    there the number is wording."""
+    match = _ARTICLE_HEAD.match(text)
+    return 0 if match is None or text[match.end():match.end() + 1].islower() else match.end()
+
+
+def opens_with_article(text: str) -> bool:
+    """The paragraph is an article heading alone, or opens with one."""
+    text = text.strip()
+    return bool(_ARTICLE_ONLY.match(text)) or heading_length(text) > 0
+
+
+def renumbered_only(left: str, right: str) -> bool:
+    """Two paired paragraphs differ only in the article number that opens them (and its "vroeger art." note): the
+    article was renumbered because others were added or removed before it, its wording did not change. A number
+    inside the text is wording and counts as a change, also when the paragraph opens with it ("Artikel 12 van ...")."""
+    left, right = left.strip(), right.strip()
+    return _keys(left[heading_length(left):]) == _keys(right[heading_length(right):])
 
 
 _OPEN_END = re.compile(r"[^\s.;:!?”\"»)…]$")

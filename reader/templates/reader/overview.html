@@ -1,0 +1,63 @@
+{% extends "reader/base.html" %}
+{% block title %}Legislature {{ legislature }}: text changed in the Chamber · Parliament Git{% endblock %}
+{% block main %}
+<p class="small"><a href="{% url 'index' %}">Dossiers</a></p>
+<h1>Legislature {{ legislature }}: text changed in the Chamber, and where its dossiers stand</h1>
+<p class="gap"><strong>No editor has checked the comparisons found by software.</strong> {{ by_software }} of the {{ compared }} comparison{{ compared|pluralize }} counted here rest on versions that software located from the headings and closing lines the Chamber prints; a version may start or end in the wrong place, and apart from a spot check of a few, nobody has read these comparisons against the documents. Read a large count as a reason to open the comparison, not as a finding. Every count below is a link to the comparison or to the dossiers behind it: read it there before relying on it.</p>
+
+<h2 id="coverage">What this page covers</h2>
+<dl class="ms coverage">
+  {% for figure in figures %}<dt>{{ figure.text }}</dt><dd>{{ figure.value }}</dd>
+  {% endfor %}
+</dl>
+<p class="small">Counted from the database when this page was made. <a href="{% url 'index' %}?legislature={{ legislature }}&amp;compared=1">The dossiers with a comparison</a>.</p>
+
+<h2 id="compared">Compared dossiers</h2>
+<p class="note">For each dossier, the paragraphs of its earliest stored version set against its latest, in {{ lang_name }}: “reworded” is a paragraph paired with one of the latest version that keeps at least half of its words; when only the article number that opens it differs (articles are renumbered when others are added before them), it is also counted as renumbered, and the order by changed paragraphs leaves it out. A paragraph that was moved counts as one removed and one added. Paragraphs are the blocks read from the PDF: where one printing runs together what the other sets apart, or splits a word, unchanged text is counted as reworded or added. In versions found by software, footnotes printed at the foot of a page are compared along with the text. Annexes are meant to be left out: a version ends where the software recognises the heading of an annex, and a dossier in which a version is still found to run on into an annex is not counted and is named under the table with the reason, but an annex the software does not recognise is counted as text, as paragraphs added or removed. The counts say that the text changed in the Chamber between two documents; they do not say who changed it. Where no version was located in the main document, the row starts from a later document and says so: its counts do not start from the text as introduced. The type is the one the Chamber prints for the main document: a “wetsontwerp” is glossed as a government bill and a “wetsvoorstel” as a member bill, every other type is as printed. Amendment documents are those the dossier page lists; one document can hold several amendments, and they have not been read here.</p>
+<form class="inline" method="get" action="{% url 'overview' legislature %}#compared">
+  <div><label for="type">Type of main document</label><select id="type" name="type"><option value="">All</option>{% for o in table.options %}<option value="{{ o.value }}"{% if o.value == kind %} selected{% endif %}>{{ o.label }}{% if o.gloss %} ({{ o.gloss }}){% endif %}: {{ o.count }}</option>{% endfor %}</select></div>
+  <div><label for="lang">Language</label><select id="lang" name="lang">{% for c, name in languages %}<option value="{{ c }}"{% if c == lang %} selected{% endif %}>{{ name }}</option>{% endfor %}</select></div>
+  <div><label for="sort">Order</label><select id="sort" name="sort">{% for key, name in sorts %}<option value="{{ key }}"{% if key == sort %} selected{% endif %}>{{ name }}</option>{% endfor %}</select></div>
+  <button type="submit">Show</button>
+</form>
+<p role="status">{% if kind %}{{ table.found }} of {{ table.total }} compared dossier{{ table.total|pluralize }}. <a href="{% url 'overview' legislature %}#compared">Show all</a>{% else %}{{ table.total }} compared dossier{{ table.total|pluralize }} with counts in {{ lang_name }}.{% endif %}{% if table.page.paginator.num_pages > 1 %} Page {{ table.page.number }} of {{ table.page.paginator.num_pages }}.{% endif %}</p>
+{% if table.page.object_list %}<table class="overview">
+  <caption class="vh">Compared dossiers of legislature {{ legislature }}; every count opens the comparison</caption>
+  <thead><tr><th scope="col">Dossier</th><th scope="col">Type as printed</th><th scope="col" class="hide-narrow">Committee as printed</th><th scope="col" class="num">Amendment documents listed</th><th scope="col">Documents compared</th><th scope="col" class="num">Unchanged</th><th scope="col" class="num">Reworded</th><th scope="col" class="num">of which only renumbered</th><th scope="col" class="num">Removed</th><th scope="col" class="num">Added</th></tr></thead>
+  <tbody>
+  {% for row in table.page %}{% with d=row.dossier %}<tr id="d{{ d.code }}">
+    <th scope="row"><a href="{% url 'dossier' d.code %}">{{ d.code }}</a> <span lang="nl">{{ d.title|truncatechars:110 }}</span>{% if row.detected %}<br><span class="tag">found by software, not checked by an editor</span>{% endif %}{% if row.same_by_statement %}<br><span class="small">same text by statement of the document: a true zero</span>{% endif %}{% if not row.from_main %}<br><span class="small">starts from document {{ row.from_stage.document.number }}, not from the main document</span>{% endif %}</th>
+    <td><span lang="nl">{{ row.kind|default:"not printed" }}</span>{% if row.gloss %}<br><span class="small">{{ row.gloss }}</span>{% endif %}</td>
+    <td class="hide-narrow" lang="nl">{% for name in row.committees %}{{ name }}{% if not forloop.last %}<br>{% endif %}{% empty %}–{% endfor %}</td>
+    <td class="num">{{ row.amendment_documents }}</td>
+    <td><span title="{{ row.from_stage.label }} → {{ row.to_stage.label }}">{{ row.from_stage.document.number }} → {{ row.to_stage.document.number }}</span></td>
+    {% for n, what in row.cells %}<td class="num"><a href="{% url 'compare' d.code %}?from={{ row.from_stage.key }}&amp;to={{ row.to_stage.key }}&amp;lang={{ lang }}">{{ n }}<span class="vh"> {{ what }}, {{ d.code }}</span></a></td>{% endfor %}
+  </tr>{% endwith %}
+  {% endfor %}</tbody>
+</table>
+{% if table.page.paginator.num_pages > 1 %}<nav class="pages" aria-label="Pages of the table">
+  {% if table.page.has_previous %}<a href="?{% if keep %}{{ keep }}&amp;{% endif %}page={{ table.page.previous_page_number }}#compared" rel="prev">Previous page</a>{% endif %}
+  <span>Page {{ table.page.number }} of {{ table.page.paginator.num_pages }}</span>
+  {% if table.page.has_next %}<a href="?{% if keep %}{{ keep }}&amp;{% endif %}page={{ table.page.next_page_number }}#compared" rel="next">Next page</a>{% endif %}
+</nav>{% endif %}
+{% else %}<p>No compared dossier {% if kind %}of that type {% endif %}has stored counts in {{ lang_name }}. The counts are made by <code>manage.py build_change_summary {{ legislature }}</code>.</p>{% endif %}
+{% if not_counted %}<h3 id="not-counted-h">Compared dossiers without counts in {{ lang_name }}</h3>
+<p class="small">{{ not_counted|length }} dossier{{ not_counted|length|pluralize }} of any type {{ not_counted|length|pluralize:"is,are" }} left out of the table above, each for the reason given. The comparison itself can still be opened.</p>
+<ul id="not-counted" aria-labelledby="not-counted-h">
+  {% for row in not_counted %}<li><a href="{% url 'dossier' row.dossier.code %}">{{ row.dossier.code }}</a> <span lang="nl">{{ row.dossier.title|truncatechars:110 }}</span>: {{ row.not_counted }} <a href="{% url 'compare' row.dossier.code %}?from={{ row.from_stage.key }}&amp;to={{ row.to_stage.key }}&amp;lang={{ lang }}">Comparison of {{ row.dossier.code }}</a></li>
+  {% endfor %}
+</ul>{% endif %}
+
+<h2 id="where">Where the dossiers stand</h2>
+<p class="note">All dossiers of legislature {{ legislature }} by the status the Chamber prints on the dossier page, exactly as printed, on the day the page was read; two labels printed together stay together, and a page that prints no status is counted as such. The types are those printed for the main document: besides bills there are resolutions, reports and lists. A dossier printed as pending (“HANGEND”) has not failed: no vote is recorded so far. Each date is counted when the page gives it; the median is over the dossiers that give both a submission date and a Chamber vote date. Every count opens the dossiers behind it.</p>
+<table id="stop" class="overview">
+  <caption class="vh">Dossiers of legislature {{ legislature }} by printed status and type of main document</caption>
+  <thead><tr><th scope="col">Status as printed</th><th scope="col">Type of main document as printed</th><th scope="col" class="num">Dossiers</th>{% for text in milestones %}<th scope="col" class="num">With {{ text }}</th>{% endfor %}<th scope="col">Submission to Chamber vote</th></tr></thead>
+  {% for status in stop.statuses %}<tbody>
+  {% include "reader/_stop_row.html" with cell=status.all first=True %}
+  {% for cell in status.kinds %}{% include "reader/_stop_row.html" with first=False %}
+  {% endfor %}</tbody>
+  {% endfor %}
+</table>
+{% if stop.early %}<p class="small">{{ stop.early|length }} dossier{{ stop.early|length|pluralize }} print{{ stop.early|length|pluralize:"s," }} a Chamber vote dated before the submission date on the same page, so the interval is negative; they are counted in the medians as printed: {% for code in stop.early %}<a href="{% url 'dossier' code %}">{{ code }}</a>{% if not forloop.last %}, {% endif %}{% endfor %}.</p>{% endif %}
+{% endblock %}

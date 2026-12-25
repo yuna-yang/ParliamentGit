@@ -99,3 +99,21 @@ The JSON interface SHALL serve, by GET only, lists of the dossiers of a legislat
 #### Scenario: Several documents under one number
 - **WHEN** a dossier lists several Senate documents with the same number and a client pages through its documents
 - **THEN** they come in the order of their printed codes, each exactly once
+
+### Requirement: The working copy carries the stored change counts
+The working copy of a dossier SHALL list its current stored change counts: language, the two versions compared, the four counts and how many of the reworded differ only in their article number, whether the text is the same by statement, the reason when it could not be counted, the versions of the code that counted and the time of the count. A dossier without current counts SHALL have an empty list.
+
+#### Scenario: Counted dossier
+- **WHEN** the working copy of a dossier with stored counts is requested
+- **THEN** it holds one entry per language with the counts and the keys of the two versions
+
+### Requirement: A release does not depend on the stored counts
+A release SHALL NOT hold the stored change counts and its digest SHALL NOT depend on them: they are derived from the versions the release already holds, are deleted when the versions are stored again and are remade by a command. Making, losing or remaking them SHALL NOT make a dossier publishable as changed.
+
+#### Scenario: Counted again after a release
+- **WHEN** the counts of a dossier are made for the first time, or deleted and made again, after its release was published and nothing else changed
+- **THEN** publishing is refused because nothing changed since that release
+
+#### Scenario: Comparison under a release
+- **WHEN** the comparison pinned to a release is opened for a dossier whose working copy has stored counts
+- **THEN** the page shows no stored counts, and the working comparison shows them
