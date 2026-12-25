@@ -23,11 +23,6 @@ address restores the two versions, the language and the selected change; a dossi
 comparison under the release (`/r/<number>/d/<code>/compare/`), computed from the frozen texts. A mistyped
 parameter is refused instead of silently showing another view. The JSON interface has six paged lists (dossiers
 and members of a legislature; documents, text versions, amendments and roll calls with ballots of a dossier), and `/downloads/`
-offers a CSV file per table with a data dictionary and the terms of reuse. The licence of the compilation is the
-publisher's to choose (`DATA_LICENCE_NAME`); until then the page says it is not chosen.
-
-parameter is refused instead of silently showing another view. The JSON interface has five paged lists (dossiers
-and members of a legislature; documents, text versions and roll calls with ballots of a dossier), and `/downloads/`
 offers a CSV file per table with a data dictionary and the terms of reuse. The site's own compilation of the data
 is offered under CC BY 4.0 (the owner's choice of 25 December 2026; `LICENSE-DATA.md` says what that covers and what
 it does not; another deployment names its own licence with `DATA_LICENCE_NAME`). The code has no licence file yet.
@@ -103,8 +98,6 @@ None of this has been executed yet: Docker and PostgreSQL are not installed here
 
 `sources/` manifest, bounded fetcher, snapshot archive, dossier-page parser, importer, the bulk page step and the re-parse of stored pages (`import_legislature`, `reparse_pages`), the scheduled refresh with its record of changes and of runs (`refresh.py`, command `refresh`) and its check-in client (`checkin.py`), commands ·
 `legislation/` document text, the amendment reader (`amendments.py`), the bulk text step (`import_texts`, with `--scope main` for the main document of every dossier; the refresh reads one document through its `read_document`), the bulk amendment step (`bulkamendments.py`, command `import_amendments`) and the search index (`searchindex.py`, `build_search_index`) · `proceedings/` plenary reports and votes · `reader/` pages, the stored paragraph counts and the overview of a legislature (`build_change_summary`, `coverage`, `sample_comparisons`), the search (`search.py`), the topic pages (`topics.py`) and the pages of recent changes (`recent.py`) ·
-
-`legislation/` document text, amendments, the bulk text step (`import_texts`, with `--scope main` for the main document of every dossier; the refresh reads one document through its `read_document`) and the search index (`searchindex.py`, `build_search_index`) · `proceedings/` plenary reports and votes · `reader/` pages, the stored paragraph counts and the overview of a legislature (`build_change_summary`, `coverage`, `sample_comparisons`), the search (`search.py`), the topic pages (`topics.py`), the pages of recent changes (`recent.py`), the Atom feeds of those changes (`feeds.py`) and the site's own address for them (`site.py`) ·
 `manifests/` curated cases (TOML) · `tests/` · `docs/` (`docs/deploy/` holds the systemd unit and timer of the nightly refresh) · `openspec/` specifications and change history.
 `releases/` numbered releases, the JSON interface with its paged lists (`lists.py`) and the CSV downloads (`datasets.py`, `downloads.py`); references are built in `reader/citation.py`.
 `LICENSE-DATA.md` the licence of the site's own compilation of the data (CC BY 4.0) and what it does not cover.
