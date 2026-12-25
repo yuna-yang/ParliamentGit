@@ -1,0 +1,46 @@
+{% extends "reader/base.html" %}
+{% block title %}Data and downloads · Parliament Git{% endblock %}
+{% block main %}
+  <h1>Data and downloads</h1>
+  <p>Everything on this site can be taken away as files. Each file is made from the database at the moment you ask for it, so it shows the current state, which may change; note the day you downloaded it. Every row names the official address and the digest of the stored copy it was read from, and says whether software or an editor recorded it.</p>
+
+  <h2>Files</h2>
+  <table>
+    <caption class="vh">CSV files offered</caption>
+    <thead><tr><th scope="col">File</th><th scope="col">One row is</th><th scope="col" class="num">Rows now</th></tr></thead>
+    <tbody>
+    {% for t in tables %}<tr>
+      <td>{% if t.table.per_dossier %}<form class="inline" method="get" action="{% url 'download-csv' t.table.name %}"><div><label for="dossier-{{ t.table.name }}">{{ t.table.name }}.csv of one dossier (its code, such as 56K129)</label><input type="search" id="dossier-{{ t.table.name }}" name="dossier" required pattern="[0-9]{1,3}[A-Z][0-9]{1,5}" size="10"></div><button type="submit">Download</button></form>{% else %}<a href="{% url 'download-csv' t.table.name %}">{{ t.table.name }}.csv</a>{% endif %}</td>
+      <td>{{ t.table.row_is }} <a href="#dict-{{ t.table.name }}">Columns</a></td>
+      <td class="num">{% if t.count is not None %}{{ t.count }}{% else %}per dossier{% endif %}</td>
+    </tr>{% endfor %}
+    </tbody>
+  </table>
+  <p class="small">Format: CSV, UTF-8 without a byte-order mark, a header row, fields in double quotes where needed (a text cell can hold line breaks), dates as YYYY-MM-DD, times in UTC. Empty means the source does not state it; nothing is filled in.
+  The same records, with the full texts of the versions, are in the <a href="{% url 'api-index' %}">JSON interface</a>.</p>
+  <p class="note">Spreadsheet programs run a cell that starts with certain characters as a formula. A text cell that begins with {% for c in formula_starts %}<code>{{ c }}</code>{% if not forloop.last %}, {% endif %}{% endfor %} is therefore written with a leading apostrophe (<code>'</code>). Legal text often starts a list item with a dash, so expect this in the <code>text</code> column; remove the apostrophe when you read the file with a program, or take the text from the JSON interface, which gives it untouched.</p>
+
+  <h2>Terms of reuse</h2>
+  <ul>
+    <li><strong>The official documents.</strong> Official acts carry no copyright in Belgium. The documents of the Chamber remain the authority: these files are this site's reading of them, made by software unless a row says otherwise, and can contain errors of reading.</li>
+    {# LICENCE PLACEHOLDER: the publisher chooses the licence of the compilation by setting DATA_LICENCE_NAME (and DATA_LICENCE_URL). #}
+    <li><strong>This site's own compilation</strong> (the selection and structure of the records, the anchors, the versions located in the texts, the links made by an editor):
+      {% if licence_name %}offered under {% if licence_url %}<a href="{{ licence_url }}" rel="license">{{ licence_name }}</a>{% else %}<strong>{{ licence_name }}</strong>{% endif %}.
+      {% else %}<strong>licence not yet chosen by the publisher</strong>. Until a licence is named here, ask the publisher before reusing the compilation as a whole.{% endif %}</li>
+    <li><strong>Names.</strong> The files hold names of members of the Chamber only as official documents print them, on author lines and under roll calls. They document those documents; this site gives no score or ranking of a person.</li>
+    <li><strong>Citing.</strong> Cite the official document, and name Parliament Git with the day of the download. A single paragraph, change or vote has a “cite” control on its page.</li>
+  </ul>
+
+  <h2>Data dictionary</h2>
+  <p class="small">One line per column. This list and the files are produced from the same definition, so they cannot differ.</p>
+  {% for t in tables %}
+  <h3 id="dict-{{ t.table.name }}">{{ t.table.name }}.csv</h3>
+  <table class="dict">
+    <caption class="vh">Columns of {{ t.table.name }}.csv</caption>
+    <thead><tr><th scope="col">Column</th><th scope="col">Meaning</th></tr></thead>
+    <tbody>
+    {% for c in t.table.columns %}<tr><td>{{ c.name }}</td><td>{{ c.description }}</td></tr>
+    {% endfor %}</tbody>
+  </table>
+  {% endfor %}
+{% endblock %}

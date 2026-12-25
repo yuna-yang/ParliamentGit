@@ -1,0 +1,59 @@
+"""The downloads page and its CSV files.
+
+A file is streamed from the database when it is asked for: the public site has no write path and no directory a
+command could fill, and a stream is always current. The limit is the time a web worker may spend on one answer, so
+the paragraphs are offered per dossier (see the design record of add-citations-and-data).
+
+shortcut: streamed per request, which holds a web worker for the length of the download (30 seconds at most);
+when a file takes more than a few seconds to produce, write the files with a command and serve those instead.
+"""
+from __future__ import annotations
+
+from django.conf import settings
+from django.http import Http404, HttpResponse, StreamingHttpResponse
+from django.shortcuts import render
+from django.views.decorators.http import require_GET
+
+from reader.views import _CODE, BadQuery, get_dossier, read_query
+
+from .datasets import BY_NAME, FORMULA_STARTS, TABLES, csv_lines
+
+
+def _refused(message: str) -> HttpResponse:
+    return HttpResponse(message + "\n", status=400, content_type="text/plain; charset=utf-8")
+
+
+@require_GET
+def downloads(request):
+    try:
+        read_query(request.GET, ())
+    except BadQuery as exc:
+        return _refused(str(exc))
+    return render(request, "releases/downloads.html", {
+        "tables": [{"table": t, "count": t.count() if t.count else None} for t in TABLES],
+        "licence_name": settings.DATA_LICENCE_NAME, "licence_url": settings.DATA_LICENCE_URL,
+        "formula_starts": ["tab" if c == "\t" else "carriage return" if c == "\r" else c for c in FORMULA_STARTS],
+    })
+
+
+@require_GET
+def download_csv(request, name: str):
+    table = BY_NAME.get(name)
+    if table is None:
+        raise Http404("There is no such file; the downloads page lists them.")
+    scope, suffix = {}, ""
+    try:
+        params = read_query(request.GET, ("dossier",) if table.per_dossier else ())
+        if table.per_dossier:
+            code = params.get("dossier", "")
+            if not _CODE.match(code):
+                raise BadQuery(f"This file is made for one dossier at a time: add ?dossier= and its code, for example "
+                               f"/downloads/{table.name}.csv?dossier=56K129.")
+            scope, suffix = {"dossier": get_dossier(code)}, f"-{code}"
+    except BadQuery as exc:
+        return _refused(str(exc))
+    response = StreamingHttpResponse(csv_lines(table, **scope), content_type="text/csv; charset=utf-8")
+    response["Content-Disposition"] = f'attachment; filename="parliamentgit-{table.name}{suffix}.csv"'
+    response["Cache-Control"] = "no-cache"  # the current state, which may change
+    response["Access-Control-Allow-Origin"] = "*"  # public, read-only, no credentials
+    return response

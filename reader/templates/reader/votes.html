@@ -1,4 +1,5 @@
 {% extends "reader/base.html" %}
+{% load static %}
 {% block title %}Votes · {{ dossier.code }} · Parliament Git{% endblock %}
 {% block main %}
   <p class="code">Belgian Chamber of Representatives · dossier {{ dossier.code }}</p>
@@ -44,6 +45,7 @@
       <details><summary>All {{ c.roll.total }} names as printed in the annex</summary>
         {% for g in c.groups %}<h3>{{ g.label }} ({{ g.count }})</h3><p>{{ g.names|join:", " }}{% if not g.names %}–{% endif %}</p>{% endfor %}
       </details>
+      <details class="cite"><summary>{{ c.cite.summary }}</summary>{% include "reader/_citation.html" with cite=c.cite %}</details>
       {% if c.speakers %}<details><summary>Speakers under this agenda item ({{ c.speakers|length }})</summary>
         <ul class="plain">{% for s in c.speakers %}<li>{{ s.ref }} {{ s.speaker_printed }}{% if s.party_printed %} ({{ s.party_printed }}){% endif %} <a class="anchor" href="{% url 'plenary' dossier.code c.sitting.number %}#p{{ s.index }}">report ¶{{ s.index }}</a></li>{% endfor %}</ul>
         <p class="small">A speaker's position in the debate is in their own words in the report; it is not summarised here.</p></details>{% endif %}
@@ -53,3 +55,4 @@
   {% if report_changed %}<p class="gap">{{ report_changed.message }}</p>{% else %}<p>No plenary votes are stored for this dossier.</p>{% endif %}
   {% endfor %}
 {% endblock %}
+{% block scripts %}<script src="{% static 'reader/cite.js' %}" defer></script>{% endblock %}

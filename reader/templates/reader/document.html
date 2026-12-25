@@ -5,7 +5,7 @@
   <h1>{{ doc.code_raw }} <span class="small" lang="nl">{{ doc.type_label }}</span></h1>
   {% if text %}
   <p class="note">Text read by software from the official PDF{% if pdf_href %} (<a href="{{ pdf_href }}">open the PDF</a>){% endif %}; {{ text.page_count }} page{{ text.page_count|pluralize }}.
-  Columns are shown side by side as printed. Words split at a line end keep their hyphen. The PDF is the authority; each block has an anchor (such as p3-7) that statements on this site cite.</p>
+  Columns are shown side by side as printed. Words split at a line end keep their hyphen. The PDF is the authority; each block has an anchor (such as p3-7) that statements on this site cite, and a “cite” link that gives a reference to copy.</p>
   {% if unopened %}<p class="gap">{{ unopened|length }} reference{{ unopened|length|pluralize }} to other documents in this text cannot be opened here ({% for r in unopened %}{{ r.printed }}{% if not forloop.last %}; {% endif %}{% endfor %}).</p>{% endif %}
   {{ fragment }}
   <p class="small">PDF snapshot <code title="{{ text.snapshot.sha256 }}">{{ text.snapshot.sha256|slice:":12" }}</code>,

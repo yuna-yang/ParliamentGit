@@ -1,4 +1,5 @@
 {% extends "reader/base.html" %}
+{% load static %}
 {% block title %}A change · {{ dossier.code }} · Parliament Git{% endblock %}
 {% block main %}
   <p class="code">Belgian Chamber of Representatives · dossier {{ dossier.code }}</p>
@@ -7,3 +8,4 @@
   {% if back %}<p><a href="{% url 'compare' dossier.code %}{{ back }}">Back to the comparison</a></p>{% else %}<p><a href="{% url 'compare' dossier.code %}">Back to the comparison</a></p>{% endif %}
   {% include "reader/_change_detail.html" %}
 {% endblock %}
+{% block scripts %}<script src="{% static 'reader/cite.js' %}" defer></script>{% endblock %}

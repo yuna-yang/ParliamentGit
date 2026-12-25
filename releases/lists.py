@@ -1,0 +1,137 @@
+"""Paged lists of the read-only JSON interface.
+
+Every list has one fixed order and takes `page` and `page_size`. The entries are made by the same functions as the
+dossier export (releases.export), so a field means the same thing in a list and in a dossier's own answer.
+A parameter that is unknown, repeated, malformed or larger than allowed is refused: nothing is silently capped.
+"""
+from __future__ import annotations
+
+from urllib.parse import urlencode
+
+from django.db.models import IntegerField
+from django.db.models.functions import Cast
+from django.http import Http404, JsonResponse
+from django.views.decorators.http import require_GET
+
+from proceedings.models import RollCall
+from reader.members import PROFILE_URL, signed, summaries
+from reader.views import BadQuery, get_dossier, read_query
+from sources.models import Dossier
+
+from .export import _d, _source, decision_entry, document_entry, documents_of, dossier_entry, roll_call_entry, stage_entry
+from .models import Release
+
+PAGE_SIZE = 50
+MAX_PAGE_SIZE = 200
+JSON = {"ensure_ascii": False, "indent": 1}
+
+
+def _answer(data: dict, status: int = 200) -> JsonResponse:
+    response = JsonResponse(data, json_dumps_params=JSON, status=status)
+    response["Access-Control-Allow-Origin"] = "*"  # public, read-only, no credentials
+    response["Cache-Control"] = "no-cache"  # a working copy: the current state, which may change
+    return response
+
+
+def _whole_number(params: dict, name: str, default: int, largest: int | None = None) -> int:
+    value = params.get(name)
+    if value is None:
+        return default
+    if not (value.isascii() and value.isdigit() and len(value) <= 9) or int(value) < 1:
+        raise BadQuery(f"{name} must be a whole number from 1, got {value[:20]!r}.")
+    if largest is not None and int(value) > largest:
+        raise BadQuery(f"{name} is at most {largest}; got {value}. Ask for more entries by following 'next'.")
+    return int(value)
+
+
+def paged(request, rows, entry, order: str, after_slice=None) -> JsonResponse:
+    """One page of `rows` (a queryset or a list, already in its fixed order), each made into JSON by `entry`.
+    `after_slice(objects)` can load what the entries of this page need in one go."""
+    try:
+        params = read_query(request.GET, ("page", "page_size"))
+        page = _whole_number(params, "page", 1)
+        size = _whole_number(params, "page_size", PAGE_SIZE, MAX_PAGE_SIZE)
+    except BadQuery as exc:
+        return _answer({"error": str(exc)}, 400)
+    count = len(rows) if isinstance(rows, list) else rows.count()
+    pages = max(1, -(-count // size))
+    if page > pages:
+        return _answer({"error": f"This list has {pages} page{'s' if pages != 1 else ''} of {size}; page {page} does not exist."}, 404)
+    objects = list(rows[(page - 1) * size : page * size])
+    extra = after_slice(objects) if after_slice else None
+
+    def address(n: int) -> str:
+        return request.build_absolute_uri(request.path + "?" + urlencode({"page": n, "page_size": size}))
+
+    return _answer({
+        "count": count, "page": page, "pages": pages, "page_size": size, "max_page_size": MAX_PAGE_SIZE, "order": order,
+        "next": address(page + 1) if page < pages else None, "previous": address(page - 1) if page > 1 else None,
+        "results": [entry(o, extra) if after_slice else entry(o) for o in objects],
+    })
+
+
+def _links(code: str) -> dict:
+    base = f"/api/v1/dossiers/{code}/"
+    return {"working_copy": base, "documents": base + "documents/", "text_versions": base + "text-versions/", "roll_calls": base + "roll-calls/",
+            "page": f"/d/{code}/"}
+
+
+@require_GET
+def legislature_dossiers(request, legislature: str):
+    rows = (Dossier.objects.filter(legislature=int(legislature)).select_related("latest_snapshot", "last_run")
+            .annotate(n=Cast("number", IntegerField())).order_by("chamber", "n", "id"))
+    if not rows.exists():
+        raise Http404("No dossier of that legislature is stored.")
+
+    def releases(dossiers) -> dict:
+        latest: dict = {}
+        for code, number in Release.objects.filter(dossier_code__in=[d.code for d in dossiers]).order_by("number").values_list("dossier_code", "number"):
+            latest[code] = number
+        return latest
+
+    return paged(request, rows, lambda d, latest: {**dossier_entry(d), "latest_release": latest.get(d.code), "links": _links(d.code)},
+                 "chamber, then dossier number, ascending", after_slice=releases)
+
+
+@require_GET
+def dossier_documents(request, code: str):
+    dossier = get_dossier(code)
+    # The page that lists a document is the source of its type, dates and authors; the PDF is the source of its text.
+    return paged(request, documents_of(dossier).select_related("snapshot"), lambda doc: {**document_entry(doc), "listed_in": _source(doc.snapshot)},
+                 "body (K before S), then document number, ascending")
+
+
+@require_GET
+def dossier_text_versions(request, code: str):
+    dossier = get_dossier(code)
+    rows = dossier.text_stages.select_related("document", "same_as").order_by("order", "id")
+    return paged(request, rows, lambda st: {**stage_entry(st), "source": _source(st.source().document.text.snapshot)},
+                 "order of the versions in the procedure, as declared or found")
+
+
+@require_GET
+def dossier_roll_calls(request, code: str):
+    dossier = get_dossier(code)
+    rows = (RollCall.objects.filter(pk__in=dossier.decisions.filter(roll_call__isnull=False).values("roll_call_id"))
+            .select_related("sitting__snapshot").order_by("sitting__held_on", "sitting__number", "number", "id"))
+
+    def entry(rc) -> dict:
+        decisions = (rc.decisions.filter(dossier=dossier).select_related("sitting", "roll_call", "amendment__document").order_by("index"))
+        return {"sitting": rc.sitting.number, "held_on": _d(rc.sitting.held_on), **roll_call_entry(rc), "source": _source(rc.sitting.snapshot),
+                "decisions": [decision_entry(d) for d in decisions]}
+
+    return paged(request, rows, entry, "date of the sitting, sitting number, then vote number, ascending")
+
+
+@require_GET
+def legislature_members(request, legislature: str):
+    """Members as the dossier pages of a legislature print them on author lines, by the Chamber's own key. No figure
+    about a person is given: the documents a member signed are on the member's page and in each dossier's documents."""
+    lines = signed().filter(document__dossier__legislature=int(legislature))
+    members = sorted(summaries(lines), key=lambda m: m["key"])
+    if not members and not Dossier.objects.filter(legislature=int(legislature)).exists():
+        raise Http404("No dossier of that legislature is stored.")
+    return paged(request, members, lambda m: {
+        "key": m["key"], "name": m["name"], "other_names": m["other_names"], "parties_printed": m["parties"], "page": f"/m/{m['key']}/",
+        "chamber_profile": PROFILE_URL.format(key=m["key"]),
+    }, "the Chamber's member key, ascending")

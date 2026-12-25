@@ -17,5 +17,6 @@ urlpatterns = [
     re_path(rf"^d/{CODE}/votes/$", views.votes, name="votes"),
     re_path(rf"^d/{CODE}/plenary/(?P<number>\d{{1,4}})/$", views.plenary_record, name="plenary"),
     re_path(rf"^d/{CODE}/doc/(?P<number>\d{{3}})/$", views.document_text, name="document"),
+    re_path(rf"^d/{CODE}/doc/(?P<number>\d{{3}})/cite/$", views.document_cite, name="document-cite"),
     re_path(rf"^d/{CODE}/doc/(?P<number>\d{{3}})\.xml$", views.document_xml, name="document-xml"),
 ]

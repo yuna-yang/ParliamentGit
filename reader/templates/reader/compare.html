@@ -6,7 +6,7 @@
   <h1>Compare versions of the text</h1>
   {% include "reader/_tabs.html" with current="compare" %}
   {% if stages|length >= 2 %}
-  <form class="inline" method="get" action="{% url 'compare' dossier.code %}" hx-get="{% url 'compare' dossier.code %}" hx-target="#compare-result" hx-push-url="true" hx-trigger="change, submit">
+  <form class="inline" method="get" action="{{ urls.compare }}" hx-get="{{ urls.compare }}" hx-target="#compare-result" hx-push-url="true" hx-trigger="change, submit">
     <div><label for="from">Earlier version</label><select id="from" name="from">{% for s in stages %}<option value="{{ s.key }}"{% if left and s.key == left.key %} selected{% endif %}>{{ s.label }}</option>{% endfor %}</select></div>
     <div><label for="to">Later version</label><select id="to" name="to">{% for s in stages %}<option value="{{ s.key }}"{% if right and s.key == right.key %} selected{% endif %}>{{ s.label }}</option>{% endfor %}</select></div>
     <div><label for="lang">Language</label><select id="lang" name="lang">{% for c, name in languages %}<option value="{{ c }}"{% if c == lang %} selected{% endif %}>{{ name }}</option>{% endfor %}</select></div>
@@ -17,11 +17,12 @@
   <p class="small">Select any marked word to see the wording before and after and where it is printed. Amendments and votes have not been read for this dossier.</p>
   {% elif detected and only %}<p class="small">The one version found is “{{ only.label }}”, in <a href="{% url 'document' dossier.code only.document.number %}#{{ only.from_anchor }}">{{ only.document.code_raw }}</a>. In the other documents the software did not find the marks that open and close the text, or the text is mostly tables.</p>
   {% else %}<p class="small">Select any marked word to see how it was changed: the wording before and after, where it is printed, which tabled amendment proposes it, and how that amendment was decided.</p>{% endif %}
+  {% if plain %}<p><a href="{{ plain }}">Open the comparison of this dossier</a></p>{% endif %}
   <div id="compare-tools"></div>
   <div class="compare-layout">
     <div id="compare-result" aria-live="polite">{% include "reader/_compare_result.html" %}</div>
-    <aside id="change-detail" aria-label="The selected change" aria-live="polite"><p class="small hint">No change selected.</p></aside>
+    <aside id="change-detail" aria-label="The selected change" aria-live="polite">{% include "reader/_selected_change.html" %}</aside>
   </div>
   <p class="note">{% if detected %}Which blocks of which document make up a version was decided by software ({{ stages.0.finder_version }}), not by an editor.{% elif stages %}Which blocks of which document make up a version is an editor's choice, recorded in the case file.{% endif %} The comparison is made word by word by software ({{ engine }}); differences that consist only of a hyphen or of the style of quotation marks are not shown, because reading text out of a PDF produces such differences by itself. Before comparing, an article number printed on a line of its own is joined to the paragraph after it, and a paragraph cut by a page or column break is joined to its continuation, because printings differ in this. Hyphens at line ends are shown as printed. Moved text appears as removed in one place and added in another.</p>
 {% endblock %}
-{% block scripts %}<meta name="htmx-config" content='{"includeIndicatorStyles": false, "allowEval": false}'><script src="{% static 'reader/vendor/htmx.min.js' %}" defer></script><script src="{% static 'reader/change.js' %}" defer></script><script src="{% static 'reader/island/compare-island.js' %}" defer></script>{% endblock %}
+{% block scripts %}<meta name="htmx-config" content='{"includeIndicatorStyles": false, "allowEval": false}'><script src="{% static 'reader/vendor/htmx.min.js' %}" defer></script><script src="{% static 'reader/change.js' %}" defer></script><script src="{% static 'reader/cite.js' %}" defer></script><script src="{% static 'reader/island/compare-island.js' %}" defer></script>{% endblock %}

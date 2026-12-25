@@ -148,3 +148,17 @@ if REPORT_KEEP_DAYS < REPORT_CONTACT_DAYS:
     raise ImproperlyConfigured("REPORT_KEEP_DAYS must not be shorter than REPORT_CONTACT_DAYS")
 # The only cookie a reader gets is the one protecting the report form; it ends with the browser session.
 CSRF_COOKIE_AGE = None
+
+
+def data_licence(name: str, url: str) -> tuple[str, str]:
+    """The licence of this site's own compilation of the data, as the publisher chose it. Empty = not chosen yet:
+    the downloads page then says so. The official documents themselves are official acts and carry no copyright."""
+    name, url = name.strip(), url.strip()
+    if url and not name:
+        raise ImproperlyConfigured("DATA_LICENCE_URL is set without DATA_LICENCE_NAME; name the licence the address belongs to.")
+    if url and not url.startswith("https://"):
+        raise ImproperlyConfigured(f"DATA_LICENCE_URL must be an https:// address, got {url!r}.")
+    return name, url
+
+
+DATA_LICENCE_NAME, DATA_LICENCE_URL = data_licence(os.environ.get("DATA_LICENCE_NAME", ""), os.environ.get("DATA_LICENCE_URL", ""))

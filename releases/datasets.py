@@ -1,0 +1,293 @@
+"""The CSV files of the downloads page: one definition per table, used both to write the file and to print the data
+dictionary, so the two cannot drift.
+
+A table is a list of columns (name, description, how to read the value from a row) and a source of rows that is
+iterated from the database in chunks: a file is never held in memory. Every row carries the official URL and the
+digest of the stored copy it was read from, and `origin`: "software" when this site's software read or found the
+row and no editor checked it, "editor" when an editor entered it in a case file.
+"""
+from __future__ import annotations
+
+import csv
+from dataclasses import dataclass
+from datetime import date, datetime
+from typing import Callable, Iterable, Iterator
+
+from django.db.models import IntegerField
+from django.db.models.functions import Cast
+
+from legislation.models import DocumentText, TextStage
+from proceedings.models import Ballot, Decision, Intervention
+from sources.bulk import PAGE_KIND
+from sources.models import Document, Dossier, ImportRun
+
+CHUNK = 2000
+FORMULA_STARTS = ("=", "+", "-", "@", "\t", "\r")
+SOFTWARE, EDITOR = "software", "editor"
+
+
+@dataclass(frozen=True)
+class Column:
+    name: str
+    description: str
+    get: Callable
+
+
+@dataclass(frozen=True)
+class Table:
+    name: str
+    title: str
+    row_is: str  # what one row is, for the page
+    columns: tuple
+    rows: Callable[..., Iterable]
+    count: Callable[[], int] | None = None
+    per_dossier: bool = False
+
+
+def safe_cell(value) -> str:
+    """A value as the text of a cell. A cell that would start a formula in a spreadsheet gets a leading apostrophe
+    (OWASP "CSV injection", CWE-1236); the data dictionary says so, because legal text often starts with a dash."""
+    if value is None:
+        return ""
+    if value is True or value is False:
+        return "true" if value else "false"
+    if isinstance(value, (date, datetime)):
+        return value.isoformat()
+    if isinstance(value, int):
+        return str(value)  # a number carries no text; a negative one is not a formula
+    text = str(value)
+    return "'" + text if text.startswith(FORMULA_STARTS) else text
+
+
+class _Echo:
+    def write(self, value):
+        return value
+
+
+def csv_lines(table: Table, **scope) -> Iterator[str]:
+    """The file line by line: the header, then one line per row as the database gives them."""
+    writer = csv.writer(_Echo())
+    yield writer.writerow([c.name for c in table.columns])
+    for row in table.rows(**scope):
+        yield writer.writerow([safe_cell(c.get(row)) for c in table.columns])
+
+
+def editor_case_ids() -> set:
+    """Dossiers that hold, or were ever built from, an editor's case file: the same test as
+    sources.bulk.holds_editor_records, made for all dossiers at once (a test compares the two)."""
+    ids = set(TextStage.objects.filter(origin="editor").values_list("dossier_id", flat=True))
+    ids |= set(Decision.objects.values_list("dossier_id", flat=True))
+    ids |= set(Intervention.objects.values_list("dossier_id", flat=True))
+    codes = {code for code, versions in ImportRun.objects.values_list("case_code", "parser_versions") if set(versions or {}) - {PAGE_KIND}}
+    if codes:
+        ids |= {d.pk for d in Dossier.objects.only("legislature", "chamber", "number") if d.code in codes}
+    return ids
+
+
+def _source(prefix: str, what: str, snapshot: Callable) -> tuple:
+    """The three columns that name a stored copy. `snapshot(row)` may give None where a row has no such copy."""
+    def of(attribute):
+        return lambda row: getattr(snapshot(row), attribute, None)
+
+    return (
+        Column(f"{prefix}source_url", f"Official URL of {what}.", of("url")),
+        Column(f"{prefix}source_sha256", f"SHA-256 digest of the stored copy of {what}, as received from the official site.", of("sha256")),
+        Column(f"{prefix}source_retrieved_at", f"When the stored copy of {what} was taken from the official site (ISO 8601, UTC).", of("retrieved_at")),
+    )
+
+
+ORIGIN_SOFTWARE = Column("origin", "Always “software”: read from the official source by this site's software; no editor checked this row.", lambda row: SOFTWARE)
+EDITOR_CASE = ("“true” when the dossier is kept in an editor's case file (the editor named its sources and declared what must be found in them); "
+               "“false” when it was read in bulk and nobody checked it.")
+
+
+def _dossiers() -> Iterable:
+    cases = editor_case_ids()
+    rows = Dossier.objects.select_related("latest_snapshot").annotate(n=Cast("number", IntegerField())).order_by("legislature", "chamber", "n", "id")
+    for d in rows.iterator(chunk_size=CHUNK):
+        d.editor_case = d.pk in cases
+        yield d
+
+
+def _documents() -> Iterable:
+    cases = editor_case_ids()
+    rows = (Document.objects.select_related("dossier", "snapshot", "text__snapshot").prefetch_related("authors")
+            .annotate(n=Cast("dossier__number", IntegerField())).order_by("dossier__legislature", "dossier__chamber", "n", "body", "number", "id"))
+    for doc in rows.iterator(chunk_size=CHUNK):
+        doc.editor_case = doc.dossier_id in cases
+        yield doc
+
+
+def _text(doc):
+    return getattr(doc, "text", None)
+
+
+def _text_versions() -> Iterable:
+    return (TextStage.objects.select_related("dossier", "document__text__snapshot", "same_as__document")
+            .annotate(n=Cast("dossier__number", IntegerField())).order_by("dossier__legislature", "dossier__chamber", "n", "order", "id")
+            .iterator(chunk_size=CHUNK))
+
+
+def _roll_calls() -> Iterable:
+    return (Decision.objects.filter(roll_call__isnull=False).select_related("dossier", "sitting__snapshot", "roll_call", "amendment__document")
+            .order_by("sitting__held_on", "sitting__number", "index", "id").iterator(chunk_size=CHUNK))
+
+
+def _ballots() -> Iterable:
+    return (Ballot.objects.select_related("roll_call__sitting__snapshot", "member")
+            .order_by("roll_call__sitting__held_on", "roll_call__sitting__number", "roll_call__number", "member__name_printed", "id")
+            .iterator(chunk_size=CHUNK))
+
+
+def _paragraphs(dossier=None) -> Iterable:
+    """Every block of every stored text; of one dossier when one is given. The whole collection is over a million
+    rows: the page offers it per dossier only (see the design record of add-citations-and-data).
+    One query per document, so a row costs one object and no join."""
+    texts = DocumentText.objects.select_related("document__dossier", "snapshot")
+    if dossier is not None:
+        texts = texts.filter(document__dossier=dossier)
+    for text in texts.order_by("document__dossier_id", "document__body", "document__number", "id"):
+        for block in text.blocks.order_by("order").iterator(chunk_size=CHUNK):
+            block.doc_text = text
+            yield block
+
+
+TABLES = (
+    Table(
+        name="dossiers", title="Dossiers", row_is="One row per dossier, as its page on the Chamber's site prints it.", rows=_dossiers, count=Dossier.objects.count,
+        columns=(
+            Column("dossier", "Code of the dossier: legislature, K for the Chamber, number (55K3719).", lambda d: d.code),
+            Column("jurisdiction", "Country code (BE).", lambda d: d.jurisdiction),
+            Column("chamber", "K = Chamber of Representatives.", lambda d: d.chamber),
+            Column("legislature", "Number of the legislature.", lambda d: d.legislature),
+            Column("number", "Number of the dossier within the legislature.", lambda d: d.number),
+            Column("title", "Title as printed on the Dutch dossier page.", lambda d: d.title),
+            Column("submitted_on", "Submission date as listed (ISO date); empty when the page lists none.", lambda d: d.submitted_on),
+            Column("submitted_on_label_printed", "“false” when the page prints the submission date in a row without a label (it then equals the labelled filing "
+                   "date of the main document); “true” when the row is labelled; empty without a date.", lambda d: d.submission_label_printed),
+            Column("chamber_vote_on", "Date of the vote in the Chamber as listed on the dossier page (ISO date).", lambda d: d.chamber_vote_on),
+            Column("senate_vote_on", "Date of the vote in the Senate as listed on the dossier page (ISO date).", lambda d: d.senate_vote_on),
+            Column("law_dated_on", "Date of the law as listed (ISO date). Not the date it takes effect.", lambda d: d.law_dated_on),
+            Column("gazette_published_on", "Date of publication in the Official Gazette as listed (ISO date).", lambda d: d.gazette_published_on),
+            Column("gazette_number", "Number in the Official Gazette as printed.", lambda d: d.gazette_number),
+            Column("status_printed", "Status lines as printed, separated by “ | ”; empty when the page prints no status.", lambda d: " | ".join(d.status_labels)),
+            Column("editor_case", EDITOR_CASE, lambda d: d.editor_case),
+            ORIGIN_SOFTWARE,
+            *_source("", "the dossier page", lambda d: d.latest_snapshot),
+        ),
+    ),
+    Table(
+        name="documents", title="Documents", row_is="One row per document listed on a dossier page (Chamber documents and the Senate documents the page lists).",
+        rows=_documents, count=Document.objects.count,
+        columns=(
+            Column("dossier", "Code of the dossier.", lambda doc: doc.dossier.code),
+            Column("document", "Code of the document as printed (55K3719004).", lambda doc: doc.code_raw),
+            Column("body", "K = Chamber document, S = Senate document listed on the page.", lambda doc: doc.body),
+            Column("number", "Number of the document as printed (004).", lambda doc: doc.number),
+            Column("is_main", "“true” for the dossier's main document.", lambda doc: doc.is_main),
+            Column("type_printed", "Type label as printed (Dutch).", lambda doc: doc.type_label),
+            Column("filed_on", "Filing date printed next to the document (ISO date).", lambda doc: doc.filed_on),
+            Column("distributed_on", "Distribution date as printed (ISO date).", lambda doc: doc.distributed_on),
+            Column("pdf_url", "Official URL of the document's PDF as listed; empty when the page gives none.", lambda doc: doc.pdf_url),
+            Column("authors_printed", "Author lines as printed, in their order, separated by “ | ”. A listed author tabled the document; it says nothing about a vote.",
+                   lambda doc: " | ".join(a.printed for a in doc.authors.all())),
+            Column("notes_printed", "Other lines printed with the document, separated by “ | ”.", lambda doc: " | ".join(str(n) for n in doc.notes)),
+            Column("text_pages", "Pages of the PDF whose text this site stores; empty when the text is not stored.", lambda doc: getattr(_text(doc), "page_count", None)),
+            Column("text_extractor", "Version of the software that read the text from the PDF.", lambda doc: getattr(_text(doc), "extractor_version", None)),
+            *_source("text_", "the PDF the stored text was read from (empty when no text is stored)", lambda doc: getattr(_text(doc), "snapshot", None)),
+            Column("editor_case", EDITOR_CASE, lambda doc: doc.editor_case),
+            ORIGIN_SOFTWARE,
+            *_source("", "the dossier page that lists the document", lambda doc: doc.snapshot),
+        ),
+    ),
+    Table(
+        name="text_versions", title="Text versions",
+        row_is="One row per version of a bill's text located in the stored documents (as introduced, adopted in committee, adopted in plenary …).",
+        rows=_text_versions, count=TextStage.objects.count,
+        columns=(
+            Column("dossier", "Code of the dossier.", lambda st: st.dossier.code),
+            Column("key", "Name of the version within the dossier, as used in addresses (from=, to=).", lambda st: st.key),
+            Column("position", "Order of the version within the dossier, from 0.", lambda st: st.order),
+            Column("label", "Label of the version.", lambda st: st.label),
+            Column("document", "Code of the document the version is located in, or that makes the statement in same_as.", lambda st: st.document.code_raw),
+            Column("from_anchor", "Anchor of the first paragraph of the version in that document; empty for a statement.", lambda st: st.from_anchor),
+            Column("to_anchor", "Anchor of the last paragraph of the version; empty for a statement.", lambda st: st.to_anchor),
+            Column("same_as", "Key of the version this one is identical to by the document's own statement; empty otherwise.", lambda st: st.same_as.key if st.same_as else ""),
+            Column("evidence_anchor", "Anchor of the paragraph that makes that statement.", lambda st: st.evidence_anchor),
+            Column("text_in_document", "Code of the document whose paragraphs are the text of this version (differs from document for a statement).",
+                   lambda st: st.source().document.code_raw),
+            Column("note", "Note recorded with the version.", lambda st: st.note),
+            Column("origin", "“editor”: declared by an editor in a case file. “software”: found by software from the headings and closing lines the Chamber prints, "
+                   "and checked by no editor; it may start or end a few lines off.", lambda st: SOFTWARE if st.origin == "detected" else EDITOR),
+            Column("finder_version", "For a version found by software: the version of the finder.", lambda st: st.finder_version),
+            *_source("", "the PDF of the document named in the column document", lambda st: st.document.text.snapshot),
+        ),
+    ),
+    Table(
+        name="roll_calls", title="Roll calls",
+        row_is="One row per question a dossier was put to a roll-call vote on in plenary. A roll call whose result the house applied to a further question has a row for each question.",
+        rows=_roll_calls, count=Decision.objects.filter(roll_call__isnull=False).count,
+        columns=(
+            Column("dossier", "Code of the dossier the question concerns, by the document references the report prints.", lambda d: d.dossier.code),
+            Column("legislature", "Number of the legislature.", lambda d: d.sitting.legislature),
+            Column("sitting", "Number of the plenary sitting (of its integral report).", lambda d: d.sitting.number),
+            Column("held_on", "Date printed at the top of the report (ISO date).", lambda d: d.sitting.held_on),
+            Column("vote", "Number of the roll call within the sitting. With legislature and sitting it joins to the ballots file.", lambda d: d.roll_call.number),
+            Column("decision_kind", "“roll-call”: the vote was taken on this question. “carried-over”: the house applied the result of the previous roll call to this question.",
+                   lambda d: d.kind),
+            Column("paragraph", "Position of the vote marker in the report as stored on this site.", lambda d: d.index),
+            Column("subject_nl", "The question as printed, Dutch.", lambda d: d.subject_nl),
+            Column("subject_fr", "The question as printed, French.", lambda d: d.subject_fr),
+            Column("outcome_nl", "The result as printed, Dutch.", lambda d: d.outcome_nl),
+            Column("outcome_fr", "The result as printed, French.", lambda d: d.outcome_fr),
+            Column("yes", "Votes in favour, as counted in the annex of the report.", lambda d: d.roll_call.yes),
+            Column("no", "Votes against, as counted in the annex.", lambda d: d.roll_call.no),
+            Column("abstain", "Abstentions, as counted in the annex.", lambda d: d.roll_call.abstain),
+            Column("totals_agree", "“true” when the count printed at the vote, the count in the annex and the number of names all agree.", lambda d: d.roll_call.totals_agree),
+            Column("annex_paragraph", "Position of the list of names in the report as stored on this site.", lambda d: d.roll_call.annex_index),
+            Column("editor_link_amendment_document", "Entered by an editor: code of the amendment sheet this question decided; empty when no editor linked it.",
+                   lambda d: d.amendment.document.code_raw if d.amendment else ""),
+            Column("editor_link_amendment_number", "Entered by an editor: number of the amendment on that sheet.", lambda d: d.amendment.number if d.amendment else ""),
+            Column("editor_link_whole_text", "Entered by an editor: “true” when this is the vote on the whole text.", lambda d: d.whole_text),
+            Column("editor_link_note", "Entered by an editor: the reason for the link.", lambda d: d.link_note),
+            Column("origin", "Always “software” for the vote itself (question, result, counts): read from the report by software. The editor_link columns are an editor's.",
+                   lambda d: SOFTWARE),
+            *_source("", "the integral report of the sitting", lambda d: d.sitting.snapshot),
+        ),
+    ),
+    Table(
+        name="ballots", title="Ballots", row_is="One row per name printed under a roll call: how that member voted on that question. A ballot says how, not why.",
+        rows=_ballots, count=Ballot.objects.count,
+        columns=(
+            Column("legislature", "Number of the legislature.", lambda b: b.roll_call.sitting.legislature),
+            Column("sitting", "Number of the plenary sitting.", lambda b: b.roll_call.sitting.number),
+            Column("held_on", "Date printed at the top of the report (ISO date).", lambda b: b.roll_call.sitting.held_on),
+            Column("vote", "Number of the roll call within the sitting.", lambda b: b.roll_call.number),
+            Column("name_printed", "The name as printed in the annex (family name first). No person is identified beyond this printed name.", lambda b: b.member.name_printed),
+            Column("choice", "“yes”, “no” or “abstain”, by the list the name is printed in.", lambda b: b.choice),
+            ORIGIN_SOFTWARE,
+            *_source("", "the integral report of the sitting", lambda b: b.roll_call.sitting.snapshot),
+        ),
+    ),
+    Table(
+        name="paragraphs", title="Paragraphs of the stored texts", per_dossier=True, rows=_paragraphs,
+        row_is="One row per block of text read from a PDF: usually a paragraph, sometimes a heading, a table cell or a signature line. Offered for one dossier at a time.",
+        columns=(
+            Column("dossier", "Code of the dossier.", lambda b: b.doc_text.document.dossier.code),
+            Column("document", "Code of the document.", lambda b: b.doc_text.document.code_raw),
+            Column("anchor", "Anchor of the block within this stored copy of the PDF (p3-7: page 3, block 7); what statements on this site cite.", lambda b: b.anchor),
+            Column("position", "Reading order within the document, from 0.", lambda b: b.order),
+            Column("page", "Page of the PDF file (can differ from the number printed on the sheet).", lambda b: b.page),
+            Column("band", "Horizontal strip of the page the block stands in.", lambda b: b.band),
+            Column("column_index", "Column within the strip, from 0.", lambda b: b.column),
+            Column("columns_in_band", "Number of columns in the strip.", lambda b: b.columns),
+            Column("language", "fr, nl, de, or und when the software could not determine the language.", lambda b: b.language),
+            Column("role", "“body” for text, “running” for a page header or footer.", lambda b: b.role),
+            Column("text", "The text as read, one printed line per line; a word split at a line end keeps its hyphen.", lambda b: b.text),
+            Column("extractor", "Version of the software that read the text from the PDF.", lambda b: b.doc_text.extractor_version),
+            ORIGIN_SOFTWARE,
+            *_source("", "the PDF", lambda b: b.doc_text.snapshot),
+        ),
+    ),
+)
+BY_NAME = {t.name: t for t in TABLES}

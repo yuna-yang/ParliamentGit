@@ -7,6 +7,7 @@ from django.http import Http404, HttpResponse
 from django.apps import apps
 from django.shortcuts import render
 from django.utils.safestring import mark_safe
+from django.views.decorators.http import require_GET
 
 from sources.hosts import is_safe_link
 from sources.models import Dossier, ImportRun
@@ -35,6 +36,28 @@ def healthz(request):
 
 PER_PAGE = 50
 QUERY_MAX = 100
+
+
+class BadQuery(ValueError):
+    """The query string of a request cannot be read as the view's parameters; answered with 400."""
+
+
+def read_query(params, allowed: tuple) -> dict:
+    """The query string as a plain dict. A name the view does not know, or a name given twice, is refused: a mistyped
+    parameter must never silently show something other than what the address asks for."""
+    unknown = sorted(set(params) - set(allowed))
+    if unknown:
+        raise BadQuery(f"Unknown parameter{'s' if len(unknown) > 1 else ''} {', '.join(repr(name[:40]) for name in unknown)}. "
+                       f"This address takes: {', '.join(allowed)}.")
+    out = {}
+    for name in params:
+        values = params.getlist(name)
+        if len(values) != 1:
+            raise BadQuery(f"Parameter {name!r} is given {len(values)} times; give it once.")
+        if "\x00" in values[0] or len(values[0]) > QUERY_MAX:
+            raise BadQuery(f"Parameter {name!r} has a value this address cannot take.")
+        out[name] = values[0]
+    return out
 # Shown wherever a submission date is given that the dossier page prints in a row without a label (see sources.fiche).
 UNLABELLED_SUBMISSION_NOTE = "printed without a label on the dossier page; it equals the filing date printed there for the main document"
 
@@ -125,6 +148,17 @@ def get_document(dossier: Dossier, number: str):
     return doc
 
 
+# The anchor element exactly as legislation/xslt/document.xsl writes it. Text in the stored fragment is escaped by the
+# transform, so this markup cannot occur inside a paragraph. shortcut: the link is added when the page is served,
+# because the fragment was rendered at import time; move it into the stylesheet when stored documents are next rendered again.
+_ANCHOR = re.compile(r'(<a class="anchor" href="#(p\d+-\d+)"[^>]*>[^<]*</a>)')
+_BLOCK = re.compile(r"p\d{1,5}-\d{1,5}", re.ASCII)
+
+
+def with_cite_links(fragment: str) -> str:
+    return _ANCHOR.sub(r'\1<a class="cite" href="cite/?block=\2" aria-label="Cite paragraph \2">cite</a>', fragment)
+
+
 def document_text(request, code: str, number: str):
     dossier = get_dossier(code)
     doc = get_document(dossier, number)
@@ -133,9 +167,50 @@ def document_text(request, code: str, number: str):
     return render(request, "reader/document.html", {
         "dossier": dossier, "doc": doc, "text": text,
         # Produced at import time by the project's own XSLT from schema-valid XML; all text in it is escaped by the transform.
-        "fragment": mark_safe(xml.html) if xml is not None else "",
+        "fragment": mark_safe(with_cite_links(xml.html)) if xml is not None else "",
         "unopened": [r for r in xml.references if r["status"] != "resolved"] if xml is not None else [],
         "pdf_href": doc.pdf_url if is_safe_link(doc.pdf_url) else "",
+    })
+
+
+def release_holding(code: str, holds) -> tuple | None:
+    """(number, address path) of the dossier's latest release when `holds(release)` says it contains the fact cited."""
+    from django.urls import reverse
+    from releases.frozen import latest_release
+
+    release = latest_release(code)
+    if release is None or not holds(release):
+        return None
+    return release.number, reverse("release", args=[release.number, release.dossier_code])
+
+
+@require_GET
+def document_cite(request, code: str, number: str):
+    """The reference of one paragraph of a stored document text, in every form, as a page of its own."""
+    from django.urls import reverse
+    from releases.frozen import holds_document_text
+
+    from .citation import for_paragraph, formats
+
+    dossier = get_dossier(code)
+    doc = get_document(dossier, number)
+    try:
+        anchor = read_query(request.GET, ("block",)).get("block", "")
+        if not _BLOCK.fullmatch(anchor):
+            raise BadQuery("Name the paragraph to cite by its anchor, for example ?block=p3-7.")
+    except BadQuery as exc:
+        return render(request, "reader/cite.html", {"dossier": dossier, "doc": doc, "error": str(exc)}, status=400)
+    text = getattr(doc, "text", None)
+    block = text.blocks.filter(anchor=anchor, role="body").first() if text is not None else None
+    if block is None:
+        raise Http404("The stored text of this document has no such paragraph, so there is nothing to cite.")
+    shown = reverse("document", args=[dossier.code, doc.number]) + f"#{block.anchor}"
+    release = release_holding(dossier.code, lambda r: holds_document_text(r, doc.number, doc.body, text.snapshot.sha256))
+    citation = for_paragraph(dossier, doc, text, block, request.build_absolute_uri(shown),
+                             (release[0], request.build_absolute_uri(release[1])) if release else None)
+    return render(request, "reader/cite.html", {
+        "dossier": dossier, "doc": doc, "para": block, "shown": shown, "language": LANGUAGE_NAMES[block.language],
+        "cite": {"formats": formats(citation), "sources": citation.sources},
     })
 
 
@@ -234,9 +309,23 @@ def decision_cards(dossier: Dossier) -> list[dict]:
 
 
 def votes(request, code: str):
+    from django.urls import reverse
+    from releases.frozen import holds_roll_call
+
+    from .citation import for_vote, formats
+
     dossier = get_dossier(code)
+    cards = decision_cards(dossier)
+    for card in cards:
+        if card["roll"] is None:
+            continue
+        roll, sitting = card["roll"], card["sitting"]
+        shown = reverse("votes", args=[dossier.code]) + f"#s{sitting.number}-p{card['d'].index}"
+        release = release_holding(dossier.code, lambda r: holds_roll_call(r, sitting.number, roll))
+        citation = for_vote(dossier, roll, request.build_absolute_uri(shown), (release[0], request.build_absolute_uri(release[1])) if release else None)
+        card["cite"] = {"formats": formats(citation), "sources": citation.sources, "summary": "Cite this vote"}
     return render(request, "reader/votes.html", {
-        "dossier": dossier, "cards": decision_cards(dossier),
+        "dossier": dossier, "cards": cards,
         "open_reviews": dossier.review_items.filter(status="open", kind__in=["decision-link", "vote-totals", "vote-outcome", "vote-subject", "report-changed"]).count(),
         "report_changed": dossier.review_items.filter(status="open", kind="report-changed").first(),
     })
@@ -270,21 +359,31 @@ def plenary_record(request, code: str, number: str):
     })
 
 
-def compare_context(dossier: Dossier, params) -> dict:
-    """Everything the comparison shows, for the page, the HTMX fragment and the JSON API alike."""
+COMPARE_PARAMS = ("from", "to", "lang", "row", "change", "engine")
+
+
+def compare_context(dossier, params: dict, *, stages=None, urls: dict | None = None) -> dict:
+    """Everything the comparison shows, for the page, the HTMX fragment and the release-pinned page alike.
+    `stages` are the versions to compare when they are not the dossier's stored ones (a release's frozen versions);
+    `urls` are the addresses of the comparison and of one change, which differ for a release."""
+    from django.urls import reverse
+
     from legislation.diffing import ENGINE_VERSION, compare as run_compare, normalise_paragraphs
 
-    stages = list(dossier.text_stages.select_related("document", "same_as"))
-    ctx = {"dossier": dossier, "stages": stages, "error": "", "result": None, "engine": ENGINE_VERSION,
-           "detected": any(s.origin == "detected" for s in stages)}
+    frozen = stages is not None
+    if not frozen:
+        stages = list(dossier.text_stages.select_related("document", "same_as"))
+    ctx = {"dossier": dossier, "stages": stages, "error": "", "result": None, "engine": ENGINE_VERSION, "frozen": frozen,
+           "detected": any(s.origin == "detected" for s in stages),
+           "urls": urls or {"compare": reverse("compare", args=[dossier.code]), "change": reverse("compare-change", args=[dossier.code])}}
     if len(stages) < 2:
         ctx["only"] = stages[0] if stages else None
         ctx["error"] = ("Software could mark out only one version of this text in the stored documents, so there is nothing to compare it with."
                         if ctx["detected"] else "No two versions of this text have been identified, so nothing is compared.")
         return ctx
     by_key = {s.key: s for s in stages}
-    left = by_key.get(params.get("from") or stages[0].key)
-    right = by_key.get(params.get("to") or stages[-1].key)
+    left = by_key.get(params["from"]) if "from" in params else stages[0]
+    right = by_key.get(params["to"]) if "to" in params else stages[-1]
     if left is None or right is None:
         ctx["error"] = "That version is not known for this dossier."
         return ctx
@@ -293,30 +392,78 @@ def compare_context(dossier: Dossier, params) -> dict:
     except ValueError:  # a version's first or last block is no longer among the stored blocks
         ctx["error"] = "One of these versions can no longer be located in the stored documents; the dossier has to be imported again."
         return ctx
-    lang = params.get("lang") or (common[0] if common else "")
+    lang = params["lang"] if "lang" in params else (common[0] if common else "")
     ctx.update(left=left, right=right, languages=[(c, LANGUAGE_NAMES[c]) for c in common], lang=lang)
     if lang not in common:
         ctx["error"] = "The two versions have no text in that language."
         return ctx
-    result = run_compare(normalise_paragraphs(left.paragraphs(lang)), normalise_paragraphs(right.paragraphs(lang)))
+    left_paragraphs, right_paragraphs = left.paragraphs(lang), right.paragraphs(lang)
+    result = run_compare(normalise_paragraphs(left_paragraphs), normalise_paragraphs(right_paragraphs))
     # Same text by statement: every pointer on either side is one document's own sentence, and each is cited.
     pointers = [s for s in (left, right) if s.same_as_id] if left.pk != right.pk and left.source().pk == right.source().pk else []
-    ctx.update(result=result, pointers=pointers, lang_name=LANGUAGE_NAMES[lang],
+    ctx.update(result=result, pointers=pointers, lang_name=LANGUAGE_NAMES[lang], q=f"from={left.key}&to={right.key}&lang={lang}",
                left_doc=left.source().document, right_doc=right.source().document)
+    if not frozen:
+        # The permanent form of this view exists only when the latest release froze exactly the paragraphs compared here.
+        from releases.frozen import holds_paragraphs
+
+        release = release_holding(dossier.code, lambda r: holds_paragraphs(r, left.key, lang, left_paragraphs)
+                                  and holds_paragraphs(r, right.key, lang, right_paragraphs))
+        if release:
+            ctx["pinned"] = {"number": release[0], "compare": reverse("release-compare", args=[release[0], dossier.code]),
+                             "change": reverse("release-change", args=[release[0], dossier.code])}
     return ctx
 
 
-def compare(request, code: str):
-    dossier = get_dossier(code)
-    ctx = compare_context(dossier, request.GET)
-    hx = bool(request.headers.get("HX-Request"))
+def refused(dossier, message: str, plain: str) -> dict:
+    """The context of a comparison that is not made because the address cannot be read; `plain` is the address of
+    the comparison without parameters, offered as the way on."""
+    return {"dossier": dossier, "stages": [], "error": message, "result": None, "plain": plain}
+
+
+def wants_fragment(request) -> bool:
+    """HTMX asks for a fragment, except when it restores a page from its history: then it needs the whole page."""
+    return bool(request.headers.get("HX-Request")) and not request.headers.get("HX-History-Restore-Request")
+
+
+def compare_response(request, dossier, *, page: str = "reader/compare.html", pin: dict | None = None):
+    """The comparison page or its HTMX fragment. `pin` makes it the comparison of a release: {"stages", "urls",
+    "sources", "release_number"} for the contexts and "extra" for the page (see releases.views)."""
+    from django.urls import reverse
+
+    hx = wants_fragment(request)
+    frozen = {k: pin[k] for k in ("stages", "urls")} if pin else {}
+    plain = pin["urls"]["compare"] if pin else reverse("compare", args=[dossier.code])
+    try:
+        params = read_query(request.GET, COMPARE_PARAMS)
+        if "change" in params and "row" not in params:
+            raise BadQuery("A change is named by row and change together; this address gives change without row.")
+    except BadQuery as exc:
+        ctx, status = refused(dossier, str(exc), plain), 400
+    else:
+        # With a row, the page restores the selected change beside the comparison (a copied link reopens the same view).
+        selected = "row" in params
+        if selected:
+            ctx = with_change_citation(request, change_context(dossier, params, **frozen, **({k: pin[k] for k in ("sources", "release_number")} if pin else {})))
+        else:
+            ctx = compare_context(dossier, params, **frozen)
+        ctx["selected"] = selected
+        if selected and ctx["error"] and ctx.get("result") is not None:
+            # The comparison itself is fine; only the change named is not part of it. Show both, and answer "not found".
+            ctx["change_error"], ctx["error"], status = ctx["error"], "", 404
+        else:
+            # A dossier without two versions is a page that says so; a release without them has no comparison to address.
+            status = 404 if ctx["error"] and (len(ctx["stages"]) >= 2 or pin) else 200
     ctx["hx"] = hx
-    template = "reader/_compare_result.html" if hx else "reader/compare.html"
-    # HTMX does not show the body of a "not found" answer, so a fragment always goes out as 200 and carries the explanation.
-    not_found = bool(ctx["error"]) and len(ctx.get("stages", [])) >= 2
-    response = render(request, template, ctx, status=404 if not_found and not hx else 200)
+    ctx.update(pin["extra"] if pin else {})
+    # HTMX does not show the body of an error answer, so a fragment always goes out as 200 and carries the explanation.
+    response = render(request, "reader/_compare_result.html" if hx else page, ctx, status=200 if hx else status)
     response["Vary"] = "HX-Request"
     return response
+
+
+def compare(request, code: str):
+    return compare_response(request, get_dossier(code))
 
 
 LANES = [("dossier", "Dossier and documents"), ("committee", "Committee"), ("plenary", "Plenary"), ("senate", "Senate"), ("other", "Other procedure")]
@@ -388,57 +535,107 @@ def timeline(request, code: str):
     return render(request, "reader/timeline.html", {"dossier": dossier, "days": days, "lanes": lanes, "count": len(entries)})
 
 
-def change_context(dossier: Dossier, params) -> dict:
+def change_context(dossier, params: dict, *, stages=None, urls: dict | None = None, sources=None, release_number: int | None = None) -> dict:
     """One change of a comparison, with everything the records say about it: the words before and after, where
     they are printed, which tabled amendment proposes them, what was decided on that amendment, and the same
-    paragraph in every version."""
+    paragraph in every version. For a release (`stages`, `urls`, `sources` and `release_number` given) only what its
+    frozen texts say: amendments are not matched. `sources(document)` gives the stored copy a document's text was read
+    from, for the reference; the reference itself is added by with_change_citation, which knows the host."""
     from legislation.diffing import normalise_paragraphs
     from legislation.matching import MATCHER_VERSION, find_matches, trace
     from legislation.models import Amendment
 
-    ctx = compare_context(dossier, params)
+    from .citation import Source
+
+    frozen = stages is not None
+    ctx = compare_context(dossier, params, stages=stages, urls=urls)
     ctx["matcher"] = MATCHER_VERSION
     if ctx["error"]:
+        return ctx
+    if "engine" in params and params["engine"] != ctx["engine"]:
+        # A row number means something only for the comparison software that counted it.
+        ctx["error"] = (f"This address selects a change as numbered by comparison software {params['engine'][:40]}; this site now runs "
+                        f"{ctx['engine']}, which may number the changes differently. Pick the change again in the comparison.")
         return ctx
     try:
         index = int(params.get("row", ""))
         if index < 0:
             raise IndexError(index)  # a negative number would silently count from the end
         row = ctx["result"].rows[index]
-        change = row.change(int(params.get("change", "0")))
+        change_index = int(params.get("change", "0"))
+        change = row.change(change_index)
     except (ValueError, IndexError):
         row = change = None
     if row is None or change is None or row.kind == "equal":
         ctx["error"] = "That change is not part of this comparison. The versions may have been imported again; pick the change on the comparison page."
         return ctx
     lang = ctx["lang"]
-    amendments = list(Amendment.objects.filter(document__dossier=dossier).select_related("document")
-                      .prefetch_related("parts", "sponsors__listed_author", "decisions__roll_call", "decisions__sitting"))
-    added = change["added"]
-    matches = find_matches(amendments, lang, added, row.right_text) if added else []
-    cards = []
-    for m in matches:
-        decisions = sorted(m.amendment.decisions.all(), key=lambda d: (d.sitting.held_on, d.sitting.number, d.index))
-        cards.append({"match": m, "amendment": m.amendment, "sponsors": list(m.amendment.sponsors.all()), "decisions": decisions,
-                      "withdrawn": bool(m.amendment.withdrawn_printed_fr or m.amendment.withdrawn_printed_nl),
-                      "percent": round(m.similarity * 100)})
-    reports = [d for d in dossier.documents.filter(body="K") if "VERSLAG" in d.type_label.upper() or "RAPPORT" in d.type_label.upper()]
+    cards, amendments, reports = [], [], []
+    if not frozen:
+        amendments = list(Amendment.objects.filter(document__dossier=dossier).select_related("document")
+                          .prefetch_related("parts", "sponsors__listed_author", "decisions__roll_call", "decisions__sitting"))
+        added = change["added"]
+        for m in find_matches(amendments, lang, added, row.right_text) if added else []:
+            decisions = sorted(m.amendment.decisions.all(), key=lambda d: (d.sitting.held_on, d.sitting.number, d.index))
+            cards.append({"match": m, "amendment": m.amendment, "sponsors": list(m.amendment.sponsors.all()), "decisions": decisions,
+                          "withdrawn": bool(m.amendment.withdrawn_printed_fr or m.amendment.withdrawn_printed_nl),
+                          "percent": round(m.similarity * 100)})
+        reports = [d for d in dossier.documents.filter(body="K") if "VERSLAG" in d.type_label.upper() or "RAPPORT" in d.type_label.upper()]
     ctx.update(
-        row=row, change=change, row_index=index, cards=cards, has_amendments=bool(amendments), committee_reports=reports,
+        row=row, change=change, row_index=index, change_index=change_index, cards=cards, has_amendments=bool(amendments), committee_reports=reports,
         history=trace(ctx["stages"], lang, row.right_text or row.left_text, lambda st, lg: normalise_paragraphs(st.paragraphs(lg)),
                       known={ctx["left"].key: (row.left_ref, row.left_text), ctx["right"].key: (row.right_ref, row.right_text)}),
         reference=ctx["right"].label if row.right_text else ctx["left"].label,
         back=f"?from={ctx['left'].key}&to={ctx['right'].key}&lang={lang}",
     )
+    # The reference of this change. Its address is the release-pinned one when a release holds the texts compared.
+    here = f"{ctx['q']}&row={index}&change={change_index}&engine={ctx['engine']}"
+    pinned = ctx.get("pinned")
+    ctx["restore"] = f"{ctx['urls']['compare']}?{here}"
+    left_doc, right_doc = ctx["left_doc"], ctx["right_doc"]
+    sources = sources or (lambda document: Source.of(document.text.snapshot, document.code_raw))
+    ctx["cite_values"] = dict(
+        code=dossier.code, title=dossier.title, left_label=ctx["left"].label, right_label=ctx["right"].label, left_code=left_doc.code_raw,
+        right_code=right_doc.code_raw, left_ref=row.left_ref, right_ref=row.right_ref, lang=lang, engine=ctx["engine"], row=index,
+        change=change_index, left_key=ctx["left"].key, right_key=ctx["right"].key,
+        sources=tuple(dict.fromkeys(sources(d) for d in (left_doc, right_doc))), software_found=ctx["detected"],
+        site_path=f"{pinned['compare']}?{here}" if pinned else ctx["restore"],
+        release=(pinned["number"], f"{pinned['compare']}?{here}") if pinned else (release_number, ctx["restore"]) if frozen else None,
+    )
     return ctx
 
 
-def compare_change(request, code: str):
-    dossier = get_dossier(code)
-    ctx = change_context(dossier, request.GET)
-    hx = bool(request.headers.get("HX-Request"))
+def with_change_citation(request, ctx: dict) -> dict:
+    """Adds the reference of the selected change to a context made by change_context, with absolute addresses."""
+    from .citation import for_change, formats
+
+    values = ctx.pop("cite_values", None)
+    if values is None:
+        return ctx
+    release = values.pop("release")
+    citation = for_change(site_url=request.build_absolute_uri(values.pop("site_path")),
+                          release=(release[0], request.build_absolute_uri(release[1])) if release else None, **values)
+    ctx["cite"] = {"formats": formats(citation), "sources": citation.sources, "summary": "Cite this change"}
+    return ctx
+
+
+def change_response(request, dossier, *, page: str = "reader/change.html", pin: dict | None = None):
+    """The detail of one change, as a page or as the HTMX fragment shown beside the comparison."""
+    from django.urls import reverse
+
+    hx = wants_fragment(request)
+    try:
+        params = read_query(request.GET, COMPARE_PARAMS)
+    except BadQuery as exc:
+        ctx, status = refused(dossier, str(exc), pin["urls"]["compare"] if pin else reverse("compare", args=[dossier.code])), 400
+    else:
+        ctx, status = with_change_citation(request, change_context(dossier, params, **({k: pin[k] for k in ("stages", "urls", "sources", "release_number")} if pin else {}))), 404
     ctx["hx"] = hx
-    response = render(request, "reader/_change_detail.html" if hx else "reader/change.html", ctx,
-                      status=404 if ctx["error"] and not hx else 200)
+    ctx.update(pin["extra"] if pin else {})
+    response = render(request, "reader/_change_detail.html" if hx else page, ctx, status=status if ctx["error"] and not hx else 200)
     response["Vary"] = "HX-Request"
     return response
+
+
+def compare_change(request, code: str):
+    return change_response(request, get_dossier(code))

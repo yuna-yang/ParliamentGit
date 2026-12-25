@@ -1,0 +1,10 @@
+{% extends "reader/base.html" %}
+{% load static %}
+{% block title %}A change · release {{ release.number }} · {{ dossier.code }} · Parliament Git{% endblock %}
+{% block main %}
+  <p class="code">Release {{ release.number }} · dossier {{ dossier.code }}</p>
+  <h1>One change in the text, as frozen in release {{ release.number }}</h1>
+  <p><a href="{{ plain|default:urls.compare }}{{ back }}">Back to the comparison of release {{ release.number }}</a></p>
+  {% include "reader/_change_detail.html" %}
+{% endblock %}
+{% block scripts %}<script src="{% static 'reader/cite.js' %}" defer></script>{% endblock %}
