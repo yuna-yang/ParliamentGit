@@ -26,6 +26,20 @@ and members of a legislature; documents, text versions and roll calls with ballo
 offers a CSV file per table with a data dictionary and the terms of reuse. The licence of the compilation is the
 publisher's to choose (`DATA_LICENCE_NAME`); until then the page says it is not chosen.
 
+Search and topics (work item 23): `/search/` searches the Dutch title of every stored dossier and the stored
+paragraphs of the texts, and lists passages: the paragraph with the words marked, its language as stored, the dossier
+and document, a link to the paragraph on the document's text page, and the standing warning when the version of the
+text in that document was found by software. Several words must all be present, quotation marks keep a phrase, a minus
+sign excludes, OR in capitals joins alternatives; results can be narrowed by language, by the type printed for the
+main document and by the printed status, and are paged. Every page opens with what is searched and what is not, with
+figures counted from the database. On PostgreSQL it uses a full-text index per paragraph in the configuration of the
+paragraph's language (`manage.py build_search_index` fills it; the page says when it is not complete); on SQLite it is
+a simple search for letters, labelled as such with its limits. `manage.py import_texts 56 --scope main` extends the
+text step to the main document of every dossier, bills first, so that pending bills become searchable; it has been
+run for 15 documents only (see "Verified"), the full run is the operator's. `/topics/` lists the Eurovoc main
+descriptors the Chamber prints on dossier pages, as printed, with a page per descriptor; nothing is translated, merged
+or assigned by software, and the page says how many dossiers print none.
+
 ## Run it (Windows, uv)
 
 ```powershell
@@ -60,7 +74,7 @@ None of this has been executed yet: Docker and PostgreSQL are not installed here
 ## Layout
 
 `sources/` manifest, bounded fetcher, snapshot archive, dossier-page parser, importer, the bulk page step and the re-parse of stored pages (`import_legislature`, `reparse_pages`), commands ·
-`legislation/` document text, amendments, and the bulk text step (`import_texts`) · `proceedings/` plenary reports and votes · `reader/` pages, the stored paragraph counts and the overview of a legislature (`build_change_summary`, `coverage`, `sample_comparisons`) ·
+`legislation/` document text, amendments, the bulk text step (`import_texts`, with `--scope main` for the main document of every dossier) and the search index (`searchindex.py`, `build_search_index`) · `proceedings/` plenary reports and votes · `reader/` pages, the stored paragraph counts and the overview of a legislature (`build_change_summary`, `coverage`, `sample_comparisons`), the search (`search.py`) and the topic pages (`topics.py`) ·
 `manifests/` curated cases (TOML) · `tests/` · `docs/` · `openspec/` specifications and change history.
 `releases/` numbered releases, the JSON interface with its paged lists (`lists.py`) and the CSV downloads (`datasets.py`, `downloads.py`); references are built in `reader/citation.py`.
 
@@ -438,3 +452,43 @@ still counted as text, and nobody has looked for them); the 30 comparisons by a 
 a total may be quoted. Seen and left alone: the two stored releases already differ from the working copy by fields
 that earlier work items added to the export (the origin and finder of a version, the note on an unlabelled
 submission date), so publishing either dossier again would make a new release; that predates this item.
+
+2026-12-25, work item 23 (texts of pending bills, full-text search, topic pages), on the copy of the local database
+`var/wt/dev.sqlite3` and, for the PostgreSQL part, on a PostgreSQL 16.2 started on the same laptop for this check
+(an embedded build without contrib modules; not the production machine and not a container).
+Tests: `manage.py test tests` passes with 508 tests on SQLite (19 skipped: 17 need PostgreSQL and say so, 2 from
+earlier items) and with 508 tests on that PostgreSQL (7 skipped: 5 are for the simple SQLite search, 2 from earlier
+items); `makemigrations --check --dry-run` reports no changes on both. Seven rules were broken on purpose one at a
+time (headers and footers searched, the "titles only" choice ignored, stored text printed unescaped, an empty
+descriptor listed, the earliest instead of the latest calendar line, the order of bills, the limit on requests) and
+tests failed every time. Migration `legislation.0007` applied to the local copy (a 935 MB SQLite file) in under 8
+seconds including the start of the program, and to an empty PostgreSQL database with all earlier migrations in 2.4 s.
+Live trial of the text step, the only requests made: `manage.py import_texts 56 --scope main --limit 15`. It announced
+1,614 main documents to obtain (347 already current), 1,558 of them to be requested, 5 in the archive, 47 listed
+over 8 MB and 4 without a file. It made 15 requests at one per five seconds, 101 seconds from the first to the
+fifteenth (7.2 s each; the whole run took 118 s), none failed, and stored 15 texts: 14 members' bills and one
+government bill of 244 pages (56K1958), 391 pages and 6,889 paragraphs and page headers together, dossiers 56K1980
+down to 56K1956. The 5 archived PDFs could not be read (613 to 713 pages; the limit is 600) and stay reported, so the
+command ended with an error, as it does whenever a document could not be read. Stored texts went from 1,250 to 1,265
+and dossiers with text from 380 to 395 of 1,963. The full run was not made: a plan computed afterwards without a
+request counts 1,543 requests and estimates 185 minutes.
+Search on SQLite (the simple search), each query three times through the page with Django's test client, 1,171,575
+stored blocks: `flexi-job` 608 passages in 0.7 to 1.0 s; `dierenwelzijn` 56 in 1.0 to 1.2 s; `"koninklijk besluit"`
+more than 1,000 in 0.2 s; `pension OR pensioen` more than 1,000 in 0.3 to 0.4 s; `tijdelijke werkloosheid overmacht`
+3 in 0.8 to 1.1 s. None came near three seconds, so the simple search was not restricted further; it reads the text
+as stored, and the same scan with line-end hyphens joined took 2.8 s, which is why it does not join them.
+Search on the local PostgreSQL: the eight tables the search reads were copied from the SQLite copy,
+`manage.py build_search_index` indexed 1,265 document texts and 1,087,328 paragraphs in 54 seconds (502,978 in the
+configuration "simple", 300,429 french, 283,750 dutch, 171 german); the index table with its GIN index took 278 MB
+(the GIN index 43 MB) next to 384 MB for the block table. The same five queries took 0.07 to 0.14 s (`flexi-job` 498
+passages, `dierenwelzijn` 56, the two broad ones more than 1,000, the three words 3), and the common word `wet`
+0.2 s; the query plan read the GIN index. `flexi-job` finds fewer passages there than the simple search because
+paragraphs without a determined language match the exact word only. Ordering by a rank divided by the length of the
+paragraph put one-word headings first on the real texts, so the plain rank is used. These timings say nothing about
+the production machine.
+Topics: `/topics/` lists 106 main descriptors printed on 738 of the 1,963 stored dossiers (38%), in 0.04 s on SQLite
+and 0.01 s on PostgreSQL; the page of a descriptor with many dossiers (ECONOMISCH BELEID, 68) took
+0.05 s, so the descriptor stays in the stored page record and no column was added.
+Not checked: the production PostgreSQL and the containers; a browser and a screen reader (pages were read as HTML
+from the test client); the `unaccent` extension, which is not used (accents count, the page says so); the full run of
+the text step; the relevance of the ranking beyond the queries above. No JSON form of the search was built.

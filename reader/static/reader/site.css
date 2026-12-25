@@ -56,3 +56,5 @@ p.people { border-left: 3px solid var(--line); padding-left: .75rem; }
 table.counts { width: auto; } table.counts th[scope=row], table.overview th[scope=row], table.overview th[scope=rowgroup] { font-weight: 400; text-transform: none; letter-spacing: 0; font-size: inherit; color: inherit; }
 table.overview tr.all td, table.overview tr.all th { border-top: 2px solid var(--line); font-weight: 600; } dl.coverage { grid-template-columns: 1fr max-content; } dl.coverage dd { text-align: right; font-variant-numeric: tabular-nums; font-weight: 600; }
 main:has(table.overview) { max-width: 88rem; } code { font-size: .9em; }
+ol.passages { padding: 0; } li.passage { border-top: 1px solid var(--line); padding: .6rem 0; } li.passage p { margin: .2rem 0; } li.passage p.words { max-width: 70ch; }
+mark { background: var(--mark, #fde68a); color: inherit; padding: 0 .1em; } @media (prefers-color-scheme: dark) { mark { background: #7a5c00; color: #fff; } }

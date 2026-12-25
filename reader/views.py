@@ -164,9 +164,11 @@ def dossier_overview(request, code: str):
         site_read_at = (ImportRun.objects.filter(case_code=dossier.code, origin="live").order_by("-started_at")
                         .values_list("started_at", flat=True).first())
     from .changes import change_block
+    from .topics import printed_descriptors
 
     return render(request, "reader/dossier.html", {
         "dossier": dossier, "rows": rows, "milestones": [m for m in milestones if m[1]], "changes": change_block(dossier),
+        "descriptors": printed_descriptors(dossier),
         "stages": dossier.stage_events.all(), "snapshot": snap, "site_read_at": site_read_at,
         "snapshot_href": snap.url if snap and is_safe_link(snap.url) else "",
         "releases": apps.get_model("releases", "Release").objects.filter(dossier_code=dossier.code),
