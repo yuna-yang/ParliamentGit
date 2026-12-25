@@ -440,7 +440,7 @@ a total may be quoted. Seen and left alone: the two stored releases already diff
 that earlier work items added to the export (the origin and finder of a version, the note on an unlabelled
 submission date), so publishing either dossier again would make a new release; that predates this item.
 
-2026-12-25, work item 22 (scheduled refresh, `manage.py refresh`): 437 tests pass on SQLite in memory (2 skipped), 48
+2026-12-25, work item 22 (scheduled refresh, `manage.py refresh`): 487 tests run on SQLite in memory (485 pass, 2 skipped), 49
 of them new in `tests/test_refresh.py`, all offline against a stand-in for the site. Run on a copy of the local
 database (SQLite, 1,961 dossiers of legislature 56, highest number 56K1980):
 the rule for final dossiers gives 347 final (240 `AANGENOMEN KAMER` with a Gazette date, 43 `VERWORPEN KAMER`, 38
@@ -465,5 +465,8 @@ runs on the review desk (200, the one run).
 change events, the text step and the version finder inside a refresh ran only in the tests, on built pages. Not
 run: PostgreSQL and the container outside the automatic checks, the systemd unit and timer (`docs/deploy/`, there
 is no server), a check-in to a real monitoring service (none is chosen; the client was tested against a stand-in),
-a browser. The count of changed paragraphs (work item 19) is not on this branch: the refresh was tested with a
-stand-in for it and records "not installed" otherwise. Plenary sittings held since the last run are not looked for.
+a browser. The count of changed paragraphs (work item 19) was merged while this item was built; the branch was
+set on top of it, a test now lets a refresh count the two versions of a built dossier with that code (2 rows, one
+per language), and the pages above were opened again on the database copy after its migration. On real data that
+step has not run inside a refresh either, for the same reason: no run wrote a dossier. Plenary sittings held since
+the last run are not looked for.

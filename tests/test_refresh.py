@@ -14,7 +14,7 @@ from django.db import IntegrityError, transaction
 from django.test import SimpleTestCase, override_settings
 from django.utils import timezone
 
-from legislation.models import DocumentText, TextStage
+from legislation.models import ChangeSummary, DocumentText, TextStage
 from sources import checkin, refresh
 from sources.bulk import import_legislature, reparse_legislature
 from sources.models import ChangeEvent, Document, Dossier, ImportRun, RefreshRun, ReviewItem, SourceSnapshot
@@ -291,6 +291,8 @@ class RefreshTests(RefreshBase):
         found = ChangeEvent.objects.get(kind="version-found", subject="d002")
         self.assertEqual((found.after["document"], found.after["label"], found.snapshot.kind), ("56K0007002", "Text adopted in committee (document 002)", "pdf"))
         self.assertEqual((TextStage.objects.count(), run.counts["texts"]["stored"], run.error), (2, 2, ""))
+        # the paragraphs changed between the two versions are counted for the dossier the run wrote (work item 19)
+        self.assertEqual((run.counts["summary"], ChangeSummary.objects.filter(dossier__number="7").counted().count()), ({"dossiers": 1}, 2))
         again = Site({7: law(page(7, kinds=ADOPTED))})
         self.refresh(again, stop_after_missing=1)
         self.assertEqual((again.requested, ChangeEvent.objects.count()), (["56K0008", "56K0007"], 5))
@@ -336,17 +338,31 @@ class RefreshTests(RefreshBase):
         run = self.refresh(again, stop_after_missing=1)
         self.assertEqual((again.requested, run.error), (["56K0008", "56K0007"], ""))  # the answer is archived: not asked for again
 
-    def test_change_summary_runs_for_touched_dossiers_when_it_is_installed(self):
+    def test_change_summary_runs_for_touched_dossiers_and_is_not_required(self):
         self.store({1: page(1), 2: page(2)})
         run = self.refresh(Site({1: page(1, status="AANGENOMEN KAMER"), 2: page(2)}))
-        with mock.patch("sources.refresh.change_summariser", return_value=None):
+        self.assertEqual(run.counts["summary"], {"dossiers": 1})  # the real step: a dossier with one version has nothing to count
+        with mock.patch("sources.refresh.change_summariser", return_value=None):  # a checkout without that code
             absent = self.refresh(Site({1: page(1, status="VERWORPEN KAMER"), 2: page(2)}))
-        self.assertEqual(absent.counts["summary"], {"not installed": 1})
-        self.assertIn(set(run.counts["summary"]), ({"not installed"}, {"dossiers"}))  # whichever this checkout holds
+        self.assertEqual((absent.counts["summary"], absent.error), ({"not installed": 1}, ""))
         seen = []
         with mock.patch("sources.refresh.change_summariser", return_value=lambda dossier: seen.append(dossier.code) or []):
             present = self.refresh(Site({1: page(1), 2: page(2, status="AANGENOMEN KAMER")}))
         self.assertEqual((seen, present.counts["summary"]), (["56K2"], {"dossiers": 1}))
+
+    def test_change_summary_that_fails_for_a_dossier_is_reported_and_undoes_nothing(self):
+        self.store({1: page(1), 2: page(2)})
+
+        def fails(dossier):
+            raise RuntimeError("cannot count")
+
+        with mock.patch("sources.refresh.change_summariser", return_value=fails):
+            run = self.refresh(Site({1: page(1, status="AANGENOMEN KAMER"), 2: page(2)}))
+        item = ReviewItem.objects.get()
+        self.assertEqual((item.kind, item.key, item.dossier.code), ("refresh-summary", "56K1", "56K1"))
+        self.assertIn("cannot count", item.message)
+        self.assertEqual((Dossier.objects.get(number="1").status_labels, ChangeEvent.objects.count(), run.counts["summary"]), (["AANGENOMEN KAMER"], 1, {"dossiers": 0}))
+        self.assertIn("1 step(s) failed", run.error)
 
     def test_bulk_import_counts_a_comparison_by_the_refresh_as_a_reading(self):
         pages = {1: page(1)}

@@ -8,7 +8,7 @@ Figures used below were counted in the local database on 2026-12-25 (1,961 dossi
 
 **Goals:** one command; a fixed upper bound on requests per run; every open dossier revisited in a known number of nights; no snapshot and no run for an unchanged page; events that state only what the stored rows show; a failed dossier never blocks the others; an operator hears about a failed run and about a run that never started.
 
-**Non-Goals:** feeds; backups; plenary sittings; conditional requests (`If-Modified-Since`: the fetcher does not send them and whether the Chamber honours them is not known); retries inside a run; fetching the main document of every pending bill (work item 23).
+**Non-Goals:** feeds; backups; plenary sittings held since the last run (named in the plan's list for this item; the vote reader does not read legislature 56 yet, work item 25); conditional requests (`If-Modified-Since`: the fetcher does not send them and whether the Chamber honours them is not known); retries inside a run; fetching the main document of every pending bill (work item 23).
 
 ## Decisions
 
@@ -34,7 +34,7 @@ Figures used below were counted in the local database on 2026-12-25 (1,961 dossi
 
 **Check-in.** `sources/checkin.py`: standard library, GET, timeout 10 seconds, redirects refused, a fixed User-Agent without the contact address, at most 1 kB of the answer read and discarded. The address is validated when settings load and again before each request: https, default port, no credentials, and a host that is not a source host. A failed check-in is written to the error output and changes nothing else. The addresses follow the convention of dead man's switch services (`/start`, plain, `/fail`; read in the Healthchecks documentation on 2026-12-25).
 
-**Change summary (work item 19).** Not on this branch. The run looks for `reader.changes.summarise` and calls it for each dossier touched when it is there, under a lock on the dossier's row as that work item's own command does; otherwise the run row says the step is not installed. That code is another work item's, so an error it raises for one dossier is caught, reported as a problem of the run and as a review item, and the run goes on.
+**Change summary (work item 19).** Not on the branch when this was written; it was merged to the main branch while the item was built, and the branch was then set on top of it, so the real function is called and a test covers it. The run looks for `reader.changes.summarise` and calls it for each dossier touched when it is there, under a lock on the dossier's row as that work item's own command does; otherwise the run row says the step is not installed. That code is another work item's, so an error it raises for one dossier is caught, reported as a problem of the run and as a review item, and the run goes on.
 
 ## Risks / Trade-offs
 

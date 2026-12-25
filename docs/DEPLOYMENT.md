@@ -285,8 +285,9 @@ after is recorded as a change with both values, and is shown on `/changes/`, `/c
 overview. A dossier that has a case file is never asked for and never written. Reading stored pages again
 (`reparse_pages`) and finding versions again (`find_versions`) record no change: nothing changed at the Chamber.
 
-The count of changed paragraphs per dossier (work item 19) is run for the dossiers a run wrote when that code is
-installed; the run's record says "not installed" otherwise.
+The count of changed paragraphs per dossier (`build_change_summary`, work item 19) is brought up to date for the
+dossiers a run wrote, without a request. The refresh looks for that code instead of requiring it: a checkout
+without it records "not installed" in the run and is otherwise the same.
 
 ### Installing the timer
 
