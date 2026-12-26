@@ -2,7 +2,7 @@
 One text, shown on the page of the checks and repeated nowhere else, so the page and the code cannot drift apart."""
 from __future__ import annotations
 
-from . import sittings
+from . import sittings, votes
 from .rules.bounds import BOUNDS_START_BLOCKS
 from .rules.counts import COUNT_SHARE
 from .rules.text import COVER_PAGES, TEXT_CHARACTERS, TEXT_LINES
@@ -152,13 +152,26 @@ SITTING_ABOUT = {
         "question": "Which votes does the report of a sitting number?",
         "unit": "one plenary sitting read in bulk",
         "methods": [
-            ("vote reader", "The first way: the votes stored for the sitting, read or not."),
-            ("vote markers in the text of the file", "The distinct numbers of the markers “(Stemming/vote n)” before the first list of names, found with a regular expression in the text of the file."),
-            ("headings of the lists in the annex", "The numbers in the headings “Naamstemming - Vote nominatif: n” and “Elektronische telling – comptage électronique: n”."),
+            ("vote reader", "The first way: the votes stored for the sitting, read or not, each with its stored questions (one per marker it met, "
+             "and how many carry an earlier result over), whether it read a line for it in the annex, and its stored form."),
+            ("vote markers in the text of the file", "Every marker of a vote before the first heading of the annex, read by a recogniser of its own: each line is "
+             "compared without spaces, accents or capitals, and a bracketed line of two label words (“stemming” and “vote”, or “elektronische telling” and "
+             "“comptage électronique”) in either order with a number is a marker. Its distinct numbers, how often each is marked, how many of those follow "
+             "the question whether an earlier result also holds, the form the body states, and every sign of a vote held (the sentence of the result, that "
+             "question, a block of counts) that no marker numbers. A bracketed sentence that states a vote annulled (“(Stemming nr. 43 is geannuleerd.)”, "
+             "“(Le vote n° 43 est annulé.)”) is noted as printed."),
+            ("headings of the lists in the annex", "The numbers of the headings of the annex, read the same loose way: “Naamstemming” and “Vote nominatif”, "
+             "or the two words of an electronic count, in either order and with any dash, then “:” and the number, and a status in brackets such as "
+             "“(geannuleerd/annulé)”. Any line shaped like a heading ends a list of names."),
         ],
-        "shares": "All three read the stored file of the report and know a vote by the same printed forms, so a vote printed otherwise is missed by all. The second and "
-                  "third count share a reading of the file as plain text; with the first way they share the file and nothing else: not the HTML parser, not the paragraphs.",
-        "agreement": "Agree: the three lists of numbers are the same. There is no tolerance. A report that prints votes and no annex disagrees, and its votes are stored as not read.",
+        "shares": "All three read the stored file of the report. The second and third count read it as plain text with a recogniser of their own, written apart "
+                  "from the first way: no HTML parser, no paragraph, no pattern and no list of labels in common, only the Chamber's words. A vote printed with "
+                  "words neither recogniser knows is missed by both; a sign of a vote held that no marker numbers is listed.",
+        "agreement": "Agree: the three lists of numbers are the same; for each vote the reader stores as many markers, and as many carried over, as the body "
+                     "prints, a line in the annex where the annex heads it, and the form the body or the annex states; the numbers run from 1 to the highest "
+                     f"without a gap (an annulled vote printed in the annex or stated annulled in the body is no gap; the series is checked up to {votes.MOST:,}, and a "
+                     "number above it disagrees on its own); and no sign of a vote is left without a number. There is no tolerance. A "
+                     "report that prints votes and no annex disagrees, and its votes are stored as not read.",
     },
     "vote-totals": {
         "question": "For each vote that was read: how many members voted yes, no and abstained?",
