@@ -653,7 +653,7 @@ votes without quorum, printed conflicts, names not printed), `migrate` adds the 
 names are not printed and the part of a question not read (migration 0004), and the same three commands read
 everything again without asking the site. The summary line of `import_votes` adds a line "of the votes read: quorum
 not reached: n, printed twice differently (both values kept): n, names not printed by the report: n; questions of which
-a part is not read: n" (3, 7, 4 and 6 on the work copy, 26 December 2026, with 1,459 votes read, 1 annulled and 0 not
+a part is not read: n" (4, 7, 4 and 6 on the work copy, 26 December 2026, with 1,459 votes read, 1 annulled and 0 not
 read; the run still ends with its error for the refused file of sitting 78). Expected on legislature 56 until the vote
 checks read those fields (fix item VOT-2): vote-numbers 155 agree, 2 disagree (60, 81), 1 not comparable; vote-totals
 85 agree, 12 disagree and 61 not comparable.
