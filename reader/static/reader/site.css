@@ -58,3 +58,4 @@ table.overview tr.all td, table.overview tr.all th { border-top: 2px solid var(-
 main:has(table.overview) { max-width: 88rem; } code { font-size: .9em; }
 ol.passages { padding: 0; } li.passage { border-top: 1px solid var(--line); padding: .6rem 0; } li.passage p { margin: .2rem 0; } li.passage p.words { max-width: 70ch; }
 mark { background: var(--mark, #fde68a); color: inherit; padding: 0 .1em; } @media (prefers-color-scheme: dark) { mark { background: #7a5c00; color: #fff; } }
+article.check { border-top: 1px solid var(--line); padding-top: .4rem; margin-top: 1.25rem; } article.check h3 { margin: .25rem 0; } table.answers th[scope=row] { width: 15rem; font-weight: 400; text-transform: none; letter-spacing: 0; font-size: inherit; color: inherit; vertical-align: top; }

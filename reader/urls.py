@@ -1,6 +1,6 @@
 from django.urls import path, re_path
 
-from . import feeds, members, overview, recent, search, topics, views
+from . import checks, feeds, members, overview, recent, search, topics, views
 
 CODE = r"(?P<code>\d{1,3}[A-Z]\d{1,5})"
 
@@ -13,6 +13,7 @@ urlpatterns = [
     re_path(r"^topics/(?P<label>.+)/feed/$", feeds.topic_feed, name="topic-feed"),  # before the page: its label takes any character
     re_path(r"^topics/(?P<label>.+)/$", topics.topic, name="topic"),  # the label as printed; it may hold any character
     re_path(r"^overview/(?P<legislature>\d{1,3})/$", overview.overview, name="overview"),
+    re_path(r"^checks/(?P<legislature>\d{1,3})/$", checks.checks, name="checks"),
     path("changes/", recent.recent_changes, name="changes"),
     path("changes/latest/", recent.changed_since_last_run, name="changes-latest"),
     path("changes/feed/", feeds.site_feed, name="changes-feed"),
