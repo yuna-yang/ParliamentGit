@@ -342,9 +342,20 @@ class RosterTests(People):
                 alone = Person.objects.get(register_id=930)
                 self.assertEqual((alone.key, alone.member_key), ("actr_930", ""))
                 self.assertEqual({n.source for n in RosterName.objects.filter(person=cor)}, {"dossier-page"})
-                self.assertTrue(any("member key 00972 was joined to number 930 of the register" in line and "undone" in line for line in report.not_joined),
-                                report.not_joined)
+                self.assertTrue(any("member key 00972 was joined to number 930 of the register" in line and "undone" in line for line in report.problems),
+                                report.problems)
                 self.assertEqual(report.both, 0)
+
+    def test_command_ends_with_an_error_when_a_join_was_undone(self):
+        self.read()
+        self.author("Cor, Van Tester", "00972")
+        call_command("match_names", "56", stdout=StringIO())
+        self.read(service(seats=[role(1, 7108, "Sample, Bea (A.B.)", "20240609"), role(2, 930, "Van Testerling, Corin ()", "20240609")], groups={9201: [], 9202: []}))
+        out = StringIO()
+        with self.assertRaisesMessage(CommandError, "1 line(s) above need a person to look"):
+            call_command("match_names", "56", stdout=out)
+        self.assertIn("member key 00972 was joined to number 930 of the register; the names printed now do not make that join, so it was undone", out.getvalue())
+        call_command("match_names", "56", stdout=StringIO())  # the next run finds nothing to undo
 
     def test_member_key_printed_later_takes_over_the_person_of_the_register(self):
         self.read()

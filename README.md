@@ -1606,11 +1606,13 @@ requirement texts are long), and `openspec validate --all` passes after (30).
 
 After an independent review, the same day: a join of a member key and a register number is now undone when a later
 run finds that the names no longer make it (a test renames the register's person, and gives a second person the same
-name); the privacy statements now say that the register's answers are stored whole and carry fields the site never
+name; the run then ends with an error, after matching, so that a person looks); the privacy statements now say that the register's answers are stored whole and carry fields the site never
 reads (walked over the 18 stored answers: on each of 377 lines a language code, N 204, F 144, empty 29, and a
-`prestationDate`; no date of birth, address, telephone, e-mail or photograph); a code block of `docs/API.md` that did
+`prestationDate`; no date of birth, address, telephone, e-mail or photograph; no route, release or export of the site hands out a stored copy, by a search of the code for every reader
+of the archive and every route); a code block of `docs/API.md` that did
 not close was closed, and a test now checks every code block of the Markdown documents. `match_names 56` ran again
-on the copy (4.8 seconds) and gave the same figures as above, with no join undone. 1,058 tests pass on SQLite in
+on the copy (4.8 seconds; again after the last change, exit 0) and gave the same figures as above, with no join
+undone. 1,059 tests pass on SQLite in
 memory (38 skipped); `makemigrations --check --dry-run` finds no change; `openspec validate --all` passes (30).
 
 Not done: no request to `www.dekamer.be`; the register of another legislature was not read; legislature 55 has no

@@ -210,12 +210,13 @@ def build_roster(legislature: int) -> RosterReport:
     with transaction.atomic():
         # A join stands only while the names make it. A member key this legislature's pages print, held with a number
         # this legislature's register lists, loses the number when the names no longer pair the two (renamed, or now
-        # borne by two); the number becomes a person of the register again below. A number this register does not list
+        # borne by two); the number becomes a person of the register again below. A problem: the command ends with an
+        # error once the names are matched, so that a person looks at it (the next run no longer sees it). A number this register does not list
         # says nothing here, and its join is left.
         for held in Person.objects.filter(member_key__in=list(of_keys), register_id__in=list(of_register)):
             if pairs.get(held.member_key) != held.register_id:
-                report.not_joined.append(f"member key {held.member_key} was joined to number {held.register_id} of the register; the names printed now "
-                                         f"do not make that join, so it was undone")
+                report.problems.append(f"member key {held.member_key} was joined to number {held.register_id} of the register; the names printed now "
+                                       f"do not make that join, so it was undone")
                 held.register_id = None
                 held.save(update_fields=["register_id"])
         persons: dict[tuple, Person] = {}

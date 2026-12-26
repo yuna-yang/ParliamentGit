@@ -654,7 +654,8 @@ to a person when exactly one fits, in one transaction, in about 4 seconds for le
 `import_amendments`, `import_votes`, a refresh that read new dossier pages, or `read_register`, because a name read
 since its last run is shown as printed with no outcome. It ends with an error when an author line prints a member key
 with a name that cannot be read or a key was joined differently before; the names are matched all the same. A join
-of a member key and a register number that the names printed now no longer make is undone and listed in the output. The
+of a member key and a register number that the names printed now no longer make is undone, and the run ends with
+that error too, after matching; the next run no longer reports it. The
 cross-check after it takes about 8 seconds and makes no request. The nightly refresh runs none of the three, and
 `deploy_check` does not ask whether they ran. Nothing about a person but names, keys and the register's labels and
 dates is read into the tables; the register's answers are stored whole and also carry a language code and other
