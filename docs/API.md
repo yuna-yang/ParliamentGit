@@ -26,7 +26,10 @@ addresses start with `http://localhost`. Where an answer is shortened, a line sa
 Since the change overview (work item 19) the working copy of a dossier, `/api/v1/dossiers/<code>/`, also has a list
 `change_summary`: the stored counts of changed paragraphs between its first and last version, one entry per
 language, empty until `build_change_summary` has run. Everything else in that answer is as before. The counts are
-in no release, no paged list and no CSV file.
+in no release, no paged list and no CSV file. Since `diff-0.3` (work item 19b) each entry also has
+`line_ends_set_aside`, the words broken at the end of a printed line in one version and printed whole in the other
+that the counts do not take for a change, and `heading_cuts`, the places where a stored block was divided at a
+heading printed inside it before counting; both are whole numbers, 0 when nothing was read from the line ends.
 
 Since the amendment sheets (work item 24) each entry under `amendments` in that answer also has `origin`,
 `not_read`, `sub_amendment_of` and `signed_printed` (explained under "Amendments of a dossier" below), and `parts`
@@ -541,16 +544,19 @@ a script for the trial and rolled back afterwards (no refresh has recorded a cha
 - `row` and `change` number the changes as the comparison software counts them, written as the site writes them:
   digits only, from 0, no sign, space, separator or leading zero. Any other spelling (`+2`, `0_2`, `02`, digits of
   another script) names no change and answers 404; it is never read as the number it resembles.
-- `engine` names the version of the comparison software the numbers belong to (now `diff-0.1`). When the site runs
+- `engine` names the version of the comparison software the numbers belong to (now `diff-0.3`). When the site runs
   another version, the address answers 404 and says so, with or without a selected change, because the numbers may
-  point elsewhere.
+  point elsewhere. An address copied while the site ran `diff-0.2` therefore answers 404 with that explanation.
 - A dossier with fewer than two versions has no comparison: its plain address `/d/<code>/compare/` is a page that
   says so (200), and the same address with any parameter answers 404.
 - The address under a release is permanent for the texts: a release never changes. The marking of the differences
   is made by the comparison software running at that moment, and the page says so.
 - The working comparison shows the address under the release only when the dossier's latest release holds exactly
   the two texts being compared, read from the same stored copies of the PDFs (the same digests), including the
-  document whose sentence says that a version's text is identical to another's.
+  document whose sentence says that a version's text is identical to another's, and only when the working
+  comparison read nothing from the stored line ends (no word broken at a line end set aside, no block divided at a
+  heading). A release holds each paragraph without its line ends, so its comparison is made without them and can
+  show more changes; its page says so.
 
 References (plain text in English, Dutch and French, BibTeX, CSL-JSON) are built by the server from stored facts
 only: document number, title as printed, page and paragraph, language, the official address, when the stored copy

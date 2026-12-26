@@ -94,6 +94,11 @@ class FrozenStage:
     def paragraphs(self, language: str) -> list[tuple[str, str]]:
         return list(self._text.get(language, []))
 
+    def printed(self, language: str) -> list[tuple[str, str]]:
+        """The paragraphs as the comparison takes them. A release froze each paragraph on one line: it holds no line
+        ends, so nothing that the comparison reads from stored lines applies to a release."""
+        return self.paragraphs(language)
+
 
 def frozen_stages(payload: dict) -> list[FrozenStage]:
     """The text versions of a release, in their frozen order. Raises KeyError or TypeError when the payload has

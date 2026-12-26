@@ -140,6 +140,37 @@ class StoredCountTests(Base):
         self.assertIn("0 row(s) written, 2 already current, 0 not counted", self.build())  # a second run writes nothing
         self.assertEqual(ChangeSummary.objects.count(), 2)
 
+    def test_word_broken_at_a_line_end_is_unchanged_and_counted_apart(self):
+        """Found in legislature 56 (56K1698, 56K481, 56K1750): a PDF that holds a soft hyphen at its line ends made
+        every paragraph with a broken word count as reworded."""
+        self.load()
+        adopted = TextStage.objects.get(key="d004")
+        TextBlock.objects.filter(doc_text__document=adopted.document, language="nl", text="Deze wet regelt een aangelegenheid.").update(
+            text="Deze wet regelt een aan\u00ad\ngelegenheid.")
+        self.build()
+        nl, fr = (ChangeSummary.objects.get(language=lang) for lang in ("nl", "fr"))
+        self.assertEqual((nl.unchanged, nl.reworded, nl.removed, nl.added, nl.line_ends, nl.headings_cut), (1, 1, 0, 0, 1, 0))
+        self.assertEqual((fr.unchanged, fr.line_ends), (2, 0))
+        text = block(self.client.get("/d/56K7/"))
+        self.assertIn("Dutch: 1 word broken at a line end not counted as a change, 0 places where a block was divided at a heading.", text)
+        self.assertIn("French: 0 words broken at a line end", text)
+        entry = next(e for e in self.client.get("/api/v1/dossiers/56K7/").json()["change_summary"] if e["language"] == "nl")
+        self.assertEqual((entry["unchanged"], entry["reworded"], entry["line_ends_set_aside"], entry["heading_cuts"]), (1, 1, 1, 0))
+        figures = {f["key"]: f["value"] for f in coverage(56)}
+        self.assertEqual((figures["line_ends"], figures["headings_cut"]), (1, 0))
+        self.assertContains(self.client.get("/overview/56/"), "Words broken at the end of a printed line that the counts do not take for a change")
+
+    def test_heading_stored_in_one_block_with_its_article_is_divided_and_counted(self):
+        self.load()
+        bill = TextStage.objects.get(key="d001")
+        blocks = TextBlock.objects.filter(doc_text__document=bill.document, language="nl")
+        blocks.filter(text="Art. 2").update(text="HOOFDSTUK 2\nSlotbepaling\nArt. 2")
+        self.build()
+        nl = ChangeSummary.objects.get(language="nl")
+        # the two headings are paragraphs of the earliest version that the latest does not have; the article is still paired
+        self.assertEqual((nl.unchanged, nl.reworded, nl.removed, nl.added, nl.line_ends, nl.headings_cut), (1, 1, 2, 0, 0, 2))
+        self.assertIn("Dutch: 0 words broken at a line end not counted as a change, 2 places where a block was divided at a heading.", block(self.client.get("/d/56K7/")))
+
     def test_command_makes_no_request_and_writes_a_log(self):
         s = self.load()
         before = list(s.requested)
@@ -253,7 +284,10 @@ class DossierBlockTests(Base):
                 for lang, language, counts in (("nl", "Dutch", (1, 1, 0, 0)), ("fr", "French", (2, 0, 0, 0))):
                     for n, what in zip(counts, ("unchanged", "reworded", "removed", "added"), strict=True):
                         self.assertIn(count_link("56K7", "d001", "d005", lang, n, what, language), text)
-                for limit in ("counts as one removed and one added", "runs together what the other sets apart", "footnotes printed at the foot of a page are compared",
+                for limit in ("counts as one removed and one added", "one printing stores several paragraphs, a list or a quoted text as one block and the other as several",
+                              "a word broken at the end of a printed line is not counted as a change", "divided at a line that holds only the number of an article",
+                              "Dutch: 0 words broken at a line end not counted as a change, 0 places where a block was divided at a heading.",
+                              "footnotes printed at the foot of a page are compared",
                               "Annexes are meant to be left out", "a version ends where the software recognises the heading of an annex",
                               "the heading of an annex is still found after the last article is not counted",
                               "an annex the software does not recognise is counted as text",
@@ -427,7 +461,7 @@ class OverviewTests(Base):
         figures = coverage(56)
         self.assertEqual({f["key"]: f["value"] for f in figures},
                          {"dossiers": 3, "adopted": 2, "compared": 2, "by_software": 2, "by_editor": 0, "from_main": 2,
-                          "counted_nl": 2, "counted_fr": 2, "not_counted": 0, "waiting": 0,
+                          "counted_nl": 2, "counted_fr": 2, "not_counted": 0, "waiting": 0, "line_ends": 0, "headings_cut": 0,
                           "sheets": 2, "sheets_read": 0, "amendments_read": 0, "amendments_by_software": 0, "amendments_not_read": 0,
                           "compared_with_amendments": 0})
         response = self.client.get("/overview/56/")

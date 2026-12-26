@@ -432,6 +432,9 @@ class DetectedVersionTests(BulkTextBase):
         first = TextStage.objects.get(key="d001")
         self.assertEqual([t for _, t in first.paragraphs("nl")], ["Artikel 1 Deze wet regelt een aangelegenheid.", "Art. 2 Deze wet treedt in werking."])
         self.assertEqual([t for _, t in first.paragraphs("fr")], ["Article 1er La loi règle une matière.", "Art. 2 La loi entre en vigueur."])
+        # with their stored lines, for the comparison: only the lines of what is the bill's text, never the formula or the closing line
+        self.assertEqual([(text, lines) for _, text, lines in first.printed("nl")],
+                         [("Artikel 1 Deze wet regelt een aangelegenheid.", "Artikel 1 Deze wet regelt een aangelegenheid."), ("Art. 2 Deze wet treedt in werking.", "Art. 2 Deze wet treedt in werking.")])
 
     def test_statement_naming_only_some_pages_of_the_other_text_gives_no_version(self):
         some = pdf([lines(("Texte adopté en séance", "Tekst aangenomen in plenum")),

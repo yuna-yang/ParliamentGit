@@ -462,7 +462,7 @@ def compare_context(dossier, params: dict, *, stages=None, urls: dict | None = N
     for the counts of reader.changes, which do not use it)."""
     from django.urls import reverse
 
-    from legislation.diffing import ENGINE_VERSION, compare as run_compare, normalise_paragraphs
+    from legislation.diffing import ENGINE_VERSION, compare as run_compare, normalise_counted
 
     frozen = stages is not None
     if not frozen:
@@ -496,8 +496,12 @@ def compare_context(dossier, params: dict, *, stages=None, urls: dict | None = N
     if lang not in common:
         ctx["error"] = "The two versions have no text in that language."
         return ctx
-    left_paragraphs, right_paragraphs = left.paragraphs(lang), right.paragraphs(lang)
-    result = run_compare(normalise_paragraphs(left_paragraphs), normalise_paragraphs(right_paragraphs))
+    # With their stored line ends where the versions have them (a release holds each paragraph on one line): from the
+    # lines the comparison reads a word broken at a line end and a heading that stands inside a block.
+    left_printed, right_printed = left.printed(lang), right.printed(lang)
+    (left_aligned, left_cut), (right_aligned, right_cut) = normalise_counted(left_printed), normalise_counted(right_printed)
+    result = run_compare(left_aligned, right_aligned)
+    ctx["headings_cut"] = left_cut + right_cut  # counted in the pass that divides the blocks, not in a second one
     # Same text by statement: every pointer on either side is one document's own sentence, and each is cited.
     pointers = [s for s in (left, right) if s.same_as_id] if left.pk != right.pk and left.source().pk == right.source().pk else []
     ctx.update(result=result, pointers=pointers, lang_name=LANGUAGE_NAMES[lang], q=f"from={left.key}&to={right.key}&lang={lang}",
@@ -518,11 +522,13 @@ def compare_context(dossier, params: dict, *, stages=None, urls: dict | None = N
     if not frozen:
         # The permanent form of this view exists only when the latest release froze exactly the paragraphs compared
         # here, read from the same copies of the PDFs: a reference prints the digests of the copies stored now.
+        # A release holds no line ends, so a comparison that read anything from them is not the release's comparison.
         from releases.frozen import holds_paragraphs, holds_pdf
 
-        release = release_holding(dossier.code, lambda r: holds_paragraphs(r, left.key, lang, left_paragraphs)
-                                  and holds_paragraphs(r, right.key, lang, right_paragraphs)
-                                  and all(holds_pdf(r, d.number, d.body, d.text.snapshot.sha256) for d in cited_documents(left, right)))
+        left_paragraphs, right_paragraphs = ([(p[0], p[1]) for p in side] for side in (left_printed, right_printed))
+        release = None if result.line_ends or ctx["headings_cut"] else release_holding(
+            dossier.code, lambda r: holds_paragraphs(r, left.key, lang, left_paragraphs) and holds_paragraphs(r, right.key, lang, right_paragraphs)
+            and all(holds_pdf(r, d.number, d.body, d.text.snapshot.sha256) for d in cited_documents(left, right)))
         if release:
             ctx["pinned"] = {"number": release[0], "compare": reverse("release-compare", args=[release[0], dossier.code]),
                              "change": reverse("release-change", args=[release[0], dossier.code])}
@@ -710,7 +716,7 @@ def change_context(dossier, params: dict, *, stages=None, urls: dict | None = No
         reports = [d for d in dossier.documents.filter(body="K") if "VERSLAG" in d.type_label.upper() or "RAPPORT" in d.type_label.upper()]
     ctx.update(
         row=row, change=change, row_index=index, change_index=change_index, cards=cards, has_amendments=ctx.get("amendments_read", False), committee_reports=reports,
-        history=trace(ctx["stages"], lang, row.right_text or row.left_text, lambda st, lg: normalise_paragraphs(st.paragraphs(lg)),
+        history=trace(ctx["stages"], lang, row.right_text or row.left_text, lambda st, lg: [(p[0], p[1]) for p in normalise_paragraphs(st.printed(lg))],
                       known={ctx["left"].key: (row.left_ref, row.left_text), ctx["right"].key: (row.right_ref, row.right_text)}),
         reference=ctx["right"].label if row.right_text else ctx["left"].label,
         back=f"?from={ctx['left'].key}&to={ctx['right'].key}&lang={lang}",

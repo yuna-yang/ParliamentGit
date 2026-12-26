@@ -80,6 +80,11 @@ def version_documents(dossier: Dossier) -> list[Document]:
     return [d for d in docs if d.is_main or is_adopted_text(d)]
 
 
+def main_documents(dossier: Dossier) -> list[Document]:
+    """The Chamber main document of a dossier, in document order (a dossier page can list more than one)."""
+    return sorted((d for d in dossier.documents.all() if d.is_main and d.body == dossier.chamber), key=lambda d: d.number)
+
+
 @dataclass
 class TextReport:
     counts: dict = field(default_factory=lambda: dict.fromkeys(OUTCOMES, 0))

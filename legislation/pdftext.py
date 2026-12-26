@@ -73,6 +73,31 @@ def flow(text: str) -> str:
     return out
 
 
+def lines_of(text: str, part: str) -> str:
+    """The stored lines of a part of a block. `text` is the block as stored, `part` a stretch of it on one line (what
+    is left of flow(text) after a formula or a closing line was cut off). The answer keeps the block's line ends
+    inside that stretch, so that flow(answer) == part; when the stretch cannot be placed with certainty (it stands
+    in the block more than once, or not at all) the answer is `part` itself, on one line."""
+    whole = flow(text)
+    start = whole.find(part)
+    if not part or start < 0 or whole.find(part, start + 1) >= 0:
+        return part
+    end, position, previous, rows = start + len(part), 0, "", []
+    for line in text.split("\n"):
+        line = line.strip()
+        if not line:
+            continue
+        if previous:
+            position += 0 if previous.endswith("-") else 1  # flow joins the lines with a space, or with nothing after a hyphen
+        first, last = max(start, position), min(end, position + len(line))
+        if first < last:
+            rows.append(line[first - position:last - position])
+        position += len(line)
+        previous = line
+    lines = "\n".join(rows)
+    return lines if flow(lines) == part else part
+
+
 def _lines(words) -> list[list[dict]]:
     words = sorted(words, key=lambda w: (w["top"], w["x0"]))
     lines: list[list[dict]] = []

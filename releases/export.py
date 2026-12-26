@@ -156,7 +156,10 @@ def change_summary(dossier: Dossier) -> list[dict]:
     return [{
         "language": c.language, "from": c.from_stage.key, "to": c.to_stage.key, "unchanged": c.unchanged, "reworded": c.reworded,
         "renumbered_only": c.renumbered,  # of the reworded: only the article number that opens the paragraph differs
-        "removed": c.removed, "added": c.added, "same_by_statement": c.same_by_statement, "not_counted": c.not_counted,
+        "removed": c.removed, "added": c.added,
+        # read from the stored line ends and set aside: words broken at a line end, headings that stood inside a block
+        "line_ends_set_aside": c.line_ends, "heading_cuts": c.headings_cut,
+        "same_by_statement": c.same_by_statement, "not_counted": c.not_counted,
         "engine": c.engine_version, "finder": c.finder_version, "summary": c.summary_version, "counted_at": c.computed_at.isoformat(),
     } for c in dossier.change_summaries.current().select_related("from_stage", "to_stage")]
 
