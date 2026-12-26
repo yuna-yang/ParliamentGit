@@ -423,13 +423,13 @@ TABLES = (
     Table(
         name="cross_checks", title="Cross-checks of the extraction steps",
         row_is="One row per question that several program methods, written apart, answered about one dossier or document: where a version of the text starts and "
-               "ends, the text read from a PDF, the number and date of a document, the counts of changed paragraphs, the amendments on a sheet; and one row per "
+               "ends, the text read from a PDF, the number and date of a document, the counts of changed paragraphs, the amendments on a sheet, the persons who put a sheet forward; and one row per "
                "dossier page tested against rules it must satisfy on its own (one source, no second method). Agreement of the methods is evidence, not proof: "
                "methods that share an input share its errors, and no person has looked.",
         rows=_cross_checks, count=CrossCheck.objects.count,
         columns=(
             Column("dossier", "Code of the dossier.", lambda c: c.dossier.code),
-            Column("check", "Which question: version-bounds, pdf-text, document-facts, page-rules, change-counts or amendment-numbers. The page /checks/<legislature>/ "
+            Column("check", "Which question: version-bounds, pdf-text, document-facts, page-rules, change-counts, amendment-numbers or sheet-signatories. The page /checks/<legislature>/ "
                    "describes the methods of each and what they share.", lambda c: c.kind),
             Column("document", "Code of the document the row is about; empty for a row about the dossier as a whole.", lambda c: c.document.code_raw if c.document_id else ""),
             Column("language", "nl or fr for a count of changed paragraphs; empty otherwise.", lambda c: c.key if c.kind == "change-counts" else ""),
@@ -443,7 +443,8 @@ TABLES = (
                    lambda c: c.answered),
             Column("summary", "In words: what differs, or why nothing was compared.", lambda c: c.summary),
             Column("difference", "Size of the difference in the unit of the check: blocks of text (version-bounds), characters plus lines (pdf-text), facts "
-                   "(document-facts), rules broken (page-rules), paragraphs (change-counts), amendment numbers (amendment-numbers). 0 when the methods agree.",
+                   "(document-facts), rules broken (page-rules), paragraphs (change-counts), amendment numbers (amendment-numbers), persons named by one side only "
+                   "(sheet-signatories). 0 when the methods agree.",
                    lambda c: c.measure),
             Column("answers", "What each method answered, as JSON: a list of {name, version, answer, reason, shares} in a fixed order; answer is null when the method "
                    "could not answer (for page-rules: when the rule could not be tested) and reason says why; shares names the input the method has in common "

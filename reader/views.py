@@ -299,8 +299,26 @@ def amendment_cards(dossier: Dossier) -> list[dict]:
     return cards
 
 
+def join_names(dossier: Dossier, cards: list[dict]) -> bool:
+    """Put on each card what `match_names` stored for its printed names: per signature line and, for an amendment
+    read by software, per name in the heading. A text without a stored outcome is shown as printed and nothing more.
+    The outcome is looked up by the printed text, so it is the same wherever the text is printed in the legislature.
+    Returns whether any outcome is stored for the page."""
+    from people.roster import lookup
+
+    texts = {sig["text"] for card in cards for sig in card["am"].signatures}
+    texts |= {s.name_printed for card in cards if card["am"].origin == "software" for s in card["sponsors"]}
+    found = lookup(dossier.legislature, texts) if texts else {}
+    for card in cards:
+        card["signed"] = [{"text": sig["text"], "anchor": sig["anchor"], "match": found.get(sig["text"])} for sig in card["am"].signatures]
+        card["named"] = ([{"printed": s.name_printed, "match": found[s.name_printed]} for s in card["sponsors"] if s.name_printed in found]
+                         if card["am"].origin == "software" else [])
+    return bool(found)
+
+
 def amendments(request, code: str):
     from legislation.handlers import is_amendment_sheet
+    from people.names import METHOD_VERSION, ORIGIN_WORDS
 
     dossier = get_dossier(code)
     sheets = [d for d in dossier.documents.filter(body=dossier.chamber).select_related("text", "sheet_reading") if is_amendment_sheet(d)]
@@ -310,6 +328,7 @@ def amendments(request, code: str):
     read = [c for c in cards if not c["am"].not_read]
     readings = [d.sheet_reading for d in sheets if hasattr(d, "sheet_reading")]
     return render(request, "reader/amendments.html", {
+        "matched": join_names(dossier, read), "match_method": METHOD_VERSION, "match_origin": ORIGIN_WORDS,
         "dossier": dossier, "cards": read, "not_read": [c for c in cards if c["am"].not_read],
         "unread": [d for d in sheets if not hasattr(d, "text")],
         # No amendment at all could be read from the sheet's text (the reason is the reading's, when it has one).

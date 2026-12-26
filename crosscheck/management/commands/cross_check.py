@@ -10,7 +10,8 @@ from sources.models import Dossier
 class Command(BaseCommand):
     help = ("Answer each extraction step a second and a third way by program and store the answers side by side: where a "
             "version of the text starts and ends, the text read from each PDF, the number and date of each document, the dossier "
-            "page against its own rules, the counts of changed paragraphs, the amendments on each sheet; and for every plenary "
+            "page against its own rules, the counts of changed paragraphs, the amendments on each sheet, the persons who put each sheet "
+            "forward (after `match_names`); and for every plenary "
             "sitting read in bulk, the votes its report numbers and the counts of each vote. Makes no request: it "
             "reads stored rows and the stored copies of the PDFs and reports. A unit whose row was made from the same inputs by the same "
             "method versions is not computed again, so a run can be stopped and started again. Agreement of the methods is "

@@ -89,7 +89,7 @@ class MemberPagesTests(ImportBase):
         self.assertIn('<a href="?kind=reports#documents">Reports (2)', html)
         self.assertIn('<a href="?kind=other#documents">Other documents (1)', html)
         self.assertIn("/d/56K1/", html)
-        self.assertNotIn("/d/56K9/", html)  # the main document that is a report is not among the bills
+        self.assertNotIn("/d/56K9/", html[html.index('id="documents"'):])  # the main document that is a report is not among the bills
         self.assertNotIn("56K0002002", html)
         amendments = self.html("/m/00972/", kind="amendments")
         self.assertEqual(amendments.count("56K0002002"), 1)  # one row for the document he is printed on twice
@@ -168,7 +168,7 @@ class MemberPagesTests(ImportBase):
     def test_few_queries_whatever_the_number_of_members(self):
         with self.assertNumQueries(5):
             self.get("/members/")
-        with self.assertNumQueries(6):
+        with self.assertNumQueries(8):  # two since the person lookup: is a person stored for the key, and where each party text was last read
             self.get("/m/07108/")
 
 

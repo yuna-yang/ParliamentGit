@@ -1,6 +1,7 @@
 """The member register, the roster of a legislature and the join of printed names to its persons. Invented names;
 the answers of the data service are built in tests/register_builder.py and nothing is fetched."""
 import json
+import re
 from datetime import date, datetime, timezone
 from io import StringIO
 from unittest import mock
@@ -321,6 +322,9 @@ class RosterTests(People):
         self.author("Cor, Van Tester", "00972")
         build_roster(56)
         self.assertEqual((Person.objects.get(register_id=930).key, Person.objects.count()), ("00972", 3))
+        answer = self.client.get("/m/actr_930/")
+        self.assertEqual((answer.status_code, answer["Location"]), (302, "/m/00972/"))  # the earlier address still leads to the person
+        self.assertEqual(self.client.get("/m/actr_999999/").status_code, 404)
 
     def test_rosters_are_kept_per_legislature(self):
         other = Dossier.objects.create(jurisdiction="BE", chamber="K", legislature=55, number="9", title="Ouder", latest_snapshot=self.page)
@@ -423,3 +427,262 @@ class NoOtherPersonalDataTests(SimpleTestCase):
             "RegisterLine": ["begin", "body_path", "end", "family_name", "function", "given_name", "id", "kind", "label_fr", "label_nl", "legislature",
                              "name_printed", "register_id", "role_id", "snapshot", "status_printed"],
         })
+
+
+class SignatoryCompareTests(SimpleTestCase):
+    """The pure comparison of the two sides (crosscheck.signatories)."""
+    NAMES = {"1": "Bea Sample", "2": "Cor Van Tester", "3": "Dan Sample"}
+
+    def side(self, persons="", government=False, open=(), lines=None, incomplete=0):
+        from crosscheck.signatories import Side
+        return Side(frozenset(persons), government, tuple(open), len(persons) + government + len(open) if lines is None else lines, incomplete)
+
+    def verdict(self, signed, listed):
+        from crosscheck.signatories import compare
+        return compare(signed, listed, self.NAMES)
+
+    def test_same_persons_agree_and_the_government_must_be_named_by_both(self):
+        self.assertEqual(self.verdict(self.side("12"), self.side("21"))[:3], ("agree", "Both name the same 2 person(s).", 0))
+        self.assertEqual(self.verdict(self.side("", True), self.side("", True))[:3], ("agree", "Both name no member and the government.", 0))
+        verdict, summary, measure, _ = self.verdict(self.side("1", True), self.side("1"))
+        self.assertEqual((verdict, measure), ("disagree", 1))
+        self.assertEqual(summary, "The government is named by the signature lines only.")
+
+    def test_person_on_one_side_only_is_a_disagreement_with_the_names(self):
+        verdict, summary, measure, detail = self.verdict(self.side("12"), self.side("13"))
+        self.assertEqual((verdict, measure), ("disagree", 2))
+        self.assertEqual(summary, "Signed and not listed as author on the dossier page: Cor Van Tester; listed as author on the dossier page and on no signature line: Dan Sample.")
+        self.assertEqual(detail, {"only_signed": ["Cor Van Tester"], "only_listed": ["Dan Sample"]})
+        self.assertEqual(self.verdict(self.side("1"), self.side("12"))[0], "disagree")  # every amendment has signature lines: nothing explains the missing person
+
+    def test_side_with_a_name_not_joined_or_without_lines_does_not_answer(self):
+        verdict, summary, measure, _ = self.verdict(self.side("1", open=["Bea Sampel: no person of the legislature has this name"]), self.side("1"))
+        self.assertEqual((verdict, measure), ("unanswered", 0))
+        self.assertIn("1 signature line(s) could not be joined to one person (Bea Sampel", summary)
+        self.assertIn("no signature line was read on the sheet", self.verdict(self.side(""), self.side("1"))[1])
+        self.assertIn("the dossier page lists no author for the sheet", self.verdict(self.side("1"), self.side(""))[1])
+        self.assertIn("1 author line(s) of the dossier page", self.verdict(self.side("1"), self.side("1", open=["Zed, Other: none"]))[1])
+
+    def test_fewer_signatories_than_authors_is_not_compared_when_signatures_are_missing(self):
+        verdict, summary, _, detail = self.verdict(self.side("1", incomplete=2), self.side("12"))
+        self.assertEqual(verdict, "unanswered")
+        self.assertIn("lists 1 author(s) no signature line names (Cor Van Tester), and 2 amendment(s) of the sheet have no signature line read", summary)
+        self.assertEqual(detail["only_listed"], ["Cor Van Tester"])
+        self.assertEqual(self.verdict(self.side("13", incomplete=2), self.side("12"))[0], "disagree")  # a signatory the page does not list is a difference whatever is missing
+        self.assertEqual(self.verdict(self.side("1", incomplete=2), self.side("1"))[0], "agree")
+
+
+class SignatoryCheckTests(People):
+    def setUp(self):
+        super().setUp()
+        self.read()
+        self.author("Bea, Sample", "07108", "Groep A")
+        self.author("Cor, Van Tester", "00972", "Groep A")
+
+    def run_check(self):
+        out = StringIO()
+        call_command("match_names", "56", stdout=StringIO())
+        call_command("cross_check", "56", "--check", "sheet-signatories", stdout=out)
+        return out.getvalue()
+
+    def row(self, document=None):
+        from crosscheck.models import CrossCheck
+        return CrossCheck.objects.get(kind="sheet-signatories", document=document or self.sheet)
+
+    def test_signatures_and_the_authors_of_the_dossier_page_name_the_same_persons(self):
+        self.author("Cor, Van Tester", "00972", "Groep A", document=self.sheet)
+        self.author("Dan, Sample", document=self.sheet)  # a line without a member key, joined by name to the person of the register
+        self.amendment(1, heading=["Van Tester"], signed=["Cor Van Tester (Groep A)", "Dan Sample (Groep B)"])
+        self.amendment(2, heading=["Van Tester"], signed=["Cor Van Tester (Groep A)", "het bedrag “13.000” vervangen door het bedrag “0”."])
+        out = self.run_check()
+        self.assertIn("sheet-signatories: 1 computed, 0 already current", out)
+        self.assertIn("sheet-signatories: 1 compared; all methods agree 1, within tolerance 0, disagree 0, not comparable 0", out)
+        row = self.row()
+        self.assertEqual((row.verdict, row.summary, row.measure, row.key, row.detail["not_names"]), ("agree", "Both name the same 2 person(s).", 0, "002", 1))
+        first, second = row.methods
+        people = [{"key": "00972", "name": "Cor Van Tester"}, {"key": "actr_7109", "name": "Dan Sample"}]
+        self.assertEqual((first["name"], first["version"], first["answer"]), ("signature lines of the sheet", "namematch-0.1",
+                         {"persons": people, "government": False, "lines": 3, "amendments": 2, "without_signature": 0}))
+        self.assertEqual((second["name"], second["answer"]), ("authors on the dossier page", {"persons": people, "government": False, "lines": 2}))
+        self.assertIn("already current", self.run_check().replace("0 computed, 1 already current", "already current"))
+        html = self.client.get("/checks/56/", {"check": "sheet-signatories", "verdict": "agree"}).content.decode()
+        self.assertIn("2 persons: Cor Van Tester, Dan Sample", html)
+        self.assertIn("Which persons put an amendment sheet forward?", html)
+        self.assertIn("program methods", html)
+        self.assertNotIn("verified", html.lower())
+
+    def test_difference_government_and_sides_that_cannot_answer(self):
+        self.author("Bea, Sample", "07108", "Groep A", document=self.sheet)
+        self.amendment(1, signed=["Cor Van Tester (Groep A)"])
+        government = self.document("003", "AMENDEMENT")
+        self.author("Gouvernement/Regering", document=government)
+        self.amendment(1, signed=["De minister van Justitie, Dan Sample"], document=government)
+        unknown = self.document("004", "AMENDEMENT")
+        self.author("Bea, Sample", "07108", document=unknown)
+        self.amendment(1, signed=["Bea Sampel (Groep A)"], document=unknown)
+        partly = self.document("005", "AMENDEMENT")
+        self.author("Bea, Sample", "07108", document=partly)
+        self.author("Cor, Van Tester", "00972", document=partly)
+        self.amendment(1, signed=["Bea Sample"], document=partly)
+        self.amendment(2, document=partly)
+        unlisted = self.document("006", "AMENDEMENT")
+        self.amendment(1, signed=["Bea Sample"], document=unlisted)
+        out = self.run_check()
+        self.assertIn("sheet-signatories: 5 compared; all methods agree 1, within tolerance 0, disagree 1, not comparable 3", out)
+        differ = self.row()
+        self.assertEqual((differ.verdict, differ.measure), ("disagree", 2))
+        self.assertEqual(differ.summary, "Signed and not listed as author on the dossier page: Cor Van Tester; listed as author on the dossier page and on no signature line: Bea Sample.")
+        agree = self.row(government)
+        self.assertEqual((agree.verdict, agree.summary), ("agree", "Both name no member and the government."))
+        self.assertEqual(agree.methods[0]["answer"]["persons"], [])  # the minister is joined to no member, although a Dan Sample sat in this legislature
+        open_name = self.row(unknown)
+        self.assertEqual((open_name.verdict, open_name.methods[0]["answer"], open_name.answered), ("unanswered", None, 1))
+        self.assertIn("not joined to one person: Bea Sampel (Groep A)", open_name.methods[0]["reason"])
+        holes = self.row(partly)
+        self.assertEqual((holes.verdict, holes.methods[0]["answer"], holes.answered), ("unanswered", None, 1))
+        self.assertEqual(holes.methods[0]["reason"], "1 of 2 amendment(s) have no signature line read, and the lines read name 1 person(s): Bea Sample")
+        self.assertIn("the dossier page lists no author for the sheet", self.row(unlisted).summary)
+        html = self.client.get("/checks/56/", {"check": "sheet-signatories", "verdict": "disagree"}).content.decode()
+        self.assertIn("1 person: Cor Van Tester", html)
+        self.assertIn("/d/56K7/amendments/", html)
+
+    def test_name_without_a_stored_outcome_is_not_guessed_and_a_later_match_changes_the_row(self):
+        self.author("Bea, Sample", "07108", document=self.sheet)
+        self.amendment(1, signed=["Bea Sample"])
+        out = StringIO()
+        call_command("cross_check", "56", "--check", "sheet-signatories", stdout=out)  # match_names was not run
+        row = self.row()
+        self.assertEqual(row.verdict, "unanswered")
+        self.assertIn("no outcome is stored for this text: run match_names", row.methods[0]["reason"])
+        self.run_check()
+        self.assertEqual(self.row().verdict, "agree")  # the stored outcome is part of what the row was made from
+
+
+class PageTests(People):
+    """The amendments page and the member page after the names were matched."""
+
+    def setUp(self):
+        super().setUp()
+        self.read()
+        self.author("Bea, Sample", "07108", "Groep A")
+        self.author("Cor, Van Tester", "00972", "Groep A")
+        self.author("Cor, Van Tester", "00972", "Groep B", document=self.sheet)
+        self.first = self.amendment(1, heading=["Van Tester", "Sample"], signed=["Cor Van Tester (Groep A)", "Dan Sample (Groep B)", "Kor Van Tester (Groep A)"])
+        self.amendment(2, heading=["Van Tester"], signed=["Cor Van Tester (Groep A)", "De minister van Justitie, Dan Sample"])
+
+    def html(self, path, **query):
+        answer = self.client.get(path, query)
+        self.assertEqual(answer.status_code, 200, path)
+        return answer.content.decode()
+
+    def test_before_the_names_are_matched_the_amendments_page_is_as_it_was(self):
+        html = self.html("/d/56K7/amendments/")
+        self.assertIn("no name is joined to a person or to a political group", html)
+        self.assertIn("Signed as printed: Cor Van Tester (Groep A)", html)
+        self.assertNotIn("matched", html)
+        self.assertNotIn("Names in the heading", html)
+
+    def test_amendments_page_links_a_matched_name_and_gives_the_reason_for_every_other(self):
+        call_command("match_names", "56", stdout=StringIO())
+        html = self.html("/d/56K7/amendments/")
+        self.assertIn("namematch-0.1; matched by software, not checked by an editor", html)
+        self.assertIn("A misspelt name is not matched: nothing is guessed.", html)
+        self.assertNotIn("no name is joined to a person or to a political group", html)
+        signed = re.findall(r"<p class=\"small\">Signed as printed: (.*?)</p>", html)
+        self.assertEqual(len(signed), 5)
+        self.assertIn('Cor Van Tester (Groep A) <a class="anchor"', signed[0])  # the line as printed comes first, whatever was matched
+        self.assertIn('<a href="/m/00972/">Cor Van Tester</a> <span class="tag">matched by software, not checked by an editor</span>', signed[0])
+        self.assertIn('<a href="/m/actr_7109/">Dan Sample</a>', signed[1])  # a person only the register lists has a page too
+        self.assertIn('<span class="tag">not matched</span>', signed[2])
+        self.assertIn("No person of legislature 56 has this name in the stored sources. The family name is that of Cor Van Tester, printed here with another given name.", signed[2])
+        self.assertIn('Pages of the persons named: <a href="/m/00972/">Cor Van Tester</a>.', signed[2])
+        self.assertIn("Printed with a title of the government.", signed[4])
+        self.assertNotIn("/m/actr_7109/", signed[4])  # the minister is joined to no member
+        named = re.findall(r"Names in the heading: (.*?)</p>", html)
+        self.assertEqual(len(named), 2)
+        self.assertIn('Van Tester <a href="/m/00972/">Cor Van Tester</a>', named[0])
+        self.assertIn("Sample <span class=\"tag\">not matched</span>", named[0])
+        self.assertIn("The printed name fits 2 persons of legislature 56 (Bea Sample, Dan Sample); it is joined to none of them.", named[0])
+        self.assertNotIn("Tabled by", html)
+
+    def test_amendments_page_takes_few_queries_whatever_the_number_of_names(self):
+        call_command("match_names", "56", stdout=StringIO())
+        few = self.queries("/d/56K7/amendments/")
+        for n in range(3, 9):
+            self.amendment(n, heading=["Van Tester"], signed=["Cor Van Tester (Groep A)", f"Bea Sample (Groep {n})"])
+        call_command("match_names", "56", stdout=StringIO())
+        self.assertEqual(self.queries("/d/56K7/amendments/"), few)  # one lookup for all the names of the page
+
+    def queries(self, path) -> int:
+        from django.db import connection
+        from django.test.utils import CaptureQueriesContext
+        with CaptureQueriesContext(connection) as seen:
+            self.client.get(path)
+        return len(seen)
+
+    def test_member_page_lists_signed_amendments_and_says_what_the_lists_are(self):
+        call_command("match_names", "56", stdout=StringIO())
+        html = self.html("/m/00972/")
+        self.assertIn("The lists on this page show only what the stored documents print, joined to this person by software (namematch-0.1; matched by software, not checked by an editor).", html)
+        self.assertIn("They are lists, not a measure of anyone's work", html)
+        self.assertIn("In legislature 56, 5 signature lines are stored under the amendments read; 3 were joined to one person and 2 were not", html)
+        self.assertIn('<h2 id="signed">Amendments signed, as read by software</h2>', html)
+        self.assertIn("2 signature lines under stored amendments were joined to this person by name", html)
+        rows = re.findall(r"<tr>\s*<td>.*?</tr>", html[html.index('id="signed"'):], re.S)
+        self.assertEqual(len(rows), 2)
+        self.assertIn('<a href="/d/56K7/">56K7</a> <span lang="nl">Wetsvoorstel over iets</span>', rows[0])
+        self.assertIn('<a href="/d/56K7/amendments/#a-002-1">Amendment 1</a> <span class="small">on sheet 56K0007002</span>', rows[0])
+        self.assertIn("<td>Cor Van Tester (Groep A)</td>", rows[0])
+        self.assertIn("not how anyone voted", html)
+        for word in ("rank", "most active", "score", "per cent", "average"):
+            self.assertNotIn(word, html.lower())
+
+    def test_group_is_shown_as_printed_with_where_and_when_never_as_a_fact(self):
+        call_command("match_names", "56", stdout=StringIO())
+        html = self.html("/m/00972/")
+        party = html[html.index("Party as printed"):html.index('id="register"')]
+        self.assertIn('printed as Groep A on the dossier page of <a href="/d/56K7/">56K7</a>, read on 1 December 2026', party)
+        self.assertIn("printed as Groep B on the dossier page of", party)
+        self.assertIn("does not say which party the member belongs to", party)
+        register = html[html.index('id="register"'):html.index('id="documents"')]
+        self.assertIn('Listed in the plenary assembly of legislature 56 from <time datetime="2024-06-09">9 June 2024</time>, no end printed', register)
+        self.assertIn('Listed in the group <span lang="nl">Groep A</span> in legislature 56 from <time datetime="2024-07-10">10 July 2024</time> to <time datetime="2026-01-19">19 January 2026</time>', register)
+        self.assertIn('Listed in the group <span lang="nl">Groep B</span> in legislature 56 from <time datetime="2026-01-20">20 January 2026</time>, no end printed', register)
+        self.assertIn("The service says of its own data that they are test data, not necessarily complete or up to date.", register)
+        self.assertIn("The site does not say which group the person belongs to today.", register)
+        self.assertRegex(register, r"printed when it was read on \d{1,2} \w+ \d{4}")
+
+    def test_person_only_the_register_lists_has_a_page_without_documents(self):
+        call_command("match_names", "56", stdout=StringIO())
+        html = self.html("/m/actr_7109/")
+        self.assertIn("<h1>Dan Sample</h1>", html)
+        self.assertIn("No dossier page in this collection prints a member key for this person: the name comes from the Chamber's member register (number 7109)", html)
+        self.assertNotIn("cvview.cfm", html)  # no profile link without a member key
+        self.assertNotIn("Party as printed", html)
+        self.assertIn("1 signature line under stored amendments was joined to this person by name", html)
+        self.assertIn("<td>Dan Sample (Groep B)</td>", html)
+        self.assertNotIn("De minister van Justitie", html)  # the line with a government title is on nobody's list
+        self.assertIn("None in this collection.", html)
+
+    def test_member_without_a_joined_signature_and_member_before_any_matching(self):
+        html = self.html("/m/07108/")  # match_names was not run: the page is the page of the author lines
+        self.assertNotIn('id="signed"', html)
+        self.assertNotIn("joined to this person", html)
+        call_command("match_names", "56", stdout=StringIO())
+        html = self.html("/m/07108/")
+        self.assertIn("No signature line under a stored amendment was joined to this person.", html)
+
+    def test_list_of_signed_amendments_is_paged_and_keeps_the_kind(self):
+        for n in range(3, 56):
+            self.amendment(n, signed=["Cor Van Tester (Groep A)"])
+        call_command("match_names", "56", stdout=StringIO())
+        first = self.client.get("/m/00972/")
+        self.assertEqual((first.context["signed_page"].paginator.count, len(first.context["signed_page"])), (55, 50))
+        self.assertIn('href="?kind=main&amp;signed=2#signed" rel="next"', first.content.decode())
+        second = self.client.get("/m/00972/", {"signed": "2", "kind": "amendments"})
+        self.assertEqual(len(second.context["signed_page"]), 5)
+        self.assertIn('href="?kind=amendments&amp;signed=1#signed" rel="prev"', second.content.decode())
+        for odd in ("0", "999", "x", ""):
+            self.assertEqual(self.client.get("/m/00972/", {"signed": odd}).status_code, 200)
+        with self.assertNumQueries(self.queries("/m/00972/")):
+            self.client.get("/m/00972/", {"signed": "2"})
