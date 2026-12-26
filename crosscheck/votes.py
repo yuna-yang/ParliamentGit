@@ -16,7 +16,16 @@ label is known by its words and not by its spelling:
   ("(geannuleerd/annulé)": annulled). Any line shaped like a heading (":" then digits) ends a list of names;
 * a vote is also printed when a bracketed sentence of the body states it annulled ("(Stemming nr. 43 is
   geannuleerd.)", "(Le vote n° 43 est annulé.)"). The numbers marked, headed or stated annulled must run from 1 to the
-  highest without a gap, up to MOST; a number above MOST is named on its own and no gap is listed up to it.
+  highest without a gap, up to MOST; a number above MOST is named on its own and no gap is listed up to it;
+* what the body prints at a vote is read by its words too: the block of counts with its total ("Totaal/Total"), the
+  sentence of an electronic count or its green lights ("Er branden 53 groene lichtjes", the figure that follows
+  "erbranden"), and, in the few lines after the vote, the members who took part ("65 leden hebben deelgenomen aan de
+  stemming", "65 membres ont pris part au vote") and the statement that the quorum was not reached ("Het quorum is
+  niet bereikt", "Le quorum n'est (donc) pas atteint");
+* in the annex, the sentence that the detail of a vote is not available ("niet beschikbaar", "pas disponible") may
+  stand between its heading and its counts; and a report has no annex when it says so ("Dit verslag heeft geen
+  bijlage", "Ce compte rendu n'a pas d'annexe") and no heading of a list stands in it (some reports print the
+  sentence and an annex all the same).
 
 The two ways share the stored file and the Chamber's words, and nothing else: no parser, no paragraph, no pattern, no
 list of labels. The label words here are written in this module's normal form; a test fails if a pattern of the vote
@@ -31,7 +40,7 @@ import re
 import unicodedata
 from collections import Counter
 
-COUNTER = "vote-count-0.2"
+COUNTER = "vote-count-0.3"
 
 _DROP = re.compile(r"(?is)<(script|style)\b.*?</\1\s*>|<!--.*?-->")
 _BLOCK = re.compile(r"(?i)</?(?:p|h[1-6]|td|th|tr|table|div|br|li|body)\b[^>]*>")
@@ -49,6 +58,16 @@ _ANSWERS = (_YES, _NO, _ABSTAIN)
 _EVERY_LABEL = _YES | _NO | _ABSTAIN | _TOTAL
 _GROUPS = ["n", "tot.", "f"]  # the counts per language group: the middle column is everyone
 _NEAR = 3  # a sign of a vote stands within this many lines of its marker
+# The words of the body after a vote, in normal form and without apostrophes: the green lights of an electronic count
+# (the figure stands between the two), the members who took part (the figure stands before them), the statement that
+# the quorum was not reached, and in the annex the sentence that the detail of a vote is not available. And the
+# sentence that the report has no annex.
+_GREEN_WORDS = ("erbranden", "groenelichtjes")
+_TOOK_WORDS = ("ledenhebbendeelgenomenaandestemming", "membresontprispartauvote")
+_NOT_REACHED = ("hetquorumisnietbereikt", "lequorumnestpasatteint", "lequorumnestdoncpasatteint")
+_NOT_AVAILABLE = ("nietbeschikbaar", "pasdisponible")
+_NO_ANNEX = ("ditverslagheeftgeenbijlage", "cecompterendunapasdannexe")
+_ANNEX_TITLE = ("detailvandenaamstemmingen", "detaildesvotesnominatifs")  # the title of the annex, in either language
 # The sentence of the body that states a vote annulled, "(Stemming nr. 43 is geannuleerd.)" or "(Le vote n° 43 est
 # annulé.)": the words before and after the number, in normal form without "." or "°", in one language.
 _ANNULLED_SAID = {("stemmingnr", "isgeannuleerd"), ("levoten", "estannule")}
@@ -170,13 +189,35 @@ def _carry_question(line: str) -> bool:
     return (line.startswith("magdeuitslagvan") and "ookgelden" in line) or (line.startswith("peut-onconsidererqueleresultat") and "valable" in line)
 
 
+def _plain(line: str) -> str:
+    """A line in normal form without its apostrophes, straight or curly, which the report prints either way."""
+    return line.replace("'", "").replace("\u2019", "")
+
+
 def _told(line: str) -> int | None:
-    """The figure of the sentence that states the result of an electronic count, or None."""
+    """The figure of the sentence that states the result of an electronic count, or of its green lights; None."""
     for words in _TOLD_WORDS:
         if line.startswith(words):
             number = _digits_at_start(line[len(words):])
             return int(number) if number else None
+    before, after = _GREEN_WORDS
+    if line.startswith(before):
+        number = _digits_at_start(line[len(before):])
+        if number and line[len(before) + len(number):].startswith(after):
+            return int(number)
     return None
+
+
+def _took_part(line: str) -> int | None:
+    """The members a sentence of the body says took part in the vote ("65 leden hebben deelgenomen aan de stemming"), or None."""
+    number = _digits_at_start(line)
+    return int(number) if number and line[len(number):].startswith(_TOOK_WORDS) else None
+
+
+def _not_reached(line: str) -> bool:
+    """The line states that the quorum was not reached."""
+    plain = _plain(line)
+    return any(words in plain for words in _NOT_REACHED)
 
 
 def _figure(norm: list[str], at: int, labels: set) -> tuple[list[int] | None, int]:
@@ -193,18 +234,21 @@ def _figure(norm: list[str], at: int, labels: set) -> tuple[list[int] | None, in
     return numbers, pos + 1 - at
 
 
-def _block(norm: list[str], at: int) -> tuple[list[int] | None, int]:
-    """The yes, no and abstain of a block of counts that starts at line `at` (the column of everyone when the block
-    prints one per language group), and the line where the block's first label stands; (None, at) when no block."""
+def _block(norm: list[str], at: int) -> tuple[list[int] | None, int | None, int, int]:
+    """(yes, no and abstain of a block of counts that starts at line `at` (the column of everyone when the block prints
+    one per language group), its total where one is printed after them, the line where the block's first label stands,
+    the line after the block); (None, None, start, at) when no block."""
     start = at + 3 if norm[at : at + 3] == _GROUPS else at
     pos, triple = start, []
     for labels in _ANSWERS:
         numbers, used = _figure(norm, pos, labels)
         if numbers is None or len(numbers) not in (1, 3):
-            return None, start
+            return None, None, start, at
         triple.append(numbers[len(numbers) // 2])
         pos += used
-    return triple, start
+    numbers, used = _figure(norm, pos, _TOTAL)
+    total = numbers[len(numbers) // 2] if numbers and len(numbers) in (1, 3) else None
+    return triple, total, start, pos + (used if total is not None else 0)
 
 
 def count(raw: bytes, encoding: str) -> dict:
@@ -220,13 +264,23 @@ def count(raw: bytes, encoding: str) -> dict:
         "beyond": numbers marked, headed or stated annulled that are above MOST,
         "unnumbered": [{"line", "sign", "text"}] signs of a vote held that no marker numbers,
         "at_vote": {number: [yes, no, abstain]} printed after a marker (an electronic count gives [yes, None, None]),
+        "totals": {number: the total printed with the counts after a marker, where one is printed},
+        "took_part": {number: the members a sentence after the vote says took part (a list when the sentences differ)},
+        "no_quorum": vote numbers after which the body states that the quorum was not reached, in order,
         "in_annex": {number: [yes, no, abstain]} printed with the lists (an electronic count gives [yes, None, None]),
-        "names": {number: [names under yes, under no, under abstain]} counted between the labels}."""
+        "names": {number: [names under yes, under no, under abstain]} counted between the labels,
+        "names_not_available": vote numbers whose heading in the annex the sentence that the detail of the vote is not
+            available follows, in order,
+        "no_annex": True when the report says it has no annex and neither a heading of a list nor the title of the
+            annex stands in it,
+        "marked_at": {number: line of the plain text of its first marker}, "headed_at": {number: line of its first heading}}."""
     rows = lines(raw, encoding)
     norm = [normal(row) for row in rows]
     body_end = next((i for i, line in enumerate(norm) if annex_heading(line)), len(norm))
     out = {"markers": [], "occurrences": Counter(), "carried": Counter(), "body_forms": {}, "lists": [], "annex_forms": {}, "status": {},
-           "annulled_in_body": [], "gaps": [], "beyond": [], "unnumbered": [], "at_vote": {}, "in_annex": {}, "names": {}}
+           "annulled_in_body": [], "gaps": [], "beyond": [], "unnumbered": [], "at_vote": {}, "totals": {}, "took_part": {}, "no_quorum": [],
+           "in_annex": {}, "names": {}, "names_not_available": [], "no_annex": False,
+           "marked_at": {}, "headed_at": {}}
     forms: dict = {}
     marked, blocks = set(), set()
     for i in range(body_end):
@@ -240,20 +294,35 @@ def count(raw: bytes, encoding: str) -> dict:
         marked.add(i)
         if number not in out["occurrences"]:
             out["markers"].append(number)
+            out["marked_at"][number] = i
         out["occurrences"][number] += 1
         if any(_carry_question(line) for line in norm[max(0, i - _NEAR) : i]):
             out["carried"][number] += 1
         stated = {form} - {""}
-        triple, start = _block(norm, i + 1) if i + 1 < body_end else (None, i + 1)
+        triple, total, start, after = _block(norm, i + 1) if i + 1 < body_end else (None, None, i + 1, i + 1)
         told = _told(norm[i + 1]) if i + 1 < body_end else None
         if triple is not None:
             blocks.add(start)
             out["at_vote"].setdefault(number, triple)
+            if total is not None:
+                out["totals"].setdefault(number, total)
             stated.add("named")
         elif told is not None:
             out["at_vote"].setdefault(number, [told, None, None])
             stated.add("count")
+            after = i + 2
         forms.setdefault(number, set()).update(stated)
+        took = []  # the lines right after the vote, up to the next marker: who took part, and the quorum not reached
+        for line in norm[after : min(body_end, after + _NEAR)]:
+            if marker(line) is not None:
+                break
+            figure = _took_part(line)
+            if figure is not None:
+                took.append(figure)
+            if _not_reached(line) and number not in out["no_quorum"]:
+                out["no_quorum"].append(number)
+        if took and number not in out["took_part"]:
+            out["took_part"][number] = took[0] if len(set(took)) == 1 else sorted(set(took))
     out["body_forms"] = {n: "/".join(sorted(made)) for n, made in forms.items() if made}
     for i in range(body_end):
         line = norm[i]
@@ -272,6 +341,7 @@ def count(raw: bytes, encoding: str) -> dict:
             continue
         number, form, status = heading
         out["lists"].append(number)
+        out["headed_at"].setdefault(number, i - 1)
         out["annex_forms"][number] = form if out["annex_forms"].get(number, form) == form else "/".join(sorted({form, out["annex_forms"][number]}))
         if status:
             out["status"][number] = status
@@ -279,7 +349,12 @@ def count(raw: bytes, encoding: str) -> dict:
             numbers, _ = _figure(norm, i, _YES)
             out["in_annex"].setdefault(number, [numbers[0] if numbers and len(numbers) == 1 else None, None, None])
             continue
-        printed, counted, pos = [], [], i
+        pos = i
+        while pos < min(len(norm), i + _NEAR) and any(words in _plain(norm[pos]) for words in _NOT_AVAILABLE):
+            pos += 1  # "Wegens technische redenen is het detail van de stemming niet beschikbaar.": the counts follow
+        if pos > i and number not in out["names_not_available"]:
+            out["names_not_available"].append(number)
+        printed, counted = [], []
         for labels in _ANSWERS:
             numbers, used = _figure(norm, pos, labels)
             if numbers is None or len(numbers) != 1:
@@ -294,6 +369,8 @@ def count(raw: bytes, encoding: str) -> dict:
         if len(printed) == 3:
             out["in_annex"].setdefault(number, printed)
             out["names"].setdefault(number, counted)
+    out["no_annex"] = (not out["lists"] and any(_plain(line).startswith(_NO_ANNEX) for line in norm)
+                       and not any(line.startswith(_ANNEX_TITLE) for line in norm))
     out["gaps"], out["beyond"] = series(set(out["markers"]) | set(out["lists"]) | set(out["annulled_in_body"]))
     out["occurrences"], out["carried"] = dict(out["occurrences"]), dict(out["carried"])
     return out

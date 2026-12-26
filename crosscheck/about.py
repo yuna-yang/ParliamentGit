@@ -153,37 +153,51 @@ SITTING_ABOUT = {
         "unit": "one plenary sitting read in bulk",
         "methods": [
             ("vote reader", "The first way: the votes stored for the sitting, read or not, each with its stored questions (one per marker it met, "
-             "and how many carry an earlier result over), whether it read a line for it in the annex, and its stored form."),
-            ("vote markers in the text of the file", "Every marker of a vote before the first heading of the annex, read by a recogniser of its own: each line is "
-             "compared without spaces, accents or capitals, and a bracketed line of two label words (“stemming” and “vote”, or “elektronische telling” and "
-             "“comptage électronique”) in either order with a number is a marker. Its distinct numbers, how often each is marked, how many of those follow "
-             "the question whether an earlier result also holds, the form the body states, and every sign of a vote held (the sentence of the result, that "
-             "question, a block of counts) that no marker numbers. A bracketed sentence that states a vote annulled (“(Stemming nr. 43 is geannuleerd.)”, "
-             "“(Le vote n° 43 est annulé.)”) is noted as printed."),
+             "and how many carry an earlier result over), whether it read a line for it in the annex, its stored form and whether it stores it annulled."),
+            ("vote markers in the text of the file, and votes it states annulled", "Every marker of a vote before the first heading of the annex, read by a "
+             "recogniser of its own: each line is compared without spaces, accents or capitals, and a bracketed line of two label words (“stemming” and "
+             "“vote”, or “elektronische telling” and “comptage électronique”) in either order with a number is a marker. Its distinct numbers, how often each "
+             "is marked, how many of those follow the question whether an earlier result also holds, the form the body states, and every sign of a vote held "
+             "(the sentence of the result, that question, a block of counts) that no marker numbers. A vote that a bracketed sentence states annulled "
+             "(“(Stemming nr. 43 is geannuleerd.)”, “(Le vote n° 43 est annulé.)”) is a number the body prints."),
             ("headings of the lists in the annex", "The numbers of the headings of the annex, read the same loose way: “Naamstemming” and “Vote nominatif”, "
              "or the two words of an electronic count, in either order and with any dash, then “:” and the number, and a status in brackets such as "
-             "“(geannuleerd/annulé)”. Any line shaped like a heading ends a list of names."),
+             "“(geannuleerd/annulé)”. Any line shaped like a heading ends a list of names. No answer when the report has no annex: it says so "
+             "(“Dit verslag heeft geen bijlage”) and neither a heading of a list nor the title of an annex stands in it (some reports print that sentence "
+             "and an annex all the same)."),
         ],
         "shares": "All three read the stored file of the report. The second and third count read it as plain text with a recogniser of their own, written apart "
                   "from the first way: no HTML parser, no paragraph, no pattern and no list of labels in common, only the Chamber's words. A vote printed with "
                   "words neither recogniser knows is missed by both; a sign of a vote held that no marker numbers is listed.",
-        "agreement": "Agree: the three lists of numbers are the same; for each vote the reader stores as many markers, and as many carried over, as the body "
-                     "prints, a line in the annex where the annex heads it, and the form the body or the annex states; the numbers run from 1 to the highest "
+        "agreement": "Agree: the lists of numbers are the same (two when the report has no annex); for each vote the reader stores as many markers, and as many "
+                     "carried over, as the body prints, a line in the annex where the annex heads it, the form the body or the annex states, and the status "
+                     "annulled where the body or the annex states it; the numbers run from 1 to the highest "
                      f"without a gap (an annulled vote printed in the annex or stated annulled in the body is no gap; the series is checked up to {votes.MOST:,}, and a "
-                     "number above it disagrees on its own); and no sign of a vote is left without a number. There is no tolerance. A "
-                     "report that prints votes and no annex disagrees, and its votes are stored as not read.",
+                     "number above it disagrees on its own); and no sign of a vote is left without a number. There is no tolerance.",
     },
     "vote-totals": {
-        "question": "For each vote that was read: how many members voted yes, no and abstained?",
-        "unit": "one plenary sitting read in bulk; votes stored as not read are left out and counted",
+        "question": "For each vote: what does each place of the report print, and do the body and the annex print the same?",
+        "unit": "one plenary sitting read in bulk; an annulled vote is not compared on figures; a vote not read is compared only on what the reader kept "
+                "of it and is not counted as a vote compared",
         "methods": [
-            ("stored ballots, counted per answer", "The first way: the ballots stored for the vote, counted. For an electronic count, which prints no names, the stored figure."),
-            ("counts printed at the vote, second reading", "The figures after “Ja/Oui”, “Nee/Non” and “Onthoudingen/Abstentions” that follow the marker in the text of the file."),
-            ("counts and names printed in the annex, second reading", "The figures printed with the list of names, and the names between the labels counted by their commas."),
+            ("vote reader: the figures it stored (at the vote, in the annex, and the ballots counted per answer)",
+             "The first way: for each vote the status it stores (taken, annulled, quorum not reached), the counts and total printed at the vote, the members "
+             "who took part (where the stored row states them: after a block of counts the stored total does not say whether that sentence was printed, and a "
+             "figure of the second reading is then compared with that total), the counts printed in the annex and the stored ballots counted per answer "
+             "(none where it stores that the names are not printed)."),
+            ("counts printed at the vote, second reading", "After the marker in the text of the file: the figures after “Ja/Oui”, “Nee/Non”, "
+             "“Onthoudingen/Abstentions” and “Totaal/Total”, the sentence of an electronic count or its green lights (“Er branden 53 groene lichtjes”), and, in "
+             "the lines right after the vote, the members who took part (“65 leden hebben deelgenomen aan de stemming”) and the statement that the quorum "
+             "was not reached; whether the body or the annex states the vote annulled."),
+            ("counts and names printed in the annex, second reading", "The figures printed with the list of names (after the sentence that the detail of the "
+             "vote is not available, where one is printed), and the names between the labels counted by their commas. No answer when the report has no annex."),
         ],
-        "shares": "All read the stored file. The first way stores a vote as read only when its own count of the names equals the printed counts, so this check repeats "
-                  "that comparison with a second reading of the file; it cannot find a name that is misprinted, nor a member recorded under the wrong answer by the Chamber.",
-        "agreement": "Agree: for every vote read, the three triples are the same and the second reading counts as many names as are printed. There is no tolerance.",
+        "shares": "All read the stored file. Each place of the report is read twice, by the reader and by the second reading, so a figure that both give is a "
+                  "figure the report prints there; neither can find a name that is misprinted, nor a member recorded under the wrong answer by the Chamber.",
+        "agreement": "Agree: for every vote compared, both readings give the same status and the same figures at every place that prints them (a figure one gives "
+                     "and the other does not is a difference), the ballots are the names counted, and the body and the annex print the same counts, the total "
+                     "is their sum and the members who took part are the total. Where the two readings agree on every place and only the body and the annex "
+                     "differ (as the reader also stores), the sources differ: both printed values are shown and nothing is corrected. There is no tolerance.",
     },
 }
 

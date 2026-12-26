@@ -321,27 +321,30 @@ class SittingCheckTests(Base):
         out, _, error = self.check("--check", "vote-numbers", "--check", "vote-totals")
         self.assertEqual(error, "")
         self.assertIn("vote-numbers: 2 computed, 0 already current", out)
-        self.assertIn("vote-numbers: 2 sitting(s) compared; all methods agree 1, disagree 1, not comparable 0", out)
-        self.assertIn("vote-totals: 2 sitting(s) compared; all methods agree 1, disagree 1, not comparable 0", out)
+        self.assertIn("vote-numbers: 2 sitting(s) compared; all methods agree 2, disagree 0, not comparable 0", out)
+        self.assertIn("vote-totals: 2 sitting(s) compared; all methods agree 2, disagree 0, not comparable 0", out)
         self.assertNotIn("version-bounds:", out.split("stored for legislature")[0], "only the checks named are run")
         rows = self.rows()
         numbers, totals = rows[(80, "vote-numbers")], rows[(80, "vote-totals")]
         self.assertEqual((numbers.verdict, numbers.summary, [m["answer"]["numbers"] for m in numbers.methods]),
                          (AGREE, "Three counts give the same 5 vote number(s), each marked as often in the body, listed in the annex and of the same form.", [[1, 2, 3, 4, 5]] * 3))
-        self.assertEqual((totals.verdict, totals.methods[0]["answer"]["1"], totals.methods[1]["answer"]["4"], totals.detail["votes_read"]), (AGREE, [3, 2, 1], [4, None, None], 5))
+        self.assertEqual((totals.verdict, totals.methods[0]["answer"]["1"]["names"], totals.methods[1]["answer"]["4"]["body"], totals.detail["votes_read"]),
+                         (AGREE, [3, 2, 1], [4, None, None], 5))
         self.assertTrue(all(m["shares"] for c in rows.values() for m in c.methods))
+        # Sitting 81 has no annex (fix item VOT-2): the annex cannot answer, the two votes marked agree with the reader,
+        # and vote 1, read without names, is compared on the counts printed at the vote. Vote 2 is not read.
         none = rows[(81, "vote-numbers")]
-        self.assertEqual((none.verdict, none.measure), (DISAGREE, 2), "two votes marked, no annex lists them")
-        # Since vote-reader-0.4 vote 1 of sitting 81 is read without names (the report has no annex). The check, which
-        # fix item VOT-2 changes, still counts its ballots: none stored against 3/0/1 printed, so it disagrees until then.
+        self.assertEqual((none.verdict, none.methods[2]["answer"]), (AGREE, None))
         unnamed = rows[(81, "vote-totals")]
-        self.assertEqual((unnamed.verdict, [m["answer"]["1"] for m in unnamed.methods]), (DISAGREE, [[0, 0, 0], [3, 0, 1], None]))
+        self.assertEqual((unnamed.verdict, unnamed.methods[0]["answer"]["1"]["body"], unnamed.methods[1]["answer"]["1"]["body"], unnamed.methods[2]["answer"]),
+                         (AGREE, [3, 0, 1], [3, 0, 1], None))
+        self.assertEqual(unnamed.detail["not_compared"], {"2": "not read"})
         again, _, _ = self.check("--check", "vote-totals")
         self.assertIn("vote-totals: 0 computed, 2 already current", again)
         page_text = self.html("/sittings/56/80/")
         self.assertIn("<strong>Which votes does the report of a sitting number?</strong> 3 program methods agree. Three counts give the same 5 vote number(s), each marked as often in the body, listed in the annex and of the same form.", page_text)
         self.assertIn("Agreement is evidence, not proof", page_text)
-        self.assertIn("The program methods disagree: a person has to look.", self.html("/sittings/56/81/"))
+        self.assertIn("2 program methods agree. Two counts give the same 2 vote number(s)", self.html("/sittings/56/81/"))
         checks = self.html("/checks/56/")
         self.assertIn('id="sitting-totals"', checks)
         for text in (page_text, checks, out):
@@ -353,8 +356,10 @@ class SittingCheckTests(Base):
         out, _, _ = self.check("--check", "vote-totals")
         self.assertIn("vote-totals: 1 computed, 1 already current", out)
         row = self.rows()[(80, "vote-totals")]
-        self.assertEqual((row.verdict, row.measure, row.summary), (DISAGREE, 1, "The figures differ for 1 of 5 vote(s) read: vote 3."))
-        self.assertEqual((row.methods[0]["answer"]["3"], row.methods[1]["answer"]["3"], row.methods[2]["answer"]["3"]), ([4, 1, 0], [4, 2, 0], [4, 2, 0]))
+        self.assertEqual((row.verdict, row.measure, row.summary),
+                         (DISAGREE, 1, "The figures differ for 1 of 5 vote(s) compared: vote 3: the ballots stored 4/1/0, the names counted in the annex 4/2/0."))
+        self.assertEqual((row.methods[0]["answer"]["3"]["names"], row.methods[1]["answer"]["3"]["body"], row.methods[2]["answer"]["3"]["names"]),
+                         ([4, 1, 0], [4, 2, 0], [4, 2, 0]))
 
     def test_rows_of_a_sitting_no_longer_read_in_bulk_are_removed_and_trouble_is_an_error(self):
         self.check("--check", "vote-numbers")
