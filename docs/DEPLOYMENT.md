@@ -642,7 +642,8 @@ After the upgrade that brings `vote-reader-0.3` (fix item VOT-3: markers and hea
 electronic-count marker, the section of electronic counts, annulled votes), `migrate` adds the status of a vote and
 `import_votes 56 --archive-only` reads every stored report again without asking the site (32 seconds for the 157
 reports of legislature 56 on the work copy, 26 December 2026); then `match_names 56` (6 seconds) and the vote checks
-above (16 seconds). A vote the report states annulled is counted on its own line, "annulled as the report states".
+above (16 seconds). When a run stores a vote the report states annulled, its summary line adds "annulled as the
+report states: n" (the run of 26 December came before that wording and printed none; a test checks it).
 
 ### Reading the committee reports
 

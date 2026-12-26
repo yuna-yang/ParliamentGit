@@ -73,7 +73,8 @@ _ANNEX_HEADING = re.compile(rf"^(?:(?P<named>{_either(_WORDS['named'], _DASH)})|
 # Any paragraph that ends like a heading of the annex, ":" and a number with or without a bracket after it, closes the
 # list of names above it: no printed name has that shape, and a heading this reader does not know is never a name.
 _HEADING_SHAPE = re.compile(r":\s*[0-9]+\s*(?:\([^()]*\))?$")
-_ANNULLED_WORDS = {"geannuleerd", "annulé", "annule"}
+# The status of an annulled vote after its heading, in one language or both, in either order: "(geannuleerd/annulé)".
+_ANNULLED_STATUS = re.compile(r"^(?:geannuleerd(?:\s*/\s*annul[ée])?|annul[ée](?:\s*/\s*geannuleerd)?)$", re.I)
 # The sentence of the body that states a vote annulled, in either language.
 _ANNULLED_SAID = (re.compile(r"^\(\s*Stemming\s+nr\.?\s*([0-9]{1,4})\s+is\s+geannuleerd\s*\.?\s*\)$", re.I),
                   re.compile(r"^\(\s*Le\s+vote\s+n\s*[°o]\.?\s*([0-9]{1,4})\s+est\s+annul[ée]\s*\.?\s*\)$", re.I))
@@ -217,8 +218,7 @@ def annex_heading(text: str) -> tuple[int, str, str] | None:
 
 def _annulled_status(printed: str) -> bool:
     """Whether the bracket after a heading says "annulled", in one language or both ("geannuleerd/annulé")."""
-    words = [w.strip().lower() for w in printed.split("/")]
-    return bool(words) and all(w in _ANNULLED_WORDS for w in words)
+    return _ANNULLED_STATUS.match(printed.strip()) is not None
 
 
 def _annulled_said(text: str) -> int | None:

@@ -6,6 +6,9 @@ section of electronic counts opens the annex; and a marker is carried over only 
 result holds stands before it. Offline: every report is built here, on the cases of the diagnosis (s12, s22, s48, s49,
 s60, s92, s96, s110, s117, s127)."""
 import ast
+import csv
+import io
+import json
 from pathlib import Path
 
 from django.conf import settings
@@ -14,6 +17,7 @@ from django.test import Client, SimpleTestCase
 from proceedings import votereader
 from proceedings.models import RollCall
 from proceedings.votereader import read_votes
+from releases.datasets import BY_NAME, csv_lines
 
 from .report_builder import ABST, NO, YES, fr, nl, p
 from .test_bulkvotes import DEFINITIVE, BulkVoteBase, VoteSite
@@ -220,3 +224,9 @@ class StoredAndShownTests(BulkVoteBase):
         self.assertNotIn("None yes", page)
         figures = {f["key"]: f["value"] for f in __import__("reader.sittings", fromlist=["vote_figures"]).vote_figures(56)}
         self.assertEqual((figures["votes_read"], figures["votes_annulled"], figures["votes_not_read"]), (2, 1, 0))
+        rows = {row["vote"]: row for row in csv.DictReader(io.StringIO("".join(csv_lines(BY_NAME["votes"]))))}
+        self.assertEqual([(rows[n]["read"], rows[n]["not_read"], rows[n]["status"], rows[n]["yes"]) for n in ("1", "2")],
+                         [("true", "", "", "3"), ("false", "", "annulled", "")])
+        listed = {v["vote"]: v for v in json.loads(Client().get("/api/v1/legislatures/56/votes/").content)["results"]}
+        self.assertEqual([(listed[n]["read"], listed[n]["status"], listed[n]["yes"]) for n in (1, 2)], [(True, None, 3), (False, "annulled", None)])
+        self.assertEqual(json.loads(Client().get("/api/v1/legislatures/56/votes/80/2/ballots/").content)["count"], 0)

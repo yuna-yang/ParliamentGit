@@ -134,7 +134,7 @@ def vote_figures(legislature: int) -> list[dict]:
         ("votes_read", "Votes read from those reports by software and not checked by an editor: the names printed add up to the counts printed",
          bulk.filter(not_read="", status="").count()),
         ("votes_annulled", "Votes the reports state annulled: stored with no result and no ballot", bulk.filter(not_read="", status="annulled").count()),
-        ("votes_counts", "Of those, electronic counts (supporters counted; the report prints no names)", bulk.filter(not_read="", form="count").count()),
+        ("votes_counts", "Of those, electronic counts (supporters counted; the report prints no names)", bulk.filter(not_read="", status="", form="count").count()),
         ("votes_not_read", "Votes found in those reports and not read, each with its reason on the sitting's page (no ballot is stored for them)",
          bulk.exclude(not_read="").count()),
         ("ballots", "Ballots of the votes read by software: one per name printed under an answer",
