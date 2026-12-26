@@ -113,11 +113,13 @@ class NotReadTests(SimpleTestCase):
         self.assertIn("cannot be read as a name", reason)
 
     def test_counts_at_the_vote_and_with_the_names_differ(self):
-        self.assertEqual(self.refused(taken(1, 3, 2, 1), names(1, YES, NO[:1], ABST)), "the body prints 3/2/1, the annex 3/1/1")
+        # Since vote-reader-0.4 (VOT-4) the vote is read with both values kept: tests/test_votereader_questions.py.
+        votes = one(taken(1, 3, 2, 1), names(1, YES, NO[:1], ABST))
+        self.assertEqual((votes[1].not_read, [c["words"] for c in votes[1].conflicts]), ("", ["the body prints 3/2/1, the annex 3/1/1"]))
 
     def test_total_is_not_the_sum(self):
-        self.assertEqual(self.refused(taken(1, 3, 2, 1, total=7), names(1, YES, NO, ABST)),
-                         "the body prints a total of 7; yes, no and abstentions add up to 6")
+        votes = one(taken(1, 3, 2, 1, total=7), names(1, YES, NO, ABST))
+        self.assertEqual((votes[1].not_read, [c["words"] for c in votes[1].conflicts]), ("", ["printed total 7; the counts add up to 6"]))
 
     def test_incomplete_block_of_counts(self):
         cut = p("Ja") + p("3") + p("Oui") + p("Nee") + p("2") + p("Non")
@@ -133,13 +135,18 @@ class NotReadTests(SimpleTestCase):
         self.assertEqual((votes[1].questions, votes[2].not_read), ([], ""))
 
     def test_a_marker_with_neither_counts_nor_the_question_about_an_earlier_result(self):
+        # vote-reader-0.4: the problem marks the question; the vote taken before stays read.
         votes = one(taken(1, 3, 2, 1) + question(*AMENDMENT_1) + carried(1, ask=False), names(1, YES, NO, ABST))
-        self.assertIn("has neither a block of counts nor the question", votes[1].not_read)
+        self.assertEqual(votes[1].not_read, "")
+        self.assertIn("has neither a block of counts nor the question", votes[1].questions[1].not_read)
+        never = one(question(*AMENDMENT_1) + carried(1, ask=False), names(1, YES, NO, ABST))
+        self.assertIn("has neither a block of counts nor the question", never[1].not_read, "a vote with no result printed in the body is not read")
 
     def test_a_report_without_annex(self):
         found = read_votes(report56(heading(3, "Agenda", "Ordre du jour") + taken(1, 3, 0, 1) + taken(2, 4, 0, 0), criv=False, with_annex=False))
         self.assertEqual([(v.number, v.body_yes, v.yes, v.names["yes"]) for v in found.votes], [(1, 3, None, []), (2, 4, None, [])])
-        self.assertTrue(all("has no annex" in v.not_read for v in found.votes))
+        # vote-reader-0.4: read with the counts at the vote, and the reason the names are not printed.
+        self.assertTrue(all(not v.not_read and "has no annex" in v.names_not_printed for v in found.votes))
         self.assertEqual(found.criv, [])
 
     def test_a_vote_number_printed_for_two_votes(self):
@@ -156,12 +163,14 @@ class CarriedOverAndSpecialTests(SimpleTestCase):
     def test_previous_vote_must_be_the_one_taken_just_before(self):
         body = taken(1, 3, 2, 1) + taken(2, 6, 0, 0) + question(*AMENDMENT_1) + carried(1)
         votes = one(body, names(1, YES, NO, ABST) + names(2, YES + NO + ABST))
-        self.assertIn("is not the vote taken just before it", votes[1].not_read)
+        self.assertEqual(votes[1].not_read, "", "vote-reader-0.4: the problem marks the question carried over, not the vote taken")
+        self.assertIn("is not the vote taken just before it", votes[1].questions[1].not_read)
 
     def test_question_names_another_vote_than_the_marker(self):
         body = taken(1, 3, 2, 1) + taken(2, 6, 0, 0) + question(*AMENDMENT_1) + carried(1, of=2)
         votes = one(body, names(1, YES, NO, ABST) + names(2, YES + NO + ABST))
-        self.assertIn("names vote 2, the marker vote 1", votes[1].not_read)
+        self.assertEqual(votes[1].not_read, "")
+        self.assertIn("names vote 2, the marker vote 1", votes[1].questions[1].not_read)
 
     def test_counts_per_language_group_are_kept_as_printed(self):
         counts = group_block([(2, 3, 1), (1, 2, 1), (0, 1, 1), (3, 6, 3)])
@@ -174,7 +183,8 @@ class CarriedOverAndSpecialTests(SimpleTestCase):
     def test_electronic_count_must_agree_in_both_languages_and_with_the_annex(self):
         self.assertEqual(one(counted(1, 90), count_line(1, 90))[1].not_read, "")
         self.assertIn("different results", one(counted(1, 90, yes_fr=91), count_line(1, 90))[1].not_read)
-        self.assertEqual(one(counted(1, 90), count_line(1, 89))[1].not_read, "the body prints 90 members in favour, the annex 89")
+        differ = one(counted(1, 90), count_line(1, 89))[1]  # vote-reader-0.4: both kept
+        self.assertEqual((differ.not_read, [c["words"] for c in differ.conflicts]), ("", ["the body prints 90 members in favour, the annex 89"]))
         self.assertEqual(one(counted(1, 90) + taken(2, 6, 0, 0), names(2, YES + NO + ABST))[1].not_read, "the annex prints no line for this electronic count")
         self.assertIn("disagree on whether", one(counted(1, 6), names(1, YES + NO + ABST))[1].not_read)
 
@@ -307,7 +317,7 @@ class NotAReportTests(SimpleTestCase):
         self.assertEqual((found.held_on, found.votes, found.markers), (None, [], 0))
 
     def test_version(self):
-        self.assertEqual(READER_VERSION, "vote-reader-0.2")
+        self.assertEqual(READER_VERSION, "vote-reader-0.4")
 
 
 ROWS = [(159, "donderdag PM", "17 december 2026", "voorlopige versie"), (158, "woensdag PM", "16 december 2026", "nog niet beschikbaar"),

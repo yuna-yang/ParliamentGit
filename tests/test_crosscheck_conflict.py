@@ -23,9 +23,11 @@ from sources import archive
 from sources.models import Document
 
 from .discussion_builder import bill
+from .report_builder import p as vote_p
 from .test_crosscheck import Base, unloadable_page
 from .test_discussion import DiscussionBase
 from .test_vote_pages import Base as VoteBase
+from .vote_fixtures import heading, report56
 
 TWO = [{"value": "2023-11-24", "source": "dossier page", "place": "line “Datum indiening” of the page", "read_by": ["dossier page parser", "text search of the stored page"]},
        {"value": "2023-11-20", "source": "cover of the PDF", "place": "page 1, block p1-4", "read_by": ["first page, Dutch", "first page, French"]}]
@@ -266,6 +268,11 @@ class PartsReasonTests(DiscussionBase):
 
 
 class SittingReasonTests(VoteBase):
+    # Since vote-reader-0.4 a report without annex has its votes read without names; a sitting none of whose votes is
+    # read is one whose only marker prints no result (no counts, no question whether an earlier result holds).
+    sitting_81 = report56(heading(3, "Regeling van de werkzaamheden", "Ordre des travaux") + vote_p("(Stemming/vote 1)"), sitting=81, criv=False,
+                          with_annex=False, date_line="Donderdag 11 december 2025")
+
     def test_the_vote_checks_name_their_reasons_and_a_sitting_whose_sources_differ_shows_both(self):
         out = StringIO()
         call_command("cross_check", "56", "--check", "vote-numbers", "--check", "vote-totals", stdout=out)

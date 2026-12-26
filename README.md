@@ -7,7 +7,7 @@ Scope (Belgian federal parliament only) and the work-item table: `docs/DEVELOPME
 ## Status
 
 Built so far (see the table in the plan): the evidence foundation, its hardening, document text,
-amendments with an editor's review desk, plenary votes, an XML form of each document rendered by XSLT, a comparison of text versions, numbered releases with a read-only JSON interface, a timeline, a second case, the dossier pages of the whole current legislature (`manage.py import_legislature 56`), the text of the bill and of each adopted text for the dossiers of that legislature that have one (`manage.py import_texts 56`), and for those dossiers a comparison of versions that software locates in the texts and marks as not checked by an editor (`manage.py find_versions 56`). For every dossier with two or more versions the paragraphs unchanged, reworded, removed and added between the earliest and the latest version are counted and stored (`manage.py build_change_summary 56`; a dossier in which a version is found to run on into an annex is not counted and is named with that reason), shown on the dossier and on its comparison page as "text changed in the Chamber", and listed for the whole legislature at `/overview/56/`, which opens with what is covered, says that no editor has checked the comparisons found by software, and counts the dossiers by the status the Chamber prints ("where bills stop"); `manage.py coverage 56` prints the same coverage figures. Since work item 19b the comparison (`diff-0.3`) reads two things from the printed line ends of the stored text, for comparing only: a word broken at the end of a line is compared as the other version prints it, and a line that holds only the number of an article, chapter, title, section or book inside a stored block is taken as a heading of its own. Both versions are still shown as printed, and how often either was done is stated on the comparison, beside the counts and in the coverage. After a change to the dossier-page parser, `manage.py reparse_pages 56` reads the stored pages again without asking the site and corrects the dossiers whose records differ. To follow the legislature while it runs, `manage.py refresh 56` (work item 22; `docs/DEPLOYMENT.md`, "Nightly refresh") asks the site for new dossier numbers and for the dossiers that are not final, within a fixed number of requests a night, writes what changed and records each change with the value before and after; `/changes/` and `/changes/latest/` show them. A bill that lists no adopted text has its main document read by the same run when it holds no text (work item 19b), so a new bill gets its text without the bulk text step. It has run once, by hand, for 20 requests; the timer that would start it every night is written and not installed, because there is no server yet. Amendment sheets of the dossiers read in bulk are read by `manage.py import_amendments 56` (work item 24): each amendment as printed, marked as read by software and not checked by an editor, and what the reader cannot place is stored as not read with its reason and is never shown as read. Its sponsors are the heading and the signature lines as the sheet prints them, joined to no political group; since work item 26 a printed name is joined to a person only by the person lookup below. The comparison then shows, under a changed paragraph, which read amendment proposed matching wording, as a match made by software on wording and never as the cause of the change. It was run in full for legislature 56 on 25 December 2026 (see "Verified"): 804 of the 807 listed sheets were asked for, 5,397 amendments were read and 566 found on the sheets were not read (9.5% of 5,963; the 20 sheets of the trial had given 1.8%). Each step of that reading is answered again by one to three other program methods written apart from the first (`manage.py cross_check 56`, work item 29): where a version of the text starts and ends, the text read from the PDF, the number and date of a document, the counts of changed paragraphs and the amendments on a sheet; the answers are stored side by side, the disagreements are listed first at `/checks/56/`, and the dossier and comparison pages say per version whether the program methods agree. The dossier page is also tested against five rules it must satisfy on its own; that is one source and no second method, and is counted apart as "no rule is broken" or "a rule is broken". Agreement of methods is evidence, not proof: nothing is "verified" by it, and methods that share an input share its errors (the page says what each shares). Where the Chamber's own documents print two different values and the methods read each alike, a row may have the verdict "the sources differ", with both printed values shown and nothing corrected; a row that is not comparable names its reason with a fixed key (its reason class), and `cross_check` prints the rows of each class (fix item PREP-1; no row has the verdict "the sources differ" yet). Where the Chamber's page prints the submission date without its label (208 dossiers of legislature 56), the overview, the timeline and the JSON say so. The editor's review desk is at `/review/` (create a login with `manage.py createsuperuser`). The
+amendments with an editor's review desk, plenary votes, an XML form of each document rendered by XSLT, a comparison of text versions, numbered releases with a read-only JSON interface, a timeline, a second case, the dossier pages of the whole current legislature (`manage.py import_legislature 56`), the text of the bill and of each adopted text for the dossiers of that legislature that have one (`manage.py import_texts 56`), and for those dossiers a comparison of versions that software locates in the texts and marks as not checked by an editor (`manage.py find_versions 56`). For every dossier with two or more versions the paragraphs unchanged, reworded, removed and added between the earliest and the latest version are counted and stored (`manage.py build_change_summary 56`; a dossier in which a version is found to run on into an annex is not counted and is named with that reason), shown on the dossier and on its comparison page as "text changed in the Chamber", and listed for the whole legislature at `/overview/56/`, which opens with what is covered, says that no editor has checked the comparisons found by software, and counts the dossiers by the status the Chamber prints ("where bills stop"); `manage.py coverage 56` prints the same coverage figures. Since work item 19b the comparison (`diff-0.3`) reads two things from the printed line ends of the stored text, for comparing only: a word broken at the end of a line is compared as the other version prints it, and a line that holds only the number of an article, chapter, title, section or book inside a stored block is taken as a heading of its own. Both versions are still shown as printed, and how often either was done is stated on the comparison, beside the counts and in the coverage. After a change to the dossier-page parser, `manage.py reparse_pages 56` reads the stored pages again without asking the site and corrects the dossiers whose records differ. To follow the legislature while it runs, `manage.py refresh 56` (work item 22; `docs/DEPLOYMENT.md`, "Nightly refresh") asks the site for new dossier numbers and for the dossiers that are not final, within a fixed number of requests a night, writes what changed and records each change with the value before and after; `/changes/` and `/changes/latest/` show them. A bill that lists no adopted text has its main document read by the same run when it holds no text (work item 19b), so a new bill gets its text without the bulk text step. It has run once, by hand, for 20 requests; the timer that would start it every night is written and not installed, because there is no server yet. Amendment sheets of the dossiers read in bulk are read by `manage.py import_amendments 56` (work item 24): each amendment as printed, marked as read by software and not checked by an editor, and what the reader cannot place is stored as not read with its reason and is never shown as read. Its sponsors are the heading and the signature lines as the sheet prints them, joined to no political group; since work item 26 a printed name is joined to a person only by the person lookup below. The comparison then shows, under a changed paragraph, which read amendment proposed matching wording, as a match made by software on wording and never as the cause of the change. It was run in full for legislature 56 on 25 December 2026 (see "Verified"): 804 of the 807 listed sheets were asked for, 5,397 amendments were read and 566 found on the sheets were not read (9.5% of 5,963; the 20 sheets of the trial had given 1.8%). Each step of that reading is answered again by one to three other program methods written apart from the first (`manage.py cross_check 56`, work item 29): where a version of the text starts and ends, the text read from the PDF, the number and date of a document, the counts of changed paragraphs and the amendments on a sheet; the answers are stored side by side, the disagreements are listed first at `/checks/56/`, and the dossier and comparison pages say per version whether the program methods agree. The dossier page is also tested against five rules it must satisfy on its own; that is one source and no second method, and is counted apart as "no rule is broken" or "a rule is broken". Agreement of methods is evidence, not proof: nothing is "verified" by it, and methods that share an input share its errors (the page says what each shares). Where the Chamber's own documents print two different values and the methods read each alike, a row may have the verdict "the sources differ", with both printed values shown and nothing corrected; a row that is not comparable names its reason with a fixed key (its reason class), and `cross_check` prints the rows of each class (fix item PREP-1; no row has the verdict "the sources differ" yet). Since fix item VOT-1 the second reading of the votes knows a marker or a heading by its words, compared without spaces, accents or capitals, and shares no pattern with the vote reader; it compares each vote's markers, its line in the annex and its form, and the numbers 1 to n, so the sittings whose vote numbers disagree rose from 7 to 12 for legislature 56, as the fix plan expects before the reader itself is fixed. Since fix item VOT-3 the vote reader (`vote-reader-0.3`) has a grammar of its own for the same markers and headings (either word order, spaces or none, the marker of an electronic count, headings of the annex in either language order with any dash, the section of electronic counts as an annex), stores a vote the report states annulled with that status and no count or ballot, and marks a question carried over only where the report asks whether an earlier result holds; the sittings whose vote numbers disagree fell back to 2 (60 and 81), each for a reason left to the next fix items. Sitting 60 also disagrees in the vote totals, a disagreement new with this item: the check still compares the annulled vote 43 as a vote read, until the vote checks read the stored status (VOT-2). Since fix item VOT-4 (`vote-reader-0.4`) every vote found in legislature 56 is read but the annulled one: a question carried over is checked against the vote it names ("de vorige", "een vorige", a number) and only that question is marked when it fails; the result of an electronic count printed as green lights, or printed only in the annex, is read; a vote after which the report states that the quorum was not reached is stored as "quorum not reached, n took part", never as rejected (an electronic count after "Het quorum is niet bereikt." alone, sitting 49, as "quorum not reached" with no number); a vote whose report prints a count or a total twice, differently, is kept with both printed values and the words of the difference, and nothing is corrected; and where the report prints counts without names (no annex, technical reasons, the end of the file) the counts are read and no ballot is stored. Votes not read fell from 18 to 0 and notes of the reader from 7 to 1. The vote checks do not read these states yet (VOT-2), so vote-totals shows 12 disagreements, each named under "Verified". Where the Chamber's page prints the submission date without its label (208 dossiers of legislature 56), the overview, the timeline and the JSON say so. The editor's review desk is at `/review/` (create a login with `manage.py createsuperuser`). The
 application imports a Chamber dossier page and the PDFs of its documents into immutable snapshots and records (for a dossier read in bulk, only the PDFs of the main document, the adopted texts and, with `import_amendments`, the amendment sheets),
 reads the PDF text into language columns with citable anchors (since fix item PDF-1, `pdftext-0.3`, only the letters
 painted on the page and each of them once: not text outside the page, clipped away, invisible or white on white, nor
@@ -1815,6 +1815,141 @@ such count; the vote checks are never within a tolerance); the words of `no-numb
 sources differ: N". No rules version changed. `cross_check 56` on the copy then took 4.5 seconds with every row
 already current and printed the totals above, with "the sources differ: 0" on every line but page-rules. 1,142 tests run on SQLite in memory and pass (38
 skipped); `makemigrations --check --dry-run` finds no change; `openspec validate --all` passes.
+2026-12-26, cross-check fix item VOT-1 (the check's own reading of the votes, `vote-count-0.2`), on branch
+`fix/vote-counter-independent`, on the copy of the local database `var/wt/fix2.sqlite3` (SQLite) and the stored copies
+of the reports in `var/archive`, with no request to any site. Before the change, `origin/main` (6b4091e) printed for
+`cross_check 56 --check vote-numbers --check vote-totals`, every row current: vote-numbers 158 sittings, 150 agree, 7
+disagree (sittings 12, 22, 48, 50, 60, 81, 96), 1 not comparable (`reader-refused` 1); vote-totals 158: 92 agree, 0
+disagree, 66 not comparable. After the change the same command computed all 158 rows of each check again (20 seconds
+for both) and printed: vote-numbers 145 agree, 12 disagree, 1 not comparable (`reader-refused` 1); vote-totals 92, 0,
+66 (`reader-refused` 1, `no-vote-read` 2, `no-numbered-vote` 63), unchanged. The 12 sittings that disagree: 12 and 22
+(an electronic count headed French first, for which the reader read no line in the annex), 48, 49 and 50 (a numbered
+quorum count that the reader does not store), 60 (vote 43, annulled: no marker, stated annulled in the body and
+headed in the annex; vote 138, whose marker "(Stemming/vote 138 )" the reader did not meet), 96 (vote 1 marked in the quorum form), 117 (vote 61: 1 stored
+question, 15 markers, 14 of them "(Vote/stemming 61)"), 127 (vote 1: 93 stored, 94 printed), 81 (no annex, as
+before), 92 (votes 1 and 2: headed as electronic counts and stored as votes by name, and stored as carried over
+though no question carries a result over) and 110 (votes 1 and 2, quorum not reached: stored as carried over, though
+the report prints "Uitslag van de stemming" before each marker and no question carries a result over; the reader
+sets that flag on a marker it refuses for having no counts, a fault of the reader left to the items that fix it).
+Over the 158 reports the second reading counts 2,162 markers, 703 of them after a question that carries an earlier
+result over, 1 vote annulled, and no sign of a vote without a number; the reader stored 2,142 questions, 692 carried
+over. 1,177 tests run on SQLite in memory and pass (38 skipped); `makemigrations --check --dry-run` finds no change;
+`openspec validate fix-vote-counter-independent` passes. Not checked: PostgreSQL (no model or migration changed; CI runs
+the tests there), a browser. After review on the same day: a vote stated annulled only by a sentence of the body
+("(Stemming nr. 43 is geannuleerd.)", "(Le vote n° 43 est annulé.)") is no gap either, and the series 1 to n is checked
+up to 1,000 votes, a higher number being named on its own instead of filling a list with gaps (no report of legislature
+56 prints one; the most votes of one sitting stored there is 161). The 316 rows of both checks on the same copy were
+marked stale and `cross_check 56 --check vote-numbers --check vote-totals` computed them again in 19 seconds with the
+same totals (vote-numbers 145, 12, 1; vote-totals 92, 0, 66); only the summary of sitting 60 changed, which now says
+that vote 43 is stated annulled in the body. Then 1,181 tests ran on SQLite in memory and passed (38 skipped),
+`makemigrations --check --dry-run` found no change and `openspec validate --all` passed 31 of 31.
+2026-12-26, cross-check fix item VOT-3 (the vote reader's grammar of markers and headings, `vote-reader-0.3`), on
+branch `fix/votereader-marker-grammar`, on the copy of the local database `var/wt/fix2.sqlite3` (SQLite) and the stored
+copies of the reports in `var/archive`, with no request to any site. The reader of `origin/main` (bc548e7) and of the
+branch were first run over the 158 stored reports of legislature 56 without writing anything: 1,456 votes, 21 not
+read, 58 notes, 2,142 markers, 692 questions carried over before; 1,460 votes (1 annulled), 18 not read, 23 notes,
+2,162 markers (the number the second reading counts), 695 carried over after. Only the reports of sittings 12, 22, 48,
+49, 50, 60, 92, 96, 102, 110, 117 and 127 read differently. Then `migrate` (the vote's status, migration 0003),
+`import_votes 56 --archive-only` (32 seconds, 0 requests: 157 reports read, 1 refused as before (sitting 78), 1,441
+votes read, 1 annulled, 18 not read, 2,162 questions, 195,848 ballots, 23 notes), `match_names 56` and `cross_check 56
+--check vote-numbers --check vote-totals` (158 rows of each computed again, 16 seconds). Before, as stored: vote-numbers
+145 agree, 12 disagree, 1 not comparable (`reader-refused`); vote-totals 92 agree, 0 disagree, 66 not comparable
+(`no-numbered-vote` 63, `no-vote-read` 2, `reader-refused` 1). After: vote-numbers 154 agree, 3 disagree, 1 not
+comparable; vote-totals 91 agree, 1 disagree, 66 not comparable (`no-numbered-vote` 60, `no-vote-read` 5,
+`reader-refused` 1). Agree now: 12 and 22 (count headings printed French first), 48, 49 and 50 (the quorum count is
+stored as a count, with the figure of the annex), 96, 117 (vote 61 with 15 questions, 14 carried over), 127, 92 (the
+form of votes 1 and 2 is taken from the annex, as the body states none; no longer stored as carried over) and 110 (no
+longer carried over). The 3 that disagree: 60 (vote 43, annulled: the reader stores it, the annex heads it, no marker
+can number it; the check compares the three lists as they are and does not read the stored status), 81 (no annex,
+VOT-2) and 102 (vote 37: 8 markers after "Mag de uitslag van een vorige stemming ook gelden", a phrase the reader does
+not take for the carry-over question; before, the flag was set without the question, so the two agreed by chance;
+VOT-4). The new vote-totals disagreement is sitting 60 vote 43: the check compares an annulled vote, which has no count
+and no ballot, as a vote read; both rows of sitting 60 are a change for the vote checks, not for the reader. s48, s49,
+s50 and s110 are `no-vote-read`: their votes print the result only in words that neither reader reads yet (VOT-4). The
+fix plan's targets of 9 votes not read and 2 disagreements are not met by this item alone (the 3 quorum counts are now
+found and not read). 1,200 tests run on SQLite in memory and pass (38 skipped); `makemigrations --check --dry-run`
+finds no change; `openspec validate fix-votereader-marker-grammar` passes. Through Django's test client on the copy
+`/sittings/56/`, `/sittings/56/60/` (vote 43 under "Annulled"; "read: 160 votes read, 1 annulled"), `/sittings/56/48/`,
+`/sittings/56/117/`, `/overview/56/` and `/d/56K1379/votes/` answer 200. Not checked: PostgreSQL (one added column with
+a default; CI runs the tests there), a browser.
+2026-12-26, VOT-3 after review, same branch, copy and archive, no request to any site. Two findings were fixed,
+tests first. (1) The reader's own carry-over question now also reads the wording of sitting 102, "Mag de uitslag van
+een vorige stemming ook gelden voor deze stemming?" / "Peut-on considérer que le résultat d’un vote précédent est
+valable pour celui-ci?" (straight or curly apostrophe): its questions are stored as carried over, as the report prints,
+and keep their own question and document number (before, each was taken for a question put to no vote, 16 notes).
+Which earlier vote "een vorige" means is not settled here (VOT-4): vote 37 stays not read, now with the reason "vote 37
+is not the vote taken just before it". (2) The coverage figure of annulled votes follows the electronic counts, so "Of
+those" again follows the votes read. The version stays `vote-reader-0.3`, which no database outside this work copy
+holds; the copy's 158 listings were marked as read by an earlier build so that the run read them again. The reader over
+the 158 reports, nothing written: 1,460 votes (1 annulled), 18 not read, 7 notes, 2,162 markers, 703 questions carried
+over; only sitting 102 reads differently from the first build (notes 16 to 0, vote 37: 8 questions carried over, 9
+document references). `import_votes 56 --archive-only` (33 seconds, 0 requests: 157 read, 1 refused (78), 1,441 votes
+read, 1 annulled, 18 not read, 2,162 questions, 195,848 ballots, 7 notes), `match_names 56` (6 seconds), `cross_check
+56 --check vote-numbers --check vote-totals` (3 seconds; only sitting 102 had changed inputs): vote-numbers 155 agree,
+2 disagree (60, 81), 1 not comparable (`reader-refused`); vote-totals 91 agree, 1 disagree (60), 66 not comparable
+(`no-numbered-vote` 60, `no-vote-read` 5, `reader-refused` 1). Not fixed here, as it is the check's: sitting 60 vote 43
+is stored annulled with no count and no ballot, and `crosscheck/sittings.py` compares it as a vote read; merged alone,
+this item turns vote-totals from 92 agree, 0 disagree to 91 and 1 until the vote checks read `RollCall.status` (VOT-2).
+The fix plan's target of 26 notes or fewer is met (7); 9 votes not read or fewer is not (18). `coverage 56` prints the
+electronic counts (6) right after the votes read (1,441) and the annulled vote (1) after them. 1,201 tests run on
+SQLite in memory and pass (38 skipped); `makemigrations --check --dry-run` finds no change; `openspec validate --all`
+passes 31 of 31.
+2026-12-26, cross-check fix item VOT-4 (questions, results and printed conflicts, `vote-reader-0.4`), on branch
+`fix/votereader-questions-conflicts`, on the copy `var/wt/fix2.sqlite3` (SQLite) and the stored copies in
+`var/archive`, with no request to any site. Censuses over the 158 stored reports first: 703 carry-over questions (540
+"de vorige stemming", 155 "stemming n", 8 "een vorige stemming", each with its French), the green-lights sentence 3
+times, the sentence "n leden hebben deelgenomen aan de stemming. Het quorum is niet bereikt." 3 times, "Het quorum is niet
+bereikt." alone right under a marker once (sitting 49, an electronic count; sittings 48 and 50 print "Het quorum is
+bereikt."), other text
+between a question and its marker 3 times (each an explanation of vote), and different references in the Dutch and the
+French question in 6 questions (sitting 146 vote 26). The reader of the branch and that of `main` (`vote-reader-0.3`)
+were run over the 158 reports without writing: 1,460 votes, 2,162 markers and 703 questions carried over in both; not
+read 18 before, 0 after; notes 7, 1 (sitting 68, a remark that stands after no vote); names under votes read 195,848,
+196,950; document references 2,003, 1,999. Only the reports of sittings 16, 48, 49, 50, 56, 72, 81, 83, 92, 95, 97, 102,
+110, 135, 140, 145, 146, 155, 156 and 159 read differently, each for one of the causes the censuses found: 48, 49, 50
+and 92 (electronic counts: green lights or a figure in the annex only), 102 vote 37 ("een vorige stemming": the
+vote the marker names, taken earlier), 110 votes 1 and 2 and 155 vote 2 (quorum not reached, 65, 71 and 75 took
+part; sitting 155 vote 2 was stored before as an ordinary vote) and 49 vote 1 (an electronic count after which the
+report states the quorum not reached, with no number who took part printed: no number is stored), 81 votes 1 and 2 (no annex), 140 vote 4 (technical
+reasons) and 145 vote 8 (the file ends under 20 abstentions with no name): read without names; 102 vote 38 ("printed
+total 36; the counts add up to 136"), 159 votes 20 and 29 (141 and 143 for 145), 135 vote 10, 146 vote 12 and 159 vote
+21 (the body prints no and abstentions the other way round from the annex) and 146 vote 26 (one references conflict
+over its 6 questions, which keep no document number): kept with both values; 72, 95 and 97 (a question kept across an
+explanation of vote: 6 notes fewer); 16, 56, 83, 135 and 156 ("verslag nr. n/m" read in a heading). Then `migrate`
+(migration 0004) and the rebuild with the reader as committed after review: the stored reading of the 158 listed
+sittings had been made by the first commit of this branch under the same version name, so it was marked as such (the
+listings' `reader_version` set for the time of the run to "vote-reader-0.4 (commit 2a0d898)", which the re-reading
+replaced: all 158 hold `vote-reader-0.4` again) for `import_votes 56 --archive-only` to read them again (0 requests: 157 reports read, 1 refused as before (sitting 78), 1,459 votes read, 1 annulled, 0 not read,
+2,162 questions, 196,950 ballots, 1 note; of the votes read 4 without quorum, 7 with a conflict, 4 without printed
+names; 6 questions with a part not read), `match_names 56` (321 names, 196,950 times, all matched) and `cross_check
+56 --check vote-numbers --check vote-totals` (158 rows of each computed by the first run of this item, 17 seconds;
+after the rebuild all 158 of each were current, since nothing the checks read had changed: they do not read the
+status, conflicts or names not printed yet, nor take them into the digest of their inputs (VOT-2)). The 157 reports were then
+read again with the committed reader and compared field by field with the stored rows (counts, form, status, reason
+not read, names not printed, conflicts, questions, ballots, agreement): 0 differences over 1,460 votes and 196,950
+names. A vote is stored as agreeing only where its figures are printed twice and are equal: 1,443 of the 1,460; of the
+17 others, 49 vote 1 and 50 vote 1 are counts whose figure only the annex prints. vote-numbers before and after: 155 agree, 2 disagree (60 and 81), 1 not comparable
+(`reader-refused`, 78). vote-totals before: 91 agree, 1 disagree (60), 66 not comparable (`no-numbered-vote` 60,
+`no-vote-read` 5, `reader-refused` 1); after: 85 agree, 12 disagree, 61 not comparable (`no-numbered-vote` 60,
+`reader-refused` 1). Each of the 12 is the check's, not the reader's (fix item VOT-2 changes the check): 48, 49, 50 and
+92, the check's second reading prints no figure at the vote for a count printed as green lights or not at all, while
+the ballots method and the annex give the figure (76, 75, 76; 53 and 74); 60, the annulled vote 43, as before; 81,
+140 and 145, votes whose names the report does not print, compared as if their ballots were missing (0/0/0 against
+75/0/1 and 76/0/0, 49/78/17, 84/35/20); 110, votes without quorum whose body prints no block of counts (the ballots
+and the annex agree: 0/65/0 and 0/71/0); 135, 146 and 159, the votes whose body and annex print different counts
+(126/7/0 and 126/0/7, 104/27/0 and 104/0/27, 81/60/0 and 81/0/60), where both are printed values and the row should
+be "the sources differ". The three total conflicts (102 vote 38, 159 votes 20 and 29) agree in vote-totals, as the
+check does not compare a printed total. Through Django's test client on the copy `/sittings/56/110/` ("quorum not
+reached, 65 took part", no "rejected"), `/sittings/56/49/` ("quorum not reached" without a number who took part),
+`/sittings/56/146/` (vote 26: one "The sources differ" paragraph, "printed so in the 6 questions"; its 6 rows of
+`/downloads/votes.csv` carry that one conflict), `/d/56K1593/votes/` and `/d/56K1601/votes/` (the votes whose names are
+not printed point to no list of names), the member pages of a member with a ballot in sitting 146 vote 26 (no note on
+the figures: its only conflict is of document numbers) and in sitting 135 vote 10 (the note), `/sittings/56/159/`, `/sittings/56/81/`,
+`/sittings/56/140/`, `/sittings/56/145/`, `/sittings/56/102/`, `/sittings/56/155/`, `/sittings/56/48/`,
+`/overview/56/`, `/d/56K1695/votes/`, the votes JSON and `/downloads/votes.csv` answer 200. Not checked: PostgreSQL
+(three added columns with defaults and one wider column; CI runs the tests there), a browser. 1,236 tests run on
+SQLite in memory and pass (38 skipped); `makemigrations --check --dry-run` finds no change; `openspec validate
+fix-votereader-questions-conflicts` passed before archiving, and `openspec validate --all` passes after.
 
 2026-12-26, cross-check fix item PDF-1 (only the letters painted on the page, each once; `pdftext-0.3`), on branch
 `fix/pdftext-painted-once`, on the copy of the local database `var/wt/fix.sqlite3`, reading only the snapshot archive.

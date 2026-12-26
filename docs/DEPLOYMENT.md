@@ -631,11 +631,32 @@ prints two votes with counts and has no annex of names. One line per sitting goe
 The votes are then on the Votes page of each dossier whose number a vote prints, on a page per sitting
 (`/sittings/56/`), in the coverage figures of `/overview/56/` and `manage.py coverage 56`, in
 `/downloads/votes.csv`, the ballots file and the JSON interface. Nothing else has to be run for them. Optional
-afterwards, without a request (2 to 3 seconds for the 15 sittings of the trial): `cross_check 56 --check
+afterwards, without a request (2 to 3 seconds for the 15 sittings of the trial; about 20 seconds for the 158 sittings of
+legislature 56 when every row is computed again, as after a new version of the second reading): `cross_check 56 --check
 vote-numbers --check vote-totals`, which counts the votes and the names of each sitting a second way and shows the
 result on the sitting pages and on `/checks/56/`. **The nightly refresh does not read votes**: a sitting held after the last run is stored when
 `import_votes 56` is run again, which asks for the list and for the new reports only. `deploy_check` does not ask
 whether votes were read.
+
+After the upgrade that brings `vote-reader-0.3` (fix item VOT-3: markers and headings in either order, the
+electronic-count marker, the section of electronic counts, annulled votes), `migrate` adds the status of a vote and
+`import_votes 56 --archive-only` reads every stored report again without asking the site (33 seconds for the 157
+reports of legislature 56 on the work copy, 26 December 2026; it ends with its usual error while votes are not read,
+18 there); then `match_names 56` (6 seconds) and the vote checks above (16 seconds when every sitting is computed
+again). Its summary line adds "annulled as the report states: n" when it stores a vote the report states annulled
+("annulled as the report states: 1" on the work copy). Expected on legislature 56: vote-numbers 155 agree, 2
+disagree (60, 81), 1 not comparable; vote-totals 91 agree, 1 disagree (60) and 66 not comparable, until the vote
+checks read the stored status of an annulled vote (fix item VOT-2).
+
+After the upgrade that brings `vote-reader-0.4` (fix item VOT-4: questions carried over, results printed in words,
+votes without quorum, printed conflicts, names not printed), `migrate` adds the conflicts of a vote, the reason its
+names are not printed and the part of a question not read (migration 0004), and the same three commands read
+everything again without asking the site. The summary line of `import_votes` adds a line "of the votes read: quorum
+not reached: n, printed twice differently (both values kept): n, names not printed by the report: n; questions of which
+a part is not read: n" (4, 7, 4 and 6 on the work copy, 26 December 2026, with 1,459 votes read, 1 annulled and 0 not
+read; the run still ends with its error for the refused file of sitting 78). Expected on legislature 56 until the vote
+checks read those fields (fix item VOT-2): vote-numbers 155 agree, 2 disagree (60, 81), 1 not comparable; vote-totals
+85 agree, 12 disagree and 61 not comparable.
 
 ### Reading the committee reports
 
