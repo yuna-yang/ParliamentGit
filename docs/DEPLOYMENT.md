@@ -685,11 +685,16 @@ docker compose run --rm import import_amendments 56 --archive-only
 
 After an upgrade that changes the PDF extractor, the amendment reader or the report reader, the stored texts and
 readings are made again from the copies in the archive, without asking the site anything. With `--archive-only`
-(`import_votes` has the same switch) a document whose last kept answer is a PDF is read from the archive; any other
-document is counted as "waiting for a run that may ask the site", left as it is and not logged; waiting documents are
-no error. `--archive-only` does not go with `--refetch-unreadable`. `--dry-run` (new for `import_texts`, both scopes)
-prints the same plan; its "to be requested from the site" (`import_texts`) or "to ask of the site"
-(`import_amendments`, `import_reports`) is the number a run with the switch leaves waiting. Since this change the
+(`import_votes` has the same switch) a document whose last kept answer is a PDF is read from the archive. A document
+that would need a request (no PDF kept for its address, not listed over the size limit) is counted as "waiting for a
+run that may ask the site", left as it is and not logged; waiting documents are no error. A document with no file, or
+listed over the size limit, is printed as such and is not waiting; one whose text is current is up to date (sheets and
+reports whose reading is not current are read again from that text). `--archive-only` does not go with
+`--refetch-unreadable`. `--dry-run` (new for `import_texts`, both scopes) prints the same plan; its "to be requested
+from the site" (`import_texts`) or "to ask of the site" (`import_amendments`, `import_reports`) is the number a run
+with the switch leaves waiting. With `--limit`, `import_amendments` and `import_reports` may leave more waiting than
+that: the dry run counts an archived copy against the limit before it is read, and the run does not count one it
+cannot read, so it goes on further. Since this change the
 dry runs of `import_amendments` and `import_reports` count an address whose last kept answer is not a PDF as a
 request, as the run treats it, and no longer as read from the archive.
 

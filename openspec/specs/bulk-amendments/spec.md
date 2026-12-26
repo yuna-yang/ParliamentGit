@@ -114,9 +114,11 @@ Every amendment and every sheet's reading SHALL carry its origin, "software" whe
 - **THEN** its amendments and its reading have the origin "software" and the reader's version
 
 ### Requirement: A rebuild of the sheets from the archive only
-With `--archive-only` the bulk amendment step SHALL make no request. A sheet whose stored text is current SHALL be
-read again from that text, and a sheet whose last kept answer is a PDF SHALL be read from the archive. Any other sheet
-SHALL be counted as waiting for a run that may ask the site and SHALL be left as it is. A waiting sheet SHALL NOT be
+With `--archive-only` the bulk amendment step SHALL make no request. A sheet whose stored text is current and whose
+reading is not SHALL be read again from that text, and a sheet whose last kept answer is a PDF SHALL be read from the
+archive. A sheet that would need a request (no PDF kept for its address, a file listed and not over the size limit)
+SHALL be counted as waiting for a run that may ask the site and SHALL be left as it is; a sheet with no file or
+listed over the size limit SHALL be reported as such, not as waiting. A waiting sheet SHALL NOT be
 logged, SHALL NOT use up the limit and SHALL NOT be an error. The command SHALL print the number of waiting sheets.
 The switch SHALL be refused together with `--refetch-unreadable`.
 
@@ -131,9 +133,16 @@ The switch SHALL be refused together with `--refetch-unreadable`.
 ### Requirement: The plan counts a sheet as archived only when its last kept answer is a PDF
 The dry run SHALL count a sheet as read from the archive only when the last answer kept for its address is a PDF,
 which is how the run reads it. A sheet whose last kept answer is something else SHALL be counted among the requests.
-With `--archive-only` the number of requests SHALL equal the number of sheets the run leaves waiting, and those sheets
-SHALL NOT be counted against the limit.
+With `--archive-only` and no limit the number of requests SHALL equal the number of sheets the run leaves waiting, and
+those sheets SHALL NOT be counted against the limit. With a limit the dry run counts each archived copy and each stored
+text against the limit before it is read, while the run does not count one that turns out unreadable; the run SHALL
+then go on past it, so it MAY leave more sheets waiting than the dry run's requests, and SHALL NOT leave fewer.
 
 #### Scenario: Maintenance page kept for a sheet
 - **WHEN** the site answered a sheet's address with a maintenance page and that answer was kept
 - **THEN** the dry run counts the sheet as a request, not as in the archive, and a run with `--archive-only` leaves it waiting
+
+#### Scenario: A limit and an archived copy that cannot be read
+- **WHEN** the first sheet's archived PDF cannot be read, the second has no copy, and the command runs with `--archive-only --limit 1`
+- **THEN** the dry run counts the first sheet against the limit and 0 requests, and the run stores no reading, does not count the
+  first sheet against the limit and leaves the second waiting

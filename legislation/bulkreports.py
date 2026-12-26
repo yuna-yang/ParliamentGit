@@ -95,8 +95,10 @@ def plan(legislature: int, first: int = 1, last: int = 99999, *, limit: int = 0,
     """What import_reports would do, without doing it and without a request: how many reports, how many of them would
     be asked of the site, and how long that takes at the pace the site asks for. A report is counted as read from the
     archive only when the last answer kept for its address is a PDF, as read_document reads it; any other answer is
-    asked for again, so it is counted under "request". With archive_only the reports under "request" are those the run
-    leaves waiting, and they do not use up the limit."""
+    asked for again, so it is counted under "request". With archive_only the reports under "request" do not use up the limit
+    and, without a limit, are those the run leaves waiting. With a limit the plan counts an archived copy or a stored
+    text against it before it is read; the run does not count one it cannot read and goes on, so it may leave more
+    waiting, never fewer."""
     _check(legislature, first, last, limit)
     policy = policy or FetchPolicy.from_settings()
     out = {"dossiers": 0, "reports": 0, "curated": 0, "fresh": 0, "reread": 0, "archive": 0, "request": 0, "no-file": 0, "too-large": 0, "beyond-limit": 0}
@@ -137,8 +139,9 @@ def import_reports(legislature: int, first: int = 1, last: int = 99999, *, limit
     the size limit, an archived copy that cannot be read): those are reported on every run and never use up the
     limit, so the same command with the same limit goes on where the last run stopped. A report whose request fails,
     or whose answer is not a PDF, is asked for again on every run and does count.
-    archive_only: make no request at all: a report whose copy is in the archive is read from there, the others are
-    counted as waiting (report.waiting), are not logged and do not use up the limit. It does not go with refetch_unreadable."""
+    archive_only: make no request at all: a report whose copy is in the archive is read from there; one that would need a
+    request (no PDF kept for its address, not listed over the size limit) is counted as waiting (report.waiting), is not
+    logged and does not use up the limit. It does not go with refetch_unreadable."""
     _check(legislature, first, last, limit, stop_after_failures, stop_after_not_pdf)
     if archive_only and refetch_unreadable:
         raise ValueError("archive_only makes no request: it does not go with refetch_unreadable")

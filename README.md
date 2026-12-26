@@ -1743,8 +1743,8 @@ answers 404 off and 200 on, and the compare page shows 74 lines "Printed under t
 
 2026-12-26, fix item PREP-0 of the cross-check fix plan (rebuild from the archive only), on branch
 `fix/archive-only-rebuild`. `import_texts`, `import_amendments` and `import_reports` take `--archive-only`, as
-`import_votes` does, and `import_texts` takes `--dry-run`. 1,134 tests pass on SQLite in memory (38 skipped), 13 of them
-new in `tests/test_archive_only.py`. Those 13 replace the fetcher with one that fails the test when it is called.
+`import_votes` does, and `import_texts` takes `--dry-run`. 1,136 tests pass on SQLite in memory (38 skipped), 15 of them
+new in `tests/test_archive_only.py`. Those 15 replace the fetcher with one that fails the test when it is called.
 `makemigrations --check --dry-run` finds no change. `openspec validate --all` passes 32 of 32 before the archive and
 31 of 31 specs after it.
 
@@ -1768,7 +1768,11 @@ each run the fetcher was replaced by a function that counts its calls and refuse
 In all eight runs the fetcher was called 0 times. `SourceSnapshot` held 6,260 rows with highest id 6,260 before and
 after every run. The runs' logs (3, 3, 1,274 and 56 lines) hold no line with `"requested": true`. Each run's
 waiting count equals the "to ask" or "to be requested" count of its dry run, but both are 0 on this copy: the copy
-holds nothing that would need a request. A waiting count above 0 is shown only by the tests.
+holds nothing that would need a request. A waiting count above 0 is shown only by the tests. The equality holds for
+runs without `--limit`. With `--limit`, `import_amendments` and `import_reports` may leave more waiting than the dry
+run counts, never fewer: the dry run counts an archived copy against the limit before it is read, and the run does
+not count one it cannot read, so it goes further. Two of the 15 tests show this with one unreadable copy and a limit
+of 1 (dry run 0 to ask, run 1 waiting).
 
 A first dry run of the scope `adopted` was refused by SQLite ("Expression tree is too large") because one query
 prefetched every dossier. The planner now reads one dossier at a time, as the run does.

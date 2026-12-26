@@ -122,16 +122,25 @@ The passages and vote sentences SHALL be read and counted whatever the setting, 
 
 ### Requirement: A rebuild of the committee reports from the archive only
 With `--archive-only` the command that brings in the committee reports SHALL make no request. A report whose stored
-text is current SHALL be read again from that text, and a report whose last kept answer is a PDF SHALL be read from
-the archive. Any other report SHALL be counted as waiting for a run that may ask the site and SHALL be left as it is.
+text is current and whose reading is not SHALL be read again from that text, and a report whose last kept answer is a
+PDF SHALL be read from the archive. A report that would need a request (no PDF kept for its address, a file listed
+and not over the size limit) SHALL be counted as waiting for a run that may ask the site and SHALL be left as it is; a
+report with no file or listed over the size limit SHALL be reported as such, not as waiting.
 A waiting report SHALL NOT be logged, SHALL NOT use up the limit and SHALL NOT be an error. The command SHALL print
 the number of waiting reports. Its dry run SHALL count a report as in the archive only when the last kept answer for
-its address is a PDF. With the switch the dry run's number of requests SHALL equal the number of reports the run
-leaves waiting. The switch SHALL be refused together with `--refetch-unreadable`.
+its address is a PDF. With the switch and no limit the dry run's number of requests SHALL equal the number of reports
+the run leaves waiting. With a limit the dry run counts each archived copy and each stored text against the limit
+before it is read, while the run does not count one that turns out unreadable and goes on past it, so the run MAY leave
+more reports waiting than the dry run's requests and SHALL NOT leave fewer. The switch SHALL be refused together with
+`--refetch-unreadable`.
 
 #### Scenario: Report never obtained
 - **WHEN** one report has no copy in the archive and the command runs with `--archive-only`
 - **THEN** no request is made, no reading is stored, and the command reports 1 waiting report
+
+#### Scenario: A limit and an archived report that cannot be read
+- **WHEN** the first report's archived PDF cannot be read, the second has no copy, and the command runs with `--archive-only --limit 1`
+- **THEN** the dry run counts 0 requests, and the run does not count the first report against the limit and leaves the second waiting
 
 #### Scenario: New report reader
 - **WHEN** the report reader's version changed and the report's text is stored
