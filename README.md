@@ -1815,3 +1815,35 @@ such count; the vote checks are never within a tolerance); the words of `no-numb
 sources differ: N". No rules version changed. `cross_check 56` on the copy then took 4.5 seconds with every row
 already current and printed the totals above, with "the sources differ: 0" on every line but page-rules. 1,142 tests run on SQLite in memory and pass (38
 skipped); `makemigrations --check --dry-run` finds no change; `openspec validate --all` passes.
+
+2026-12-26, cross-check fix item PDF-1 (only the letters painted on the page, each once; `pdftext-0.3`), on branch
+`fix/pdftext-painted-once`, on the copy of the local database `var/wt/fix.sqlite3`, reading only the snapshot archive.
+`cross_check 56 --dossier <code> --check pdf-text` was run on the nine regression dossiers (56K0013, 56K0289, 56K0530,
+56K1225, 56K1243, 56K1468, 56K1508, 56K1550, 56K1619; 46 stored texts) before the change: 31 agree, 3 within tolerance,
+12 disagree. They were then read again from the archive (`import_texts 56 --archive-only --from N --to N` in both
+scopes, `import_amendments` and `import_reports` the same way; no request; every one of the 46 texts is now on
+`pdftext-0.3`) and checked again: 33 agree, 4 within tolerance, 9 disagree. Per document: 56K0013001 (colophon drawn
+three times, 70 letters only in the stored text), 56K0289005 (23) and 56K1508001 (the previous page of a table at
+x = -519: 30,165 letters and 820 lines) went from disagree to agree; 56K0289001 lost its 158 doubled letters (24 lines
+still not one run: within tolerance); 56K0530004 went from 263,517 letters only in the stored text to 2 and
+56K1468001 from 277,244 to 0 (both still disagree on rotated tables, pattern pdf:T2, work item PDF-2); 56K1225001 from
+1,745 to 85. The second reader (PDFium) now gives letters the stored text no longer holds, all of them checked to be
+letters no reader of the page sees: 1,258 in each of 56K1243003, 006 and 010 (the clipped lower part of a pasted
+annex, among it "Nr. 8 van de heer Van Quickenborne"; PDFium's rendering shows nothing there), 254 in 56K1468001 and
+11 in 56K1550006 (white figures and a white "Total pages: 1" on a white page; 56K1550006 goes from agree to within
+tolerance), 208 in 56K1225001 (slide headings drawn twice for a colour gradient, which PDFium gives twice). PDFium
+learns none of these rules here: its side is work item PDF-7. No tolerance row of the nine dossiers differs only by a
+doubled header. Amendments: the phantom amendment 8 is gone from the reader on 56K1243006 and 010 (the amendment-numbers
+counts are now 16/17/16 and 25/26/25: reader, Dutch headings by PDFium, French headings), so the remaining difference is
+PDFium's. A first rebuild with pdfplumber's `dedupe_chars(tolerance=1)`, as the plan said, lost 11 letters of a rotated
+table on 56K1243001 p.171 that PDFium gives: that function clusters positions transitively; letters are now measured
+against the letters kept (`_once`), and after a second rebuild 56K1243001 has no letter only in PDFium. A read-only
+probe of the seven tolerance documents of the diagnosis (56K0230001, 0846001, 0258001, 0832001, 0892001, 0188001,
+0279001) gives agree for all seven with the new extractor (2 to 7 doubled header letters before). Not in the
+diagnosis: in 56K1923001 a whole annex is drawn twice at the same place (RIA form, 25,681 letters); the new text holds it
+once, PDFium gives 21,039 letters twice (the pdf-text figures of that document would go from 4/4 letters to 4/21,039 and
+from 396 to 12 lines apart). 1,174 tests run on SQLite in memory and pass (38 skipped); `makemigrations --check
+--dry-run` finds no change; `openspec validate fix-pdftext-painted-once` passes. Not run: the full rebuild of the
+legislature (checkpoint CP-1, after PDF-8), PostgreSQL, a browser. On the copy the parts of the main documents of
+56K0289, 56K1243, 56K1508, 56K1550 and 56K1619 are gone until `read_discussion 56` runs (a text stored again drops its
+readings).
