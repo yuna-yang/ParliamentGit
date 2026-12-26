@@ -176,9 +176,25 @@ def articles_of(paragraphs: list[str]) -> list[str | None]:
     from another act opens no article: what follows it stays under the article that quotes it. None before the first
     article; for the number of a division and what follows it up to the next article (a chapter heading and its title
     stand between two articles); and for the paragraphs after the opening of an article up to an article whose number
-    does not follow it, because the heading of the article in between was not seen and they may stand under either."""
+    does not follow it, because the heading of the article in between was not seen and they may stand under either;
+    and from the first to the second of two headings that print the same number (an article quoted from another act
+    with the number of the text's next article, or a number printed twice), because the numbers do not tell which of
+    the two is the text's own: what follows the second stands under that number."""
     keys = [opening_article(text) for text in paragraphs]
     own, skipped = own_openings(keys)
+    twice: list[tuple[int, int]] = []
+    held = {keys[i]: i for i in own}
+    for index, key in enumerate(keys):
+        if key is not None and index not in own and key in held:
+            first, second = sorted((held[key], index))
+            if second != held[key]:  # the article opens at the second of the two
+                own.discard(held[key])
+                own.add(second)
+                if held[key] in skipped:
+                    skipped.discard(held[key])
+                    skipped.add(second)
+                held[key] = second
+            twice.append((first, second))
     out: list[str | None] = []
     current: str | None = None
     for index, (text, key) in enumerate(zip(paragraphs, keys)):
@@ -192,6 +208,8 @@ def articles_of(paragraphs: list[str]) -> list[str | None]:
         elif key is None and DIVISION.match(" ".join(text.split())):
             current = None
         out.append(current)
+    for first, second in twice:
+        out[first:second] = [None] * (second - first)
     return out
 
 

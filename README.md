@@ -1595,26 +1595,28 @@ not read; nothing ran in a container, on PostgreSQL or on a server.
 2026-12-26, work item 28 after review, same branch. Fixed, each with a test that failed first: the article a changed
 paragraph stands under is now one of its version's own (an article heading quoted from another act opened an article
 of its own, such as "Art. 14/3" in article 6 of 56K1785, and where a heading was not read, such as "Art 19" without
-its full stop, the paragraphs in between are now under no article); an opinion of the Council of State is listed and
+its full stop, the paragraphs in between are now under no article, as are those between two headings of the same
+number, such as a quoted article 7 before the text's own article 7, or a number printed twice); an opinion of the Council of State is listed and
 shown beside no change, and its note says "divided alike" only when both texts print the same chapters (chapters in
 one of them only counted as alike before); vote sentences before an article heading in the same block are read, and
 those under a part this reader does not read are counted in a note and make the report read in part; two articles
 "4/1" and "41" no longer share an id on the Discussion page; the overview sums only counts made by the running code
 after the last reading, and counts what waits for `read_discussion`; and nothing of the discussion is shown unless
-`DISCUSSION_SHOWN=1`. Versions: `reports-0.2`, `basis-0.2`, `discussed-0.2`. 1,047 tests run on SQLite in memory and
-pass (38 skipped), 12 more than before the review; `makemigrations --check --dry-run` finds no change and
+`DISCUSSION_SHOWN=1`. Versions: `reports-0.2`, `basis-0.2`, `discussed-0.3`. 1,048 tests run on SQLite in memory and
+pass (38 skipped), 13 more than before the review; `makemigrations --check --dry-run` finds no change and
 `openspec validate --all` passes 30 of 30.
 
 On the copy `var/wt/dev2.sqlite3`: of the 702 earliest versions of the 350 comparisons (Dutch and French), 20 print an
 article heading that the new rule leaves out (quoted articles, and printed numbers out of turn such as a second
-"Art. 125" in 56K1914) and 16 skip a number where a heading was not read; 361 of their 64,819 paragraphs stand under
-another article than before, 123 of them now under none. `read_discussion 56` read everything again in 3 min 27 s: the
+"Art. 125" in 56K1914) and 16 skip a number where a heading was not read; 376 of their 64,819 paragraphs stand under
+another article than before, 138 of them now under none. `read_discussion 56` read everything again in 3 min 27 s
+(and counted again in 2 min 34 s after the rule for two headings of one number): the
 1,698 main documents as before (597 read, 107 in part, 989 none, 5 refused; 16,817 passages, 4,274 in a numbering not
 established), the 20 reports 17 read, 2 read in part (56K0129003 with 96 and 56K0145006 with 65 vote sentences under
 the considerations and requests of a resolution), 1 with no article heading; 388 passages, 485 vote sentences. Parts
 with passages: 581 commentaries shown and 23 listed; 151 opinions listed and none shown (31 whose draft and bill print
 the same number of articles divided alike, 20 neither divided, 6 divided differently, the rest of other numbers);
-16 parts of reports shown and 1 listed. Reworded or removed paragraphs with a passage beside them: 7,042 of 10,496 in
+16 parts of reports shown and 1 listed. Reworded or removed paragraphs with a passage beside them: 7,037 of 10,496 in
 Dutch and 6,773 of 10,205 in French; in 56K1785 the two changed paragraphs of article 6 now have its commentary beside
 them. `coverage 56`: 0 comparisons waiting for `read_discussion`. `import_reports 56 --dry-run` (4 s): 504 listed, 20
 up to date, "to ask of the site: 481 request(s), about 90 min 35 s", 3 larger than 8192 kB; on a database without the

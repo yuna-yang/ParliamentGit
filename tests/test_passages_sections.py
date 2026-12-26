@@ -75,7 +75,14 @@ class HeadingTests(SimpleTestCase):
     def test_an_article_number_printed_twice_ties_nothing_to_either(self):
         text = ["Art. 124. Artikel 150 wordt gewijzigd.", "Art. 125. Artikel 75 wordt aangevuld.", "Het lid luidt als volgt.",
                 "Art. 125. De artikelen 121 en 123 treden in werking.", "Afdeling 4", "Art. 127. In artikel 48 worden de woorden vervangen.", "Art. 128. Slot."]
-        self.assertEqual(articles_of(text), ["124", "125", None, None, None, "127", "128"])
+        self.assertEqual(articles_of(text), ["124", None, None, "125", None, "127", "128"])
+
+    def test_an_article_quoted_with_the_number_of_the_next_article_ties_nothing_to_either(self):
+        # Article 6 inserts an article 7 into another act; the text's own article 7 follows. Which heading is the text's own
+        # cannot be told from the numbers: from the first of the two up to the second, no paragraph stands under an article.
+        text = ["Art. 5. Een artikel.", "Art. 6. In dezelfde wet wordt een artikel 7 ingevoegd, luidende:", "“Afdeling 2", "Art. 7. Een ingevoegd artikel.”",
+                "Art. 7. Deze wet treedt in werking.", "Art. 8. Slot."]
+        self.assertEqual(articles_of(text), ["5", "6", "6", None, "7", "8"])
 
     def test_inserted_articles_of_an_adopted_text_follow_their_article(self):
         text = ["Artikel 1. Aangelegenheid.", "Art. 2. Een wijziging.", "Art. 2/1 (nieuw). Een ingevoegd artikel.", "Art. 2bis. Nog een.", "Art. 3. Slot."]

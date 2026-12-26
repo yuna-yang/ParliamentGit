@@ -26,7 +26,7 @@ from sources.hosts import is_safe_link
 from .changes import LANGUAGES, first_and_last
 from .views import LANGUAGE_NAMES, get_dossier
 
-COUNT_VERSION = "discussed-0.2"  # the rule of count_discussed; raise it when the meaning of a count changes
+COUNT_VERSION = "discussed-0.3"  # the rule of count_discussed; raise it when the meaning of a count changes
 PREVIEW = 700  # characters of a passage shown in the change inspector before the link to the whole passage
 SOURCES = {"commentary": "the commentary", "opinion": "the Council of State", "article-discussion": "the committee report", "votes": "the committee report"}
 SOURCE_TITLES = {"commentary": "Commentary on the articles", "opinion": "Opinion of the Council of State", "article-discussion": "Committee report",

@@ -47,11 +47,15 @@ The system SHALL store for each part whose article numbers its passages follow: 
 - **THEN** the reason says that they divide them differently, and never "divided alike"
 
 ### Requirement: The article a paragraph of a version stands under is one of the version's own
-A paragraph of a version SHALL stand under the article whose heading opens it or the last paragraph before it that such a heading opens, but only a heading of the version's own articles. Of the headings that open paragraphs, the own articles SHALL be the run in the order a text numbers its articles (the next whole number, or a sub-number of the same article such as 5/1 or 5bis; at most 4 numbers ahead where headings were not seen) that leaves out the fewest headings and skips the fewest numbers; a heading left out of that run, such as an article that the text inserts into another act ("Art. 14/3" after "..., luidende:"), SHALL open no article. Where the run skips a number, the paragraphs after the opening of the article before it up to the next own heading SHALL stand under no article, because the heading in between was not seen. A paragraph under no article SHALL get no passage beside it.
+A paragraph of a version SHALL stand under the article whose heading opens it or the last paragraph before it that such a heading opens, but only a heading of the version's own articles. Of the headings that open paragraphs, the own articles SHALL be the run in the order a text numbers its articles (the next whole number, or a sub-number of the same article such as 5/1 or 5bis; at most 4 numbers ahead where headings were not seen) that leaves out the fewest headings and skips the fewest numbers; a heading left out of that run, such as an article that the text inserts into another act ("Art. 14/3" after "..., luidende:"), SHALL open no article. Where the run skips a number, the paragraphs after the opening of the article before it up to the next own heading SHALL stand under no article, because the heading in between was not seen. Where two headings print the same number, the paragraphs from the first up to the second SHALL stand under no article, because the numbers do not tell which is the text's own. A paragraph under no article SHALL get no passage beside it.
 
 #### Scenario: An inserted article with its quotation mark on the paragraph before
 - **WHEN** article 6 of a bill ends with "luidende:" and the next paragraphs are "“Afdeling 3", "Art. 14/3. De minister ...", followed by "Art. 7."
 - **THEN** those paragraphs stand under article 6, and article 14/3 is named nowhere
+
+#### Scenario: A quoted article with the number of the next article
+- **WHEN** article 6 inserts an article 7 into another act and the text's own "Art. 7." follows
+- **THEN** the paragraphs from the quoted "Art. 7." up to the text's own stand under no article
 
 #### Scenario: A heading that was not read
 - **WHEN** "Art 19" is printed without its full stop between articles 18 and 20
