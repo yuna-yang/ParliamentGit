@@ -5,6 +5,8 @@ sources print it, the Chamber's own keys, and for a legislature the seat and the
 Chamber's data service prints for them. They hold nothing else about a person, and must not come to hold it: no
 date or place of birth, no address, telephone or e-mail, no photograph, no sex or form of address, no language group,
 no profession, even where a source offers it. The parser of the register (people.register) reads none of those fields.
+The service's answers are stored whole as snapshots (the evidence each line points to), so the archive does hold the
+fields the parser leaves: a language code, a `prestationDate`, chair and rank numbers, end codes per line.
 
 Everything here is derived by software from stored copies (`manage.py read_register`, `manage.py match_names`) and
 can be made again at any time; no editor has checked a row.

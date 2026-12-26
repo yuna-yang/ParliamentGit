@@ -42,7 +42,12 @@ document for what it says. A single paragraph, change or vote has a "cite" contr
   per person, only the names as printed, the Chamber's own keys (the member key of its dossier pages and the number of
   its data service, data.dekamer.be) and the seats and political groups that service prints, with their dates, as
   printed. No date or place of birth, address, telephone, e-mail, photograph, form of address, sex, language group or
-  profession is read or stored, even where a source offers it. The data service says of its own data that they are
+  profession is read into the site's tables, shown or published, even where a source offers it. The service's answers
+  themselves are kept whole, byte for byte, as the stored copy each line points to (like every stored copy, they are
+  not published by the site). Besides names, keys and dates they carry fields the site never reads: on every line of a
+  seat or a group a language code (N or F; for a seat in the plenary assembly, the member's language group), a date
+  the service names `prestationDate`, chair and rank numbers and codes for why a mandate ended. The 18 answers stored
+  on 2026-12-26 hold no date of birth, address, telephone, e-mail or photograph. The data service says of its own data that they are
   test data, not necessarily complete or up to date: what it prints is offered as what it printed on the day it was
   read, not as a fact about a person.
 

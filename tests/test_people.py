@@ -185,6 +185,13 @@ class RegisterStoreTests(People):
         self.assertEqual(RegisterLine.objects.filter(kind="seat").count(), 3)
         self.assertFalse(RegisterLine.objects.filter(register_id=6471).exists())  # the placeholder is no person
 
+    def test_answers_are_stored_whole_and_their_other_fields_go_into_no_table(self):
+        self.read()
+        stored = [json.loads(archive.load(s.sha256)) for s in SourceSnapshot.objects.filter(kind="member-register", url=register.body_url(9100))]
+        self.assertEqual({r["languageCode"] for r in stored[0]["items"][0]["role"]}, {"N"})  # the exact answer, with what the site does not read
+        held = [field.name for model in (RegisterLine, Person, RosterName, PrintedName) for field in model._meta.get_fields()]
+        self.assertFalse([name for name in held if "language" in name or "prestation" in name])
+
     def test_second_reading_of_the_same_answers_stores_no_second_copy_and_replaces_the_lines(self):
         self.read()
         report = self.read()
@@ -314,6 +321,30 @@ class RosterTests(People):
         build_roster(56)
         self.assertEqual((Person.objects.get(member_key="00972").register_id, Person.objects.filter(key="actr_930").count()), (930, 0))
         self.assertEqual(Person.objects.count(), 3)
+
+    def test_join_is_undone_when_the_names_no_longer_make_it(self):
+        def cor_as(*seats):  # the register read again: Cor's lines print another name, or a second person bears his
+            return service(seats=[role(1, 7108, "Sample, Bea (A.B.)", "20240609"), *seats], groups={9201: [], 9202: []})
+
+        for why, site in (("renamed", cor_as(role(2, 930, "Van Testerling, Corin ()", "20240609"))),
+                          ("borne by two", cor_as(role(2, 930, "Van Tester, Cor ()", "20240609"), role(4, 7300, "Van Tester, Cor ()", "20240609")))):
+            with self.subTest(why=why):
+                Person.objects.all().delete()
+                DocumentAuthor.objects.filter(member_key="00972").delete()
+                self.read()
+                self.author("Cor, Van Tester", "00972", position=0)
+                self.assertEqual(build_roster(56).both, 1)
+                self.assertEqual(Person.objects.get(member_key="00972").register_id, 930)
+                self.read(site)
+                report = build_roster(56)
+                cor = Person.objects.get(member_key="00972")
+                self.assertEqual((cor.register_id, cor.name), (None, "Cor Van Tester"))  # the name of the dossier pages, not the register's
+                alone = Person.objects.get(register_id=930)
+                self.assertEqual((alone.key, alone.member_key), ("actr_930", ""))
+                self.assertEqual({n.source for n in RosterName.objects.filter(person=cor)}, {"dossier-page"})
+                self.assertTrue(any("member key 00972 was joined to number 930 of the register" in line and "undone" in line for line in report.not_joined),
+                                report.not_joined)
+                self.assertEqual(report.both, 0)
 
     def test_member_key_printed_later_takes_over_the_person_of_the_register(self):
         self.read()
@@ -663,7 +694,8 @@ class PageTests(People):
         self.assertEqual(cells[0], "5 (4)")  # five lines printed, four distinct texts
         self.assertTrue(cells[1].startswith("3 (2)") and "60.0" in cells[1], cells[1])  # matched
         self.assertIn("test data", part)
-        self.assertIn("no date of birth, address, e-mail or photograph", part)
+        self.assertIn("no date of birth, address, e-mail, photograph or language group", part)
+        self.assertIn("kept whole as stored copies, which also carry fields the site never reads, such as a language code per line", part)
         self.assertIn("not anyone's work", part)
 
     def test_person_only_the_register_lists_has_a_page_without_documents(self):
@@ -831,3 +863,4 @@ class DataFileTests(People):
         self.assertIn("test data", next(t for t in TABLES if t.name == "register_lines").row_is)
         for row in roster + lines:
             self.assertFalse(set(row) & {"birth_date", "email", "address", "photo", "gender"})
+            self.assertFalse([column for column in row if "language" in column or "prestation" in column])  # in the stored answers, never in a file

@@ -52,10 +52,11 @@ gives the reason for every other; a member page lists the documents listed with 
 signed and the ballots as read by software, with how complete that reading is; the members page publishes the rates;
 the amendments and ballots files and JSON lists give the key and the outcome of each printed name, and
 `/downloads/roster.csv` and `/downloads/register_lines.csv` the roster and the register's lines. There are no scores,
-rankings, attendance or loyalty figures, comparisons, charts or party totals. **Privacy:** about a person only the
-names as printed, the Chamber's two keys and the seats and groups the register prints, with their dates, are kept;
-no date of birth, address, telephone, e-mail or photograph is read or stored, even where the service offers it
-(`LICENSE-DATA.md`). Run on the local database copy only, with the ballots of the 15 trial sittings measured apart
+rankings, attendance or loyalty figures, comparisons, charts or party totals. **Privacy:** about a person the site's
+tables keep only the names as printed, the Chamber's two keys and the seats and groups the register prints, with
+their dates; no date of birth, address, telephone, e-mail, photograph or language group is read into them or shown.
+The register's answers are kept whole as stored copies, which do carry a language code and other fields per seat or
+group line that the site never reads; they hold no date of birth, address, e-mail or photograph (`LICENSE-DATA.md`). Run on the local database copy only, with the ballots of the 15 trial sittings measured apart
 (see "Verified").
 
 For reuse (work item 20, described in `docs/API.md`): every paragraph of a document text, every change in a
@@ -1603,9 +1604,19 @@ run on SQLite in memory and pass (38 skipped), 10 of them added after the earlie
 `makemigrations --check --dry-run` finds no change; `openspec validate add-person-lookup` passed before the change was archived (with warnings that
 requirement texts are long), and `openspec validate --all` passes after (30).
 
+After an independent review, the same day: a join of a member key and a register number is now undone when a later
+run finds that the names no longer make it (a test renames the register's person, and gives a second person the same
+name); the privacy statements now say that the register's answers are stored whole and carry fields the site never
+reads (walked over the 18 stored answers: on each of 377 lines a language code, N 204, F 144, empty 29, and a
+`prestationDate`; no date of birth, address, telephone, e-mail or photograph); a code block of `docs/API.md` that did
+not close was closed, and a test now checks every code block of the Markdown documents. `match_names 56` ran again
+on the copy (4.8 seconds) and gave the same figures as above, with no join undone. 1,058 tests pass on SQLite in
+memory (38 skipped); `makemigrations --check --dry-run` finds no change; `openspec validate --all` passes (30).
+
 Not done: no request to `www.dekamer.be`; the register of another legislature was not read; legislature 55 has no
 roster; the group on the day of a signature or vote is not shown (`groups_on` is built and tested, no page uses it);
-no editor can confirm or correct a match yet; nothing ran in a container, on PostgreSQL or on a server. After the merge,
+no editor can confirm or correct a match yet; a person holds one join for all legislatures, so two legislatures whose
+names disagree about a join would undo and redo it in turn (only legislature 56 has a register now); nothing ran in a container, on PostgreSQL or on a server. After the merge,
 on the main database: `read_register 56` (18 requests, about 90 seconds; the snapshot rows made on this copy are not
 in the main database), then `match_names 56` after the full fetch of the votes, then `cross_check 56 --check
 sheet-signatories`.

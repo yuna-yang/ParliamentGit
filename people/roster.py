@@ -6,7 +6,8 @@ Three steps, each made from stored rows and repeatable:
    political group), stores every answer as a snapshot and keeps the dated lines about persons (RegisterLine).
 2. `build_roster` makes the persons of the legislature from two sources: the register lines, and the author lines of
    the stored dossier pages that carry a member key. A person of the register and a member key are one person only
-   when exactly one person on each side bears the same full name; the two numbers are never compared to join them.
+   when exactly one person on each side bears the same full name; the two numbers are never compared to join them, and
+   a join the names no longer make is undone at the next run.
 3. `match_names` joins every name the stored amendments of the legislature print (signature lines, names in headings)
    to a person of the roster by the rules of people.names, and stores the outcome for every printed text, matched or
    not, with the reason.
@@ -207,11 +208,22 @@ def build_roster(legislature: int) -> RosterReport:
         return min(forms, key=lambda form: (-forms[form][0], form))[:2]
 
     with transaction.atomic():
+        # A join stands only while the names make it. A member key this legislature's pages print, held with a number
+        # this legislature's register lists, loses the number when the names no longer pair the two (renamed, or now
+        # borne by two); the number becomes a person of the register again below. A number this register does not list
+        # says nothing here, and its join is left.
+        for held in Person.objects.filter(member_key__in=list(of_keys), register_id__in=list(of_register)):
+            if pairs.get(held.member_key) != held.register_id:
+                report.not_joined.append(f"member key {held.member_key} was joined to number {held.register_id} of the register; the names printed now "
+                                         f"do not make that join, so it was undone")
+                held.register_id = None
+                held.save(update_fields=["register_id"])
         persons: dict[tuple, Person] = {}
         for key in sorted(of_keys):
             number = pairs.get(key)
             mine, theirs = Person.objects.filter(member_key=key).first(), Person.objects.filter(register_id=number).first() if number else None
             if mine is not None and number and mine.register_id not in (None, number):
+                # Only a number of another legislature's register can be held here: those of this one were undone above.
                 report.problems.append(f"member key {key} was joined to number {mine.register_id} of the register and its name is now that of number {number}; left as it was")
                 number, theirs = None, None
             if theirs is not None and theirs.member_key not in ("", key):

@@ -271,7 +271,11 @@ heading, target, instruction and proposed wording in Dutch are shown, and long t
 
 The names under `sponsors` are the family names read from the heading. `listed_author` is always `null` for an
 amendment read by software (`origin` `software`): no name on a sheet is joined to an author of the dossier page or
-to a political group when no editor follows the link up.
+to a political group when no editor follows the link up. For an amendment of a case file (`origin`
+`editor`) it is the author line the Chamber's dossier page prints for that sheet, with the group printed there,
+linked only when exactly one listed author has that family name, and followed up by an editor. A group appears in an
+entry read by software only where the sheet itself prints it, in `signed_printed`. In `signed_printed` a minister's
+title and the name printed under it are one line, with the anchor of the title.
 
 Since work item 26 (the person lookup) each entry of this list also has `signatories`: for each signature line, in
 the order of `signed_printed` (which is unchanged), what `manage.py match_names` stored for the printed text.
@@ -291,11 +295,7 @@ for the amendment above, on the local database copy on 2026-12-26:
   {"text": "Claire Hugon Lecharlier (Ecolo-Groen)", "status": "matched", "key": "07108", "method": "namematch-0.1", "origin": "software",
    "reason": "The printed name is the full name of exactly one person of legislature 56."}
  ]
-``` For an amendment of a case file (`origin`
-`editor`) it is the author line the Chamber's dossier page prints for that sheet, with the group printed there,
-linked only when exactly one listed author has that family name, and followed up by an editor. A group appears in an
-entry read by software only where the sheet itself prints it, in `signed_printed`. In `signed_printed` a minister's
-title and the name printed under it are one line, with the anchor of the title.
+```
 
 ### Roll calls of a dossier, with every ballot: `/api/v1/dossiers/<code>/roll-calls/`
 
@@ -613,8 +613,9 @@ service, data.dekamer.be) or from the author lines of dossier pages that carry t
 are joined by the full name, never by the number. `register_lines.csv` gives the seats and the political groups the
 register prints, with the begin and end it prints. The service says of its own data that they are test data, not
 necessarily complete or up to date: a row of that file says what it printed when it was read, never which group a
-person belongs to. Neither file holds anything else about a person: no date of birth, address, e-mail or photograph
-is read or stored. Real lines on the local database copy, 2026-12-26 (327 and 367 rows):
+person belongs to. Neither file holds anything else about a person: no date of birth, address, e-mail, photograph or
+language group is read into them (the stored copies of the service's answers are kept whole and carry fields the
+site never reads, among them a language code per line; see `LICENSE-DATA.md`). Real lines on the local database copy, 2026-12-26 (327 and 367 rows):
 
 ```text
 legislature,person_key,member_key,register_number,source,name_printed,family_name,given_name,lines,origin,source_url,source_sha256,source_retrieved_at

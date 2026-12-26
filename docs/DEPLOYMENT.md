@@ -653,10 +653,12 @@ group lines only when every body was read; the service calls its data test data,
 to a person when exactly one fits, in one transaction, in about 4 seconds for legislature 56; run it again after
 `import_amendments`, `import_votes`, a refresh that read new dossier pages, or `read_register`, because a name read
 since its last run is shown as printed with no outcome. It ends with an error when an author line prints a member key
-with a name that cannot be read or a key was joined differently before; the names are matched all the same. The
+with a name that cannot be read or a key was joined differently before; the names are matched all the same. A join
+of a member key and a register number that the names printed now no longer make is undone and listed in the output. The
 cross-check after it takes about 8 seconds and makes no request. The nightly refresh runs none of the three, and
 `deploy_check` does not ask whether they ran. Nothing about a person but names, keys and the register's labels and
-dates is read or stored.
+dates is read into the tables; the register's answers are stored whole and also carry a language code and other
+fields per line that nothing reads (`LICENSE-DATA.md`). A backup of the archive holds them too.
 
 ### The search index
 
