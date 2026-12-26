@@ -2080,8 +2080,9 @@ Six rows that the diagnosis named as dates mistyped on the dossier page agree un
 page's distribution date and the window runs up to it: 56K0322001, 56K0659001, 56K1045001, 56K1268001, 56K1446001,
 56K1693001 (their filing dates lie 30 to 1,096 days before distribution); the fix plan's expected 14 to 16 conflicts counted
 them. For these six the page rules hold too (their submission date carries the same filing date), so with this item no
-check shows their mistyped dates any more (changed by the review entry of 2026-12-27 below), with 56K1489004, whose page prints a distribution
-date in 2029 for a filing in 2026 and so a window of three years (its cover is the filing date). Of the 76 covers marked as a replacement, 75 agree and 1 differs (56K0500001). Through Django's test client on the
+check shows their mistyped dates any more; 56K1489004's page prints a distribution date in 2029 for a filing in 2026,
+which made its window three years long (its cover is the filing date). The review entry of 2026-12-27 below limits the
+window and changes both. Of the 76 covers marked as a replacement, 75 agree and 1 differs (56K0500001). Through Django's test client on the
 copy `/checks/56/?check=document-facts&verdict=conflict` lists the 11 rows, each with its table of both printed values,
 and none says "verified". The text search's answer is stored with its version (`facts-rules-0.3`; the 0.2 of the first
 run above, never merged, did not): `cross_check 56 --check document-facts` again computed the 4,103 rows (259 seconds) with
@@ -2103,7 +2104,8 @@ distributed 9 January), 30 (56K1693001), 64 (56K1591004, a report of hearings fi
 123, 365, 366, 565 and 1,096 days (56K1045001, 56K1268001, 56K0659001, 56K0322001, 56K1446001, dates the diagnosis found
 mistyped on the page). Every limit from 64 to 122 days gives the same verdicts; the limit decides 8 rows. Split by odd and
 even dossier numbers, the longest gap kept is 64 days in the odd half and 22 in the even half, and the shortest typo 123
-and 365: 90 lies within both, while a limit fitted on the even half alone (22 to 63) could put 56K1591004 outside. Then
+and 365: a limit fitted on the even half alone could be anything from 22 to 364 days, and any value below 64 would put
+56K1591004 of the odd half outside; the odd half alone gives 64 to 122, and 90 fits both. Then
 `cross_check 56 --check document-facts` (4,103 rows computed, 100 seconds; a second run 4,103 current). Before: 4,092
 agree, 11 the sources differ. After: 4,087 agree, 0 disagree, 16 the sources differ, 0 not comparable; the only rows
 changed are those five, from agree to the sources differ. The agreeing rows match the filing date (4,042), the
@@ -2116,6 +2118,6 @@ diagnosis's other undecided row, 56K1693001, agrees: its cover is the page's dis
 the 76 replacement covers 75 agree, none of them past the limit, and 1 differs (56K0500001). Through Django's test client
 on the copy `/checks/56/?check=document-facts&verdict=conflict` lists the 16 rows, each with its table of both printed
 values, and none says "verified". Not checked: PostgreSQL (no model or migration changed; CI runs the tests there), a
-browser. 1,304 tests run on SQLite in memory and pass (38 skipped), 5 of them new in `tests/test_facts_dates.py` and seen
-to fail before the change, with one more test there tightened; `makemigrations --check --dry-run` finds no change;
+browser. 1,304 tests run on SQLite in memory and pass (38 skipped). In `tests/test_facts_dates.py` 5 tests are new and 2
+tightened; before the change 6 of them failed, and the new mirror case (56K1236001, already the sources differ) passed; `makemigrations --check --dry-run` finds no change;
 `openspec validate --all` passes 31 of 31.
