@@ -29,6 +29,13 @@ questions and 38 notes; version 0.2):
   and before the next numbered speech. One that stands elsewhere is noted for the sitting and attached to no vote;
 * a bracket such as "(2024/2025)" or "(2019/1937)", with a number of more than three digits after the stroke, is not a
   document of a dossier (the documents of the 17 reports are numbered up to 46): it is noted and not stored.
+
+Version 0.3 (fix item VOT-3, on the 158 reports of legislature 56): a marker or a heading is known by its two words in
+either order, with the spaces the report puts or omits; the words of an electronic count state that form; the section
+of electronic counts opens the annex even after "Dit verslag heeft geen bijlage."; a list of names stops at any line
+shaped like a heading; a vote the report states annulled is returned with the status "annulled", no counts and no
+names; and a question is carried over only where the question whether an earlier result holds stands before its
+marker. This grammar is the reader's own: the second reading in crosscheck.votes is written apart and shares none of it.
 """
 from __future__ import annotations
 
@@ -40,19 +47,48 @@ from lxml import html as lxml_html
 
 from .report import _CRIV, _DATE_NL, _MONTHS_NL, DEFAULT_ENCODING, ReportParseError, _norm
 
-READER_VERSION = "vote-reader-0.2"
+READER_VERSION = "vote-reader-0.3"
 
-_MARK = re.compile(r"^\(Stemming/vote (\d+)\)$", re.I)
-_ANNEX_NAMED = re.compile(r"^(?:Vote nominatif - Naamstemming|Naamstemming - Vote nominatif): ?(\d+)$", re.I)
-_ANNEX_COUNT = re.compile(r"^Elektronische telling [–\-] comptage [ée]lectronique: ?(\d+)$", re.I)
-_ANNEX_START = re.compile(r"D[ÉE]TAIL (?:VAN DE NAAMSTEMMINGEN|DES VOTES NOMINATIFS)", re.I)
+# The grammar of the markers and headings (version 0.3, measured on the 158 reports of legislature 56: 2,142 markers
+# "(Stemming/vote n)", 14 "(Vote/stemming n)", "(Stemming/vote 138 )", "(Stemming/vote1 )", 4 markers of an electronic
+# count "(Elektronische telling/comptage électronique 1)"; annex headings of counts in both language orders, with a
+# dash with or without spaces, and one "(geannuleerd/annulé)"). Each label is the two words of one kind of vote, in
+# either order around "/" (markers) or a dash (headings), with any run of spaces, or none, between the parts.
+_WORDS = {"vote": (r"stemming", r"vote"), "count": (r"elektronische\s*telling", r"comptage\s*[ée]lectronique"),
+          "named": (r"naamstemming", r"vote\s*nominatif")}
+_DASH = "[\\-\u2010-\u2015\u2212]"
+
+
+def _either(words: tuple[str, str], joint: str) -> str:
+    a, b = words
+    return rf"(?:{a}\s*{joint}\s*{b}|{b}\s*{joint}\s*{a})"
+
+
+# "(Stemming/vote 12)": the number after the words, or before them; one number, never both.
+_MARK = re.compile(rf"^\(\s*(?:(?P<before>[0-9]{{1,4}})\s*)?(?:(?P<vote>{_either(_WORDS['vote'], '/')})|(?P<count>{_either(_WORDS['count'], '/')}))"
+                   rf"\s*(?(before)|(?P<after>[0-9]{{1,4}}))\s*\)$", re.I)
+# "Naamstemming - Vote nominatif: 43 (geannuleerd/annulé)", "Comptage électronique – Elektronische telling: 2".
+_ANNEX_HEADING = re.compile(rf"^(?:(?P<named>{_either(_WORDS['named'], _DASH)})|(?P<count>{_either(_WORDS['count'], _DASH)}))"
+                            rf"\s*:\s*(?P<number>[0-9]{{1,4}})\s*(?:\((?P<status>[^()]*)\))?$", re.I)
+# Any paragraph that ends like a heading of the annex, ":" and a number with or without a bracket after it, closes the
+# list of names above it: no printed name has that shape, and a heading this reader does not know is never a name.
+_HEADING_SHAPE = re.compile(r":\s*[0-9]+\s*(?:\([^()]*\))?$")
+# The status of an annulled vote after its heading, in one language or both, in either order: "(geannuleerd/annulé)".
+_ANNULLED_STATUS = re.compile(r"^(?:geannuleerd(?:\s*/\s*annul[ée])?|annul[ée](?:\s*/\s*geannuleerd)?)$", re.I)
+# The sentence of the body that states a vote annulled, in either language.
+_ANNULLED_SAID = (re.compile(r"^\(\s*Stemming\s+nr\.?\s*([0-9]{1,4})\s+is\s+geannuleerd\s*\.?\s*\)$", re.I),
+                  re.compile(r"^\(\s*Le\s+vote\s+n\s*[°o]\.?\s*([0-9]{1,4})\s+est\s+annul[ée]\s*\.?\s*\)$", re.I))
+# The annex starts with the section of the lists of names, or, in a report that prints only electronic counts, with
+# the section of those counts (whatever sentence before it says that the report has no annex).
+_ANNEX_START = re.compile(r"D[ÉE]TAIL (?:VAN DE NAAMSTEMMINGEN|DES VOTES NOMINATIFS)|^(?:ELEKTRONISCHE\s+TELLING|COMPTAGE\s+[ÉE]LECTRONIQUE)$", re.I)
 _QUESTION = re.compile(r"^(Stemming over|Vote sur) ", re.I)
 _COUNT_NL = re.compile(r"^Uitslag van de telling: (\d+) leden hebben JA geantwoord\.?$", re.I)
 _COUNT_FR = re.compile(r"^R[ée]sultat du comptage: (\d+) membres ont r[ée]pondu OUI\.?$", re.I)
 # "Mag de uitslag van de vorige stemming ook gelden voor deze stemming? (Ja)", or of a vote named by its number:
-# "Mag de uitslag van stemming 9 ook gelden ...", "Peut-on considérer que le résultat du vote 9 est valable ...".
-_CARRIED = (re.compile(r"uitslag van (?:de vorige stemming|stemming (?:nr\.? ?)?(\d+))", re.I),
-            re.compile(r"r[ée]sultat du vote (?:pr[ée]c[ée]dent|(?:n[°o] ?)?(\d+))", re.I))
+# "Mag de uitslag van stemming 9 ook gelden ...", "Peut-on considérer que le résultat du vote 9 est valable ...", or of
+# a previous vote not named: "Mag de uitslag van een vorige stemming ...", "... le résultat d’un vote précédent ..." (s102).
+_CARRIED = (re.compile(r"uitslag van (?:(?:de|een) vorige stemming|stemming (?:nr\.? ?)?(\d+))", re.I),
+            re.compile(r"r[ée]sultat (?:du vote (?:pr[ée]c[ée]dent|(?:n[°o] ?)?(\d+))|d['’]un vote pr[ée]c[ée]dent)", re.I))
 # A vote that needs a majority in each language group prints its counts in three columns under this heading.
 GROUP_COLUMNS = ("N", "Tot.", "F")
 _SPEECH = re.compile(r"^\d{1,3}\.\d{2}\s+\S")
@@ -145,6 +181,9 @@ class Vote:
     questions: list = field(default_factory=list)
     remarks: list = field(default_factory=list)  # [{"index", "language", "text"}] as printed
     not_read: str = ""
+    status: str = ""  # "annulled" when the report states it: then no counts and no names
+    body_form: str = ""  # the form the body states (by the words of the marker, a block of counts or the sentence of a count); "" when it states none
+    annulled_at: int | None = None  # the paragraph of the body that states it annulled
 
     def refuse(self, reason: str) -> None:
         self.not_read = self.not_read or reason
@@ -159,6 +198,36 @@ class SittingVotes:
     markers: int  # "(Stemming/vote n)" markers met in the body
     votes: list
     notes: list = field(default_factory=list)  # what the reader met and could not place, in words
+
+
+def marker(text: str) -> tuple[int, str] | None:
+    """(number, form) of a vote marker of the body, form "count" when its words name an electronic count and "" when
+    they do not; None for any other paragraph."""
+    m = _MARK.match(text)
+    if m is None:
+        return None
+    return int(m.group("before") or m.group("after")), "count" if m.group("count") else ""
+
+
+def annex_heading(text: str) -> tuple[int, str, str] | None:
+    """(number, form, status as printed in its brackets or "") of a heading of the annex; None for any other paragraph."""
+    m = _ANNEX_HEADING.match(text)
+    if m is None:
+        return None
+    return int(m.group("number")), "named" if m.group("named") else "count", (m.group("status") or "").strip()
+
+
+def _annulled_status(printed: str) -> bool:
+    """Whether the bracket after a heading says "annulled", in one language or both ("geannuleerd/annulé")."""
+    return _ANNULLED_STATUS.match(printed.strip()) is not None
+
+
+def _annulled_said(text: str) -> int | None:
+    for pattern in _ANNULLED_SAID:
+        m = pattern.match(text)
+        if m:
+            return int(m.group(1))
+    return None
 
 
 def _role(tag: str, cls: str) -> str:
@@ -351,9 +420,16 @@ def read_votes(raw: bytes, *, encoding: str = DEFAULT_ENCODING) -> SittingVotes:
             i += 1
             continue
         heading_open = False
-        m = _MARK.match(p.text)
+        m = marker(p.text)
         if m is None:
             whole = p.text.startswith("(") and p.text.endswith(")")
+            void = _annulled_said(p.text) if whole else None
+            if void is not None:
+                # "(Stemming nr. 43 is geannuleerd.)": the report states that vote annulled. It is no remark about a vote.
+                gone = vote_of(void)
+                gone.status, gone.annulled_at = "annulled", gone.annulled_at if gone.annulled_at is not None else p.index
+                i += 1
+                continue
             if _QUESTION.match(p.text):
                 language = p.language or ("nl" if p.text.lower().startswith("stemming") else "fr")
                 if language in question:  # a second question in the same language before any vote: the first was not voted on by name
@@ -387,7 +463,7 @@ def read_votes(raw: bytes, *, encoding: str = DEFAULT_ENCODING) -> SittingVotes:
             continue
 
         markers += 1
-        number = int(m.group(1))
+        number, said = m
         vote = vote_of(number)
         q = Question(index=p.index, carried_over=False)
         counts, used, problem = _count_block(paras, i + 1)
@@ -398,7 +474,13 @@ def read_votes(raw: bytes, *, encoding: str = DEFAULT_ENCODING) -> SittingVotes:
                 break
             told.append(hit)
         after = i + 1 + used + len(told)
-        if counts is not None:
+        if said == "count":
+            vote.form = vote.body_form = "count"  # the words of the marker name an electronic count
+        if said == "count" and (counts is not None or problem):
+            vote.refuse(f"the marker at paragraph {p.index} names an electronic count, and a block of counts of a vote by name follows it")
+            taken = vote
+        elif counts is not None:
+            vote.body_form = vote.body_form or "named"
             if vote.body_index is not None:
                 vote.refuse(f"the number {number} is printed for two votes that were taken (paragraphs {vote.body_index} and {p.index})")
             else:
@@ -412,13 +494,17 @@ def read_votes(raw: bytes, *, encoding: str = DEFAULT_ENCODING) -> SittingVotes:
             vote.refuse(f"paragraph {p.index}: {problem}")
             taken = vote
         elif told:
-            vote.form = "count"
+            vote.form = vote.body_form = "count"
             if vote.body_index is not None:
                 vote.refuse(f"the number {number} is printed for two votes that were taken (paragraphs {vote.body_index} and {p.index})")
             elif len({int(t.group(1)) for t in told}) != 1:
                 vote.refuse(f"paragraph {p.index}: the Dutch and the French sentence print different results of the count")
             else:
                 vote.body_yes, vote.body_index = int(told[0].group(1)), p.index
+            taken = vote
+        elif said == "count":
+            vote.refuse(f"the electronic count marked at paragraph {p.index} is followed by no sentence “Uitslag van de telling: n leden hebben JA "
+                        "geantwoord”: its result at the count is not printed in words this reader reads")
             taken = vote
         else:
             asked_before = [m2 for x in paras[max(0, i - 3) : i] for pattern in _CARRIED for m2 in [pattern.search(x.text)] if m2]
@@ -430,7 +516,9 @@ def read_votes(raw: bytes, *, encoding: str = DEFAULT_ENCODING) -> SittingVotes:
             elif vote.body_index is None or (not named and (taken is None or taken.number != number)):
                 vote.refuse(f"the marker at paragraph {p.index} applies the result of an earlier vote, but vote {number} "
                             + ("was not taken before it" if vote.body_index is None else "is not the vote taken just before it"))
-            q.carried_over = True
+            # Carried over only where the report asks whether an earlier result holds: a marker refused for having
+            # neither counts nor that question applies no result at all.
+            q.carried_over = bool(asked_before)
         q.question_nl = question["nl"].text if "nl" in question else ""
         q.question_fr = question["fr"].text if "fr" in question else ""
         q.question_index = min(x.index for x in question.values()) if question else None
@@ -452,19 +540,26 @@ def read_votes(raw: bytes, *, encoding: str = DEFAULT_ENCODING) -> SittingVotes:
         i = after
 
     # ---- the annex: one block per vote
-    blocks: list[tuple[int, str, int, list[str]]] = []  # (number, form, paragraph of the heading, paragraphs under it)
+    # (number or None for a heading this reader does not know, form, status as printed, paragraph of the heading, paragraphs under it)
+    blocks: list[tuple[int | None, str, str, int, list[str]]] = []
     for p in paras[annex_start:]:
         if p.role in ("section", "toc"):
             continue
-        named, counted = _ANNEX_NAMED.match(p.text), _ANNEX_COUNT.match(p.text)
-        if named or counted:
-            blocks.append((int((named or counted).group(1)), "named" if named else "count", p.index, []))
+        found = annex_heading(p.text)
+        if found is not None:
+            blocks.append((*found, p.index, []))
+        elif _HEADING_SHAPE.search(p.text):
+            blocks.append((None, "", "", p.index, []))
+            notes.append(f"paragraph {p.index} of the annex has the shape of the heading of a vote and is not one this reader knows: it and what follows it "
+                         f"up to the next heading were not read: {p.text[:80]!r}")
         elif blocks:
-            blocks[-1][3].append(p.text)
+            blocks[-1][4].append(p.text)
         else:
             notes.append(f"paragraph {p.index} of the annex stands before the first vote and was not read: {p.text[:80]!r}")
     seen: set[int] = set()
-    for number, form, index, tokens in blocks:
+    for number, form, status, index, tokens in blocks:
+        if number is None:
+            continue
         known = number in votes
         vote = vote_of(number)
         if number in seen:
@@ -472,12 +567,27 @@ def read_votes(raw: bytes, *, encoding: str = DEFAULT_ENCODING) -> SittingVotes:
             continue
         seen.add(number)
         vote.annex_index = index
+        if status and _annulled_status(status):
+            # The annex heads the vote "(geannuleerd/annulé)": whatever it prints under the heading is no result.
+            vote.status = "annulled"
+            if vote.body_form not in ("", form):
+                vote.refuse("the body and the annex disagree on whether this is a vote by name or an electronic count")
+            vote.form = form
+            continue
+        if status:
+            vote.refuse(f"the annex prints “({status})” after the heading of this vote: a status this reader does not know")
+            continue
+        if vote.status == "annulled":
+            vote.refuse(f"the body states this vote annulled (paragraph {vote.annulled_at}), and the annex heads it as a vote without that status")
+            continue
         if not known:
             vote.form = form
             vote.refuse("the annex lists this vote, but no marker of it stands in the body of the report: what it was about is not stated")
-        if form != vote.form:
+        if vote.body_form and form != vote.body_form:
             vote.refuse("the body and the annex disagree on whether this is a vote by name or an electronic count")
-        elif form == "count":
+            continue
+        vote.form = form  # the body states the same form, or none (a marker refused for printing no figure): the annex says it
+        if form == "count":
             if len(tokens) == 3 and {tokens[0], tokens[2]} == _LABELS["yes"] and tokens[1].isascii() and tokens[1].isdigit():
                 vote.yes = int(tokens[1])
             else:
@@ -486,6 +596,15 @@ def read_votes(raw: bytes, *, encoding: str = DEFAULT_ENCODING) -> SittingVotes:
             _annex_block(vote, tokens)
 
     for vote in votes.values():
+        if vote.status == "annulled":
+            marked = [q.index for q in vote.questions]
+            if marked:
+                vote.refuse(f"the report states this vote annulled and the body marks it at paragraph {marked[0]} as a vote taken: which holds is not stated")
+            else:
+                vote.body_index = vote.annulled_at  # where the body says so, when it does
+            vote.yes = vote.no = vote.abstain = None  # an annulled vote has no result
+            vote.names = {c: [] for c in CHOICES}  # and no ballot, whatever names are printed under its heading
+            continue
         if vote.not_read:
             pass
         elif vote.annex_index is None:

@@ -638,6 +638,16 @@ result on the sitting pages and on `/checks/56/`. **The nightly refresh does not
 `import_votes 56` is run again, which asks for the list and for the new reports only. `deploy_check` does not ask
 whether votes were read.
 
+After the upgrade that brings `vote-reader-0.3` (fix item VOT-3: markers and headings in either order, the
+electronic-count marker, the section of electronic counts, annulled votes), `migrate` adds the status of a vote and
+`import_votes 56 --archive-only` reads every stored report again without asking the site (33 seconds for the 157
+reports of legislature 56 on the work copy, 26 December 2026; it ends with its usual error while votes are not read,
+18 there); then `match_names 56` (6 seconds) and the vote checks above (16 seconds when every sitting is computed
+again). Its summary line adds "annulled as the report states: n" when it stores a vote the report states annulled
+("annulled as the report states: 1" on the work copy). Expected on legislature 56: vote-numbers 155 agree, 2
+disagree (60, 81), 1 not comparable; vote-totals 91 agree, 1 disagree (60) and 66 not comparable, until the vote
+checks read the stored status of an annulled vote (fix item VOT-2).
+
 ### Reading the committee reports
 
 ```

@@ -19,7 +19,7 @@
 <p class="gap">The file stored for this sitting was not taken for its report, and no vote was read from it: {{ listing.refused }}.</p>
 {% else %}
 <p class="gap">The votes of this sitting were read by software ({{ reader_version }}) from the integral report, and not checked by an editor. A vote is stored as read only when the names printed add up to the counts printed; what the software could not read is listed below as not read, with the reason and without names. Question, agenda heading and result are the report's own print. A document number ties a vote to a dossier only because the report prints it there. The official report is the authority.</p>
-<p>{{ votes|length }} vote{{ votes|length|pluralize }} read{% if votes %}, on {{ questions }} question{{ questions|pluralize }}{% endif %}{% if not_read %}; {{ not_read|length }} not read (<a href="#not-read">listed below</a>){% endif %}{% if not votes and not not_read %}: the report numbers no vote{% endif %}.</p>
+<p>{{ votes|length }} vote{{ votes|length|pluralize }} read{% if votes %}, on {{ questions }} question{{ questions|pluralize }}{% endif %}{% if annulled %}; {{ annulled|length }} annulled, as the report states (<a href="#annulled">listed below</a>){% endif %}{% if not_read %}; {{ not_read|length }} not read (<a href="#not-read">listed below</a>){% endif %}{% if not votes and not not_read and not annulled %}: the report numbers no vote{% endif %}.</p>
 {% if listing.notes %}<h2 id="not-placed">What the software met in this report and could not place ({{ listing.notes|length }})</h2>
 <p class="small">Each line is text of the report that the reader did not give to any vote, with the reason: a question that no numbered vote follows directly, a note in brackets that does not stand right after a vote, a bracket that is not a document of a dossier. Nothing below changed a vote; open the official report to read these passages in their place.</p>
 <ul class="small">{% for note in listing.notes %}<li>{{ note }}</li>{% endfor %}</ul>{% endif %}
@@ -39,6 +39,14 @@
   {% include "reader/_vote_names.html" with roll=v.roll groups=v.groups %}
 </article>
 {% endfor %}
+{% if annulled %}<h2 id="annulled">Annulled</h2>
+<p class="small">The report states these votes annulled. They have no result: no count and no ballot is shown or stored, whatever names the annex prints under them.</p>
+{% for v in annulled %}
+<article class="panel" id="v{{ v.roll.number }}">
+  <h3>Vote {{ v.roll.number }}: annulled <span class="tag">read by software, not checked by an editor</span></h3>
+  <p>{% if v.roll.body_index != None %}The body of the report states it annulled (paragraph {{ v.roll.body_index }}){% if v.roll.annex_index != None %}, and{% else %}.{% endif %}{% endif %}{% if v.roll.annex_index != None %} {% if v.roll.body_index == None %}The{% else %}the{% endif %} annex heads it as annulled (paragraph {{ v.roll.annex_index }}).{% endif %}</p>
+</article>
+{% endfor %}{% endif %}
 {% if not_read %}<h2 id="not-read">Not read</h2>
 <p class="small">Nothing is shown as read for these votes: no ballot is stored, and the counts are only what the report prints. The reason is the software's; open the official report to read the vote.</p>
 {% for v in not_read %}

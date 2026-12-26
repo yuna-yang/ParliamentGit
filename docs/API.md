@@ -344,6 +344,7 @@ is stored.
 | `sitting`, `held_on`, `vote` | number of the sitting, its date as the Chamber's list of sittings gives it (a file that prints another date, or no date line of a sitting at all, is refused and nothing is read from it), number of the vote as printed |
 | `form` | `named`: a vote by name, with a list of names. `count`: an electronic count: the report prints how many members answered yes, and no names |
 | `read`, `not_read` | `read` is true only when the names printed add up to the counts printed, at the vote and with the list. Otherwise `not_read` gives the reason and the vote has no ballots |
+| `status` | `annulled` when the report states the vote annulled (a sentence of the body such as "(Stemming nr. 43 is geannuleerd.)", or "(geannuleerd/annulé)" after its heading in the annex; since `vote-reader-0.3`): `read` is then false, `not_read` empty, the counts `null` and there are no ballots, whatever names the annex prints under it. `null` for a vote taken |
 | `yes`, `no`, `abstain` | the counts printed with the list of names; `null` where the report prints none |
 | `at_vote` | the counts printed at the moment of the vote in the body of the report |
 | `language_group_counts` | only where the report prints counts per language group (columns `N`, `Tot.`, `F`); otherwise `null`. No counts per political group are printed in the reports, and none are made |
@@ -626,7 +627,7 @@ The header of `/downloads/votes.csv` (work item 25) and what two rows hold (the 
 question the result of vote 2 of sitting 19 was applied to, and a vote of sitting 81 that was not read:
 
 ```text
-legislature,sitting,held_on,vote,form,read,not_read,paragraph,carried_over,question_nl,question_fr,heading_printed,kind,kind_evidence,dossiers_printed,references_printed,reference_source,outcome_nl,outcome_fr,yes,no,abstain,yes_at_vote,no_at_vote,abstain_at_vote,total_at_vote,language_group_counts,remarks_printed,report_anchor,reader_version,origin,source_url,source_sha256,source_retrieved_at
+legislature,sitting,held_on,vote,form,read,not_read,status,paragraph,carried_over,question_nl,question_fr,heading_printed,kind,kind_evidence,dossiers_printed,references_printed,reference_source,outcome_nl,outcome_fr,yes,no,abstain,yes_at_vote,no_at_vote,abstain_at_vote,total_at_vote,language_group_counts,remarks_printed,report_anchor,reader_version,origin,source_url,source_sha256,source_retrieved_at
 legislature=56 sitting=19 held_on=2024-12-19 vote=2 form=named read=true paragraph=1086 carried_over=true
 question_nl=Stemming over amendement nr. 5 van Sofie Merckx op littera A50120. (501/3) heading_printed=20 Kamer van volksvertegenwoordigers – Begroting 2025 – Aangehouden amendementen (501/2-3) / 20 Chambre des représentants – Budget 2025 – Amendements réservés (501/2-3)
 kind=amendment kind_evidence=Stemming over amendement

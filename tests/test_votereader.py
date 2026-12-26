@@ -307,7 +307,7 @@ class NotAReportTests(SimpleTestCase):
         self.assertEqual((found.held_on, found.votes, found.markers), (None, [], 0))
 
     def test_version(self):
-        self.assertEqual(READER_VERSION, "vote-reader-0.2")
+        self.assertEqual(READER_VERSION, "vote-reader-0.3")
 
 
 ROWS = [(159, "donderdag PM", "17 december 2026", "voorlopige versie"), (158, "woensdag PM", "16 december 2026", "nog niet beschikbaar"),

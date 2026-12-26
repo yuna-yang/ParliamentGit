@@ -221,6 +221,12 @@ class SittingCheckTests(BulkVoteBase):
         }
         rows = [(n, "donderdag PM", day, DEFINITIVE) for n, day in sorted(SITTINGS.items(), reverse=True)]
         self.run_votes(VoteSite(rows, reports))
+        # Since vote-reader-0.3 (fix item VOT-3) the reader itself reads these spellings. The check is tested on a miss:
+        # what vote-reader-0.2 stored for each of them is made here from what 0.3 stored.
+        from proceedings.models import RollCall, VoteQuestion
+        VoteQuestion.objects.filter(roll_call__sitting__number=84, carried_over=True).delete()
+        RollCall.objects.filter(sitting__number=85, number=2).update(annex_index=None, not_read="the annex prints no line for this electronic count")
+        RollCall.objects.filter(sitting__number__in=(86, 87, 89), number=2).delete()
         sitting_checks.run(56, kinds=["vote-numbers"])
         self.rows = {c.sitting.number: c for c in SittingCheck.objects.filter(kind="vote-numbers").select_related("sitting")}
 

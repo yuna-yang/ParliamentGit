@@ -428,9 +428,11 @@ TABLES = (
             Column("vote", "Number of the vote within the sitting, as printed. With legislature and sitting it joins to the ballots file.", lambda r: r[0].number),
             Column("form", "“named”: a vote by name, with a list of names. “count”: an electronic count: the report prints how many members answered yes and no names.",
                    lambda r: r[0].form),
-            Column("read", "“true” when the vote was read: the names printed add up to the counts printed, at the vote and with the list. “false”: see not_read.",
-                   lambda r: not r[0].not_read),
+            Column("read", "“true” when the vote was read: the names printed add up to the counts printed, at the vote and with the list. “false”: see not_read "
+                   "and status.", lambda r: not (r[0].not_read or r[0].status)),
             Column("not_read", "Why the software did not read the vote; empty when it did. A vote that was not read has no row in the ballots file.", lambda r: r[0].not_read),
+            Column("status", "“annulled” when the report states the vote annulled: it has no result and no row in the ballots file; empty for a vote taken.",
+                   lambda r: r[0].status),
             Column("paragraph", "Position of the vote marker of this question in the report as this site read it; empty when the body of the report has no marker for the vote.",
                    _q("index")),
             Column("carried_over", "“true” when no vote was taken on this question: the house applied the result of this vote to it.", _q("carried_over")),
