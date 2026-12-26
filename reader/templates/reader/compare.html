@@ -6,6 +6,7 @@
   <h1>Compare versions of the text</h1>
   {% include "reader/_tabs.html" with current="compare" %}
   {% include "reader/_change_summary.html" %}
+  {% include "reader/_cross_check.html" %}
   {% if stages|length >= 2 %}
   <form class="inline" method="get" action="{{ urls.compare }}" hx-get="{{ urls.compare }}" hx-target="#compare-result" hx-push-url="true" hx-trigger="change, submit">
     <div><label for="from">Earlier version</label><select id="from" name="from">{% for s in stages %}<option value="{{ s.key }}"{% if left and s.key == left.key %} selected{% endif %}>{{ s.label }}</option>{% endfor %}</select></div>

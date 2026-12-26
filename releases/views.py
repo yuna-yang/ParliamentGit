@@ -8,7 +8,7 @@ from django.views.decorators.http import require_GET
 from reader.views import change_response, compare_response, get_dossier, is_safe_link, statements
 from sources.models import Dossier
 
-from .export import FORMAT, change_summary, export_dossier
+from .export import FORMAT, change_summary, cross_checks, export_dossier
 from .models import Release
 
 JSON = {"ensure_ascii": False, "indent": 1}
@@ -66,7 +66,7 @@ def api_dossier(request, code: str):
     return _json({"state": "working copy: the current state, which may change; cite a release instead",
                   "releases": [_meta(r) for r in Release.objects.filter(dossier_code=dossier.code)], **export_dossier(dossier),
                   # derived by a command and remade at any time: in the working copy only, never in a release
-                  "change_summary": change_summary(dossier)},
+                  "change_summary": change_summary(dossier), "cross_checks": cross_checks(dossier)},
                  Cache_Control="no-cache")
 
 

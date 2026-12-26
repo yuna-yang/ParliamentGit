@@ -1,0 +1,101 @@
+"""What each cross-check asks, how each of its methods answers, what the methods share, and when they count as agreeing.
+One text, shown on the page of the checks and repeated nowhere else, so the page and the code cannot drift apart."""
+from __future__ import annotations
+
+from .runner import BOUNDS_START_BLOCKS, COUNT_SHARE, COVER_PAGES, TEXT_CHARACTERS, TEXT_LINES
+
+ABOUT = {
+    "version-bounds": {
+        "question": "Which paragraphs of a document are the text of the bill: where does it start and where does it end?",
+        "unit": "one document that prints the text (the main document, each adopted text), in dossiers read in bulk",
+        "methods": [
+            ("headings and closing lines", "The first way, whose answer the site shows: the headings the Chamber prints over the text and the line that closes it."),
+            ("run of numbered articles", "The articles themselves: the last run of articles numbered from 1, in Dutch and in French, closed by a dating line. "
+             "It starts at article 1 by construction, so it starts a few blocks after a first way that includes the heading of the first chapter. "
+             "An adopted text prints no dating line: there this way ends with the document and cannot tell an annex from the text."),
+            ("wording shared with another document", "The run of paragraphs whose wording another document of the same dossier also prints (for the main "
+             "document: the first adopted text). It ends where the two documents stop saying the same: it is shorter where the first or last articles were amended, "
+             "and longer where both documents print the same annex after the text. Most disagreements of this check are this method alone, for one of these two reasons."),
+            ("bookmarks of the PDF", "Government bills only: the bookmark the Chamber's typesetting leaves on the part of the file that is the bill. "
+             "It gives pages, not paragraphs: all it can say is that a text starts on the first page of that part and ends somewhere inside it. "
+             "It is therefore not counted among the methods that give the same paragraphs, and a text cut short inside the bill's pages would pass it."),
+        ],
+        "shares": "The first three read the same stored blocks, made by one PDF reader: a block cut wrongly misleads all three. The first two both end a government "
+                  "bill at the printed dating line. The bookmarks come from the file itself and share nothing with the others but the file.",
+        "agreement": f"Agree: at least two methods give paragraphs, all of them the same first and the same last paragraph, and with a bookmark the text starts on the "
+                     f"first page of the bill's part and ends inside it. Within tolerance: the last paragraphs are the same and the first paragraphs lie at most "
+                     f"{BOUNDS_START_BLOCKS} blocks apart (the heading of a first chapter with its title, in two languages, is 4 blocks, which the first way includes and "
+                     f"the run of articles does not). There is no tolerance at the end: nothing printed explains a difference there, and 4 blocks is a whole article "
+                     f"in two languages, so any difference in the last paragraph is a disagreement. Also within tolerance, and never agreement: only the bookmark "
+                     f"answered beside the first way and the text lies on its pages; no paragraph was compared.",
+    },
+    "pdf-text": {
+        "question": "Is the stored text of a document what its PDF holds?",
+        "unit": "one document whose text is stored",
+        "methods": [
+            ("pdfplumber (the stored text)", "The first way: the text stored on this site, read from the PDF with pdfplumber (pdfminer.six)."),
+            ("PDFium", "The same file read again with PDFium (pypdfium2), a reader written by others."),
+        ],
+        "shares": "Both read the same stored file, so this checks the reading of the file, never the file. Only letters and digits are compared, without case: "
+                  "the two readers differ in spaces and in whether they join a word split at a line end. The order of the lines and blocks of a page is not compared: "
+                  "each stored line is looked for anywhere in the second reading of its page, so a page whose lines or columns are stored in another order than "
+                  "they are read in still agrees.",
+        "agreement": f"Agree: on every page both give the same letters and digits, and after the first {COVER_PAGES} pages every stored line of 8 characters or more "
+                     f"of the body stands as one run in the second reading (the cover, the page of abbreviations and the header and footer of every page are compared "
+                     f"on their characters only: the file holds headings in pieces there, and the first reader gives the page number twice in many documents). Within tolerance: at most {TEXT_CHARACTERS:.1%} of the characters differ and at most {TEXT_LINES:.0%} of the lines do "
+                     f"not stand as one run. A line that does not stand as one run was put together otherwise than the file holds it: columns read as one line, "
+                     f"table cells, or text read backwards.",
+    },
+    "document-facts": {
+        "question": "Are the number and the date of a document, as read from the dossier page, those the document itself prints?",
+        "unit": "one document of the Chamber whose text is stored",
+        "methods": [
+            ("dossier page", "The first way: number and filing date as read from the Chamber's dossier page."),
+            ("first page of the PDF", "The number in the header of the document's first page and the date printed there, once in Dutch and once in French."),
+            ("properties of the PDF file", "The document number the Chamber's typesetting writes in the file's properties (keywords)."),
+        ],
+        "shares": "The first page is read from the stored blocks (the same PDF reader as every stored text); the properties are read with PDFium. Neither uses the dossier page.",
+        "agreement": "Agree: every number found is the same and every date found is the same. There is no tolerance. Not comparable: the document gives "
+                     "neither a number nor a date in these places.",
+    },
+    "page-rules": {
+        "question": "Does what was read from a dossier page hold together?",
+        "unit": "one dossier",
+        "methods": [
+            ("five rules", "Documents numbered from 001 without a gap; no document filed before the submission date; none distributed before it was filed; "
+             "a dossier adopted in the Chamber lists an adopted text; a law is not published before its date."),
+        ],
+        "shares": "One source: the dossier page as read. This is not a second reading, and no method agrees with another here. A page that breaks a rule is printed "
+                  "so by the Chamber or read wrongly by this site, and only a person who opens the official page can say which; a page that breaks none is not "
+                  "thereby read rightly. A second reading from the French page of each dossier is not made: those pages are not stored.",
+        "agreement": "No rule is broken: every rule that could be tested holds. A rule is broken: at least one does not. A rule is tested only when the page prints "
+                     "the values it needs (a law is not published before its date needs both dates; the rule about an adopted text needs a status that says adopted "
+                     "in the Chamber); a rule that was not tested is shown as such and is not counted as holding. These rows are counted apart from the checks in "
+                     "which methods agree.",
+    },
+    "change-counts": {
+        "question": "How many paragraphs are unchanged, reworded, removed and added between the first and the last version of a dossier?",
+        "unit": "one compared dossier in one language (not those whose two versions are the same text by the document's own statement)",
+        "methods": [
+            ("pairing in reading order", "The first way, whose counts the site shows: the two versions aligned as sequences."),
+            ("pairing without order", "The same paragraphs paired wherever they stand: identical ones first, then the most alike that share half their words."),
+        ],
+        "shares": "Both count the same paragraphs: the two versions as located and cut into paragraphs by the site. An error in where a version starts or ends is in "
+                  "both. Pairing without order can only find more pairs, so it bounds the first count from above.",
+        "agreement": f"Agree: the same four counts. Within tolerance: the second way finds at most 2 paragraphs, or {COUNT_SHARE:.0%} of the paragraphs of both versions "
+                     f"together if that is more, that the first did not pair. More means paragraphs that moved, or a pairing in reading order that slipped.",
+    },
+    "amendment-numbers": {
+        "question": "Which amendments does an amendment sheet hold?",
+        "unit": "one amendment sheet that was read",
+        "methods": [
+            ("amendment reader", "The first way: the amendments stored for the sheet."),
+            ("Dutch headings in a second reading of the PDF", "The headings “Nr. 3 van …” counted in the text PDFium gives."),
+            ("French headings in a second reading of the PDF", "The headings “N° 3 de …” counted in the same text."),
+        ],
+        "shares": "All three know a heading by its printed form (“Nr. 3 van” or “N° 3 de” followed by a name, not by a date), so a heading printed otherwise is missed "
+                  "by all. The two counts share the second reading of the file. With the first way they share the file and that form, not the reading of the file nor "
+                  "the way a sheet is cut into amendments.",
+        "agreement": "Agree: the three lists of numbers are the same. There is no tolerance.",
+    },
+}

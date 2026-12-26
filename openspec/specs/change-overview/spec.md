@@ -234,6 +234,13 @@ When no comparison can be drawn, the sample command SHALL stop and say which app
 - **WHEN** every comparison of the legislature was declared by an editor
 - **THEN** the command says that no comparison was found by software and does not tell the operator to count again
 
+### Requirement: The overview of a legislature leads to its cross-checks
+The overview of a legislature SHALL link, under its coverage figures, to the page of cross-checks of that legislature.
+
+#### Scenario: Link to the checks
+- **WHEN** the overview of legislature 56 is opened
+- **THEN** it links to `/checks/56/`
+
 ### Requirement: What the line ends set aside is stored and shown with the counts
 The stored counts of a dossier SHALL hold, per language, how many words broken at a stored line end the comparison did not take for a change and in how many places it divided a stored block at a heading printed inside it, in both versions together. A paragraph whose only difference from its counterpart is such a word SHALL be counted as unchanged, and a paragraph that differs only in the article number that opens it and in such a word SHALL be counted among the reworded as differing only in its article number. Wherever the counts of a dossier are shown, both figures SHALL be stated per language beside them. The figures SHALL be those of the comparison the counts link to.
 
