@@ -131,8 +131,34 @@ class CountTests(SimpleTestCase):
         found = second.count(report56(body, annex), ENC)
         self.assertEqual((found["markers"], found["lists"], found["status"], found["gaps"]), ([1, 3], [1, 2, 3], {2: "annulled"}, []))
         self.assertEqual(found["names"][1], [3, 2, 1], "the names of vote 1 stop at the heading of the annulled vote")
-        missing = second.count(report56(body.replace("(Stemming nr. 2 is geannuleerd.)", ""), names(1, YES, NO, ABST) + names(3, YES, NO, ABST)), ENC)
-        self.assertEqual(missing["gaps"], [2])
+        bare = body.replace(p("(Stemming nr. 2 is geannuleerd.)"), "").replace(p("(Le vote n° 2 est annulé.)"), "")
+        missing = second.count(report56(bare, names(1, YES, NO, ABST) + names(3, YES, NO, ABST)), ENC)
+        self.assertEqual((missing["gaps"], missing["annulled_in_body"]), ([2], []))
+
+    def test_a_vote_stated_annulled_only_in_the_body_is_no_gap(self):
+        """The plan: an annulled vote that is printed is not a gap. s60 prints "(Stemming nr. 43 is geannuleerd.)" and
+        "(Le vote n° 43 est annulé.)" in the body as well as the heading of the annex; either sentence alone is enough."""
+        annex = names(1, YES, NO, ABST) + names(3, YES, NO, ABST)
+        for said in ((p("(Stemming nr. 2 is geannuleerd.)") + p("(Le vote n° 2 est annulé.)")), p("(Le vote n° 2 est annulé.)"),
+                     p("(Stemming nr. 2 is geannuleerd.)")):
+            found = second.count(report56(question(*AMENDMENT_1) + taken(1, 3, 2, 1) + said + taken(3, 3, 2, 1), annex), ENC)
+            self.assertEqual((found["markers"], found["lists"], found["annulled_in_body"], found["gaps"], found["status"]),
+                             ([1, 3], [1, 3], [2], [], {}), said)
+        for line, read in (("(Stemming nr. 43 is geannuleerd.)", 43), ("(Le vote n° 43 est annulé.)", 43), ("(Stemming nr. 7 is geannuleerd)", 7),
+                           ("(Stemming/vote 43)", None), ("(Stemming nr. 43 is uitgesteld.)", None), ("Stemming nr. 43 is geannuleerd.", None),
+                           ("(Le vote n° 43 est geannuleerd.)", None), ("(Stemming nr. is geannuleerd.)", None)):
+            self.assertEqual(second.annulled(second.normal(line)), read, line)
+
+    def test_the_series_has_a_ceiling_and_a_number_above_it_lists_no_gap(self):
+        """A number fused into a marker ("(Stemming/vote 20251204)") must not make a list of twenty million gaps: the
+        series runs to the highest number up to MOST, and a number above it is named on its own."""
+        self.assertGreater(second.MOST, 161, "the most votes of one sitting of legislature 56 is 161")
+        self.assertEqual(second.series([1, 3, 20251204]), ([2], [20251204]))
+        self.assertEqual(second.series([]), ([], []))
+        self.assertEqual(second.series([second.MOST]), (list(range(1, second.MOST)), []))
+        body = question(*AMENDMENT_1) + taken(1, 3, 2, 1) + taken(second.MOST + 4000, 3, 2, 1)
+        found = second.count(report56(body, names(1, YES, NO, ABST) + names(second.MOST + 4000, YES, NO, ABST)), ENC)
+        self.assertEqual((found["markers"], found["gaps"], found["beyond"]), ([1, second.MOST + 4000], [], [second.MOST + 4000]))
 
     def test_a_sign_of_a_vote_that_no_marker_numbers_is_listed(self):
         """A vote held ("Uitslag van de stemming", then counts) whose marker the recogniser cannot read is listed, never
@@ -155,9 +181,11 @@ class CountTests(SimpleTestCase):
             second.count(b"\xff\xfe", "no-such-encoding")
 
 
-SITTINGS = {80: "4 december 2025", 84: "8 januari 2026", 85: "15 januari 2026", 86: "22 januari 2026", 87: "29 januari 2026", 88: "5 februari 2026"}
+SITTINGS = {80: "4 december 2025", 84: "8 januari 2026", 85: "15 januari 2026", 86: "22 januari 2026", 87: "29 januari 2026", 88: "5 februari 2026",
+            89: "12 februari 2026", 90: "19 februari 2026"}
 DATES = {80: "Donderdag 4 december 2025", 84: "Donderdag 8 januari 2026", 85: "Donderdag 15 januari 2026", 86: "Donderdag 22 januari 2026",
-         87: "Donderdag 29 januari 2026", 88: "Donderdag 5 februari 2026"}
+         87: "Donderdag 29 januari 2026", 88: "Donderdag 5 februari 2026", 89: "Donderdag 12 februari 2026", 90: "Donderdag 19 februari 2026"}
+FAR = 5000  # a vote number above the ceiling of the series
 
 
 def at(number, body, annex):
@@ -185,6 +213,11 @@ class SittingCheckTests(BulkVoteBase):
                    + names(3, YES, NO, ABST)),
             # a vote that no method finds: the series 1, 3 has a gap
             88: at(88, one + taken(3, 3, 2, 1), names(1, YES, NO, ABST) + names(3, YES, NO, ABST)),
+            # vote 2 annulled, stated only in the body: no gap
+            89: at(89, one + p("(Stemming nr. 2 is geannuleerd.)") + p("(Le vote n° 2 est annulé.)") + taken(3, 3, 2, 1),
+                   names(1, YES, NO, ABST) + names(3, YES, NO, ABST)),
+            # a number above the ceiling: named on its own, no list of gaps up to it
+            90: at(90, one + taken(FAR, 3, 2, 1), names(1, YES, NO, ABST) + names(FAR, YES, NO, ABST)),
         }
         rows = [(n, "donderdag PM", day, DEFINITIVE) for n, day in sorted(SITTINGS.items(), reverse=True)]
         self.run_votes(VoteSite(rows, reports))
@@ -229,6 +262,21 @@ class SittingCheckTests(BulkVoteBase):
         row = self.rows[88]
         self.assertEqual((row.verdict, row.measure), (DISAGREE, 1))
         self.assertIn("The numbers do not run from 1 to 3 without a gap: 2 missing from the series in every method.", row.summary)
+
+    def test_a_vote_annulled_in_the_body_only_is_no_gap(self):
+        row = self.rows[89]
+        self.assertEqual(row.verdict, DISAGREE, "the reader stores no vote 2 (an annulled vote is stored by VOT-3)")
+        self.assertEqual(row.methods[1]["answer"]["annulled"], [2])
+        self.assertIn("vote 2: the reader stores no vote, the second reading finds it stated annulled in the body", row.summary)
+        self.assertNotIn("missing from the series", row.summary)
+        self.assertEqual(row.measure, 1)
+
+    def test_a_number_above_the_ceiling_is_named_and_lists_no_gap(self):
+        row = self.rows[90]
+        self.assertEqual([m["answer"]["numbers"] for m in row.methods], [[1, FAR], [1, FAR], [1, FAR]])
+        self.assertEqual((row.verdict, row.measure), (DISAGREE, 1))
+        self.assertIn(f"Vote number {FAR} is above {second.MOST}", row.summary)
+        self.assertNotIn("missing from the series", row.summary)
 
     def test_a_vote_stored_as_not_read_still_counts_its_markers(self):
         """The occurrences of a vote are compared whatever the reader then made of it."""

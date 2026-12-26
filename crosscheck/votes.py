@@ -13,7 +13,10 @@ label is known by its words and not by its spelling:
   earlier vote also holds, and the blocks of counts. A sign that no marker numbers is listed, never dropped;
 * a heading of the annex is two label words, "naamstemming" and "vote nominatif" or the two of an electronic count,
   joined by any dash in either order, then ":" and the number, then a status in brackets if one is printed
-  ("(geannuleerd/annulé)": annulled). Any line shaped like a heading (":" then digits) ends a list of names.
+  ("(geannuleerd/annulé)": annulled). Any line shaped like a heading (":" then digits) ends a list of names;
+* a vote is also printed when a bracketed sentence of the body states it annulled ("(Stemming nr. 43 is
+  geannuleerd.)", "(Le vote n° 43 est annulé.)"). The numbers marked, headed or stated annulled must run from 1 to the
+  highest without a gap, up to MOST; a number above MOST is named on its own and no gap is listed up to it.
 
 The two ways share the stored file and the Chamber's words, and nothing else: no parser, no paragraph, no pattern, no
 list of labels. The label words here are written in this module's normal form; a test fails if a pattern of the vote
@@ -46,6 +49,12 @@ _ANSWERS = (_YES, _NO, _ABSTAIN)
 _EVERY_LABEL = _YES | _NO | _ABSTAIN | _TOTAL
 _GROUPS = ["n", "tot.", "f"]  # the counts per language group: the middle column is everyone
 _NEAR = 3  # a sign of a vote stands within this many lines of its marker
+# The sentence of the body that states a vote annulled, "(Stemming nr. 43 is geannuleerd.)" or "(Le vote n° 43 est
+# annulé.)": the words before and after the number, in normal form without "." or "°", in one language.
+_ANNULLED_SAID = {("stemmingnr", "isgeannuleerd"), ("levoten", "estannule")}
+# No sitting numbers this many votes (the most of one sitting of legislature 56 is 161). The series 1..n is checked up
+# to here; a higher number is a misprint or a number joined to a marker, and is named on its own, never filled with gaps.
+MOST = 1000
 
 
 class SecondReadError(ValueError):
@@ -126,6 +135,27 @@ def annex_heading(line: str) -> tuple[int, str, str] | None:
     return int(number), form, status
 
 
+def annulled(line: str) -> int | None:
+    """The number of a vote that a bracketed sentence of the body states annulled; None for any other line. `line` is
+    in normal form."""
+    if len(line) < 4 or line[0] != "(" or line[-1] != ")":
+        return None
+    inner = line[1:-1].rstrip(".")
+    start = next((k for k, ch in enumerate(inner) if ch.isascii() and ch.isdigit()), None)
+    if start is None:
+        return None
+    number = _digits_at_start(inner[start:])
+    before, after = (part.replace(".", "").replace("°", "") for part in (inner[:start], inner[start + len(number):]))
+    return int(number) if (before, after) in _ANNULLED_SAID else None
+
+
+def series(numbers) -> tuple[list[int], list[int]]:
+    """(numbers missing from 1 to the highest of `numbers` not above MOST, the numbers above MOST in order)."""
+    held = set(numbers)
+    top = max((n for n in held if n <= MOST), default=0)
+    return [n for n in range(1, top + 1) if n not in held], sorted(n for n in held if n > MOST)
+
+
 def _heading_like(line: str) -> bool:
     """A line shaped like any heading of a list: ":" and then digits. No printed name has that shape."""
     return ":" in line and _digits_at_start(line.rsplit(":", 1)[1]) != ""
@@ -185,7 +215,9 @@ def count(raw: bytes, encoding: str) -> dict:
             marker, the sentence of an electronic count after it, or the words of the marker),
         "lists": vote numbers headed in the annex, in printed order, "annex_forms": {number: form of its heading},
         "status": {number: status printed in brackets after its heading},
-        "gaps": numbers missing from 1 to the highest number marked or headed,
+        "annulled_in_body": vote numbers that a sentence of the body states annulled, in order,
+        "gaps": numbers missing from 1 to the highest number marked, headed or stated annulled (up to MOST),
+        "beyond": numbers marked, headed or stated annulled that are above MOST,
         "unnumbered": [{"line", "sign", "text"}] signs of a vote held that no marker numbers,
         "at_vote": {number: [yes, no, abstain]} printed after a marker (an electronic count gives [yes, None, None]),
         "in_annex": {number: [yes, no, abstain]} printed with the lists (an electronic count gives [yes, None, None]),
@@ -194,12 +226,15 @@ def count(raw: bytes, encoding: str) -> dict:
     norm = [normal(row) for row in rows]
     body_end = next((i for i, line in enumerate(norm) if annex_heading(line)), len(norm))
     out = {"markers": [], "occurrences": Counter(), "carried": Counter(), "body_forms": {}, "lists": [], "annex_forms": {}, "status": {},
-           "gaps": [], "unnumbered": [], "at_vote": {}, "in_annex": {}, "names": {}}
+           "annulled_in_body": [], "gaps": [], "beyond": [], "unnumbered": [], "at_vote": {}, "in_annex": {}, "names": {}}
     forms: dict = {}
     marked, blocks = set(), set()
     for i in range(body_end):
         found = marker(norm[i])
         if found is None:
+            void = annulled(norm[i])
+            if void is not None and void not in out["annulled_in_body"]:
+                out["annulled_in_body"].append(void)
             continue
         number, form = found
         marked.add(i)
@@ -259,7 +294,6 @@ def count(raw: bytes, encoding: str) -> dict:
         if len(printed) == 3:
             out["in_annex"].setdefault(number, printed)
             out["names"].setdefault(number, counted)
-    seen = set(out["markers"]) | set(out["lists"])
-    out["gaps"] = [n for n in range(1, max(seen, default=0) + 1) if n not in seen]
+    out["gaps"], out["beyond"] = series(set(out["markers"]) | set(out["lists"]) | set(out["annulled_in_body"]))
     out["occurrences"], out["carried"] = dict(out["occurrences"]), dict(out["carried"])
     return out

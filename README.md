@@ -1822,8 +1822,8 @@ disagree, 66 not comparable. After the change the same command computed all 158 
 for both) and printed: vote-numbers 145 agree, 12 disagree, 1 not comparable (`reader-refused` 1); vote-totals 92, 0,
 66 (`reader-refused` 1, `no-vote-read` 2, `no-numbered-vote` 63), unchanged. The 12 sittings that disagree: 12 and 22
 (an electronic count headed French first, for which the reader read no line in the annex), 48, 49 and 50 (a numbered
-quorum count that the reader does not store), 60 (vote 43, annulled, headed in the annex only; vote 138, whose marker
-"(Stemming/vote 138 )" the reader did not meet), 96 (vote 1 marked in the quorum form), 117 (vote 61: 1 stored
+quorum count that the reader does not store), 60 (vote 43, annulled: no marker, stated annulled in the body and
+headed in the annex; vote 138, whose marker "(Stemming/vote 138 )" the reader did not meet), 96 (vote 1 marked in the quorum form), 117 (vote 61: 1 stored
 question, 15 markers, 14 of them "(Vote/stemming 61)"), 127 (vote 1: 93 stored, 94 printed), 81 (no annex, as
 before), 92 (votes 1 and 2: headed as electronic counts and stored as votes by name, and stored as carried over
 though no question carries a result over) and 110 (votes 1 and 2, quorum not reached: stored as carried over, though
@@ -1833,4 +1833,11 @@ Over the 158 reports the second reading counts 2,162 markers, 703 of them after 
 result over, 1 vote annulled, and no sign of a vote without a number; the reader stored 2,142 questions, 692 carried
 over. 1,177 tests run on SQLite in memory and pass (38 skipped); `makemigrations --check --dry-run` finds no change;
 `openspec validate fix-vote-counter-independent` passes. Not checked: PostgreSQL (no model or migration changed; CI runs
-the tests there), a browser.
+the tests there), a browser. After review on the same day: a vote stated annulled only by a sentence of the body
+("(Stemming nr. 43 is geannuleerd.)", "(Le vote n° 43 est annulé.)") is no gap either, and the series 1 to n is checked
+up to 1,000 votes, a higher number being named on its own instead of filling a list with gaps (no report of legislature
+56 prints one; the most votes of one sitting stored there is 161). The 316 rows of both checks on the same copy were
+marked stale and `cross_check 56 --check vote-numbers --check vote-totals` computed them again in 19 seconds with the
+same totals (vote-numbers 145, 12, 1; vote-totals 92, 0, 66); only the summary of sitting 60 changed, which now says
+that vote 43 is stated annulled in the body. Then 1,181 tests ran on SQLite in memory and passed (38 skipped),
+`makemigrations --check --dry-run` found no change and `openspec validate --all` passed 31 of 31.

@@ -631,7 +631,7 @@ prints two votes with counts and has no annex of names. One line per sitting goe
 The votes are then on the Votes page of each dossier whose number a vote prints, on a page per sitting
 (`/sittings/56/`), in the coverage figures of `/overview/56/` and `manage.py coverage 56`, in
 `/downloads/votes.csv`, the ballots file and the JSON interface. Nothing else has to be run for them. Optional
-afterwards, without a request (2 to 3 seconds for the 15 sittings of the trial; 20 seconds for the 158 sittings of
+afterwards, without a request (2 to 3 seconds for the 15 sittings of the trial; about 20 seconds for the 158 sittings of
 legislature 56 when every row is computed again, as after a new version of the second reading): `cross_check 56 --check
 vote-numbers --check vote-totals`, which counts the votes and the names of each sitting a second way and shows the
 result on the sitting pages and on `/checks/56/`. **The nightly refresh does not read votes**: a sitting held after the last run is stored when
