@@ -1041,8 +1041,8 @@ What changed. (1) The comparison is now `diff-0.3` and the counts `summary-0.3`.
 comparison with its printed lines. A line end is taken for a break inside a word only when the line ends in a
 letter and a hyphen (the plain one, or the soft or non-breaking hyphen some PDFs hold there) and the next line
 starts in lower case; such a word is compared as the other version prints it only when that makes the place
-equal: one word against the same word, or "netwerk-" / "en" against "netwerk- en". The same in both directions
-and in Dutch and French; "e-mail", "niet-discriminerende", "vice-eersteminister" and "c'est-à-dire" compare as
+equal: one word against the same word, or "netwerk-" / "en" against "netwerk- en". The same in Dutch and French,
+and whichever version is named first (see "After review" below); "e-mail", "niet-discriminerende", "vice-eersteminister" and "c'est-à-dire" compare as
 before (tests hold each). (2) A stored block is divided before a line that holds only an article number and
 before and after a line that holds only the number of a chapter, title, section, subsection or book, unless the
 line before ends in a comma or hyphen or the line after starts in lower case. (3) Neither changes a displayed
@@ -1129,7 +1129,8 @@ The reading by a person: the checklist of 30 comparisons for the owner's hand ch
 printed, under `diff-0.2`; a reading made with it is a reading of `diff-0.2`. The same draw
 (`sample_comparisons 56 --size 30 --seed 2026`) still gives the same 30 dossiers. Five of them have other counts
 under `diff-0.3`, all through blocks divided at a heading and none through a word at a line end: 56K1596,
-56K1719, 56K1754, 56K1903 and 56K672.
+56K1719, 56K1754, 56K1903 and 56K672. In a sixth, 56K481, the counts are the same, but 3 Dutch and 2 French
+words broken at a line end, which stand beside other differences, are no longer marked on its comparison page.
 Not checked: PostgreSQL and the containers; a browser or a screen reader; the refresh change on real data (a
 real run asks the site; five new tests with the existing fakes cover the new text, the limit, a failed request,
 an answer that is not a PDF and a main document that already holds a text); German; the digests "before" were
@@ -1138,7 +1139,60 @@ entries above keep their figures and their sentence that a word hyphenated at a 
 which was true when they were written.
 After the merge, on the main database, without a request: `migrate`, `build_change_summary 55`,
 `build_change_summary 56` (about a minute and a half); until then the pages say that the counts are being made
-again.
+again. Then `cross_check 56 --check change-counts` (about a minute), see below.
+
+After review (three reviews of this item by program, 2026-12-26; same copy of the database, no request to any
+site). 791 tests run on SQLite in memory and pass (29 skipped), 9 of them new in this pass; `makemigrations
+--check --dry-run` finds no change and `openspec validate --all` passes (27).
+(1) The cross-check of work item 29, merged from `main` into this branch: its second count of changed paragraphs
+took the two versions without their stored lines, so it divided no block at a heading, while the stored counts are
+now made on divided blocks. Measured on the copy before the correction: for 184 of the 574 counted
+dossier-languages the stored counts would not have added up to the paragraphs of that second count, and each
+would have been listed as a disagreement that is none. The second count now takes the paragraphs as the first
+does (a test holds a block with a heading in it). A stored answer about counts of another comparison version is
+never kept as current: `cross_check` removes it while no count of the running code exists and computes it again
+once `build_change_summary` has written the counts (the versions and the time of the count are part of what the
+answer is made from; a test holds both). Run on the copy after `build_change_summary 55` (4 rows) and
+`build_change_summary 56` (700 rows written, none refused, 98 seconds): `cross_check 56 --check change-counts`
+computed 574 in 51 seconds. Before, as stored in the main database for the `diff-0.2` counts (read without
+writing): 371 agree, 166 within tolerance, 37 disagree. After, for the `diff-0.3` counts: 374 agree, 168 within
+tolerance, 32 disagree, none because counts do not add up. Pairing without order finds more unchanged paragraphs
+than the first way in 61 dossier-languages (169 paragraphs in 48 dossiers) where it was 63 (218 in 48). 56K1698 in
+Dutch, the example of the entry above (36 paragraphs that differed by a line-end hyphen only): the first way now
+counts 87 unchanged and the second 88, within tolerance; in French both give the same four counts. The other
+checks were not run on the copy.
+(2) Both directions. A reviewer's drawn sample found paragraphs for which the direction mattered: where a word
+with a hanging hyphen stands several times and the two printings end a line at another of them, the paragraph was
+unchanged with one version named first and reworded with the other, or another number of words was set aside
+(the reviewer's script, 30,000 drawn pairs: 13 with another number; none in the 704 stored comparisons). Cause:
+the alignment of two word sequences is not the same in both orders. The two paragraphs are now aligned in both
+orders when either holds a word broken at a line end, and the alignment that leaves fewer words apart is taken
+(when both leave as many, the one that starts from the paragraph that sorts first), read from the side it was
+asked from. After the change the same 30,000 pairs give none, a test draws 1,500 pairs and holds the row kind
+and the number set aside in both directions, and the two cases the reviewer gave and a third built like 56K1766
+are tests. `build_change_summary 55`
+and `56` were run again with this code: all 704 rows hold the same seven figures as before it, so every total
+above stands.
+(3) The refresh and a pending bill's main document. Such a document is owed by every later run until it is
+obtained, and texts owed are asked for first. Five that never answer (a file that is not online yet) would
+have reached the limit of five failed requests in a row at the start of every later run, before any new number
+or open dossier was looked at (shown by a reviewer with the test fakes). Now a text owed that failed goes behind
+those never asked for, the one that failed longest ago first, and that limit ends the step of the texts owed
+only: the run goes on with the new numbers, where a site that answers nothing ends it after five more. And a
+main document whose file is in the archive and could not be read (five main documents of legislature 56 have
+more than 600 pages) is not read again each time the dossier's page changes, which would have made each such
+night a night with a failed step; it keeps its review item, and `import_texts --scope main` reads it again after
+the reader has changed. An archived answer that was not the file is still asked for again. Five tests with the
+fakes; not exercised on real data.
+(4) Smaller: the requirement that both figures stand "wherever the counts of a dossier are shown" said more than
+the pages do; it now names the dossier's page, the comparison and the JSON, and the totals in the overview of a
+legislature (the table of all dossiers there gives the four counts only). The comparison page counts the places
+divided in the pass that divides them; the largest page (56K909, about 1,300 paragraphs) still takes about 2
+seconds through Django's test client (2.0 s in Dutch, 1.7 s in French, best of three), as before this pass.
+Not checked in this pass: PostgreSQL, the containers, a browser; the refresh on real data; the cross-checks
+other than the counts (not run on the copy); the main database (`var/dev.sqlite3`) was read, not written: after
+the merge it needs the commands above, and until `cross_check` has run again its `/checks/56/` shows the answers
+about the `diff-0.2` counts, each with that name, or none where the counts are gone.
 
 2026-12-26, a correction to the entries of work items 23 and 24 above, with the figures of the full runs of 25
 December 2026 on the local database (`var/dev.sqlite3`); the runs were not made again for this entry and nothing

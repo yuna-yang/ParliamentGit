@@ -539,6 +539,74 @@ class RefreshTests(RefreshBase):
         run = self.refresh(again)
         self.assertEqual((again.requested[0], run.error, ReviewItem.objects.get().status, self.kinds()), ("56K0002001", "", "gone", ["dossier-new", "text-stored"]))
 
+    def test_main_documents_that_fail_every_night_do_not_keep_the_rest_of_the_run_waiting(self):
+        """Five new bills whose main document never answers are owed by every later run, which asks for them first. A
+        row of failures among the texts owed ends that step, not the run: a new number and a changed page are still read."""
+        self.store({1: page(1)})
+        pages = {n: page(n) for n in range(1, 7)}
+        broken = {f"56K000{n}001" for n in range(2, 7)}
+        first = self.refresh(Site(pages, broken=broken))
+        self.assertEqual((first.counts["texts"], first.stopped), ({"failed": 5}, ""))
+        later = pages | {7: page(7), 1: page(1, status="AANGENOMEN KAMER")}
+        for night in (2, 3):
+            site, said = Site(later, broken=broken), []
+            run = self.refresh(site, log=said.append)
+            with self.subTest(night=night):
+                self.assertEqual(site.requested[:5], sorted(broken))  # owed, asked for first, once each
+                self.assertEqual([row["step"] for row in said if row["outcome"] == "left"], ["texts"])  # the log says the step was left
+                self.assertEqual(site.pdfs().count("56K0002001"), 1)
+                self.assertEqual((run.stopped, run.counts["texts"].get("failed")), ("", 5))
+                self.assertIn("5 step(s) failed", run.error)
+                self.assertEqual((Dossier.objects.filter(number="7").count(), Dossier.objects.get(number="1").status_labels), (1, ["AANGENOMEN KAMER"]))
+
+    def test_a_site_that_answers_nothing_still_stops_the_run_after_the_texts_owed(self):
+        self.store({1: page(1)})
+        pages = {n: page(n) for n in range(1, 4)}
+        broken = {"56K0002001", "56K0003001"}
+        self.refresh(Site(pages, broken=broken), stop_after_failures=2)
+        site = Site(pages, broken=broken | {"56K0004", "56K0005", "56K0001", "56K0002", "56K0003"})
+        run = self.refresh(site, stop_after_failures=2, stop_after_missing=5)
+        # two texts owed, then two numbers: four requests to a site in trouble, and the run ends and says so
+        self.assertEqual(site.requested, ["56K0002001", "56K0003001", "56K0004", "56K0005"])
+        self.assertIn("2 requests in a row failed", run.stopped)
+        self.assertIn("2 requests in a row failed", run.error)
+
+    def test_text_owed_that_failed_comes_after_one_that_was_never_asked_for(self):
+        self.store({1: page(1)})
+        pages = {n: page(n) for n in range(1, 5)}
+        broken = {"56K0002001", "56K0003001"}
+        first = Site(pages, broken=broken)
+        run = self.refresh(first, max_requests=5)  # pages 2, 3 and 4 and the two files that fail: none left for the file of 4
+        self.assertEqual((first.requested, run.counts["texts"]), (["56K0002", "56K0002001", "56K0003", "56K0003001", "56K0004"], {"failed": 2, "no-budget": 1}))
+        site = Site(pages, broken=broken)
+        run = self.refresh(site, stop_after_failures=2)
+        self.assertEqual(site.requested[:3], ["56K0004001", "56K0002001", "56K0003001"])  # behind the two bad ones it would never be read
+        self.assertEqual((DocumentText.objects.filter(document__code_raw="56K0004001").count(), run.stopped), (1, ""))
+        self.assertIn("56K0001", site.requested)  # the open dossiers were still compared
+        third = Site(pages, broken={"56K0003001"})
+        self.refresh(third, stop_after_failures=2)
+        self.assertEqual(third.requested[:2], ["56K0002001", "56K0003001"])  # the one that failed longest ago first
+
+    def test_main_document_whose_stored_file_cannot_be_read_is_not_read_again_when_the_page_changes(self):
+        """The file is in the archive and the reader refused it: reading it again gives the same. It is reported once, its
+        review item stays open, and a later change of the dossier page does not make every night a night with a failed step."""
+        self.store({1: page(1)})
+        bodies = {"56K0002001": b"%PDF-1.4 broken"}
+        run = self.refresh(Site({1: page(1), 2: page(2)}, bodies=bodies))
+        self.assertEqual(run.counts["texts"], {"unreadable": 1})
+        self.assertIn("1 step(s) failed", run.error)
+        site = Site({1: page(1), 2: page(2, status="VERWORPEN KAMER")}, bodies=bodies)
+        run = self.refresh(site)
+        self.assertEqual((site.pdfs(), run.counts["texts"], run.error), ([], {}, ""))
+        self.assertEqual((ReviewItem.objects.get().status, Dossier.objects.get(number="2").status_labels), ("open", ["VERWORPEN KAMER"]))
+
+    def test_main_document_answered_by_something_else_is_asked_for_again_when_the_page_changes(self):
+        self.store({1: page(1)})
+        self.refresh(Site({1: page(1), 2: page(2)}, bodies={"56K0002001": b"<html>Onderhoud</html>"}))
+        site = Site({1: page(1), 2: page(2, status="AANGENOMEN KAMER")})
+        run = self.refresh(site)
+        self.assertEqual((site.pdfs(), run.counts["texts"], ReviewItem.objects.get().status), (["56K0002001"], {"stored": 1}, "gone"))
+
     def test_main_document_that_is_not_a_pdf_is_reported_and_not_stored(self):
         self.store({1: page(1)})
         run = self.refresh(Site({1: page(1), 2: page(2)}, bodies={"56K0002001": b"<html>Onderhoud</html>"}))

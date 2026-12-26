@@ -163,7 +163,7 @@ For versions located by software, the comparison page SHALL show one line, besid
 - **THEN** the line says the version was not cross-checked since it was last stored
 
 ### Requirement: A word broken at a stored line end is not a difference
-Where the stored text of a paragraph keeps its printed line ends, the comparison SHALL take a line end for a break inside a word only when the line ends in a letter followed by a hyphen (the hyphen-minus, or the soft, non-breaking or plain hyphen character a PDF can hold there) and the next line starts with a lower-case letter. Such a word SHALL be compared as the other version prints it when, and only when, the other version prints it one of the two ways the line end can be read: as one word, or as a word with a hanging hyphen followed by the next word. The rule SHALL be the same in both directions and in Dutch and French. A hyphen that does not stand at a stored line end SHALL be compared as before: a compound printed with a hyphen inside a line is not merged with, or split into, other words by this rule. Without stored line ends the rule SHALL NOT apply.
+Where the stored text of a paragraph keeps its printed line ends, the comparison SHALL take a line end for a break inside a word only when the line ends in a letter followed by a hyphen (the hyphen-minus, or the soft, non-breaking or plain hyphen character a PDF can hold there) and the next line starts with a lower-case letter. Such a word SHALL be compared as the other version prints it when, and only when, the other version prints it one of the two ways the line end can be read: as one word, or as a word with a hanging hyphen followed by the next word. The rule SHALL be the same in Dutch and French, and its outcome SHALL NOT depend on which of the two versions is named first: the two paragraphs SHALL be aligned in both orders, and the alignment that leaves fewer words apart SHALL be taken (when both leave as many, the one that starts from the paragraph that sorts first), so that a paragraph is unchanged in both directions or in neither and the same number of words is set aside. A hyphen that does not stand at a stored line end SHALL be compared as before: a compound printed with a hyphen inside a line is not merged with, or split into, other words by this rule. Without stored line ends the rule SHALL NOT apply.
 
 #### Scenario: Soft hyphen at the line end
 - **WHEN** one version stores "discrimi" and a soft hyphen at the end of a line and "nerende" on the next, and the other version prints "discriminerende"
@@ -184,6 +184,10 @@ Where the stored text of a paragraph keeps its printed line ends, the comparison
 #### Scenario: The words at the line end come back later in the paragraph
 - **WHEN** one version stores a line that ends in "inlichtingen-" followed by a line that starts with "en veiligheidsdiensten", the other version prints "inlichtingen- en veiligheidsdiensten" in one line, and the same words stand again further on in the paragraph
 - **THEN** no difference is marked at the line end, whichever of the two versions is named first
+
+#### Scenario: The same hanging word several times, broken at another of them in each printing
+- **WHEN** a paragraph holds "netwerk- en" three times, one printing ends a line after the first and the third "netwerk-" and the other after the second, and nothing else differs
+- **THEN** the paragraph is unchanged and three words are counted as set aside, whichever of the two versions is named first
 
 #### Scenario: The joined word stands elsewhere in the other version
 - **WHEN** the other version holds the word that the other reading gives, but only at another place of the paragraph

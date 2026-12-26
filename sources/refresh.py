@@ -2,8 +2,10 @@
 
 A run goes through three fetching steps, in this order, with one budget of requests for all of them:
 
-1. texts owed: documents that print a version of the text of a dossier an earlier refresh wrote, whose file was never
-   obtained (the budget ran out, or the request failed);
+1. texts owed: documents that print a version of the text of a dossier an earlier refresh wrote, and the main
+   document of a dossier without an adopted text, whose file was never obtained (the budget ran out, or the request
+   failed). One that failed goes behind those never asked for, and a row of failed requests here ends this step
+   only, so files that keep failing cannot keep the numbers and the open dossiers waiting;
 2. numbers that are not stored: the ones just below the highest stored number, then upward until a row of numbers
    does not exist;
 3. stored dossiers that are not final (`is_final`), the one asked for longest ago first. A page that failed or could
@@ -31,7 +33,7 @@ from typing import Callable
 
 from django.db import Error as DatabaseError
 from django.db import IntegrityError, InterfaceError, OperationalError, transaction
-from django.db.models import Q
+from django.db.models import Max, Q
 from django.utils import timezone
 
 from .archive import ArchiveError
@@ -378,9 +380,25 @@ class _Refresh:
         obtained = SourceSnapshot.objects.filter(kind="pdf").values("url")
         owed = (Document.objects.filter(dossier__in=listed, body="K", text__isnull=True).exclude(pdf_url="").exclude(pdf_url__in=obtained)
                 .values_list("dossier", flat=True).distinct())
-        for dossier in self.stored().filter(pk__in=list(owed)).order_by("pk"):
-            if not curated_reason(dossier.code, dossier):
-                self.texts(dossier, page_written=False)
+        dossiers = list(self.stored().filter(pk__in=list(owed)))
+        # A dossier whose text failed goes behind those never asked for, the one that failed longest ago first, as pages
+        # do (see candidates): files that fail every night must not stand before a file that would answer.
+        failed = dict(ReviewItem.objects.filter(kind=TEXT_ITEM, dossier__in=dossiers).exclude(status="gone")
+                      .values("dossier").annotate(at=Max("last_seen")).values_list("dossier", "at"))
+        try:
+            for dossier in sorted(dossiers, key=lambda d: (d.pk in failed, failed[d.pk].timestamp() if d.pk in failed else 0.0, d.pk)):
+                if not curated_reason(dossier.code, dossier):
+                    self.texts(dossier, page_written=False)
+        except _Stop as stop:
+            if not stop.trouble:
+                raise  # the limit of requests: the run ends here
+            # A row of failed requests among the texts owed ends this step, not the run. Since a new bill's main
+            # document is owed too (work item 19b), a handful of files that never answer would otherwise end every
+            # later run before a new number or an open dossier is looked at. The row is counted from zero again: a site
+            # that answers nothing fails as often in the next step, and that ends the run.
+            row, self.failure_run = self.failure_run, 0
+            self.note("texts", "", "left", f"{row} requests for texts that earlier runs owe failed in a row: the other texts owed are left "
+                      "for the next run, and this run goes on with the numbers that are not stored")
 
     def new_numbers(self) -> None:
         have = {int(n) for n in self.stored().values_list("number", flat=True) if n.isdigit()}
@@ -558,7 +576,7 @@ class _Refresh:
         written: at once, also when the limit of requests ends the step halfway, so that a run that is interrupted
         later leaves the dossier counted."""
         from legislation.bulkamendments import sheet_documents
-        from legislation.bulktexts import main_documents, version_documents
+        from legislation.bulktexts import _archived_pdf, main_documents, version_documents
 
         wrote = page_written
         try:
@@ -567,7 +585,16 @@ class _Refresh:
             pending = [] if versions else [doc for doc in main_documents(listed) if not hasattr(doc, "text")]
             # The amendment sheets come after the versions of the text: when the limit ends the step, the versions are in.
             for doc in versions + pending + sheet_documents(listed):
-                if page_written or (doc.pdf_url and not hasattr(doc, "text") and not SourceSnapshot.objects.filter(kind="pdf", url=doc.pdf_url).exists()):
+                if page_written and doc in pending:
+                    # A main document whose file is in the archive and holds no text was refused by the reader: reading
+                    # it again gives the same and would report a failed step each time the page changes. It keeps its
+                    # review item; `import_texts` reads it again after the reader changed. An archived answer that is
+                    # not the file (a maintenance page) is asked for again.
+                    kept = SourceSnapshot.objects.filter(kind="pdf", url=doc.pdf_url).order_by("-retrieved_at", "-id").first() if doc.pdf_url else None
+                    due = kept is None or not _archived_pdf(kept.sha256)
+                else:
+                    due = page_written or (doc.pdf_url and not hasattr(doc, "text") and not SourceSnapshot.objects.filter(kind="pdf", url=doc.pdf_url).exists())
+                if due:
                     wrote = self.text(doc) or wrote
         except _Stop:
             if wrote:

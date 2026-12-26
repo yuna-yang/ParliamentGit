@@ -1,6 +1,6 @@
 from django.test import SimpleTestCase
 
-from legislation.diffing import compare, cut_headings, diff_words, normalise_paragraphs, tokens
+from legislation.diffing import _paired, compare, cut_headings, diff_words, key, normalise_paragraphs, tokens
 from legislation.models import TextBlock, TextStage
 from legislation.pdftext import flow, lines_of
 from sources.importer import ImportErrorReport, import_case
@@ -143,6 +143,66 @@ class LineEndTests(SimpleTestCase):
                 self.assertEqual((row.kind, row.line_ends), ("changed", 1))
                 self.assertEqual([(s.op, s.text) for s in row.segments if s.op != "equal"], [(op, gone)])
                 self.assertEqual((row.left_text, row.right_text), (flow(left), flow(right)))  # the page shows "inlichtingen-en" as stored
+
+    def test_same_result_whichever_version_is_named_first(self):
+        """Found in review: where a word with a hanging hyphen stands several times and the two printings break the
+        line at another of them, a break was read in one direction and not in the other (unchanged one way, reworded
+        the other). The two are now aligned in both orders and the alignment that leaves fewer words apart is taken."""
+        cases = (("netwerk- netwerk-\nnetwerk-", "netwerk-\nnetwerk- netwerk-"),
+                 ("uit niet-\nniet- niet- informatie en voer", "uit\u00ad\nniet- niet-\nniet- informatie\nen voer"),
+                 ("De netwerk-\nen informatiebeveiliging, de netwerk- en\ninformatiesystemen en de netwerk-\nen andere diensten.",
+                  "De netwerk- en informatiebeveiliging, de netwerk-\nen informatiesystemen en de\nnetwerk- en andere diensten."))
+        for left, right in cases:
+            with self.subTest(left=left):
+                there, back = one(left, right), one(right, left)
+                self.assertEqual((there.counts["equal"], there.counts["changed"], there.line_ends), (back.counts["equal"], back.counts["changed"], back.line_ends))
+        there = one(*cases[2])
+        self.assertEqual((there.identical, there.line_ends), (True, 3))  # two line ends in one printing, one in the other
+
+    def test_many_printings_of_the_same_words_compare_alike_in_both_directions(self):
+        """A drawn sample of paragraphs printed twice with other line ends, half of them with one word replaced: the
+        kind of the row and the number of words set aside never depend on the direction, each side is shown as it is
+        printed, and a replaced word is never set aside."""
+        import random
+
+        draw = random.Random(2026)
+        words = ["de", "wet", "netwerk-", "en", "informatie", "niet-", "roker", "e-mail", "uit", "voer", "discrimi", "nerende", "discriminerende",
+                 "rechten", "recht", "maatregel", "regel", "bis", "of", "transmissie-", "10-12", "Koning", "non-", "non", "netwerken"]
+
+        def lines(chosen: list[str]) -> str:
+            out, line = [], ""
+            for word in chosen:
+                turn = draw.random()
+                if turn < 0.25 and len(word) > 3 and word.isalpha():  # the word broken at a line end, three ways
+                    cut = draw.randint(1, len(word) - 2)
+                    out.append(f"{line} {word[:cut]}".strip() + draw.choice(["\u00ad", "\u2011", "-"]))
+                    line = word[cut:]
+                elif turn < 0.5 and line:
+                    out.append(line)
+                    line = word
+                else:
+                    line = f"{line} {word}".strip()
+            return "\n".join(out + [line])
+
+        squeezed = lambda text: "".join(text.split())  # noqa: E731
+        set_aside = 0
+        for n in range(1500):
+            base = [draw.choice(words) for _ in range(draw.randint(2, 12))]
+            other, replaced = list(base), False
+            if n % 2:
+                at, word = draw.randrange(len(other)), draw.choice(words)
+                replaced, other[at] = key(word) != key(other[at]), word
+            left, right = printed("a", lines(base)), printed("b", lines(other))
+            there, back = _paired(left, right), _paired(right, left)
+            with self.subTest(left=left[2], right=right[2]):
+                self.assertEqual((there.kind, there.line_ends), (back.kind, back.line_ends))
+                self.assertEqual((there.left_text, there.right_text), (left[1], right[1]))
+                if there.kind == "changed":  # what is marked is the later version's own words, and what is struck the earlier one's
+                    self.assertEqual(squeezed("".join(s.text for s in there.segments if s.op != "delete")), squeezed("".join(tokens(right[1]))))
+                    self.assertEqual([squeezed(s.text) for s in there.segments if s.op == "delete"], [squeezed(s.text) for s in back.segments if s.op == "insert"])
+                self.assertFalse(replaced and there.kind == "equal")
+            set_aside += there.line_ends
+        self.assertGreater(set_aside, 300)  # the sample does exercise the rule
 
     def test_reading_that_does_not_make_the_place_equal_is_given_up(self):
         """The other version holds the joined word, but elsewhere: the broken word stays a difference and nothing is counted."""

@@ -242,7 +242,7 @@ The overview of a legislature SHALL link, under its coverage figures, to the pag
 - **THEN** it links to `/checks/56/`
 
 ### Requirement: What the line ends set aside is stored and shown with the counts
-The stored counts of a dossier SHALL hold, per language, how many words broken at a stored line end the comparison did not take for a change and in how many places it divided a stored block at a heading printed inside it, in both versions together. A paragraph whose only difference from its counterpart is such a word SHALL be counted as unchanged, and a paragraph that differs only in the article number that opens it and in such a word SHALL be counted among the reworded as differing only in its article number. Wherever the counts of a dossier are shown, both figures SHALL be stated per language beside them. The figures SHALL be those of the comparison the counts link to.
+The stored counts of a dossier SHALL hold, per language, how many words broken at a stored line end the comparison did not take for a change and in how many places it divided a stored block at a heading printed inside it, in both versions together. A paragraph whose only difference from its counterpart is such a word SHALL be counted as unchanged, and a paragraph that differs only in the article number that opens it and in such a word SHALL be counted among the reworded as differing only in its article number. Both figures SHALL be stated per language beside the counts on the dossier's page, above its comparison and in the dossier's JSON; the table of all compared dossiers in the overview of a legislature gives the four counts per dossier without them, and the overview SHALL state both figures as totals for the legislature. The figures SHALL be those of the comparison the counts link to.
 
 #### Scenario: Word broken at a line end
 - **WHEN** the latest version breaks one word of an otherwise unchanged paragraph at a line end, and nothing else differs
@@ -255,3 +255,7 @@ The stored counts of a dossier SHALL hold, per language, how many words broken a
 #### Scenario: Nothing read from the line ends
 - **WHEN** neither applies to a dossier
 - **THEN** both figures are 0 and are stated as 0
+
+#### Scenario: Overview of a legislature
+- **WHEN** a reader opens the overview of a legislature
+- **THEN** the coverage list states how many words were set aside and in how many places a block was divided, for all its counted comparisons together

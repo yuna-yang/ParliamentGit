@@ -251,7 +251,10 @@ docker compose run --rm import build_change_summary 56
 Run it after every `migrate` of an upgrade, and after `import_texts`, `find_versions`, `reparse_pages` or the
 import of a case: these replace the versions of the dossiers they touch, and the counts of those dossiers are gone
 with them. It is also needed after an upgrade that changes the comparison or the finder, because a count made by
-other code is not shown. Until it has run, the dossier says that its paragraphs have not been counted yet. It
+other code is not shown. Until it has run, the dossier says that its paragraphs have not been counted yet. After
+it has written counts again, `cross_check 56 --check change-counts` (work item 29; no request, about a minute for
+legislature 56) answers them a second way again: until then `/checks/56/` shows the answers about the counts as
+they were, each with the name of the comparison that made them (`diff-0.2`), or none where the counts are gone. It
 writes only what is missing (about a minute and a half for the 350 comparisons of legislature 56 on a laptop, two
 seconds when nothing is missing), prints how many rows it wrote and each reason a count was not made, and
 writes one line per dossier to the `bulk` volume (`56K-changes-*.jsonl`). For a legislature of which no dossier
@@ -410,7 +413,10 @@ together; at one request per five seconds that is about an hour) and then stops 
 on where it stopped. In this order:
 
 1. Texts an earlier run still owes: a main document or adopted text that a refresh saw listed and whose PDF was
-   never obtained, because the limit was reached or the request failed.
+   never obtained, because the limit was reached or the request failed. One whose request failed before goes behind
+   those never asked for, the one that failed longest ago first. Five failed requests in a row here end this step
+   only (the log line says "left"): the run goes on with point 2, so files that never answer cannot keep the new
+   numbers and the open dossiers waiting; if the site answers nothing, the next five failures stop the run.
 2. Numbers that are not stored: those at most 200 below the highest stored number (`--gap-window`; a number can be
    given before its page is online), then upward until 20 numbers in a row do not exist (`--stop-after-missing`).
    On 25 December 2026 this cost 25 requests for legislature 56.
@@ -430,7 +436,9 @@ which the dossier's overview shows ("found unchanged on"). A page that changed i
 page import writes it; the main document and the adopted texts it lists are then read as `import_texts` reads them,
 and the versions found by software are rebuilt; a dossier that lists no adopted text (a bill still pending) has its
 main document read in the same way when that document holds no text yet, so a new bill is searchable after the run
-that found it (work item 19b; same limit of requests, a document the limit did not reach is owed under point 1);
+that found it (work item 19b; same limit of requests, a document the limit did not reach is owed under point 1;
+a main document whose file is in the archive and could not be read is not read again when the page changes: it
+keeps its review item, and `import_texts 56 --scope main` reads it again after the reader has changed);
 after those, the amendment sheets it lists are read as
 `import_amendments` reads them (a sheet the night's requests did not reach is read on a later night). Every difference between the dossier's stored records before and
 after is recorded as a change with both values, and is shown on `/changes/`, `/changes/latest/` and the dossier's

@@ -20,7 +20,7 @@ those lines two things are read, for the comparison alone and never for what is 
   lines before it, as the printings that give it a block of its own do.
 
 Both are counted (Row.line_ends, headings_cut). Without stored lines (a release, which holds each paragraph on one
-line) neither applies.
+line) neither applies. What is read from a line end does not depend on which version is named first (see _align).
 """
 from __future__ import annotations
 
@@ -187,14 +187,16 @@ def cut_headings(paragraphs: list[tuple]) -> list[tuple]:
     return out
 
 
-def headings_cut(paragraphs: list[tuple]) -> int:
-    """How many pieces cut_headings sets apart from the blocks they were stored in."""
-    return len(cut_headings(paragraphs)) - len(paragraphs)
+def normalise_counted(paragraphs: list[tuple]) -> tuple[list[tuple], int]:
+    """Paragraphs as the comparison aligns them: (anchor, text), or (anchor, text, lines) when they came with lines;
+    and how many pieces were set apart at a heading on the way (headings_cut, from the one pass)."""
+    cut = cut_headings(paragraphs)
+    return join_article_headings(join_continuations(cut)), len(cut) - len(paragraphs)
 
 
 def normalise_paragraphs(paragraphs: list[tuple]) -> list[tuple]:
-    """Paragraphs as the comparison aligns them: (anchor, text), or (anchor, text, lines) when they came with lines."""
-    return join_article_headings(join_continuations(cut_headings(paragraphs)))
+    """Paragraphs as the comparison aligns them (see normalise_counted)."""
+    return normalise_counted(paragraphs)[0]
 
 
 @dataclass
@@ -318,14 +320,11 @@ def _candidates(toks: list[str], breaks: list, changed: set[int], other_toks: li
     return frozenset(chosen)
 
 
-def _align(a: str, b: str, a_lines: str = "", b_lines: str = "") -> tuple[list[str], list[str], list[str], list[str], list, int]:
-    """Both paragraphs as words and keys, the opcodes that align them, and how many broken words were read the other
-    way. A break is read the other way only where that makes the place equal: one word against the word the other
-    version prints, or a hanging hyphen against a word of the other version that ends in a hyphen too. So without
-    stored lines, and wherever no such place exists, the result is the plain comparison."""
-    ta, tb = tokens(a), tokens(b)
-    breaks_a = _breaks(a, a_lines) if "\n" in a_lines else []
-    breaks_b = _breaks(b, b_lines) if "\n" in b_lines else []
+def _settle(ta: list[str], tb: list[str], breaks_a: list, breaks_b: list) -> tuple[list[str], list[str], list[str], list[str], list, int]:
+    """Both paragraphs as words and keys, the opcodes that align a with b, and how many broken words were read the
+    other way. A break is read the other way only where that makes the place equal: one word against the word the
+    other version prints, or a hanging hyphen against a word of the other version that ends in a hyphen too. So
+    without breaks, and wherever no such place exists, the result is the plain comparison."""
     other_a = other_b = None
     while True:
         xa, ka, at_a = _read(ta, breaks_a, other_a or frozenset())
@@ -351,6 +350,35 @@ def _align(a: str, b: str, a_lines: str = "", b_lines: str = "") -> tuple[list[s
             break
         other_a, other_b = keep_a, keep_b
     return xa, ka, xb, kb, opcodes, len(other_a or ()) + len(other_b or ())
+
+
+_MIRROR = {"equal": "equal", "replace": "replace", "insert": "delete", "delete": "insert"}
+
+
+def _apart(ka: list[str], kb: list[str], opcodes: list) -> int:
+    """How many words of the two paragraphs an alignment leaves outside its equal stretches."""
+    return sum(sum(1 for k in ka[i1:i2] + kb[j1:j2] if k not in (" ", "")) for op, i1, i2, j1, j2 in opcodes if op != "equal")
+
+
+def _align(a: str, b: str, a_lines: str = "", b_lines: str = "") -> tuple[list[str], list[str], list[str], list[str], list, int]:
+    """Both paragraphs as words and keys, the opcodes that align them, and how many broken words were read the other
+    way (see _settle). Without stored lines, or without a broken word in them, this is the plain comparison of a with b.
+
+    With a broken word the result does not depend on which version is named first. The alignment of two word
+    sequences can differ with their order (where words stand several times, another of their places may be matched),
+    and with it the breaks that make a place equal: a paragraph was unchanged in one direction and reworded in the
+    other. So the two are aligned in both orders and the alignment that leaves fewer words apart is taken, read from
+    the side it was asked from; when both leave as many, the one that starts from the paragraph that sorts first."""
+    ta, tb = tokens(a), tokens(b)
+    breaks_a = _breaks(a, a_lines) if "\n" in a_lines else []
+    breaks_b = _breaks(b, b_lines) if "\n" in b_lines else []
+    there = _settle(ta, tb, breaks_a, breaks_b)
+    if not (breaks_a or breaks_b):
+        return there
+    xb, kb, xa, ka, opcodes, line_ends = _settle(tb, ta, breaks_b, breaks_a)
+    if (_apart(kb, ka, opcodes), (b, b_lines)) < (_apart(there[1], there[3], there[4]), (a, a_lines)):
+        return xa, ka, xb, kb, [(_MIRROR[op], j1, j2, i1, i2) for op, i1, i2, j1, j2 in opcodes], line_ends
+    return there
 
 
 def _body(texts: list[str], keys: list[str]) -> list[str]:

@@ -462,7 +462,7 @@ def compare_context(dossier, params: dict, *, stages=None, urls: dict | None = N
     for the counts of reader.changes, which do not use it)."""
     from django.urls import reverse
 
-    from legislation.diffing import ENGINE_VERSION, compare as run_compare, headings_cut, normalise_paragraphs
+    from legislation.diffing import ENGINE_VERSION, compare as run_compare, normalise_counted
 
     frozen = stages is not None
     if not frozen:
@@ -499,8 +499,9 @@ def compare_context(dossier, params: dict, *, stages=None, urls: dict | None = N
     # With their stored line ends where the versions have them (a release holds each paragraph on one line): from the
     # lines the comparison reads a word broken at a line end and a heading that stands inside a block.
     left_printed, right_printed = left.printed(lang), right.printed(lang)
-    result = run_compare(normalise_paragraphs(left_printed), normalise_paragraphs(right_printed))
-    ctx["headings_cut"] = headings_cut(left_printed) + headings_cut(right_printed)
+    (left_aligned, left_cut), (right_aligned, right_cut) = normalise_counted(left_printed), normalise_counted(right_printed)
+    result = run_compare(left_aligned, right_aligned)
+    ctx["headings_cut"] = left_cut + right_cut  # counted in the pass that divides the blocks, not in a second one
     # Same text by statement: every pointer on either side is one document's own sentence, and each is cited.
     pointers = [s for s in (left, right) if s.same_as_id] if left.pk != right.pk and left.source().pk == right.source().pk else []
     ctx.update(result=result, pointers=pointers, lang_name=LANGUAGE_NAMES[lang], q=f"from={left.key}&to={right.key}&lang={lang}",
