@@ -42,7 +42,8 @@ Version 0.4 (fix item VOT-4, same reports): a problem marks the smallest unit it
 vote taken for a question carried over. "De vorige stemming" is the vote taken just before the marker; "een vorige
 stemming" the vote the marker names, taken earlier in the sitting. The green-lights sentence gives the figure of a
 count, and a count whose body prints no figure is read from the annex. A vote after which the report states that the
-quorum was not reached has the status "no-quorum", the members who took part as its total, and its names as printed.
+quorum was not reached has the status "no-quorum", the members who took part as its total when the report prints that
+number, and its names as printed; so has an electronic count after which the report states it (s49).
 An explanation of vote (a numbered speech or a member asking the floor, closed by the start of the vote) keeps the
 question. What the report prints twice differently (counts at the vote and with the names, a total that is not the
 sum, the members who took part and a total, the references of the Dutch and the French question) is kept with both
@@ -109,6 +110,9 @@ _GREEN = re.compile(r"^Er branden (\d+) groene lichtjes; de andere lichtjes spel
 # A vote whose quorum was not reached (s110, s155): the members who took part, in one paragraph per language.
 _TOOK_PART = (re.compile(r"^(\d+) leden hebben deelgenomen aan de stemming\.\s*Het quorum is niet bereikt\.?$", re.I),
               re.compile(r"^(\d+) membres ont pris part au vote\.\s*Le quorum n['’]est (?:donc )?pas atteint\.?$", re.I))
+# The same statement without the number who took part, right after the marker (s49, an electronic count: census of the
+# 158 reports, the only one under a marker; s48 and s50 print "Het quorum is bereikt.", which is an ordinary result).
+_NO_QUORUM = (re.compile(r"^Het quorum is niet bereikt\.?$", re.I), re.compile(r"^Le quorum n['’]est (?:donc )?pas atteint\.?$", re.I))
 # Under the heading of a vote in the annex, instead of its names (s140).
 _TECHNICAL = (re.compile(r"^Wegens technische redenen is het detail van de stemming niet beschikbaar\.?$", re.I),
               re.compile(r"^Pour des raisons techniques, le d[ée]tail du vote n['’]est pas disponible\.?$", re.I))
@@ -573,7 +577,12 @@ def read_votes(raw: bytes, *, encoding: str = DEFAULT_ENCODING) -> SittingVotes:
             if hit is None:
                 break
             took.append((int(hit.group(1)), x))  # also the printed result of the vote: read below as its result
-        twice = vote.body_index is not None and (counts is not None or told or took or said == "count")
+        lacking = []  # "Het quorum is niet bereikt." without the number who took part (s49): also read below as the result
+        for x in paras[after : after + 2] if not took else []:
+            if not any(pattern.match(x.text) for pattern in _NO_QUORUM):
+                break
+            lacking.append(x)
+        twice = vote.body_index is not None and (counts is not None or told or took or lacking or said == "count")
         if said == "count":
             vote.form = vote.body_form = "count"  # the words of the marker name an electronic count
         if twice:
@@ -603,9 +612,9 @@ def read_votes(raw: bytes, *, encoding: str = DEFAULT_ENCODING) -> SittingVotes:
             if green is not None:  # "Er branden 53 groene lichtjes; ... Dat betekent dat 53 leden de urgentie steunen.": its own result
                 q.outcome_nl, q.outcome_index = green.string, paras[i + 1 + told.index(green)].index
             taken = vote
-        elif said == "count" or took:
-            # A count whose body prints no figure ("Het quorum is niet bereikt.", s49): its figure is the annex's. A
-            # vote by name whose body prints only who took part (s110): its counts are the annex's.
+        elif said == "count" or took or lacking:
+            # A count whose body prints no figure ("Het quorum is (niet) bereikt.", s49, s50): its figure is the annex's.
+            # A vote by name whose body prints only who took part (s110): its counts are the annex's.
             vote.body_index = p.index
             taken = vote
         else:
@@ -629,6 +638,9 @@ def read_votes(raw: bytes, *, encoding: str = DEFAULT_ENCODING) -> SittingVotes:
                     q.mark(f"the marker at paragraph {p.index} applies the result of the previous vote, but vote {number} is not the vote taken just before it")
             # Carried over only where the report asks whether an earlier result holds.
             q.carried_over = bool(asked_before)
+        if lacking and not vote.not_read:
+            # "Het quorum is niet bereikt." alone: no result, never a rejection; who took part is not stated.
+            vote.status = "no-quorum"
         if took and not vote.not_read:
             # "65 leden hebben deelgenomen aan de stemming. Het quorum is niet bereikt.": no result, never a rejection.
             vote.status, vote.took_part = "no-quorum", took[0][0]
@@ -760,7 +772,7 @@ def read_votes(raw: bytes, *, encoding: str = DEFAULT_ENCODING) -> SittingVotes:
             elif vote.body_yes is not None and body != annex:
                 vote.conflict("counts", f"the body prints {vote.body_yes}/{vote.body_no}/{vote.body_abstain}, the annex {vote.yes}/{vote.no}/{vote.abstain}",
                               _printed(BODY, vote.body_index, "counts printed at the vote", body), _printed(ANNEX, vote.annex_index, "counts printed with the list of names", annex))
-            elif vote.body_yes is None and None not in annex.values() and vote.took_part != sum(annex.values()):
+            elif vote.body_yes is None and vote.took_part is not None and None not in annex.values() and vote.took_part != sum(annex.values()):
                 vote.conflict("took-part", f"the body says {vote.took_part} members took part; the annex counts add up to {sum(annex.values())}",
                               _printed(BODY, vote.body_index, "members who took part", {"took_part": vote.took_part}),
                               _printed(ANNEX, vote.annex_index, "yes, no and abstentions printed with the list of names", {"total": sum(annex.values())}))

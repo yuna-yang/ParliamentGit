@@ -432,7 +432,7 @@ TABLES = (
                    "printed with them (see names_not_printed and conflicts). “false”: see not_read and status.", lambda r: not r[0].not_read and r[0].status != "annulled"),
             Column("not_read", "Why the software did not read the vote; empty when it did. A vote that was not read has no row in the ballots file.", lambda r: r[0].not_read),
             Column("status", "“annulled” when the report states the vote annulled: it has no result and no row in the ballots file. “no-quorum” when the report "
-                   "states that the quorum was not reached: the vote settled nothing (it is no rejection), total_at_vote is the members who took part, and its "
+                   "states that the quorum was not reached: the vote settled nothing (it is no rejection), total_at_vote is the members who took part when the report prints that number, and its "
                    "names are in the ballots file as printed. Empty for a vote taken.", lambda r: r[0].status),
             Column("names_not_printed", "Why the report prints no names for this vote, whose counts are read (no annex, technical reasons, the file ends); "
                    "such a vote has no row in the ballots file. Empty when the names are printed.", lambda r: r[0].names_not_printed),

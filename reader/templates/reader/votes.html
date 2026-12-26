@@ -65,7 +65,7 @@
       <span class="small">· <time datetime="{{ c.sitting.held_on|date:'Y-m-d' }}">{{ c.sitting.held_on|date:"j F Y" }}</time>, <a href="{% url 'sitting' c.sitting.legislature c.sitting.number %}#v{{ c.roll.number }}">plenary sitting {{ c.sitting.number }}</a></span> <span class="tag">read by software, not checked by an editor</span></h3>
     {% include "reader/_vote_question.html" %}
     {% include "reader/_vote_counts.html" with roll=c.roll %}
-    {% if c.groups %}{% include "reader/_vote_names.html" with roll=c.roll groups=c.groups %}{% elif c.roll.form == "named" %}<p class="small">The names of vote {{ c.roll.number }} are listed <a href="#b{{ c.names_at }}">with the first question of that vote above</a>.</p>{% endif %}
+    {% if c.groups %}{% include "reader/_vote_names.html" with roll=c.roll groups=c.groups %}{% elif c.roll.form == "named" and not c.roll.names_not_printed %}<p class="small">The names of vote {{ c.roll.number }} are listed <a href="#b{{ c.names_at }}">with the first question of that vote above</a>.</p>{% endif %}
   </article>
   {% endfor %}
   {% if bulk.not_read %}<h3 id="votes-not-read">Not read</h3>

@@ -342,7 +342,10 @@ def store_sitting(listing: ListedSitting, snapshot: SourceSnapshot, found: Sitti
         roll = RollCall.objects.create(
             sitting=sitting, number=vote.number, yes=vote.yes, no=vote.no, abstain=vote.abstain, body_yes=vote.body_yes, body_no=vote.body_no,
             body_abstain=vote.body_abstain, body_total=vote.body_total,
-            totals_agree=not (vote.not_read or vote.status or vote.conflicts or vote.names_not_printed), body_index=vote.body_index,
+            # Agree: the figures were printed twice, at the vote and in the annex, and compared; a figure printed once
+            # (a count of a report without annex, a count whose body prints no figure) has nothing to agree with.
+            totals_agree=not (vote.not_read or vote.status or vote.conflicts or vote.names_not_printed) and None not in (vote.body_yes, vote.yes),
+            body_index=vote.body_index,
             annex_index=vote.annex_index, origin="software", reader_version=READER_VERSION, form=vote.form, not_read=vote.not_read,
             status=vote.status, remarks=vote.remarks, group_totals=vote.group_totals, names_not_printed=vote.names_not_printed,
             conflicts=vote.conflicts)

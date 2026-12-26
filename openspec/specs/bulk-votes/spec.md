@@ -79,8 +79,12 @@ The reader SHALL find the votes of a report from the markers the report prints: 
 - **THEN** vote 1 is stored as a count of 76, read, with 76 as its figure at the vote, and not carried over
 
 #### Scenario: A quorum count whose body prints no figure
-- **WHEN** the body marks a count and prints only "Het quorum is niet bereikt." after it, and the annex prints "Ja 75 Oui"
-- **THEN** the count is read with 75 from the annex and no figure at the vote, and the sentence is its result
+- **WHEN** the body marks a count and prints only "Het quorum is bereikt." after it, and the annex prints "Ja 76 Oui"
+- **THEN** the count is read with 76 from the annex and no figure at the vote, the sentence is its result, and it is not stored as agreeing, since its figure is printed once
+
+#### Scenario: A quorum count after which the quorum is not reached
+- **WHEN** the body marks a count and prints only "Het quorum is niet bereikt." and "Le quorum n'est pas atteint." after it, and the annex prints "Ja 75 Oui" (sitting 49)
+- **THEN** the count is read with 75 from the annex and the status "no-quorum", without a number who took part, since the report prints none, and the page says "quorum not reached" without such a number
 
 #### Scenario: Quorum not reached
 - **WHEN** the marker of vote 1 is followed by "65 leden hebben deelgenomen aan de stemming. Het quorum is niet bereikt." and the annex lists 0, 65 and 0 names
@@ -111,7 +115,11 @@ A problem SHALL mark the smallest unit it touches: a question, the names of a vo
 
 #### Scenario: Report without an annex
 - **WHEN** a report prints a vote with its counts and has no annex of names
-- **THEN** the vote is read with the counts printed at the vote, no ballot, and the reason that the report prints no names
+- **THEN** the vote is read with the counts printed at the vote, no ballot, and the reason that the report prints no names, and the dossier's Votes page says the names are not printed and points to no list of them
+
+#### Scenario: A count printed once
+- **WHEN** a report without annex prints "Uitslag van de telling: 80 leden hebben JA geantwoord." under a marker
+- **THEN** the count is read with 80 as its figure at the vote, and it is not stored as agreeing: the counts agree only where the report prints them twice, at the vote and in the annex, and they are equal
 
 #### Scenario: Names not available for technical reasons
 - **WHEN** the annex heads vote 4, prints "Wegens technische redenen is het detail van de stemming niet beschikbaar." and its counts without names

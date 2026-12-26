@@ -28,6 +28,6 @@ class Migration(migrations.Migration):
         migrations.AlterField(
             model_name='rollcall',
             name='status',
-            field=models.CharField(blank=True, choices=[('', 'taken'), ('annulled', 'annulled, as the report states'), ('no-quorum', 'quorum not reached, as the report states')], default='', help_text='“annulled” when the report states the vote annulled; body_index is then the sentence of the body that says so, if any. “no-quorum” when it states that the quorum was not reached; body_total is then the members who took part', max_length=12),
+            field=models.CharField(blank=True, choices=[('', 'taken'), ('annulled', 'annulled, as the report states'), ('no-quorum', 'quorum not reached, as the report states')], default='', help_text='“annulled” when the report states the vote annulled; body_index is then the sentence of the body that says so, if any. “no-quorum” when it states that the quorum was not reached; body_total is then the members who took part, when the report prints that number', max_length=12),
         ),
     ]

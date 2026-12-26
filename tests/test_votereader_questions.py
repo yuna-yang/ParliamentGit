@@ -107,11 +107,21 @@ class CountsInWordsTests(SimpleTestCase):
         self.assertTrue(votes[1].questions[0].outcome_nl.endswith("Dat betekent dat 53 leden de urgentie steunen."), "the sentence goes on with its own result")
 
     def test_a_count_whose_body_prints_no_figure_is_read_from_the_annex(self):
-        """s49 and s50: after the marker of the count only "Het quorum is (niet) bereikt."."""
+        """s50: after the marker of the count only "Het quorum is bereikt."."""
+        body = item(p("(Elektronische telling/comptage électronique 1)") + nl("Het quorum is bereikt.") + fr("Le quorum est atteint."))
+        vote = votes_of(report56(body, count_heading("Elektronische telling – Comptage électronique: 1", 76)))[1]
+        self.assertEqual((vote.form, vote.body_yes, vote.yes, vote.not_read, vote.status), ("count", None, 76, "", ""))
+        self.assertEqual(vote.questions[0].outcome_nl, "Het quorum is bereikt.")
+
+    def test_a_count_after_which_the_report_states_the_quorum_not_reached(self):
+        """s49: "(Elektronische telling/comptage électronique 1)", then "Het quorum is niet bereikt." / "Le quorum n'est
+        pas atteint.": the status no-quorum, as for a vote (s110). The body prints no number who took part, so none is
+        stored; the figure of the count is the annex's."""
         body = item(p("(Elektronische telling/comptage électronique 1)") + nl("Het quorum is niet bereikt.") + fr("Le quorum n'est pas atteint."))
         vote = votes_of(report56(body, count_heading("Elektronische telling – Comptage électronique: 1", 75)))[1]
-        self.assertEqual((vote.form, vote.body_yes, vote.yes, vote.not_read, vote.status), ("count", None, 75, "", ""))
-        self.assertEqual(vote.questions[0].outcome_nl, "Het quorum is niet bereikt.", "the sentence is the result of the count, not a vote without quorum")
+        self.assertEqual((vote.form, vote.body_yes, vote.yes, vote.not_read, vote.status, vote.took_part, vote.body_total, vote.conflicts),
+                         ("count", None, 75, "", "no-quorum", None, None, []))
+        self.assertEqual(vote.questions[0].outcome_nl, "Het quorum is niet bereikt.", "the sentence is kept as the result printed")
 
     def test_a_count_whose_body_and_annex_differ_keeps_both(self):
         vote = votes_of(report56(item(counted(1, 90)), count_line(1, 89)))[1]
@@ -146,6 +156,12 @@ class QuorumTests(SimpleTestCase):
         lacking = votes_of(report56(item(BEGIN + p("(Stemming/vote 1)") + took_part(3)), names(1, (), YES[:2], ())))[1]
         self.assertEqual([(c["unit"], [(v["source"], v["value"]) for v in c["values"]]) for c in lacking.conflicts],
                          [("took-part", [("body of the report", {"took_part": 3}), ("annex of the report", {"total": 2})])])
+
+    def test_a_vote_after_which_only_the_quorum_is_stated(self):
+        """The statement without the number who took part: no-quorum, nothing to compare with the annex, no conflict."""
+        vote = votes_of(report56(item(BEGIN + p("(Stemming/vote 1)") + nl("Het quorum is niet bereikt.") + fr("Le quorum n'est pas atteint.")),
+                                 names(1, (), YES[:2], ())))[1]
+        self.assertEqual((vote.status, vote.took_part, vote.body_total, vote.not_read, vote.names["no"], vote.conflicts), ("no-quorum", None, None, "", YES[:2], []))
 
 
 class ExplanationOfVoteTests(SimpleTestCase):
@@ -311,3 +327,41 @@ class StoredAndShownTests(BulkVoteBase):
         self.assertIn("3 yes, 0 no, 1 abstained", page)
         listed = json.loads(Client().get("/api/v1/legislatures/56/votes/").content)["results"][0]
         self.assertEqual((listed["read"], "no annex" in listed["names_not_printed"]), (True, True))
+
+    def test_a_figure_printed_once_is_not_stored_as_agreeing(self):
+        """totals_agree says two printings were compared and agree: a count printed only at the vote (no annex) or only
+        in the annex (s50) has nothing to compare with."""
+        once_in_body = report56(heading(3, "Agenda", "Ordre du jour") + counted(1, 80), criv=False, with_annex=False)
+        body = item(p("(Elektronische telling/comptage électronique 1)") + nl("Het quorum is bereikt.") + fr("Le quorum est atteint.")
+                    + counted(2, 90))
+        once_in_annex = report56(body, count_heading("Elektronische telling – Comptage électronique: 1", 76) + count_line(2, 90),
+                                 sitting=81, date_line="Donderdag 11 december 2025")
+        self.run_votes(VoteSite([(81, "donderdag PM", "11 december 2025", DEFINITIVE), (80, "donderdag PM", "4 december 2025", DEFINITIVE)],
+                                {80: once_in_body, 81: once_in_annex}))
+        rolls = {(r.sitting.number, r.number): r for r in RollCall.objects.select_related("sitting")}
+        self.assertEqual({key: (r.not_read, r.body_yes, r.yes, r.totals_agree) for key, r in rolls.items()},
+                         {(80, 1): ("", 80, None, False), (81, 1): ("", None, 76, False), (81, 2): ("", 90, 90, True)})
+
+    def test_a_count_without_quorum_is_shown_without_a_number_who_took_part(self):
+        body = item(p("(Elektronische telling/comptage électronique 1)") + nl("Het quorum is niet bereikt.") + fr("Le quorum n'est pas atteint."))
+        report = report56(body, count_heading("Elektronische telling – Comptage électronique: 1", 75))
+        run = self.run_votes(VoteSite([(80, "donderdag PM", "4 december 2025", DEFINITIVE)], {80: report}))
+        self.assertEqual((run.votes_read, run.votes_no_quorum), (1, 1))
+        page = Client().get("/sittings/56/80/").content.decode()
+        self.assertIn("quorum not reached", page)
+        self.assertIn("75 members answered yes", page)
+        self.assertNotIn("None", page.split('id="v1"')[1].split("</article>")[0])
+        self.assertNotIn("took part", page.split('id="v1"')[1].split("</article>")[0])
+
+
+class DossierVotesPageTests(BulkVoteBase):
+    def test_a_vote_whose_names_are_not_printed_points_to_no_list(self):
+        """s140 v4 and s145 v8 on /d/56K1593/ and /d/56K1601/: the card says the names are not printed, and no line
+        sends the reader to a list of them."""
+        from .test_vote_pages import Base
+        Base.dossiers(self, 1550)
+        report = report56(heading(3, "Agenda", "Ordre du jour") + question(*AMENDMENT_1) + taken(1, 3, 0, 1), criv=False, with_annex=False)
+        self.run_votes(VoteSite([(80, "donderdag PM", "4 december 2025", DEFINITIVE)], {80: report}))
+        page = Client().get("/d/56K1550/votes/").content.decode()
+        self.assertIn("Names:</strong> not printed", page)
+        self.assertNotIn("are listed <a", page)

@@ -794,6 +794,19 @@ class BallotTests(People):
         bea = self.client.get("/m/07108/").content.decode()
         self.assertIn("<td>Sample Bea</td>", bea)
 
+    def test_the_ballot_note_names_only_a_difference_in_the_figures(self):
+        """s146 v26: its only conflict is the document numbers of the two languages; its counts agree, so a ballot in it
+        gets no note about the figures. A conflict of counts does."""
+        call_command("match_names", "56", stdout=StringIO())
+        references = {"unit": "references", "words": "the Dutch question prints (1696/5), the French (1695/5)", "values": [], "questions": [4172]}
+        self.roll.conflicts = [references]
+        self.roll.save()
+        figures = "the report prints this vote's figures twice, differently"
+        self.assertNotIn(figures, self.client.get("/m/00972/").content.decode())
+        self.roll.conflicts = [references, {"unit": "counts", "words": "the body prints 2/1/0, the annex 2/0/1", "values": []}]
+        self.roll.save()
+        self.assertIn(figures, self.client.get("/m/00972/").content.decode())
+
     def test_sitting_page_links_a_matched_name_and_leaves_the_others_as_printed(self):
         before = self.client.get("/sittings/56/80/").content.decode()
         self.assertIn("No name is joined to a person's record", before)
