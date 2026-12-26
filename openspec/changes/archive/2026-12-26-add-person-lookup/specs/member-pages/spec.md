@@ -1,0 +1,35 @@
+## MODIFIED Requirements
+
+### Requirement: Parties are shown as printed without a claim of membership
+Each party text printed with the key SHALL be shown with the number of author lines it is printed on and with the dossier whose stored page last printed it and the day that page was read, and the page SHALL state that the site does not say which party the member belongs to or when that changed.
+
+#### Scenario: Two party texts
+- **WHEN** a member's lines print two different parties
+- **THEN** both are shown with their number of lines and where and when each was last printed, and no period of membership is stated
+
+## ADDED Requirements
+
+### Requirement: A member page lists what software joined to the person, and how complete that is
+When the person lookup holds the person, the member page SHALL list, besides the documents the dossier pages print the member key on, the amendments under which a signature line was joined to the person and the ballots whose printed name was joined to the person, each as printed with its sheet or sitting, newest first, fifty to a page. It SHALL say that the joins are made by software and not checked by an editor, that a name not joined to exactly one person is on no list, and, per legislature, how many signature lines and ballots are stored and how many of them were joined to one person. It SHALL show no score, rank, share of votes, figure per answer, attendance or comparison with other persons, and no aggregate per party.
+
+#### Scenario: Signed amendments
+- **WHEN** two signature lines under stored amendments were joined to a member
+- **THEN** the page lists both amendments with the line as printed and links to the amendments page
+
+#### Scenario: Ballots
+- **WHEN** a name under a stored vote was joined to the member
+- **THEN** the page lists the sitting, the vote, the answer as printed and the name as printed, and counts nothing per answer
+
+### Requirement: The register's lines are shown as what the service printed
+The member page SHALL list the lines of the member register about the person (seat in the plenary assembly, membership of a group) with the label, begin and end as printed, the day the answer was read, and the service's notice that its data are test data, not necessarily complete or up to date, and SHALL say that the site does not say which group the person belongs to today.
+
+#### Scenario: Change of group
+- **WHEN** the register lists a member in Groep A until 19 January 2026 and in Groep B from 20 January 2026
+- **THEN** both lines are shown with their dates, and no group is shown as the member's current group
+
+### Requirement: A person only the register lists has a page
+A person of a roster for whom no stored dossier page prints a member key SHALL have a page at `/m/actr_<number>/` that says the name comes from the member register and lists no document as theirs; it SHALL carry no link to a profile on the Chamber's site.
+
+#### Scenario: Former member
+- **WHEN** the register lists a person in the plenary assembly whom no dossier page links
+- **THEN** that person's page exists, names the register as its source, and lists the signatures joined to the person

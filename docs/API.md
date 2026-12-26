@@ -270,8 +270,28 @@ heading, target, instruction and proposed wording in Dutch are shown, and long t
 ```
 
 The names under `sponsors` are the family names read from the heading. `listed_author` is always `null` for an
-amendment read by software (`origin` `software`): no name on a sheet is joined to a person, to an author of the
-dossier page or to a political group when no editor follows the link up. For an amendment of a case file (`origin`
+amendment read by software (`origin` `software`): no name on a sheet is joined to an author of the dossier page or
+to a political group when no editor follows the link up.
+
+Since work item 26 (the person lookup) each entry of this list also has `signatories`: for each signature line, in
+the order of `signed_printed` (which is unchanged), what `manage.py match_names` stored for the printed text.
+`status` is `matched` (exactly one person of the legislature's roster has the name), `ambiguous` (several fit; none
+is chosen), `government` (printed with a title of the government: joined to no member, whoever bears the name),
+`not-a-name` (the reading of the sheet took other text for a name) or `none` (nobody of the roster has the name, for
+instance a spelling the roster does not print). `key` is the person's key, the address of the person's page
+`/m/<key>/`, and `null` unless matched; `origin` is always `software`: matched by software, not checked by an
+editor; `reason` says why in words. Every field is `null` when the names were not matched yet. The outcomes are not
+in the dossier's own answer or in a release, because they are made again at every run of `match_names`. Real entries
+for the amendment above, on the local database copy on 2026-12-26:
+
+```json
+ "signatories": [
+  {"text": "Stefaan Van Hecke (Ecolo-Groen)", "status": "matched", "key": "01227", "method": "namematch-0.1", "origin": "software",
+   "reason": "The printed name is the full name of exactly one person of legislature 56."},
+  {"text": "Claire Hugon Lecharlier (Ecolo-Groen)", "status": "matched", "key": "07108", "method": "namematch-0.1", "origin": "software",
+   "reason": "The printed name is the full name of exactly one person of legislature 56."}
+ ]
+``` For an amendment of a case file (`origin`
 `editor`) it is the author line the Chamber's dossier page prints for that sheet, with the group printed there,
 linked only when exactly one listed author has that family name, and followed up by an editor. A group appears in an
 entry read by software only where the sheet itself prints it, in `signed_printed`. In `signed_printed` a minister's
@@ -394,8 +414,11 @@ is stored.
 
 The names printed under one vote, each with the answer it is printed under. Order: the name as printed. The list is
 empty for an electronic count and for a vote that was not read; 404 when no such vote is stored. A name is the
-report's print (family name first): it is joined to no person's record and to no political group, and a ballot says
-how a member voted on that question, not why. Real entries of
+report's print (family name first): it is joined to no political group, and a ballot says how a member voted on that
+question, not why. Since work item 26 each entry also has `person`: what `match_names` stored for the printed name,
+with the fields of `signatories` above (`status` `matched`, `ambiguous` or `none`, `key`, `method`, `origin`
+`software`, `reason`), or `null` when the names of the legislature were not matched yet. Real entries (before the
+person lookup; they now end with `"person": …`) of
 `GET /api/v1/legislatures/56/votes/80/2/ballots/?page_size=3` (`count` 132):
 
 ```json
@@ -513,6 +536,8 @@ the columns.
 | `/downloads/roll_calls.csv` | a question of a dossier decided by a roll call, for the case files of editors |
 | `/downloads/votes.csv` | a question put to a vote that software read from a plenary report (work item 25), read or not |
 | `/downloads/ballots.csv` | a name printed under a roll call of a case file or under a vote read in bulk |
+| `/downloads/roster.csv` | a form of a person's name that a source prints in one legislature (work item 26) |
+| `/downloads/register_lines.csv` | a dated line of the Chamber's member register: a seat or a political group (work item 26) |
 | `/downloads/cross_checks.csv` | one comparison of program methods: one dossier or document under one check |
 | `/downloads/paragraphs.csv?dossier=<code>` | a block of stored text, for one dossier |
 
@@ -569,7 +594,35 @@ votes of the 15 trial sittings; 338 read, 2 not) and 0.4 MB, produced in 0.2 s; 
 of votes read in bulk, 374 of case files) and 9.3 MB, produced in 1.7 s. The ballots of a whole legislature will be
 about ten times that: the file is streamed, as all files are.
 
-Real first lines of `/downloads/ballots.csv`:
+Since work item 26 `amendments.csv` has four more columns after `signed_printed`: `signed_person_keys`,
+`signed_name_match` and `signed_name_match_reasons` give, for each signature line in the same order (separated by
+“; ”, the reasons by “ | ”), the key of the person the printed name was joined to, the outcome and the reason, as in
+`signatories` of the JSON above; `name_match_method` the version of the rules. A cell is empty for a line, or all
+are, when the names were not matched yet. `ballots.csv` has `person_key`, `name_match` and `name_match_reason` after
+`choice`. Every join is matched by software, not checked by an editor, and only when exactly one person of the
+legislature's roster has the name. Headers on 2026-12-26:
+
+```text
+dossier,document,number,sub_amendment_of,heading_nl,heading_fr,withdrawn_printed_nl,withdrawn_printed_fr,signed_printed,signed_person_keys,signed_name_match,signed_name_match_reasons,name_match_method,target_nl,target_fr,instruction_nl,instruction_fr,proposed_nl,proposed_fr,justification_nl,justification_fr,first_anchor,not_read,reader_version,origin,source_url,source_sha256,source_retrieved_at
+legislature,sitting,held_on,vote,name_printed,choice,person_key,name_match,name_match_reason,origin,source_url,source_sha256,source_retrieved_at
+```
+
+`roster.csv` gives one row per name form of a person in a legislature: from the Chamber's member register (its data
+service, data.dekamer.be) or from the author lines of dossier pages that carry the person's member key; the two keys
+are joined by the full name, never by the number. `register_lines.csv` gives the seats and the political groups the
+register prints, with the begin and end it prints. The service says of its own data that they are test data, not
+necessarily complete or up to date: a row of that file says what it printed when it was read, never which group a
+person belongs to. Neither file holds anything else about a person: no date of birth, address, e-mail or photograph
+is read or stored. Real lines on the local database copy, 2026-12-26 (327 and 367 rows):
+
+```text
+legislature,person_key,member_key,register_number,source,name_printed,family_name,given_name,lines,origin,source_url,source_sha256,source_retrieved_at
+56,07757,07757,7757,dossier-page,"Staf, Aerts",Aerts,Staf,127,software,https://www.dekamer.be/flwb/html/56/N/56K1970.html,b84561ce2a1aefafd324a727db6b5f066f1f7f16a0c9492d75ee0d0d136788a5,2026-12-24T16:47:25.549063+00:00
+legislature,person_key,register_number,line_number,kind,name_printed,label_nl,label_fr,body_path,function,begin,end,status_printed,origin,source_url,source_sha256,source_retrieved_at
+56,actr_207,207,70629,seat,"Vandenbroucke, Frank",PLENUMVERGADERING,SEANCE PLENIERE,/Wetgevende macht/Kvvcr/Leg 56/Plenum/PLENUMVERGADERING,Lid-Kamer/Plenum lid,2024-06-09,2025-02-03,passive,software,https://data.dekamer.be/opda/orgn/10516,39c8674ecf04ab654d88ba94ab421460b1de4068b82455d7eee573bfa780371a,2026-12-26T08:50:25.358584+00:00
+```
+
+Real first lines of `/downloads/ballots.csv` (before work item 26 added its three columns):
 
 ```text
 legislature,sitting,held_on,vote,name_printed,choice,origin,source_url,source_sha256,source_retrieved_at

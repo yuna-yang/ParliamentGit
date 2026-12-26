@@ -11,7 +11,8 @@ this file only says what it is applied to.
 What this project made out of the official sources, wherever it is offered (the CSV files and the data dictionary
 on `/downloads/`, the JSON interface under `/api/v1/`, the Atom feeds, the frozen releases):
 
-- the selection and structure of the records (dossiers, documents, calendar lines, text versions, roll calls, ballots, recorded changes);
+- the selection and structure of the records (dossiers, documents, calendar lines, text versions, roll calls, ballots, recorded changes, the roster of a legislature);
+- the joins of printed names to persons made by software, with their reasons;
 - the anchors given to paragraphs, and the versions of a text located by software or declared by an editor;
 - the links an editor made between records, with the passages quoted for them;
 - the comparisons and counts computed from the texts.
@@ -34,8 +35,16 @@ document for what it says. A single paragraph, change or vote has a "cite" contr
   file for the code yet; until its owner adds one, no permission to reuse the code is given by this file.
 - **Third-party files in the repository**, which keep their own licences (`reader/static/reader/vendor/README.md`,
   `reader/static/reader/island/README.md`).
-- **Names of persons.** Members of the Chamber appear only as official documents print them, on author lines and
-  under roll calls. Data protection law applies to their reuse whatever the copyright licence says.
+- **Names of persons.** Members of the Chamber appear only as official documents print them, on author lines,
+  under amendments and under roll calls. Data protection law applies to their reuse whatever the copyright licence says.
+  Since work item 26 (the person lookup) software joins a printed name to one person of the legislature when exactly
+  one person has that name, and stores the result as matched by software, not checked by an editor. For that it keeps,
+  per person, only the names as printed, the Chamber's own keys (the member key of its dossier pages and the number of
+  its data service, data.dekamer.be) and the seats and political groups that service prints, with their dates, as
+  printed. No date or place of birth, address, telephone, e-mail, photograph, form of address, sex, language group or
+  profession is read or stored, even where a source offers it. The data service says of its own data that they are
+  test data, not necessarily complete or up to date: what it prints is offered as what it printed on the day it was
+  read, not as a fact about a person.
 
 ## Another deployment
 

@@ -635,6 +635,28 @@ result on the sitting pages and on `/checks/56/`. **The nightly refresh does not
 `import_votes 56` is run again, which asks for the list and for the new reports only. `deploy_check` does not ask
 whether votes were read.
 
+### The person lookup
+
+```
+docker compose run --rm import read_register 56
+docker compose run --rm import match_names 56
+docker compose run --rm import cross_check 56 --check sheet-signatories
+```
+
+Work item 26; optional. `read_register` is the only step that asks the Chamber's data service (`data.dekamer.be`,
+on the fetcher's allowlist and paced with the Chamber's site, so **one request per 5 seconds** across both): two
+lists and one request per body, 18 requests for legislature 56 on 26 December 2026 (`--max-requests`, default 30,
+is checked before the bodies are asked for). It stores every answer as a snapshot and replaces the stored seat and
+group lines only when every body was read; the service calls its data test data, and the command prints its notice.
+`match_names` makes no request: it makes the roster and joins every printed name of the stored amendments and votes
+to a person when exactly one fits, in one transaction, in about 4 seconds for legislature 56; run it again after
+`import_amendments`, `import_votes`, a refresh that read new dossier pages, or `read_register`, because a name read
+since its last run is shown as printed with no outcome. It ends with an error when an author line prints a member key
+with a name that cannot be read or a key was joined differently before; the names are matched all the same. The
+cross-check after it takes about 8 seconds and makes no request. The nightly refresh runs none of the three, and
+`deploy_check` does not ask whether they ran. Nothing about a person but names, keys and the register's labels and
+dates is read or stored.
+
 ### The search index
 
 `/search/` searches the Dutch titles and the stored paragraphs. On PostgreSQL it reads an index that `migrate` creates
