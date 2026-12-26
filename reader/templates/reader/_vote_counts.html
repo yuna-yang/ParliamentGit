@@ -1,10 +1,15 @@
-{% if roll.form == "count" %}<p><strong>Electronic count:</strong> {{ roll.yes }} member{{ roll.yes|pluralize }} answered yes. The report prints this one figure and no names: who voted how is not recorded.</p>
+{% if roll.status == "no-quorum" %}<p class="gap"><strong>Result: quorum not reached, {{ roll.body_total }} took part</strong>, as the report states. The vote settled nothing: it is not a rejection. The counts and names below are as printed.</p>{% endif %}
+{% if roll.form == "count" %}<p><strong>Electronic count:</strong> {% if roll.yes != None %}{{ roll.yes }} member{{ roll.yes|pluralize }} answered yes{% else %}{{ roll.body_yes }} member{{ roll.body_yes|pluralize }} answered yes, as the body of the report prints it{% endif %}. The report prints this one figure and no names: who voted how is not recorded.{% if roll.yes != None and roll.body_yes == None %} The body of the report prints no figure for it; this is the annex's.{% endif %}</p>
+{% elif roll.yes == None %}<p>Printed at the vote: {{ roll.body_yes }} yes, {{ roll.body_no }} no, {{ roll.body_abstain }} abstained, total {{ roll.body_total }}.</p>
 {% else %}<table>
   <caption class="vh">Counts of vote {{ roll.number }} of sitting {{ roll.sitting.number }}, as printed with the list of names</caption>
   <thead><tr><th scope="col">Yes</th><th scope="col">No</th><th scope="col">Abstained</th><th scope="col">Votes cast</th></tr></thead>
   <tbody><tr><td>{{ roll.yes }}</td><td>{{ roll.no }}</td><td>{{ roll.abstain }}</td><td>{{ roll.total }}</td></tr></tbody>
 </table>
-<p class="small">The count printed at the vote, the count printed with the list of names and the number of names printed agree; otherwise the vote would be listed as not read.</p>{% endif %}
+{% if roll.totals_agree %}<p class="small">The count printed at the vote, the count printed with the list of names and the number of names printed agree.</p>
+{% elif roll.body_yes != None %}<p class="small">Printed at the vote: {{ roll.body_yes }} yes, {{ roll.body_no }} no, {{ roll.body_abstain }} abstained, total {{ roll.body_total }}.</p>{% endif %}{% endif %}
+{% if roll.names_not_printed %}<p><strong>Names:</strong> not printed. {{ roll.names_not_printed|capfirst }}. No ballot is stored for this vote.</p>{% endif %}
+{% for c in roll.conflicts %}<p class="gap"><strong>The sources differ:</strong> {{ c.words }} ({% for v in c.values %}{{ v.what }}: {{ v.source }}, {{ v.place }}{% if not forloop.last %}; {% endif %}{% endfor %}{% if c.questions|length > 1 %}; printed so in the {{ c.questions|length }} questions of this vote{% endif %}). Both are shown as printed; nothing is corrected, and which is right is for a person to say.{% if c.unit == "counts" %} The names are those printed with the list.{% endif %}</p>{% endfor %}
 {% if roll.group_totals %}<table>
   <caption>Counts per language group, as the report prints them for this vote (N: Dutch language group, Tot.: everyone, F: French language group)</caption>
   <thead><tr><th scope="col">Answer</th>{% for column in roll.group_totals.columns %}<th scope="col">{{ column }}</th>{% endfor %}</tr></thead>

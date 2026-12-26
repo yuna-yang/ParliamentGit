@@ -428,14 +428,23 @@ TABLES = (
             Column("vote", "Number of the vote within the sitting, as printed. With legislature and sitting it joins to the ballots file.", lambda r: r[0].number),
             Column("form", "“named”: a vote by name, with a list of names. “count”: an electronic count: the report prints how many members answered yes and no names.",
                    lambda r: r[0].form),
-            Column("read", "“true” when the vote was read: the names printed add up to the counts printed, at the vote and with the list. “false”: see not_read "
-                   "and status.", lambda r: not (r[0].not_read or r[0].status)),
+            Column("read", "“true” when the vote was read: its counts as printed, and its names where the report prints them and they add up to the counts "
+                   "printed with them (see names_not_printed and conflicts). “false”: see not_read and status.", lambda r: not r[0].not_read and r[0].status != "annulled"),
             Column("not_read", "Why the software did not read the vote; empty when it did. A vote that was not read has no row in the ballots file.", lambda r: r[0].not_read),
-            Column("status", "“annulled” when the report states the vote annulled: it has no result and no row in the ballots file; empty for a vote taken.",
-                   lambda r: r[0].status),
+            Column("status", "“annulled” when the report states the vote annulled: it has no result and no row in the ballots file. “no-quorum” when the report "
+                   "states that the quorum was not reached: the vote settled nothing (it is no rejection), total_at_vote is the members who took part, and its "
+                   "names are in the ballots file as printed. Empty for a vote taken.", lambda r: r[0].status),
+            Column("names_not_printed", "Why the report prints no names for this vote, whose counts are read (no annex, technical reasons, the file ends); "
+                   "such a vote has no row in the ballots file. Empty when the names are printed.", lambda r: r[0].names_not_printed),
+            Column("conflicts", "What the report prints twice, differently, for this vote, as JSON: a list of {unit, words, values: [{source, place, what, "
+                   "value}]}, unit counts (at the vote and with the list), total (the printed total and the sum of the counts), took-part, or references "
+                   "(the Dutch and the French question). Both values as printed; nothing is corrected. Empty when there is none.",
+                   lambda r: json.dumps(r[0].conflicts, ensure_ascii=False, separators=(",", ":")) if r[0].conflicts else ""),
             Column("paragraph", "Position of the vote marker of this question in the report as this site read it; empty when the body of the report has no marker for the vote.",
                    _q("index")),
             Column("carried_over", "“true” when no vote was taken on this question: the house applied the result of this vote to it.", _q("carried_over")),
+            Column("question_not_read", "What of this question is not read and why (which earlier result was applied, which document it is about); empty when all "
+                   "of it is.", _q("not_read")),
             Column("question_nl", "The question as printed, Dutch; empty when the report prints none (the vote then stands under the agenda heading).", _q("question_nl")),
             Column("question_fr", "The question as printed, French.", _q("question_fr")),
             Column("heading_printed", "The agenda heading above the vote as printed, its lines joined by “ / ”.",

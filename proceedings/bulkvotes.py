@@ -61,6 +61,10 @@ class VoteReport:
     votes_read: int = 0
     votes_not_read: int = 0
     votes_annulled: int = 0  # stated annulled by the report: stored with no result and no ballot
+    votes_no_quorum: int = 0  # of the votes read: the report states that the quorum was not reached
+    votes_conflicts: int = 0  # of the votes read: the report prints a value twice differently (both are kept)
+    votes_names_not_printed: int = 0  # of the votes read: the report prints their counts and no names
+    questions_not_read: int = 0  # questions of which a part is not read (a carry-over, document numbers), with the reason
     questions: int = 0
     ballots: int = 0
     notes: int = 0  # what the reader met in the reports read by this run and could not place
@@ -232,11 +236,17 @@ def _run(report: VoteReport, legislature: int, first: int, last: int, *, limit: 
                 report.votes_read += found["read"]
                 report.votes_not_read += len(found["not_read"])
                 report.votes_annulled += found["annulled"]
+                report.votes_no_quorum += found["no_quorum"]
+                report.votes_conflicts += found["conflicts"]
+                report.votes_names_not_printed += found["names_not_printed"]
+                report.questions_not_read += found["questions_not_read"]
                 report.questions += found["questions"]
                 report.ballots += found["ballots"]
                 report.notes += len(found["notes"])
             log({"sitting": listing.number, "held_on": listing.held_on.isoformat(), "outcome": outcome, "message": message, "requested": requested,
-                 "votes": found and {"read": found["read"], "annulled": found["annulled"], "questions": found["questions"], "ballots": found["ballots"],
+                 "votes": found and {"read": found["read"], "annulled": found["annulled"], "no_quorum": found["no_quorum"], "conflicts": found["conflicts"],
+                                     "names_not_printed": found["names_not_printed"], "questions_not_read": found["questions_not_read"],
+                                     "questions": found["questions"], "ballots": found["ballots"],
                                      "not_read": [{"vote": number, "reason": reason} for number, reason in found["not_read"]],
                                      "notes": found["notes"]},
                  "at": timezone.now().isoformat(timespec="seconds")})
@@ -326,28 +336,35 @@ def store_sitting(listing: ListedSitting, snapshot: SourceSnapshot, found: Sitti
         jurisdiction=listing.jurisdiction, chamber=listing.chamber, legislature=listing.legislature, number=listing.number,
         defaults=dict(held_on=listing.held_on, part_printed=found.part_printed if found else "", snapshot=snapshot))
     sitting.roll_calls.filter(origin="software").delete()
-    out = {"read": 0, "annulled": 0, "not_read": [], "questions": 0, "ballots": 0, "notes": list(found.notes) if found else []}
+    out = {"read": 0, "annulled": 0, "no_quorum": 0, "conflicts": 0, "names_not_printed": 0, "not_read": [], "questions": 0, "questions_not_read": 0,
+           "ballots": 0, "notes": list(found.notes) if found else []}
     for vote in found.votes if found else []:
         roll = RollCall.objects.create(
             sitting=sitting, number=vote.number, yes=vote.yes, no=vote.no, abstain=vote.abstain, body_yes=vote.body_yes, body_no=vote.body_no,
-            body_abstain=vote.body_abstain, body_total=vote.body_total, totals_agree=not (vote.not_read or vote.status), body_index=vote.body_index,
+            body_abstain=vote.body_abstain, body_total=vote.body_total,
+            totals_agree=not (vote.not_read or vote.status or vote.conflicts or vote.names_not_printed), body_index=vote.body_index,
             annex_index=vote.annex_index, origin="software", reader_version=READER_VERSION, form=vote.form, not_read=vote.not_read,
-            status=vote.status, remarks=vote.remarks, group_totals=vote.group_totals)
+            status=vote.status, remarks=vote.remarks, group_totals=vote.group_totals, names_not_printed=vote.names_not_printed,
+            conflicts=vote.conflicts)
         for q in vote.questions:
             question = VoteQuestion.objects.create(
                 roll_call=roll, index=q.index, carried_over=q.carried_over, question_nl=q.question_nl, question_fr=q.question_fr,
                 question_index=q.question_index, heading=q.heading, heading_index=q.heading_index, anchor=q.anchor, outcome_nl=q.outcome_nl,
-                outcome_fr=q.outcome_fr, outcome_index=q.outcome_index, kind=q.kind, kind_evidence=q.kind_evidence[:80])
+                outcome_fr=q.outcome_fr, outcome_index=q.outcome_index, kind=q.kind, kind_evidence=q.kind_evidence[:80], not_read=q.not_read)
             VoteReference.objects.bulk_create(VoteReference(question=question, dossier_number=r.number, documents_printed=r.documents, printed=r.printed,
                                                             source=r.source) for r in q.references)
         out["questions"] += len(vote.questions)
+        out["questions_not_read"] += sum(1 for q in vote.questions if q.not_read)
         if vote.not_read:
             out["not_read"].append((vote.number, vote.not_read))
             continue
-        if vote.status:
+        if vote.status == "annulled":
             out["annulled"] += 1  # stated annulled by the report: no result and no ballot
             continue
         out["read"] += 1
+        out["no_quorum"] += vote.status == "no-quorum"
+        out["conflicts"] += bool(vote.conflicts)
+        out["names_not_printed"] += bool(vote.names_not_printed)
         ballots = []
         for choice in CHOICES:
             for name in vote.names[choice]:

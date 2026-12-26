@@ -68,7 +68,7 @@ class IndependenceTests(SimpleTestCase):
         self.assertFalse([name for name in imported if "crosscheck" in name], imported)
 
     def test_version(self):
-        self.assertEqual(votereader.READER_VERSION, "vote-reader-0.3")
+        self.assertEqual(votereader.READER_VERSION, "vote-reader-0.4")
 
 
 class MarkerTests(SimpleTestCase):
@@ -105,13 +105,13 @@ class ElectronicCountTests(SimpleTestCase):
         self.assertEqual((vote.form, vote.body_yes, vote.yes, vote.not_read), ("count", 135, 135, ""))
 
     def test_a_quorum_count_whose_section_follows_the_sentence_that_there_is_no_annex(self):
-        """s48, s49, s50: the count is stored as a count with the annex's figure; the body prints its result in words
-        this reader does not read, so the vote is not read, and says what is missing."""
+        """s48, s49, s50: the count is stored as a count with the annex's figure; since vote-reader-0.4 the green lights
+        give its figure at the vote (VOT-4), so it is read."""
         for line in ("Elektronische telling – Comptage électronique: 1", "Elektronische telling- Comptage électronique: 1"):
             found = read_votes(quorum_report(line))
             vote = found.votes[0]
             self.assertEqual((vote.number, vote.form, vote.yes, vote.annex_index is not None, vote.questions[0].carried_over), (1, "count", 76, True, False), line)
-            self.assertIn("no sentence “Uitslag van de telling", vote.not_read)
+            self.assertEqual((vote.not_read, vote.body_yes), ("", 76), line)
             self.assertEqual(found.notes, [], line)
 
     def test_a_count_marker_followed_by_counts_of_a_vote_by_name_is_not_read(self):
@@ -130,32 +130,31 @@ class ElectronicCountTests(SimpleTestCase):
         self.assertEqual((found.notes, found.votes[0].not_read), ([], ""), "s22: the first block of the annex is read, nothing left before it")
 
     def test_the_form_a_body_does_not_state_is_the_annex_heading(self):
-        """s92: a marker followed by the result in words: the annex heads an electronic count; the vote keeps that form
-        and is not read for want of a figure at the vote."""
+        """s92: a marker followed by the result in words: the annex heads an electronic count; the vote keeps that form,
+        and since vote-reader-0.4 the green lights are its figure at the vote."""
         body = item(p("(Stemming/vote 1)") + nl("Er branden 53 groene lichtjes; de andere lichtjes spelen geen rol. 53 leden steunen de urgentie."))
         vote = votes_of(report56(body, count_heading("Elektronische telling – Comptage électronique: 1", 53)))[1]
-        self.assertEqual((vote.form, vote.yes, vote.questions[0].carried_over), ("count", 53, False))
-        self.assertIn("neither a block of counts", vote.not_read)
+        self.assertEqual((vote.form, vote.yes, vote.questions[0].carried_over, vote.body_yes, vote.not_read), ("count", 53, False, 53, ""))
 
 
 class CarriedOverTests(SimpleTestCase):
     def test_a_marker_without_counts_is_carried_over_only_after_the_question_about_an_earlier_result(self):
-        """s110: "Uitslag van de stemming" and then a marker with the participation in words: not carried over."""
+        """s110: "Uitslag van de stemming" and then a marker with the participation in words: not carried over (since
+        vote-reader-0.4 read as a vote without quorum, VOT-4)."""
         body = item(BEGIN + p("(Stemming/vote 1)") + nl("65 leden hebben deelgenomen aan de stemming. Het quorum is niet bereikt."))
         vote = votes_of(report56(body, names(1, (), YES[:2], ())))[1]
-        self.assertEqual(vote.questions[0].carried_over, False)
-        self.assertIn("neither a block of counts", vote.not_read)
+        self.assertEqual((vote.questions[0].carried_over, vote.status), (False, "no-quorum"))
 
     def test_a_refused_carry_over_still_says_the_question_was_printed(self):
         body = item(marked("(Stemming/vote 1)") + marked("(Stemming/vote 2)", 6, 0, 0) + carried_as("(Stemming/vote 1)"))
         vote = votes_of(report56(body, names(1, YES, NO, ABST) + names(2, YES + NO + ABST)))[1]
         self.assertEqual([q.carried_over for q in vote.questions], [False, True])
-        self.assertIn("is not the vote taken just before it", vote.not_read)
+        self.assertIn("is not the vote taken just before it", vote.questions[1].not_read)  # vote-reader-0.4: the question, not the vote
 
     def test_the_question_about_a_previous_vote_not_named_is_a_carry_over_question(self):
         """s102 v37: "Mag de uitslag van een vorige stemming ..." / "... le résultat d’un vote précédent ...", then a bare
-        marker naming a vote taken earlier but not just before. The question is printed, so each is carried over; which
-        earlier vote "een vorige" means is not settled here, so the vote is still not read, with that reason."""
+        marker naming a vote taken earlier but not just before. The question is printed, so each is carried over; since
+        vote-reader-0.4 "een vorige" is the vote the marker names, taken earlier (VOT-4), so the vote is read."""
         for apostrophe in ("’", "'"):
             some = (nl("Mag de uitslag van een vorige stemming ook gelden voor deze stemming? (Ja)")
                     + fr(f"Peut-on considérer que le résultat d{apostrophe}un vote précédent est valable pour celui-ci? (Oui)"))
@@ -164,8 +163,7 @@ class CarriedOverTests(SimpleTestCase):
             found = read_votes(report56(body, names(1, YES, NO, ABST) + names(2, YES + NO + ABST)))
             vote = {v.number: v for v in found.votes}[1]
             self.assertEqual([q.carried_over for q in vote.questions], [False, True, True], apostrophe)
-            self.assertIn("is not the vote taken just before it", vote.not_read, apostrophe)
-            self.assertNotIn("neither a block of counts", vote.not_read, apostrophe)
+            self.assertEqual((vote.not_read, [q.not_read for q in vote.questions]), ("", ["", "", ""]), apostrophe)
             self.assertEqual(found.notes, [], apostrophe)  # no question is taken for one put to no vote
             self.assertTrue(all(q.question_nl and q.references for q in vote.questions[1:]), apostrophe)
 

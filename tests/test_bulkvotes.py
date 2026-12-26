@@ -25,8 +25,10 @@ from .test_votes import case
 from .vote_fixtures import heading, names, report56, sitting_list, standard, taken
 
 DEFINITIVE, PROVISIONAL = "definitieve versie", "voorlopige versie"
-NO_ANNEX = report56(heading(3, "Regeling van de werkzaamheden", "Ordre des travaux") + taken(1, 3, 0, 1), sitting=81, criv=False, with_annex=False,
-                    date_line="Donderdag 11 december 2025")
+# Sitting 81 has no annex: vote 1 is read with the counts printed at the vote and no names (since vote-reader-0.4), and
+# vote 2 is marked with neither counts nor the question whether an earlier result holds: not read.
+NO_ANNEX = report56(heading(3, "Regeling van de werkzaamheden", "Ordre des travaux") + taken(1, 3, 0, 1) + p("(Stemming/vote 2)"), sitting=81, criv=False,
+                    with_annex=False, date_line="Donderdag 11 december 2025")
 BLOCKED = b"<html><body><p>Even geduld, de pagina wordt geladen</p></body></html>"
 MAINTENANCE = ("<html><body>" + "".join(p(f"Onze website is tijdelijk niet beschikbaar wegens onderhoud ({n}).") for n in range(14))
                + "</body></html>").encode("windows-1252")
@@ -79,7 +81,7 @@ class BulkVoteTests(BulkVoteBase):
         self.assertTrue(all(p is mine for p in site.policies), "one fetch policy for the run, so the pause holds")
         self.assertEqual(report.counts, {"read": 2, "fresh": 0, "curated": 0, "not-available": 1, "refused": 0, "failed": 1})
         self.assertEqual((report.listed, report.requests, report.votes_read, report.votes_not_read, report.questions, report.ballots),
-                         (4, 3, 5, 1, 7, 24))
+                         (4, 3, 6, 1, 8, 24))
         self.assertEqual([(n, o) for n, o, _ in report.problems], [(83, "failed")])
         sitting = Sitting.objects.get(number=80)
         self.assertEqual((sitting.legislature, str(sitting.held_on), sitting.part_printed, sitting.snapshot.kind, sitting.snapshot.origin),
@@ -98,17 +100,20 @@ class BulkVoteTests(BulkVoteBase):
         self.assertEqual(sorted(VoteReference.objects.filter(question__roll_call=rolls[5]).values_list("dossier_number", flat=True)), ["1551", "1552"])
         # What reads a sitting for a case file is not created: no decision (which would make a dossier an editor's), no stored paragraphs.
         self.assertEqual((Decision.objects.count(), Passage.objects.count()), (0, 0))
-        # The report without annex: its vote is stored as not read, with the counts printed at the vote and no ballot.
-        unread = RollCall.objects.get(sitting__number=81)
-        self.assertEqual((unread.body_yes, unread.body_total, unread.yes, unread.annex_index, unread.ballots.count(), unread.totals_agree), (3, 4, None, None, 0, False))
-        self.assertIn("has no annex", unread.not_read)
+        # The report without annex: its vote is read with the counts printed at the vote, the reason the names are not
+        # printed, and no ballot (vote-reader-0.4); its vote 2, which prints no result, is stored as not read.
+        once = RollCall.objects.get(sitting__number=81, number=1)
+        self.assertEqual((once.body_yes, once.body_total, once.yes, once.annex_index, once.ballots.count(), once.totals_agree, once.not_read),
+                         (3, 4, None, None, 0, False, ""))
+        self.assertIn("has no annex", once.names_not_printed)
+        self.assertIn("has neither a block of counts", RollCall.objects.get(sitting__number=81, number=2).not_read)
         listing = ListedSitting.objects.get(number=80)
         self.assertEqual((listing.sitting, listing.reader_version, listing.read_status_printed, listing.refused, listing.markers, listing.listed_in.kind),
                          (sitting, READER_VERSION, DEFINITIVE, "", 6, "plenary-list"))
         self.assertEqual(list(ListedSitting.objects.filter(sitting__isnull=True).values_list("number", "status_printed")),
                          [(82, "nog niet beschikbaar"), (83, DEFINITIVE)])
         self.assertEqual([e.get("sitting", "list") for e in entries], ["list", 80, 81, 83])
-        self.assertEqual(entries[2]["votes"]["not_read"][0]["vote"], 1)
+        self.assertEqual((entries[2]["votes"]["not_read"][0]["vote"], entries[2]["votes"]["names_not_printed"]), (2, 1))
         self.assertTrue(all(e["at"] for e in entries))
 
     def test_a_second_run_asks_for_the_list_and_for_what_failed_only(self):
@@ -209,12 +214,12 @@ class BulkVoteTests(BulkVoteBase):
     def test_what_is_stored_as_not_read_or_refused_is_reported_by_every_run(self):
         site = VoteSite(ROWS, {80: standard(), 81: NO_ANNEX, 83: BLOCKED})
         first = self.run_votes(site)
-        self.assertEqual((first.votes_not_read, [(s, v) for s, v, _ in first.stored_not_read], [n for n, _ in first.stored_refused]), (1, [(81, 1)], [83]))
+        self.assertEqual((first.votes_not_read, [(s, v) for s, v, _ in first.stored_not_read], [n for n, _ in first.stored_refused]), (1, [(81, 2)], [83]))
         site.reports[83] = LATER
         second = self.run_votes(site)
         self.assertEqual((second.counts["fresh"], second.votes_not_read, second.problems), (2, 0, []), "this run met no trouble of its own")
-        self.assertEqual(([(s, v) for s, v, _ in second.stored_not_read], second.stored_refused), ([(81, 1)], []))
-        self.assertIn("has no annex", second.stored_not_read[0][2])
+        self.assertEqual(([(s, v) for s, v, _ in second.stored_not_read], second.stored_refused), ([(81, 2)], []))
+        self.assertIn("has neither a block of counts", second.stored_not_read[0][2])
         self.assertEqual(self.run_votes(site, first=80, last=80).stored_not_read, [], "only the sittings of the range")
         self.assertEqual(stored_problems(56, 1, 9999), ([], second.stored_not_read))
         self.assertEqual(plan(56, policy=policy())["not-read"], 1)
@@ -320,8 +325,8 @@ class ImportVotesCommandTests(BulkVoteBase):
         out, err, error = self.call(site)
         self.assertEqual(site.requested, ["list", 80, 81, 83])
         self.assertIn("sittings in the range: read: 2, fresh: 0, curated: 0, not-available: 1, refused: 0, failed: 1", out)
-        self.assertIn("reports asked of the site: 3; votes read: 5, not read: 1; questions: 7; ballots: 24; notes of the reader: 0", out)
-        self.assertIn("sitting 81 vote 1: not read: the report has no annex", err)
+        self.assertIn("reports asked of the site: 3; votes read: 6, not read: 1; questions: 8; ballots: 24; notes of the reader: 0", out)
+        self.assertIn("sitting 81 vote 2: not read: the marker at paragraph", err)
         self.assertIn("sitting 83: failed:", err)
         self.assertIn("stored for the range, by this run or an earlier one: 1 vote(s) not read, in sitting(s) 81", out)
         self.assertEqual(error, "in this run 1 report(s) could not be obtained; stored for the range: 0 file(s) not taken for the report of their sitting, "
@@ -330,7 +335,7 @@ class ImportVotesCommandTests(BulkVoteBase):
         lines = [json.loads(line) for log in logs for line in log.read_text(encoding="utf-8").splitlines()]
         self.assertEqual([entry.get("sitting") for entry in lines if "sitting" in entry], [80, 81, 83])
         self.assertEqual(lines[-1]["stored_for_the_range"]["refused"], [])
-        self.assertEqual([(v["sitting"], v["vote"]) for v in lines[-1]["stored_for_the_range"]["not_read"]], [(81, 1)])
+        self.assertEqual([(v["sitting"], v["vote"]) for v in lines[-1]["stored_for_the_range"]["not_read"]], [(81, 2)])
 
     def test_a_second_run_does_not_end_clean_while_a_vote_is_not_read_or_a_file_is_refused(self):
         site = VoteSite(ROWS, {80: standard(), 81: NO_ANNEX, 83: BLOCKED})

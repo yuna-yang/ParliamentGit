@@ -343,13 +343,15 @@ is stored.
 |---|---|
 | `sitting`, `held_on`, `vote` | number of the sitting, its date as the Chamber's list of sittings gives it (a file that prints another date, or no date line of a sitting at all, is refused and nothing is read from it), number of the vote as printed |
 | `form` | `named`: a vote by name, with a list of names. `count`: an electronic count: the report prints how many members answered yes, and no names |
-| `read`, `not_read` | `read` is true only when the names printed add up to the counts printed, at the vote and with the list. Otherwise `not_read` gives the reason and the vote has no ballots |
-| `status` | `annulled` when the report states the vote annulled (a sentence of the body such as "(Stemming nr. 43 is geannuleerd.)", or "(geannuleerd/annulé)" after its heading in the annex; since `vote-reader-0.3`): `read` is then false, `not_read` empty, the counts `null` and there are no ballots, whatever names the annex prints under it. `null` for a vote taken |
+| `read`, `not_read` | `read` is true for a vote the reader could read and the report does not state annulled: its counts as printed, and its names where the report prints them and they add up to the counts printed with them. Otherwise `not_read` gives the reason and the vote has no ballots |
+| `status` | `annulled` when the report states the vote annulled (a sentence of the body such as "(Stemming nr. 43 is geannuleerd.)", or "(geannuleerd/annulé)" after its heading in the annex; since `vote-reader-0.3`): `read` is then false, `not_read` empty, the counts `null` and there are no ballots, whatever names the annex prints under it. `no-quorum` when the report states that the quorum was not reached ("65 leden hebben deelgenomen aan de stemming. Het quorum is niet bereikt."; since `vote-reader-0.4`): the vote settled nothing and is no rejection, `read` is true, `at_vote.total` is the members who took part, and the counts and ballots are as printed. `null` for a vote taken |
+| `names_not_printed` | why the report prints no names for this vote, whose counts are read: no annex of names (sitting 81), "Wegens technische redenen is het detail van de stemming niet beschikbaar" (sitting 140), or the file ending after a count with no name under it (sitting 145). Such a vote has no ballots. `null` when the names are printed (since `vote-reader-0.4`) |
+| `conflicts` | what the report prints twice, differently, for this vote: a list of `{unit, words, values}`, each value `{source, place, what, value}` as printed (`source` "body of the report", "annex of the report", "Dutch column" or "French column"; `place` "paragraph n"). `unit` is `counts` (at the vote and with the list), `total` (the printed total and the sum of the counts, both in the body), `took-part` or `references` (the Dutch and the French question; `questions` lists the paragraphs of the markers whose questions print it). Both values are kept; nothing is corrected, and the names are those printed with the list. `[]` when there is none (since `vote-reader-0.4`) |
 | `yes`, `no`, `abstain` | the counts printed with the list of names; `null` where the report prints none |
 | `at_vote` | the counts printed at the moment of the vote in the body of the report |
 | `language_group_counts` | only where the report prints counts per language group (columns `N`, `Tot.`, `F`); otherwise `null`. No counts per political group are printed in the reports, and none are made |
 | `remarks_printed` | notes in brackets printed right after the vote (before the next speech) about how a member voted, as printed. They are **not applied** to the ballots. A note of that kind printed elsewhere in the report is attached to no vote; the page of the sitting lists it |
-| `questions` | one entry per question: the vote itself, and each further question the house applied its result to (`carried_over` true). `question` and `heading` are the report's own print; a question is given to a vote only when nothing but the sentences of the voting stands between it and the vote's marker, otherwise `question` is empty in both languages; `kind` is `amendment`, `article`, `point`, `whole` or `motion` only when the printed line says so in so many words (`kind_evidence`), otherwise `null` |
+| `questions` | one entry per question (`not_read`: what of the question is not read and why, such as which earlier result a question carried over took, or its document numbers when the two languages print different ones; `null` when all of it is): the vote itself, and each further question the house applied its result to (`carried_over` true). `question` and `heading` are the report's own print; a question is given to a vote only when nothing but the sentences of the voting stands between it and the vote's marker, otherwise `question` is empty in both languages; `kind` is `amendment`, `article`, `point`, `whole` or `motion` only when the printed line says so in so many words (`kind_evidence`), otherwise `null` |
 | `questions[].references` | the document numbers the report prints for the question: `printed` as in the report, `source` `question` or `heading` (the heading is used only when no question is printed; when a question printed before the vote was put to no vote, the list is empty and the page of the sitting says why), `dossier` the code of the stored dossier of that number in the sitting's legislature, or `null` when none is stored. This is the only link from a vote to a dossier; nothing is inferred from a date or a title |
 | `ballots`, `page`, `source` | address of the names, the page of the sitting on this site, the stored copy of the report |
 
@@ -624,18 +626,20 @@ text columns keep one printed line per line and put a blank line between two par
 files.
 
 The header of `/downloads/votes.csv` (work item 25) and what two rows hold (the empty cells, the French sentences and the source columns are left out here): a
-question the result of vote 2 of sitting 19 was applied to, and a vote of sitting 81 that was not read:
+question the result of vote 2 of sitting 19 was applied to, and a vote of sitting 81, whose report has no annex, read
+without names (`vote-reader-0.4`, 2026-12-26):
 
 ```text
-legislature,sitting,held_on,vote,form,read,not_read,status,paragraph,carried_over,question_nl,question_fr,heading_printed,kind,kind_evidence,dossiers_printed,references_printed,reference_source,outcome_nl,outcome_fr,yes,no,abstain,yes_at_vote,no_at_vote,abstain_at_vote,total_at_vote,language_group_counts,remarks_printed,report_anchor,reader_version,origin,source_url,source_sha256,source_retrieved_at
+legislature,sitting,held_on,vote,form,read,not_read,status,names_not_printed,conflicts,paragraph,carried_over,question_not_read,question_nl,question_fr,heading_printed,kind,kind_evidence,dossiers_printed,references_printed,reference_source,outcome_nl,outcome_fr,yes,no,abstain,yes_at_vote,no_at_vote,abstain_at_vote,total_at_vote,language_group_counts,remarks_printed,report_anchor,reader_version,origin,source_url,source_sha256,source_retrieved_at
 legislature=56 sitting=19 held_on=2024-12-19 vote=2 form=named read=true paragraph=1086 carried_over=true
 question_nl=Stemming over amendement nr. 5 van Sofie Merckx op littera A50120. (501/3) heading_printed=20 Kamer van volksvertegenwoordigers – Begroting 2025 – Aangehouden amendementen (501/2-3) / 20 Chambre des représentants – Budget 2025 – Amendements réservés (501/2-3)
 kind=amendment kind_evidence=Stemming over amendement
 dossiers_printed=501 references_printed=(501/3) reference_source=question outcome_nl=Bijgevolg is het amendement verworpen.
 yes=32 no=102 abstain=0 yes_at_vote=32 no_at_vote=102 abstain_at_vote=0 total_at_vote=134 report_anchor=_Toc194486504 reader_version=vote-reader-0.2 origin=software
-legislature=56 sitting=81 held_on=2025-12-11 vote=1 form=named read=false paragraph=41 carried_over=false
-not_read=the report has no annex “Detail van de naamstemmingen”: it prints this vote once, without names
-heading_printed=01 Agenda / 01 Ordre du jour yes_at_vote=75 no_at_vote=0 abstain_at_vote=1 total_at_vote=76
+legislature=56 sitting=81 held_on=2025-12-11 vote=1 form=named read=true paragraph=41 carried_over=false
+names_not_printed=the report has no annex of names (“Detail van de naamstemmingen”): it prints this vote once, without names
+outcome_nl=De agendawijziging is aanvaard; er zijn 76 deelnemers. yes_at_vote=75 no_at_vote=0 abstain_at_vote=1 total_at_vote=76
+report_anchor=_Toc225418784 reader_version=vote-reader-0.4 origin=software
 ```
 
 `legislature`, `sitting` and `vote` join a row to the ballots file. A vote the result of which was applied to further

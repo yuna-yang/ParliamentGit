@@ -252,7 +252,7 @@ def _question_entry(q, known: dict) -> dict:
         "heading": q.heading, "kind": q.kind or None, "kind_evidence": q.kind_evidence,
         "references": [{"printed": r.printed, "dossier_number": r.dossier_number, "documents": r.documents_printed, "source": r.source,
                         "dossier": known[r.dossier_number].code if r.dossier_number in known else None} for r in q.references.all()],
-        "outcome": {"nl": q.outcome_nl, "fr": q.outcome_fr}, "report_anchor": q.anchor,
+        "outcome": {"nl": q.outcome_nl, "fr": q.outcome_fr}, "report_anchor": q.anchor, "not_read": q.not_read or None,
     }
 
 
@@ -260,7 +260,8 @@ def _vote_entry(rc) -> dict:
     sitting = rc.sitting
     return {
         "legislature": sitting.legislature, "sitting": sitting.number, "held_on": _d(sitting.held_on), "vote": rc.number, "form": rc.form,
-        "read": not (rc.not_read or rc.status), "not_read": rc.not_read, "status": rc.status or None, "yes": rc.yes, "no": rc.no, "abstain": rc.abstain,
+        "read": not rc.not_read and rc.status != "annulled", "not_read": rc.not_read, "status": rc.status or None,
+        "names_not_printed": rc.names_not_printed or None, "conflicts": rc.conflicts, "yes": rc.yes, "no": rc.no, "abstain": rc.abstain,
         "at_vote": {"yes": rc.body_yes, "no": rc.body_no, "abstain": rc.body_abstain, "total": rc.body_total},
         "language_group_counts": rc.group_totals or None, "remarks_printed": [remark["text"] for remark in rc.remarks],
         "origin": rc.origin, "reader": rc.reader_version,
