@@ -7,6 +7,14 @@ from crosscheck.runner import CHECKS, run, totals
 from sources.models import Dossier
 
 
+def by_reason(row: dict) -> str:
+    """The rows not comparable per reason class, as printed after their number: " (pointer 371, only-first-way 4)". A
+    row stored without a class is counted as "no class"."""
+    if not row["reasons"]:
+        return ""
+    return " (" + ", ".join(f"{reason['key'] or 'no class'} {reason['count']}" for reason in row["reasons"]) + ")"
+
+
 class Command(BaseCommand):
     help = ("Answer each extraction step a second and a third way by program and store the answers side by side: where a "
             "version of the text starts and ends, the text read from each PDF, the number and date of each document, the dossier "
@@ -14,9 +22,11 @@ class Command(BaseCommand):
             "forward (after `match_names`); and for every plenary "
             "sitting read in bulk, the votes its report numbers and the counts of each vote. Makes no request: it "
             "reads stored rows and the stored copies of the PDFs and reports. A unit whose row was made from the same inputs by the same "
-            "method versions is not computed again, so a run can be stopped and started again. Agreement of the methods is "
-            "evidence, not proof, and no person has looked. Ends with an error when it could not run, a stored copy is missing or a "
-            "unit failed (the other units are still computed); a disagreement is a result, not an error.")
+            "method and rules versions is not computed again, so a run can be stopped and started again. Prints per check the rows on which "
+            "the methods agree, agree within the tolerance or disagree, the rows whose sources differ (the methods read each source alike and the "
+            "Chamber's documents print two values), and the rows not comparable per reason class. Agreement of the methods is "
+            "evidence, not proof, and no person has looked. Ends with an error when it could not run, a stored copy is missing, an outcome "
+            "was refused or a unit failed (the other units are still computed); a disagreement is a result, not an error.")
 
     def add_arguments(self, parser):
         parser.add_argument("legislature", type=int, help="e.g. 56")
@@ -57,10 +67,10 @@ class Command(BaseCommand):
         for row in totals(legislature):
             if row["one_source"]:  # rules on one source: never printed as agreement of methods
                 self.stdout.write(f"  {row['kind']}: {row['total']} dossier page(s) against the rules (one source, no second method); no rule broken {row['holds']}, "
-                                  f"a rule broken {row['broken']}, no rule could be tested {row['unanswered']}")
+                                  f"a rule broken {row['broken']}, no rule could be tested {row['unanswered']}{by_reason(row)}")
                 continue
             self.stdout.write(f"  {row['kind']}: {row['total']} compared; all methods agree {row['agree']}, within tolerance {row['tolerance']}, "
-                              f"disagree {row['disagree']}, not comparable {row['unanswered']}")
+                              f"disagree {row['disagree']}, not comparable {row['unanswered']}{by_reason(row)}; the sources differ: {row['conflict']}")
         failed = list(report.failed) if report else []
         if one is None and of_sittings:
             made = sittings.run(legislature, kinds=of_sittings, progress=progress)
@@ -71,7 +81,7 @@ class Command(BaseCommand):
         self.stdout.write(f"stored for the plenary sittings of legislature {legislature} read in bulk:")
         for row in sittings.totals(legislature):
             self.stdout.write(f"  {row['kind']}: {row['total']} sitting(s) compared; all methods agree {row['agree']}, disagree {row['disagree']}, "
-                              f"not comparable {row['unanswered']}")
+                              f"not comparable {row['unanswered']}{by_reason(row)}; the sources differ: {row['conflict']}")
         if failed:
             for kind, code, key, message in failed[:50]:
                 self.stderr.write(f"  {kind} {code} {key}: {message}")

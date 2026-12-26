@@ -25,7 +25,11 @@ The system SHALL answer each of these questions about stored data by the first w
 - **THEN** the other methods are not run for it and the row says there is no first and last paragraph to compare
 
 ### Requirement: Verdicts are agreement, tolerance, disagreement or not comparable
-The system SHALL store for every unit (one dossier or one document under one check) of a check with more than one method one of four verdicts: all methods that answered give the same answer; they differ by no more than the tolerance stated for the check; they differ by more; or fewer than two methods answered, with the reason. A result within the tolerance SHALL never be counted or worded as agreement. Each tolerance SHALL be stated with the measurement it comes from. The wording everywhere SHALL be that methods agree, never that anything is verified or checked by a person.
+The system SHALL store for every unit (one dossier or one document under one check) of a check with more than one method one of five verdicts: all methods that answered give the same answer; they differ by no more than the tolerance stated for the check; they differ by more; the sources differ; or fewer than two methods answered, with the reason. A result within the tolerance SHALL never be counted or worded as agreement. Each tolerance SHALL be stated with the measurement it comes from. The wording everywhere SHALL be that methods agree, never that anything is verified or checked by a person.
+
+The verdict "the sources differ" (`conflict`) SHALL be stored only when the Chamber's own documents print two different values and the methods read each of them right: each value comes from a different printed source, named from one fixed list so that one document cannot pass as two (dossier page and cover; body and annex; Dutch and French column; dossier page and sheet; sheet and register), within each source the methods reading it agree or a second reading of that source confirms the value, and `detail.printed` lists each value with its source, its place (page and block, or line) and the readings that give it; readings that differ only in case or spacing SHALL count as one, and values that differ only in spacing as the same. An outcome that names this verdict without at least two such values from different sources, or with a source outside the list, SHALL be refused and nothing stored for its unit. A check with one source SHALL never have this verdict, and no check SHALL store a verdict it cannot have. It SHALL never be counted or worded as agreement or as disagreement, and nothing SHALL be corrected by it.
+
+A row that is not comparable SHALL carry `detail.reason_class`, a fixed key from the list its check states, and a plain sentence in its summary. The key SHALL be taken from the branch of the code that could not compare, never from the words of a message. An outcome that is not comparable without a reason class, an outcome of another verdict with one, and a reason class the check does not list SHALL be refused and nothing stored for its unit.
 
 For where a version starts and ends, the tolerance SHALL apply to the first paragraph only (6 blocks: the heading of a first chapter with its title in two languages is 4); a last paragraph that differs at all SHALL be a disagreement. A bookmark of the PDF gives pages and no paragraph: it SHALL NOT be counted among the methods that give the same paragraphs, and when it is the only answer beside the first way the verdict SHALL be "within the tolerance" with words of its own, never agreement.
 
@@ -63,6 +67,26 @@ The check of a dossier page against rules SHALL have verdicts of its own: no rul
 - **WHEN** the stored lines of a page hold the same letters as the second reading but do not stand in it as runs
 - **THEN** the verdict is disagreement and the lines whose mirror image stands in the second reading are counted as read backwards
 
+#### Scenario: The sources differ, with one printed value
+- **WHEN** an outcome names the verdict "the sources differ" with one printed value, or with two values from the same source (also when spelled two ways), or from a source outside the list, or with values that are the same, or with a value that only one reading gives (also when that reading is spelled two ways)
+- **THEN** it is refused, nothing is stored for the unit, and the command names the unit as failed
+
+#### Scenario: The rules check says the sources differ
+- **WHEN** the rules of a dossier page, which have one source, return the verdict "the sources differ"
+- **THEN** the outcome is refused, nothing is stored for the unit, and the command names the unit as failed; the line of the rules check therefore has no count of rows whose sources differ
+
+#### Scenario: The sources differ, with two printed values
+- **WHEN** the dossier page prints one date and the cover another, each read by two readings of its source
+- **THEN** the row is stored as "the sources differ" with both values, their sources, places and readings
+
+#### Scenario: A document that only points to another, not comparable
+- **WHEN** a document says its text is that of another document
+- **THEN** the row is not comparable with the reason class `pointer` and its summary says so in a sentence
+
+#### Scenario: Not comparable without a reason
+- **WHEN** an outcome is not comparable and names no reason class, or names one its check does not list
+- **THEN** it is refused and nothing is stored for the unit
+
 ### Requirement: Each method says what it shares with the others
 Every stored answer SHALL name the method, its version and the input it has in common with other methods (the stored blocks made by one PDF reader, the stored file, the dating line). The page SHALL state for each check what its methods share and therefore cannot check, and what the comparison leaves out: for the text of a PDF, that the order of the lines and blocks of a page is not compared.
 
@@ -71,7 +95,7 @@ Every stored answer SHALL name the method, its version and the input it has in c
 - **THEN** the row and the page say that all three read the same stored blocks, so a block cut wrongly by the PDF reader would mislead all three
 
 ### Requirement: The cross-checks are made by an offline, resumable command
-The command `cross_check <legislature>` SHALL compute the units of every check, or of the checks and the dossier named, from stored rows and stored copies only, without any request to an official site. A unit whose stored row was made from the same inputs by the same method versions SHALL NOT be computed again; each unit SHALL be stored in a transaction of its own. A run over a whole legislature SHALL remove the rows of units that no longer exist. The command SHALL print, per check, how many units were computed and the stored totals per verdict (the rules check apart, in its own words), and SHALL end with an error when it could not run (no dossier of the legislature, an unknown dossier or check), when a stored copy it needs cannot be read, or when a unit fails for a reason nobody foresaw; in the last two cases the other units and checks SHALL still be computed and the failed unit named with the error. A check named twice SHALL run once. A dossier that lists several documents of the other house under one number SHALL keep one row for each. A disagreement is a result and no error.
+The command `cross_check <legislature>` SHALL compute the units of every check, or of the checks and the dossier named, from stored rows and stored copies only, without any request to an official site. Each check's units and verdict rules SHALL be kept in a file of their own with the tolerances of that check and a rules version of their own (`<check>-rules-0.1`; for the checks of the sittings `sittings-rules-0.1`), and the digest of each unit SHALL hold that check's rules version and no version shared by all checks, so that a change to one check's rules computes that check again and no other. A unit whose stored row was made from the same inputs by the same method and rules versions SHALL NOT be computed again; each unit SHALL be stored in a transaction of its own. A run over a whole legislature SHALL remove the rows of units that no longer exist. The command SHALL print, per check, how many units were computed and the stored totals per verdict (the rules check apart, in its own words), with the rows not comparable counted per reason class and the rows whose sources differ, and SHALL end with an error when it could not run (no dossier of the legislature, an unknown dossier or check), when a stored copy it needs cannot be read, when an outcome was refused, or when a unit fails for a reason nobody foresaw; in the last three cases the other units and checks SHALL still be computed and the failed unit named with the error. A check named twice SHALL run once. A dossier that lists several documents of the other house under one number SHALL keep one row for each. A disagreement is a result and no error.
 
 #### Scenario: Second run
 - **WHEN** the command is run twice in a row
@@ -105,8 +129,16 @@ The command `cross_check <legislature>` SHALL compute the units of every check, 
 - **WHEN** the command runs
 - **THEN** the fetcher is never called
 
+#### Scenario: One check's rules change
+- **WHEN** the rules version of the check of the text read from the PDF changes
+- **THEN** the next run computes the units of that check again and finds the rows of every other check current
+
+#### Scenario: Totals by reason
+- **WHEN** a check has rows that are not comparable for two reasons
+- **THEN** its line of totals gives the number of each reason class after the number not comparable, and the number of rows whose sources differ (`the sources differ: N`)
+
 ### Requirement: A page lists the checks with disagreements first
-The page `/checks/<legislature>/` SHALL show, per check, how many units have each verdict, each count opening its rows, and by default the disagreements of the start-and-end check with the largest difference first. The rules check SHALL be counted in a table of its own, headed as one source and no second method, with its own verdicts, and each of its rows SHALL carry that statement beside it in every view. Each row SHALL show the methods' answers side by side with their versions, the reason where a method gave none, and links to the dossier, the document's text on the site, the comparison and the official PDF or dossier page. The page SHALL say what agreement is and is not, what each check's methods share, when the rows were made, and that a text stored since then is not checked until the command runs again. Unknown parameters, checks or verdicts SHALL be refused; an unknown dossier or legislature is "not found".
+The page `/checks/<legislature>/` SHALL show, per check, how many units have each verdict, the rows whose sources differ among them, each count opening its rows, and by default the disagreements of the start-and-end check with the largest difference first. The rules check SHALL be counted in a table of its own, headed as one source and no second method, with its own verdicts, and each of its rows SHALL carry that statement beside it in every view. Each row SHALL show the methods' answers side by side with their versions, the reason where a method gave none, and links to the dossier, the document's text on the site, the comparison and the official PDF or dossier page. A row whose sources differ SHALL show each printed value with its source, its place and the readings that give it; a row that is not comparable SHALL say its reason class in words. The page SHALL say what agreement is and is not, what "the sources differ" means and that nothing is corrected by it, which reason classes each check states (the checks of the sittings too) and how many rows each class has, what each check's methods share, when the rows were made, and that a text stored since then is not checked until the command runs again. Unknown parameters, checks or verdicts SHALL be refused; an unknown dossier or legislature is "not found".
 
 #### Scenario: Disagreements first
 - **WHEN** the page is opened without parameters
@@ -124,6 +156,10 @@ The page `/checks/<legislature>/` SHALL show, per check, how many units have eac
 - **WHEN** no cross-check is stored for the legislature
 - **THEN** the page says so and names the command
 
+#### Scenario: A row whose sources differ
+- **WHEN** a row of the check of a document's number and date has the verdict "the sources differ"
+- **THEN** its list and the view of its dossier show it as "the sources differ", with the date of the dossier page and the date of the cover, each with its place and readings
+
 ### Requirement: The votes read in bulk are answered a second way per sitting
 For every sitting read in bulk the command `cross_check <legislature>` SHALL answer two questions by the reader's stored rows and by a second program method written without the reader's functions, which reads the stored file as plain text with regular expressions and builds no paragraphs: which votes the report numbers (the stored votes, the distinct markers in the body, the headings of the lists in the annex), and, for every vote that was read, how many members voted yes, no and abstained (the stored ballots counted, the counts printed at the vote, the counts and the names printed in the annex). There SHALL be no tolerance. A sitting without a vote that was read SHALL be stored as not comparable for the counts. The rows SHALL be stored per sitting in a table of their own, with each method's answer, version and what it shares; a sitting whose row was made from the same file and rows by the same versions SHALL NOT be computed again, and the rows of a sitting that is no longer read in bulk SHALL be removed. The checks SHALL run with a run over a whole legislature or when named, and SHALL be refused together with a dossier. The command SHALL print their totals apart, and a unit that fails SHALL be named and end the command with an error while the others are stored.
 
@@ -140,11 +176,19 @@ For every sitting read in bulk the command `cross_check <legislature>` SHALL ans
 - **THEN** the counts check disagrees and names the vote
 
 ### Requirement: The sitting checks are shown as agreement of program methods
-The page of a sitting SHALL show its two rows with the wording "program methods agree" or "the program methods disagree", each method and what the methods share, and the statement that agreement is evidence and not proof and that no person has looked. The page of checks of a legislature SHALL count the sitting checks in a table of their own and link to the sittings. Neither SHALL use the word "verified".
+The page of a sitting SHALL show its two rows with the wording "program methods agree", "the program methods disagree" or "the sources differ" (with each printed value, its source and place), each method and what the methods share, and the statement that agreement is evidence and not proof and that no person has looked. The page of checks of a legislature SHALL count the sitting checks in a table of their own, with the rows whose sources differ and the rows not comparable per reason class, list the reason classes of each sitting check, and link to the sittings. The words of a reason class SHALL say what the code knows, not what the report prints: a sitting for which the vote reader stored no vote is not thereby a report that numbers no vote. Neither SHALL use the word "verified".
 
 #### Scenario: Sitting page
 - **WHEN** the checks of a sitting are stored
 - **THEN** its page shows both questions with the verdict in those words and the methods
+
+#### Scenario: The reason classes of the sitting checks
+- **WHEN** a sitting check has rows that are not comparable
+- **THEN** the page of checks of the legislature gives the number of rows of each reason class with its words, and lists every reason class of each sitting check
+
+#### Scenario: A sitting whose sources differ
+- **WHEN** the counts check of a sitting has the verdict "the sources differ"
+- **THEN** its page says that the sources differ and shows the counts of the body and of the annex with their places
 
 ### Requirement: The parts of a government bill's main document are answered by its bookmarks
 The cross-check SHALL compare, for every main document of a government bill read for its parts, the pages on which the headings reader puts the preliminary draft, the opinion of the Council of State and the bill with the pages the PDF's bookmarks name for them (AVP, RVS, PRJ), as a check of its own ("document-parts"). They agree when both give the same pages for each of the three parts; there is no tolerance. A PDF without bookmarks, or whose bookmarks name none of the three, SHALL be not comparable with the reason. The check SHALL say that it tells nothing about the commentary on the articles or about committee reports.

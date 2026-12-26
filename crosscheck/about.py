@@ -2,7 +2,21 @@
 One text, shown on the page of the checks and repeated nowhere else, so the page and the code cannot drift apart."""
 from __future__ import annotations
 
-from .runner import BOUNDS_START_BLOCKS, COUNT_SHARE, COVER_PAGES, TEXT_CHARACTERS, TEXT_LINES
+from . import sittings
+from .rules.bounds import BOUNDS_START_BLOCKS
+from .rules.counts import COUNT_SHARE
+from .rules.text import COVER_PAGES, TEXT_CHARACTERS, TEXT_LINES
+from .runner import CHECKS
+
+# Said once on the page, for every check.
+SOURCES_DIFFER = ("The sources differ: the methods agree on what each source prints, and the Chamber's own documents print two different values "
+                  "(the dossier page and the cover, the body and the annex of a report, the Dutch and the French column, the dossier page and a sheet, a "
+                  "sheet and the register). A row has this verdict only when each value comes from a different printed source, the methods reading each "
+                  "source agree on it or a second reading of that source confirms it, and the row shows each value with its source and its place. It is "
+                  "neither agreement nor disagreement of the methods, and nothing is corrected by it: the site still shows what it read, and which value "
+                  "is right is for a person to say.")
+NOT_COMPARABLE = ("Not comparable: the first way gave no answer, or no second method could, so nothing was compared. Every such row names its reason "
+                  "with a fixed key (its reason class), listed under each check below, and says it in a sentence.")
 
 ABOUT = {
     "version-bounds": {
@@ -159,3 +173,9 @@ SITTING_ABOUT = {
         "agreement": "Agree: for every vote read, the three triples are the same and the second reading counts as many names as are printed. There is no tolerance.",
     },
 }
+
+# Named reason_words, not reasons: the rows of totals carry "reasons", the classes counted, and are merged with these.
+for _kind, _about in ABOUT.items():  # the reason classes come from each check's rules file, so the page and the code cannot drift apart
+    _about["reason_words"] = list(CHECKS[_kind].REASONS.items())
+for _kind, _about in SITTING_ABOUT.items():
+    _about["reason_words"] = list(sittings.REASONS[_kind].items())

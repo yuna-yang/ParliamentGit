@@ -142,7 +142,7 @@ Every amendment in the dossier's answer and in the list of amendments SHALL carr
 - **THEN** each amendment has origin "software" and an empty `not_read`
 
 ### Requirement: The working copy carries the cross-checks
-The JSON answer for the working copy of a dossier SHALL hold a list `cross_checks` with, per stored cross-check of the dossier, the check, the document, the language, the verdict, the summary, the size of the difference, the methods with their versions, answers, reasons and shared inputs, and when the row was made. The list SHALL be empty until the cross-check command has run. A release SHALL NOT hold it: the rows are remade whenever the command runs.
+The JSON answer for the working copy of a dossier SHALL hold a list `cross_checks` with, per stored cross-check of the dossier, the check, the document, the language, the verdict, the summary, the reason class of a row that is not comparable (`reason_class`, otherwise empty), the values each source prints for a row whose sources differ (`printed`, otherwise an empty list), the size of the difference, the methods with their versions, answers, reasons and shared inputs, and when the row was made. The list SHALL be empty until the cross-check command has run. A release SHALL NOT hold it: the rows are remade whenever the command runs.
 
 #### Scenario: Before and after the command
 - **WHEN** the working copy of a dossier is requested before and after `cross_check` ran
@@ -151,6 +151,10 @@ The JSON answer for the working copy of a dossier SHALL hold a list `cross_check
 #### Scenario: Release
 - **WHEN** a release of the dossier is made
 - **THEN** its content has no `cross_checks`
+
+#### Scenario: A row that is not comparable
+- **WHEN** a stored row is not comparable because the document only points to another
+- **THEN** its entry has `reason_class` "pointer" and an empty `printed`
 
 ### Requirement: Paged lists of the votes read in bulk
 The JSON interface SHALL serve, by GET only and with the paging and refusals of the other lists: the votes read in bulk of a legislature, read or not, each with its questions as printed, the printed references with the code of the stored dossier each names or null, its counts, origin and reader version, and the stored copy of the report (order: sitting number, then vote number); the ballots of one vote as printed names with their answer (order: name as printed; empty for an electronic count or a vote not read; "not found" for a vote that is not stored); and the questions that print a dossier's number, each with its vote (order: date, sitting number, position in the report). The entry of a dossier in the list of dossiers SHALL link to its votes. The index SHALL name the three lists.

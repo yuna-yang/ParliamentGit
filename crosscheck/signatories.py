@@ -8,7 +8,8 @@ key by name. The two sets of persons are compared; nothing is said about one ame
 Neither side answers when one of its names could not be joined to exactly one person: a set with a hole is no answer
 to "who". The signature lines are a lower bound when an amendment of the sheet has no signature line read.
 
-Pure: the two readings in, a verdict out.
+Pure: the two readings in, a verdict out. A sheet that is not compared gets the reason class of its branch
+(crosscheck.rules.signatories.REASONS).
 """
 from __future__ import annotations
 
@@ -39,16 +40,20 @@ def compare(signed: Side, listed: Side, names: dict) -> tuple[str, str, int, dic
         return ", ".join(shown[:12]) + (" …" if len(shown) > 12 else "")
 
     if not signed.answers or not listed.answers:
-        why = []
+        why, classes = [], []  # when both sides fail, the class is the signature side's: the order the summary names them in
         if not signed.lines:
             why.append("no signature line was read on the sheet")
+            classes.append("no-signature-read")
         elif signed.open:
             why.append(f"{len(signed.open)} signature line(s) could not be joined to one person ({'; '.join(signed.open[:3])}{' …' if len(signed.open) > 3 else ''})")
+            classes.append("signature-not-joined")
         if not listed.lines:
             why.append("the dossier page lists no author for the sheet")
+            classes.append("no-author-listed")
         elif listed.open:
             why.append(f"{len(listed.open)} author line(s) of the dossier page could not be joined to one person ({'; '.join(listed.open[:3])}{' …' if len(listed.open) > 3 else ''})")
-        return UNANSWERED, "Not compared: " + " and ".join(why) + ".", 0, {}
+            classes.append("author-not-joined")
+        return UNANSWERED, "Not compared: " + " and ".join(why) + ".", 0, {"reason_class": classes[0]}
     only_signed, only_listed = signed.persons - listed.persons, listed.persons - signed.persons
     detail = {"only_signed": sorted(names.get(k, k) for k in only_signed), "only_listed": sorted(names.get(k, k) for k in only_listed)}
     government = signed.government == listed.government
@@ -58,7 +63,8 @@ def compare(signed: Side, listed: Side, names: dict) -> tuple[str, str, int, dic
     if not only_signed and signed.incomplete and (government or listed.government):
         # Everything the signatures name is on the page; the page names more, and signatures are missing.
         return UNANSWERED, (f"Not compared: the dossier page lists {len(only_listed) + (not government)} author(s) no signature line names ({said(only_listed) or 'the government'}), and "
-                            f"{signed.incomplete} amendment(s) of the sheet have no signature line read, so the signatures may be incomplete."), 0, detail
+                            f"{signed.incomplete} amendment(s) of the sheet have no signature line read, so the signatures may be incomplete."), 0, \
+            {**detail, "reason_class": "signatures-incomplete"}
     parts = []
     if only_signed:
         parts.append(f"signed and not listed as author on the dossier page: {said(only_signed)}")

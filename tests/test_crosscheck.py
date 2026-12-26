@@ -13,10 +13,12 @@ from unittest import mock
 from django.core.management import CommandError, call_command
 from django.test import SimpleTestCase
 
-from crosscheck import bounds, counts, facts, pdfwords, runner, sheets
+from crosscheck import bounds, counts, facts, outcome, pdfwords, runner, sheets
+from crosscheck.rules import bounds as bounds_rules
+from crosscheck.rules import counts as counts_rules
 from crosscheck.bounds import NoAnswer, Span
 from crosscheck.models import AGREE, BROKEN, DISAGREE, HOLDS, TOLERANCE, UNANSWERED, CrossCheck
-from legislation.models import TextStage
+from legislation.models import ChangeSummary, TextStage
 from legislation.stagefinder import find_in_main
 from sources import archive
 from sources.models import Document
@@ -26,7 +28,7 @@ from .pdf_builder import pdf
 from .test_bulkamendments import BulkAmendmentBase
 from .test_stagefinder import blocks, pointer_pdf
 
-FIRST, ARTICLE_RUN, WORDING, BOOKMARKS = runner.FIRST_WAY, "run of numbered articles", "wording shared with another document", "bookmarks of the PDF"
+FIRST, ARTICLE_RUN, WORDING, BOOKMARKS = bounds_rules.FIRST_WAY, "run of numbered articles", "wording shared with another document", "bookmarks of the PDF"
 
 
 def unloadable_page() -> bytes:
@@ -392,7 +394,7 @@ class CommandTests(Base):
         self.assertEqual((row.verdict, row.measure), (AGREE, 0), row.summary)
         self.assertEqual((row.detail["paragraphs_earlier"], row.detail["paragraphs_later"]),
                          (stored.unchanged + stored.reworded + stored.removed, stored.unchanged + stored.reworded + stored.added))
-        self.assertEqual(self.answers(row)["pairing without order"], {k: getattr(stored, k) for k in runner.COUNT_KEYS})
+        self.assertEqual(self.answers(row)["pairing without order"], {k: getattr(stored, k) for k in counts_rules.COUNT_KEYS})
 
     def test_counts_made_by_another_comparison_version_are_never_kept_as_the_answer(self):
         """Work item 19b brought a new comparison (diff-0.3). An answer stored about the counts of an older comparison
@@ -414,7 +416,7 @@ class CommandTests(Base):
         # and answers kept while the counts were written again are computed again, not left beside the new counts
         call_command("build_change_summary", "56", stdout=StringIO())
         self.assertIn("change-counts: 2 computed, 0 already current", self.check("--check", "change-counts"))
-        self.assertEqual(self.row("change-counts", "nl").methods[0]["version"], runner.ChangeSummary.objects.get(language="nl").engine_version)
+        self.assertEqual(self.row("change-counts", "nl").methods[0]["version"], ChangeSummary.objects.get(language="nl").engine_version)
 
     def test_run_is_idempotent_and_resumes_and_a_changed_input_is_computed_again(self):
         self.load()
@@ -490,7 +492,7 @@ class CommandTests(Base):
         def load(digest, what):
             return bad if digest in digests.values() else archive.load(digest)
 
-        with mock.patch.object(runner, "_load", side_effect=load):
+        with mock.patch.object(outcome, "load_copy", side_effect=load):
             out = self.check()  # the run goes on: no traceback, totals printed
         self.assertIn("stored for legislature 56", out)
         text = self.row("pdf-text", "004")

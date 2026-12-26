@@ -17,12 +17,13 @@ from django.shortcuts import render
 from django.views.decorators.http import require_GET
 
 from crosscheck.about import SITTING_ABOUT
-from crosscheck.models import SittingCheck
+from crosscheck.models import CONFLICT, UNANSWERED, SittingCheck
+from crosscheck.sittings import REASONS
 from proceedings.models import Ballot, ListedSitting, RollCall, Sitting, VoteQuestion, VoteReference
 from sources.hosts import is_safe_link
 from sources.models import Dossier
 
-from .checks import VERDICT_WORDS
+from .checks import VERDICT_WORDS, printed_values, reason_of
 
 ANSWERS = (("yes", "Yes"), ("no", "No"), ("abstain", "Abstained"))
 KIND_WORDS = {"amendment": "an amendment", "article": "an article", "point": "a point of a text", "whole": "a text as a whole", "motion": "a motion",
@@ -224,7 +225,9 @@ def sitting(request, legislature: str, number: str):
     checks = []
     for check in SittingCheck.objects.filter(sitting=stored).order_by("kind"):
         checks.append({"check": check, "title": check.get_kind_display(), "words": VERDICT_WORDS[check.verdict], "about": SITTING_ABOUT[check.kind],
-                       "answered": sum(1 for m in check.methods if m["answer"] is not None)})
+                       "answered": sum(1 for m in check.methods if m["answer"] is not None),
+                       "printed": printed_values(check.detail) if check.verdict == CONFLICT else [],
+                       "reason": reason_of(check.detail, REASONS[check.kind]) if check.verdict == UNANSWERED else None})
     ctx.update({
         "votes": [v for v in votes if not v["roll"].not_read], "not_read": [v for v in votes if v["roll"].not_read], "checks": checks,
         "reader_version": listing.reader_version, "questions": sum(1 for q in questions if not q.roll_call.not_read),

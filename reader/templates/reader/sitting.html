@@ -25,7 +25,8 @@
 <ul class="small">{% for note in listing.notes %}<li>{{ note }}</li>{% endfor %}</ul>{% endif %}
 {% if checks %}<h2 id="checks">The reading, done a second way by program</h2>
 <p class="small">Each question below was answered by the reader and by a second program method written apart, which reads the file as plain text. Agreement is evidence, not proof: the methods share the stored file, and no person has looked.</p>
-<ul>{% for row in checks %}<li><strong>{{ row.about.question }}</strong> {% if row.check.verdict == "agree" %}{{ row.answered }} program methods agree.{% elif row.check.verdict == "disagree" %}The program methods disagree: a person has to look.{% else %}Not comparable.{% endif %} {{ row.check.summary }}
+<ul>{% for row in checks %}<li><strong>{{ row.about.question }}</strong> {% if row.check.verdict == "agree" %}{{ row.answered }} program methods agree.{% elif row.check.verdict == "disagree" %}The program methods disagree: a person has to look.{% elif row.check.verdict == "conflict" %}The sources differ: the Chamber's report prints two different values.{% else %}Not comparable.{% endif %} {{ row.check.summary }}{% if row.reason %} <span class="small">(Reason class {{ row.reason.key|default:"none stored" }}: {{ row.reason.words }}.)</span>{% endif %}
+  {% if row.printed %}<br><span class="small">{% for p in row.printed %}The {{ p.source }} prints {{ p.value }} ({{ p.place }}; read by {{ p.readings }}){% if not forloop.last %}; {% endif %}{% endfor %}. Nothing is corrected: which value is right is for a person to say.</span>{% endif %}
   <details><summary>The methods and what they share</summary><ul>{% for name, what in row.about.methods %}<li>{{ name }}: {{ what }}</li>{% endfor %}</ul><p class="small">{{ row.about.shares }} {{ row.about.agreement }}</p></details></li>{% endfor %}</ul>{% endif %}
 {% for v in votes %}
 <article class="panel" id="v{{ v.roll.number }}">

@@ -68,7 +68,7 @@ The downloads page SHALL state that official acts carry no copyright in Belgium 
 - **THEN** the page names that licence and links nowhere
 
 ### Requirement: A file of cross-checks
-The system SHALL offer `/downloads/cross_checks.csv`, by GET only and made from the same definition as its data dictionary, with one row per stored cross-check: the dossier, the check, the document or language it is about, the verdict (for the rules check, which has one source, "holds", "broken" or "unanswered" and never "agree"), how many methods answered (for the rules check: how many rules could be tested), the summary, the size of the difference, every method's name, version, answer, reason and shared input as JSON in one cell, when the row was made, origin "software", and the official URL and digest of the stored copy the row is about (the PDF of its document, or the dossier page for a row about the dossier as a whole).
+The system SHALL offer `/downloads/cross_checks.csv`, by GET only and made from the same definition as its data dictionary, with one row per stored cross-check: the dossier, the check, the document or language it is about, the verdict (for the rules check, which has one source, "holds", "broken" or "unanswered" and never "agree"; "conflict" where the sources differ), how many methods answered (for the rules check: how many rules could be tested), the summary, the reason class of a row that is not comparable, the values each source prints for a row whose sources differ (as JSON in one cell), the size of the difference, every method's name, version, answer, reason and shared input as JSON in one cell, when the row was made, origin "software", and the official URL and digest of the stored copy the row is about (the PDF of its document, or the dossier page for a row about the dossier as a whole).
 
 #### Scenario: A row about a document
 - **WHEN** the file holds the start-and-end check of a main document
@@ -77,6 +77,10 @@ The system SHALL offer `/downloads/cross_checks.csv`, by GET only and made from 
 #### Scenario: A row about the dossier
 - **WHEN** the file holds the rules check of a dossier page
 - **THEN** the document cell is empty, the source is the dossier page, and the verdict is "holds" or "broken", not "agree"
+
+#### Scenario: A row that is not comparable
+- **WHEN** the file holds a row of a document that only points to another
+- **THEN** its verdict is "unanswered" and its reason class "pointer", and its printed values are empty
 
 ### Requirement: A file of the votes read in bulk
 The system SHALL offer a CSV file with one row per question put to a vote read in bulk from a plenary report, read or not: legislature, sitting, date, number of the vote, its form, whether it was read and the reason when not, the question, agenda heading and result as printed, what was voted on with the printed words it was read from, the dossier numbers and references as printed and where they were printed, the counts printed with the list and at the vote, counts per language group where printed, printed remarks, the anchor in the official file, the reader's version, the origin "software", and the URL and digest of the stored report. A vote without any question in the body SHALL have one row. The ballots file SHALL hold the ballots of the votes read in bulk as well as those of case files, joined to the votes file by legislature, sitting and vote, and SHALL be produced without building a model object per row. The file of roll calls SHALL keep to the case files.

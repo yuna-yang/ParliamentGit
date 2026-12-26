@@ -1,7 +1,8 @@
 """Run the cross-checks of the votes read in bulk: one unit per plenary sitting.
 
 Two questions per sitting, each answered by the reader's stored rows and by a second reading of the stored file
-(crosscheck.votes), with the verdicts of crosscheck.runner:
+(crosscheck.votes), with the verdicts of crosscheck.runner; a row that is not comparable names its reason class from
+REASONS, and the rules of both checks have the version RULES, part of the digest of every row:
 
 * vote-numbers: which votes does the report number? The stored votes, the distinct markers in the body, and the
   headings of the lists in the annex.
@@ -23,11 +24,23 @@ from django.utils import timezone
 from proceedings.models import Ballot, ListedSitting
 from proceedings.report import DEFAULT_ENCODING
 
-from . import votes
-from .models import AGREE, DISAGREE, UNANSWERED, SittingCheck
-from .runner import CouldNotRun, Outcome, Report, _load, digest, method
+from . import outcome, votes
+from .models import AGREE, CONFLICT, DISAGREE, UNANSWERED, SittingCheck
+from .outcome import CouldNotRun, Outcome, OutcomeRefused, known_reason, method, unanswered
+from .runner import Report, reason_counts
 
 KINDS = tuple(kind for kind, _ in SittingCheck.KINDS)
+RULES = "sittings-rules-0.1"
+_REFUSED = "the vote reader refused the file of the report"
+_UNREAD = "the second reading (as plain text) gives no text of the file"
+REASONS = {
+    "vote-numbers": {"reader-refused": _REFUSED, "second-reader-failed": _UNREAD},
+    "vote-totals": {"reader-refused": _REFUSED, "second-reader-failed": _UNREAD,
+                    "no-vote-read": "the report numbers votes and none of them was read (each is stored as not read, with its reason)",
+                    "no-numbered-vote": "the vote reader stored no vote for this sitting, so there is nothing to compare (the check of the vote "
+                                        "numbers says whether the report numbers any)"},
+}
+VERDICTS = (AGREE, DISAGREE, CONFLICT, UNANSWERED)  # no tolerance: the sitting checks state none
 SHARES = "the stored file of the report, and nothing else"
 FIRST = "vote reader"
 
@@ -50,14 +63,14 @@ def _outcomes(listing: ListedSitting, rolls: list[dict]) -> dict[str, Outcome]:
     sitting = listing.sitting
     refused = listing.refused
     first = {"version": listing.reader_version, "reason": f"the reader refused the file: {refused}" if refused else "", "shares": SHARES}
-    raw = _load(sitting.snapshot.sha256, f"the report of sitting {sitting.number}")
+    raw = outcome.load_copy(sitting.snapshot.sha256, f"the report of sitting {sitting.number}")
     names = ("vote markers in the text of the file", "headings of the lists in the annex", "counts printed at the vote, second reading",
              "counts and names printed in the annex, second reading")
     try:
         found = votes.count(raw, sitting.snapshot.encoding or DEFAULT_ENCODING)
     except votes.SecondReadError as exc:
         none = [method(FIRST, **first)] + [method(name, votes.COUNTER, None, str(exc), SHARES) for name in names[:2]]
-        return {kind: Outcome(none, UNANSWERED, f"The second reading gives no text: {exc}") for kind in KINDS}
+        return {kind: unanswered(none, "second-reader-failed", f"The second reading gives no text: {exc}") for kind in KINDS}
     out = {}
     # ---- which votes
     stored = [r["number"] for r in rolls]
@@ -66,8 +79,8 @@ def _outcomes(listing: ListedSitting, rolls: list[dict]) -> dict[str, Outcome]:
                method(names[0], votes.COUNTER, {"count": len(lists[1]), "numbers": lists[1]}, shares=SHARES),
                method(names[1], votes.COUNTER, {"count": len(lists[2]), "numbers": lists[2]}, shares=SHARES)]
     if refused:
-        out["vote-numbers"] = Outcome(methods, UNANSWERED, f"The reader refused the file; the second reading finds {len(lists[1])} marked vote(s) and "
-                                      f"{len(lists[2])} list(s) in the annex.")
+        out["vote-numbers"] = unanswered(methods, "reader-refused", f"The reader refused the file; the second reading finds {len(lists[1])} marked vote(s) and "
+                                         f"{len(lists[2])} list(s) in the annex.")
     elif lists[0] == lists[1] == lists[2]:
         out["vote-numbers"] = Outcome(methods, AGREE, f"Three counts give the same {len(stored)} vote number(s).")
     else:
@@ -87,8 +100,9 @@ def _outcomes(listing: ListedSitting, rolls: list[dict]) -> dict[str, Outcome]:
                method(names[3], votes.COUNTER, in_annex if read else None, shares=SHARES)]
     detail = {"votes_read": len(read), "votes_not_read": unread, "names_counted_in_annex": counted}
     if not read:
-        why = "The reader refused the file." if refused else f"No vote of this sitting was read ({unread} stored as not read)." if unread else "The sitting has no vote."
-        out["vote-totals"] = Outcome(methods, UNANSWERED, why, detail=detail)
+        why, reason = (("The reader refused the file.", "reader-refused") if refused else
+                       (f"No vote of this sitting was read ({unread} stored as not read).", "no-vote-read") if unread else ("The sitting has no vote.", "no-numbered-vote"))
+        out["vote-totals"] = unanswered(methods, reason, why, detail)
     else:
         odd = [r["number"] for r in read if not (ballots[str(r["number"])] == at_vote[str(r["number"])] == in_annex[str(r["number"])]
                                                  and (r["form"] != "named" or counted[str(r["number"])] == in_annex[str(r["number"])]))]
@@ -114,7 +128,7 @@ def run(legislature: int, *, kinds: list[str] | None = None, progress: Callable[
     for done, (listing, rolls) in enumerate(_units(legislature), start=1):
         sitting = listing.sitting
         inputs = [votes.COUNTER, sitting.snapshot.sha256, listing.reader_version, listing.refused, rolls]
-        values = {kind: digest(kind, inputs) for kind in kinds}
+        values = {kind: outcome.digest(RULES, kind, inputs) for kind in kinds}
         seen.update((sitting.pk, kind) for kind in kinds)
         stale = [kind for kind in kinds if held.get((sitting.pk, kind), (None, ""))[1] != values[kind]]
         for kind in kinds:
@@ -122,9 +136,12 @@ def run(legislature: int, *, kinds: list[str] | None = None, progress: Callable[
         if not stale:
             continue
         try:
-            outcomes = _outcomes(listing, rolls)
+            outcomes = {kind: known_reason(made, REASONS[kind], kind, VERDICTS) for kind, made in _outcomes(listing, rolls).items()}
         except CouldNotRun as exc:
             report.failed += [(kind, f"sitting {sitting.number}", "", str(exc)) for kind in stale]
+            continue
+        except OutcomeRefused as exc:  # a fault of the rules: nothing is stored for the sitting, which is named
+            report.failed += [(kind, f"sitting {sitting.number}", "", f"the outcome was refused: {exc}") for kind in stale]
             continue
         except Exception as exc:  # noqa: BLE001 - not swallowed: listed with its kind, the command ends with an error
             report.failed += [(kind, f"sitting {sitting.number}", "", f"{type(exc).__name__}: {exc}") for kind in stale]
@@ -147,12 +164,17 @@ def run(legislature: int, *, kinds: list[str] | None = None, progress: Callable[
     return report
 
 
+
 def totals(legislature: int) -> list[dict]:
-    """Per sitting check: how many sittings have each verdict, from the stored rows."""
-    found = Counter(SittingCheck.objects.filter(sitting__legislature=legislature).values_list("kind", "verdict"))
+    """Per sitting check: how many sittings have each verdict, from the stored rows, and the rows not comparable per
+    reason class (`reasons`)."""
+    rows = SittingCheck.objects.filter(sitting__legislature=legislature)
+    found = Counter(rows.values_list("kind", "verdict"))
+    by_reason = reason_counts(rows, list(KINDS), REASONS)
     out = []
     for kind, title in SittingCheck.KINDS:
-        row = {"kind": kind, "title": title, **{verdict: found[(kind, verdict)] for verdict in (AGREE, DISAGREE, UNANSWERED)}}
-        row["total"] = row[AGREE] + row[DISAGREE] + row[UNANSWERED]
+        row = {"kind": kind, "title": title, **{verdict: found[(kind, verdict)] for verdict in VERDICTS}}
+        row["total"] = sum(row[verdict] for verdict in VERDICTS)
+        row["reasons"] = by_reason[kind]
         out.append(row)
     return out
