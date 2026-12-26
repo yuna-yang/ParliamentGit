@@ -1,7 +1,17 @@
-# Not run on the authoring machine (no Docker there). CI builds the image and starts this stack as a smoke test (first passed 2026-12-24).
-# The database password below is for local use only; a public deployment sets its own in .env.
+# The local stack: a trial on one machine, and the stack CI starts. Not run on the authoring machine (no Docker
+# there). CI builds the image and starts this stack as a smoke test (first passed 2026-12-24).
+# The database password below is for local use only. A server uses docker-compose.prod.yml, which has a proxy with
+# TLS, publishes no other port and takes its password from .env (docs/DEPLOYMENT.md, "First deployment").
+
+# One image for the three services that run the application. The migrate service builds it; web and the tool
+# container (import) use it by its name and build none of their own. "docker compose up --build" builds what it
+# starts, and it always starts migrate, so one update renews the image for all three: with an image per service
+# the tool container, which "up" does not start, stayed on the code of the day it was first built.
+# pull_policy never: the name is asked of no registry; the image exists on this machine or is built here.
+# (Changed on 2026-12-26; CI has not run the stack since.)
 x-app: &app
-  build: .
+  image: parliamentgit-app
+  pull_policy: never
   env_file: .env
 
 services:
@@ -21,6 +31,7 @@ services:
 
   migrate:
     <<: *app
+    build: .
     command: python manage.py migrate --noinput
     depends_on:
       db:
@@ -51,20 +62,7 @@ services:
       - ./var/inbox:/app/var/inbox:ro
       - ./manifests:/app/manifests:ro
 
-  # Public deployments only: docker compose --profile public up. Terminates TLS and forwards X-Forwarded-Proto.
-  proxy:
-    image: caddy:2
-    profiles: ["public"]
-    ports: ["80:80", "443:443"]
-    environment:
-      SITE_ADDRESS: ${SITE_ADDRESS:-localhost}
-    command: caddy reverse-proxy --from ${SITE_ADDRESS:-localhost} --to web:8000
-    depends_on: [web]
-    volumes:
-      - caddy:/data
-
 volumes:
   pgdata:
   archive:
   bulk:
-  caddy:

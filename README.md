@@ -7,7 +7,7 @@ Scope (Belgian federal parliament only) and the work-item table: `docs/DEVELOPME
 ## Status
 
 Built so far (see the table in the plan): the evidence foundation, its hardening, document text,
-amendments with an editor's review desk, plenary votes, an XML form of each document rendered by XSLT, a comparison of text versions, numbered releases with a read-only JSON interface, a timeline, a second case, the dossier pages of the whole current legislature (`manage.py import_legislature 56`), the text of the bill and of each adopted text for the dossiers of that legislature that have one (`manage.py import_texts 56`), and for those dossiers a comparison of versions that software locates in the texts and marks as not checked by an editor (`manage.py find_versions 56`). For every dossier with two or more versions the paragraphs unchanged, reworded, removed and added between the earliest and the latest version are counted and stored (`manage.py build_change_summary 56`; a dossier in which a version is found to run on into an annex is not counted and is named with that reason), shown on the dossier and on its comparison page as "text changed in the Chamber", and listed for the whole legislature at `/overview/56/`, which opens with what is covered, says that no editor has checked the comparisons found by software, and counts the dossiers by the status the Chamber prints ("where bills stop"); `manage.py coverage 56` prints the same coverage figures. After a change to the dossier-page parser, `manage.py reparse_pages 56` reads the stored pages again without asking the site and corrects the dossiers whose records differ. To follow the legislature while it runs, `manage.py refresh 56` (work item 22; `docs/DEPLOYMENT.md`, "Nightly refresh") asks the site for new dossier numbers and for the dossiers that are not final, within a fixed number of requests a night, writes what changed and records each change with the value before and after; `/changes/` and `/changes/latest/` show them. It has run once, by hand, for 20 requests; the timer that would start it every night is written and not installed, because there is no server yet. Amendment sheets of the dossiers read in bulk are read by `manage.py import_amendments 56` (work item 24): each amendment as printed, marked as read by software and not checked by an editor, and what the reader cannot place is stored as not read with its reason and is never shown as read. Its sponsors are the heading and the signature lines as the sheet prints them: software joins no name to a person or to a political group. The comparison then shows, under a changed paragraph, which read amendment proposed matching wording, as a match made by software on wording and never as the cause of the change. So far the 20 sheets of a trial are read; the other 784 sheets of legislature 56 that can be asked for wait for that command to be run. Each step of that reading is answered again by one to three other program methods written apart from the first (`manage.py cross_check 56`, work item 29): where a version of the text starts and ends, the text read from the PDF, the number and date of a document, the counts of changed paragraphs and the amendments on a sheet; the answers are stored side by side, the disagreements are listed first at `/checks/56/`, and the dossier and comparison pages say per version whether the program methods agree. The dossier page is also tested against five rules it must satisfy on its own; that is one source and no second method, and is counted apart as "no rule is broken" or "a rule is broken". Agreement of methods is evidence, not proof: nothing is "verified" by it, and methods that share an input share its errors (the page says what each shares). Where the Chamber's page prints the submission date without its label (208 dossiers of legislature 56), the overview, the timeline and the JSON say so. The editor's review desk is at `/review/` (create a login with `manage.py createsuperuser`). The
+amendments with an editor's review desk, plenary votes, an XML form of each document rendered by XSLT, a comparison of text versions, numbered releases with a read-only JSON interface, a timeline, a second case, the dossier pages of the whole current legislature (`manage.py import_legislature 56`), the text of the bill and of each adopted text for the dossiers of that legislature that have one (`manage.py import_texts 56`), and for those dossiers a comparison of versions that software locates in the texts and marks as not checked by an editor (`manage.py find_versions 56`). For every dossier with two or more versions the paragraphs unchanged, reworded, removed and added between the earliest and the latest version are counted and stored (`manage.py build_change_summary 56`; a dossier in which a version is found to run on into an annex is not counted and is named with that reason), shown on the dossier and on its comparison page as "text changed in the Chamber", and listed for the whole legislature at `/overview/56/`, which opens with what is covered, says that no editor has checked the comparisons found by software, and counts the dossiers by the status the Chamber prints ("where bills stop"); `manage.py coverage 56` prints the same coverage figures. Since work item 19b the comparison (`diff-0.3`) reads two things from the printed line ends of the stored text, for comparing only: a word broken at the end of a line is compared as the other version prints it, and a line that holds only the number of an article, chapter, title, section or book inside a stored block is taken as a heading of its own. Both versions are still shown as printed, and how often either was done is stated on the comparison, beside the counts and in the coverage. After a change to the dossier-page parser, `manage.py reparse_pages 56` reads the stored pages again without asking the site and corrects the dossiers whose records differ. To follow the legislature while it runs, `manage.py refresh 56` (work item 22; `docs/DEPLOYMENT.md`, "Nightly refresh") asks the site for new dossier numbers and for the dossiers that are not final, within a fixed number of requests a night, writes what changed and records each change with the value before and after; `/changes/` and `/changes/latest/` show them. A bill that lists no adopted text has its main document read by the same run when it holds no text (work item 19b), so a new bill gets its text without the bulk text step. It has run once, by hand, for 20 requests; the timer that would start it every night is written and not installed, because there is no server yet. Amendment sheets of the dossiers read in bulk are read by `manage.py import_amendments 56` (work item 24): each amendment as printed, marked as read by software and not checked by an editor, and what the reader cannot place is stored as not read with its reason and is never shown as read. Its sponsors are the heading and the signature lines as the sheet prints them: software joins no name to a person or to a political group. The comparison then shows, under a changed paragraph, which read amendment proposed matching wording, as a match made by software on wording and never as the cause of the change. It was run in full for legislature 56 on 25 December 2026 (see "Verified"): 804 of the 807 listed sheets were asked for, 5,397 amendments were read and 566 found on the sheets were not read (9.5% of 5,963; the 20 sheets of the trial had given 1.8%). Each step of that reading is answered again by one to three other program methods written apart from the first (`manage.py cross_check 56`, work item 29): where a version of the text starts and ends, the text read from the PDF, the number and date of a document, the counts of changed paragraphs and the amendments on a sheet; the answers are stored side by side, the disagreements are listed first at `/checks/56/`, and the dossier and comparison pages say per version whether the program methods agree. The dossier page is also tested against five rules it must satisfy on its own; that is one source and no second method, and is counted apart as "no rule is broken" or "a rule is broken". Agreement of methods is evidence, not proof: nothing is "verified" by it, and methods that share an input share its errors (the page says what each shares). Where the Chamber's page prints the submission date without its label (208 dossiers of legislature 56), the overview, the timeline and the JSON say so. The editor's review desk is at `/review/` (create a login with `manage.py createsuperuser`). The
 application imports a Chamber dossier page and the PDFs of its documents into immutable snapshots and records (for a dossier read in bulk, only the PDFs of the main document, the adopted texts and, with `import_amendments`, the amendment sheets),
 reads the PDF text into language columns with citable anchors, checks a case against expectations declared by
 an editor, reads each amendment on an amendment sheet into its own record, and serves an overview page per
@@ -60,8 +60,8 @@ The stored text of amendment sheets (work item 24) is searched too: a passage fr
 page prints for the document and the label "amendment sheet: proposed wording and its justification, not the text of
 the bill", and the statement at the top says how many of the listed sheets are searched and how many are not yet.
 `manage.py import_texts 56 --scope main` extends the text step to the main document of every dossier, bills first, so
-that pending bills become searchable; it has been run for 15 documents only (see "Verified"), the full run is the
-operator's. `/topics/` lists the Eurovoc main
+that pending bills become searchable; it was run in full for legislature 56 on 25 December 2026 and stored 1,516 main
+documents (see "Verified"). `/topics/` lists the Eurovoc main
 descriptors the Chamber prints on dossier pages, as printed, with a page per descriptor; nothing is translated, merged
 or assigned by software, and the page says how many dossiers print none.
 
@@ -79,6 +79,18 @@ dossier an editor prepared is not offered as a feed, because the refresh does no
 A stored character that XML does not allow is given as U+FFFD in a feed instead of failing it. There
 are no feeds per member. Nothing has been recorded yet outside tests (the local database holds no change event), and
 no feed reader has been pointed at the feeds.
+
+Deployment kit (work item 21): **the site is not deployed and no server exists**; the owner has not chosen where
+it runs. The repository holds what makes a first deployment a short, checked sequence: a stack for one server
+(`docker-compose.prod.yml`: the application behind Caddy, which obtains its certificate by itself, PostgreSQL 16,
+only the proxy reachable from outside, logs kept 14 days), nightly encrypted backups off the server with restic and
+a restore that is tried (`docs/deploy/backup.sh`, `docs/deploy/restore.sh`), a smoke test of a running site
+(`docs/deploy/smoke-test.sh`), `manage.py deploy_check`, which refuses to call the site ready while something
+required is missing, a numbered runbook (`docs/DEPLOYMENT.md`, "First deployment on a server") and a page for the
+person who runs the site (`docs/OPERATIONS.md`). Each part was run as far as a laptop without Docker allows (see
+"Verified"); nothing ran on a server, and the automatic checks that start the new stack have not run yet. Open,
+and the owner's: the host, the domain name, the storage for the backups, the check-in monitor and the contact
+address sent to the Chamber's site. The reader test planned with this item was skipped by the owner's decision.
 
 ## Run it (Windows, uv)
 
@@ -109,13 +121,19 @@ time it was taken. To rebuild `var/inbox/`, download each URL named in the manif
 `docker compose up --build` needs a `.env` copied from `.env.example`. `docker compose run --rm import import_case
 55K3719 --offline` imports from `./var/inbox`. `.github/workflows/ci.yml` runs migrations on a clean PostgreSQL,
 checks for schema drift, runs the tests, runs Django's deployment checks, builds the image and starts the stack.
-None of this has been executed yet: Docker and PostgreSQL are not installed here and the repository has no remote.
+These checks first ran and passed on GitHub on 2026-12-24 (see "Verified"). Work item 21 added steps that have not
+run yet: shellcheck on the deployment scripts, the smoke test against the stack, the stack for a server
+(`docker-compose.prod.yml`) started behind its proxy with a certificate the proxy issues itself, and an update of
+that stack after which the tool container must hold the new file. Docker is not
+installed on the authoring machine. A server is set up as `docs/DEPLOYMENT.md`, "First deployment on a server",
+describes.
 
 ## Layout
 
 `sources/` manifest, bounded fetcher, snapshot archive, dossier-page parser, importer, the bulk page step and the re-parse of stored pages (`import_legislature`, `reparse_pages`), the scheduled refresh with its record of changes and of runs (`refresh.py`, command `refresh`) and its check-in client (`checkin.py`), commands ·
-`legislation/` document text, the amendment reader (`amendments.py`), the bulk text step (`import_texts`, with `--scope main` for the main document of every dossier; the refresh reads one document through its `read_document`), the bulk amendment step (`bulkamendments.py`, command `import_amendments`) and the search index (`searchindex.py`, `build_search_index`) · `proceedings/` plenary reports and votes: the reader of a case file's report (`report.py`), the reader of every vote of a report (`votereader.py`), the Chamber's list of sittings (`sittinglist.py`) and the bulk vote step (`bulkvotes.py`, command `import_votes`) · `reader/` pages, the stored paragraph counts and the overview of a legislature (`build_change_summary`, `coverage`, `sample_comparisons`), the search (`search.py`), the topic pages (`topics.py`) and the pages of recent changes (`recent.py`) ·
-`manifests/` curated cases (TOML) · `tests/` · `docs/` (`docs/deploy/` holds the systemd unit and timer of the nightly refresh) · `openspec/` specifications and change history.
+`legislation/` document text, the comparison of two versions (`diffing.py`; since work item 19b it takes the stored line ends of each paragraph as evidence), the amendment reader (`amendments.py`), the bulk text step (`import_texts`, with `--scope main` for the main document of every dossier; the refresh reads one document through its `read_document`), the bulk amendment step (`bulkamendments.py`, command `import_amendments`) and the search index (`searchindex.py`, `build_search_index`) · `proceedings/` plenary reports and votes: the reader of a case file's report (`report.py`), the reader of every vote of a report (`votereader.py`), the Chamber's list of sittings (`sittinglist.py`) and the bulk vote step (`bulkvotes.py`, command `import_votes`) · `reader/` pages, the stored paragraph counts and the overview of a legislature (`build_change_summary`, `coverage`, `sample_comparisons`), the search (`search.py`), the topic pages (`topics.py`) and the pages of recent changes (`recent.py`) ·
+`manifests/` curated cases (TOML) · `tests/` · `docs/` (`DEPLOYMENT.md` with the runbook of a first deployment, `OPERATIONS.md` for running the site; `docs/deploy/` holds the proxy's settings, the backup, restore and smoke-test scripts, the 14-day rule of the journal, and the systemd units and timers of the nightly refresh, the backup and the report purge) · `openspec/` specifications and change history.
+`docker-compose.yml` the local stack, `docker-compose.prod.yml` the stack for a server · `reader/readiness.py` the readiness checks behind `manage.py deploy_check` · `parliamentgit/healthcheck.py` the container's health check.
 `crosscheck/` each extraction step done a second and third way by program (`bounds.py`, `pdfwords.py`, `facts.py`, `counts.py`, `sheets.py`; for the votes of a sitting `votes.py` and `sittings.py`), the comparison of the answers (`runner.py`, command `cross_check`) and the text the page shows about each method (`about.py`); the page itself is `reader/checks.py` ·
 `releases/` numbered releases, the JSON interface with its paged lists (`lists.py`) and the CSV downloads (`datasets.py`, `downloads.py`); references are built in `reader/citation.py`.
 `LICENSE-DATA.md` the licence of the site's own compilation of the data (CC BY 4.0) and what it does not cover.
@@ -1046,6 +1064,316 @@ does not mention the command yet; the dossier page has no second reading (its Fr
 1,961 requests); the tolerances come from this one run on legislature 56, and whether a last paragraph that differs
 by a few blocks should be a disagreement or a class of its own is for the owner to say; PostgreSQL, a browser and
 the containers were not used; the 20 amendment sheets are those of the trial, the only ones read so far.
+
+2026-12-26, work item 19b (comparison: words broken at a line end, headings printed inside a block; the refresh
+reads the main document of a pending bill), on branch `feature/comparison-line-ends`, no request to any site.
+Everything below was run on a copy of the local database (`var/wt/dev2.sqlite3`, SQLite, 1,961 dossiers of
+legislature 56 and the two prepared dossiers of legislature 55; `var/dev.sqlite3` was not touched). 730 tests run
+on SQLite in memory and pass (29 skipped: they need PostgreSQL or a saved page), 28 of them new;
+`openspec validate fix-comparison-line-ends` passed before the change was archived and `openspec validate --all`
+passes after it (26); `makemigrations --check --dry-run` finds no change.
+What changed. (1) The comparison is now `diff-0.3` and the counts `summary-0.3`. A stored paragraph comes to the
+comparison with its printed lines. A line end is taken for a break inside a word only when the line ends in a
+letter and a hyphen (the plain one, or the soft or non-breaking hyphen some PDFs hold there) and the next line
+starts in lower case; such a word is compared as the other version prints it only when that makes the place
+equal: one word against the same word, or "netwerk-" / "en" against "netwerk- en". The same in Dutch and French,
+and whichever version is named first (see "After review" below); "e-mail", "niet-discriminerende", "vice-eersteminister" and "c'est-à-dire" compare as
+before (tests hold each). (2) A stored block is divided before a line that holds only an article number and
+before and after a line that holds only the number of a chapter, title, section, subsection or book, unless the
+line before ends in a comma or hyphen or the line after starts in lower case. (3) Neither changes a displayed
+word: both versions are shown as printed, the page of a document and the search index are as before, and what was
+read from the line ends is counted: above the comparison, beside the counts of a dossier, in two coverage figures
+and in two keys of the working copy's JSON (`line_ends_set_aside`, `heading_cuts`). (4) The refresh reads the
+main document of a dossier that lists no adopted text when that document holds no text, in the same list, under
+the same limit of requests and the same failure rules as its other texts, and records "text stored".
+Counts before and after. `migrate` had nothing to apply (the copy already held the two new columns of
+`legislation/0009`); the 704 stored rows were marked as made by an older version so that the command would write
+them again (no row deleted); `build_change_summary 55` wrote 4 rows for 2 dossiers and `build_change_summary 56`
+wrote 700 rows for 350 dossiers in 89 seconds, none refused; a second run wrote nothing ("0 row(s) written, 700
+already current, 0 not counted"). Legislature 56, `diff-0.2` → `diff-0.3`, both with `stagefinder-0.2`. Dutch:
+unchanged 21,330 → 21,888; reworded 9,370 → 9,299 (of which only renumbered 901 → 914); removed 1,222 → 1,197;
+added 3,227 → 2,940. French: unchanged 21,682 → 22,217; reworded 9,041 → 8,993 (878 → 895); removed 1,236 → 1,212;
+added 3,196 → 2,907. The counts of 98 of the 350 dossiers changed. Legislature 55 (2 dossiers) is the same before
+and after: Dutch 26 / 31 (1) / 0 / 9, French 28 / 29 (1) / 0 / 9, nothing read from a line end. The figures
+"before" are the stored counts of the entry of 2026-12-25; a recount with the new code and no stored lines gave
+the same 704 rows. These totals are still sums of counts that no person has checked.
+Words broken at a line end: 69 Dutch words in 7 comparisons and 34 French in 3 are not taken for a change (103;
+`coverage 56` prints the same figure): 56K1698 (50 Dutch, 20 French), 56K1750 (11, 12), 56K481 (3, 2), 56K1002
+(2 Dutch), 56K1537, 56K1766 and 56K569 (1 Dutch each). 49 paragraphs (36 Dutch, 13 French) that were counted as
+reworded are unchanged for that reason; 29 more (17, 12) hold such a word beside another difference, which is
+still marked. With this rule alone, no block divided, 35 Dutch and 13 French reworded paragraphs became unchanged
+and 18 and 11 more held such a word beside another difference. 101 of the 103 words were listed with their
+stored lines and read (the listing could not place 2): soft hyphens (56K1698, 56K481), non-breaking hyphens
+(56K1750) and hanging hyphens ("netwerk- en", "transmissie- en"); none was a change of wording. What is left
+marked was listed too and is spelling that really differs between the printings ("jointventure" / "joint
+venture", "adjunct federale" / "adjunct-federale", "ingeval" / "in geval", "NIS 2" / "NIS2").
+Headings: 662 places in 98 Dutch comparisons and 661 in 97 French ones were divided (1,323 in the coverage). The
+rows that are not unchanged became fewer in 69 Dutch and 71 French comparisons and more in 7 and 8 (most in
+56K743: 17 and 13 more with 47 and 46 places divided, because a heading is now a row of its own that can differ).
+56K1754, the case that started this: Dutch 53 unchanged, 124 reworded, 4 removed, 19 added → 57, 126, 4, 15;
+French 58, 118, 5, 20 → 62, 120, 5, 16; 8 places divided in each language. What still goes wrong there: article
+1 of the bill is stored as one block that holds two paragraphs, which the adopted text stores apart; nothing in
+the stored lines tells that from a rewritten paragraph, so it is left. Rows there that hold the same words in the
+same order on the other side: 9 → 5 in Dutch, 7 → 3 in French. Most of its reworded paragraphs differ in their
+words (115 of 126 in Dutch and 101 of 120 in French under `diff-0.3`; 8 and 16 more differ in punctuation,
+spacing or capitals only): the adopted text adds "gewijzigd bij de wet van …" and renumbers.
+The ten comparisons with the highest share of changed paragraphs were classified (Dutch, among the 206 of 350
+that hold at least 20 paragraphs, under `diff-0.2`): 56K584, 56K206, 56K1435 and 56K1574 (every paragraph), then
+56K1338, 56K1113, 56K931, 56K1715, 56K326 and 56K736 (96 to 98%). Both languages together, before → after: added
+paragraphs with words the other version does not hold 716 → 713; removed paragraphs that are gone 233 → 233;
+reworded paragraphs whose words differ 159 → 159; paragraphs whose every word stands in the same order on the
+other side, so the same text divided otherwise, 47 → 32 (added 20 → 7, removed 24 → 24, reworded 3 → 1);
+unchanged 14 → 41. These ten are texts that were replaced or rewritten; the comparison is right about them.
+What is still shown as changed although the wording is the same, over all 350 comparisons, counted as adjoining
+rows that are not unchanged and hold the same words in the same order on both sides (a lower bound: it misses
+such text beside a real change): 314 of 13,819 Dutch rows and 257 of 13,473 French under `diff-0.2`; 255 of
+13,436 (1.9%, in 83 places) and 183 of 13,112 (1.4%, in 65) under `diff-0.3`. The causes left: several
+paragraphs, a list or a quoted text that one printing stores as one block and the other as several, and a
+paragraph cut by a page break before a capital letter or a number. The comparison page, the block beside the
+counts and the overview say so with these figures.
+Both directions: every one of the 704 comparisons was made again with its two versions swapped; the number of
+words set aside is the same in all 704, after one correction found by this check (in 56K1766 a hanging hyphen
+whose words come back three times in the paragraph was read from the line end in one direction only; the other
+reading now holds the space the other printing has, and a test holds the case). The paragraph counts themselves
+do not mirror in 60 of the 704 when the versions are swapped; without stored lines, as `diff-0.2` compared, in
+61: the alignment takes the first of equally good matches, and this item did not add to that.
+Releases: the stored releases hold each paragraph without its line ends, so the comparison under a release is
+made without either rule, and its page says so. 43 addresses were digested before and after on the copy: 34 are
+the same byte for byte, among them both releases as JSON (37,672 and 134,214 bytes), the index, the paged lists,
+both release pages of a dossier and three CSV files. Nine differ: the working copy of five dossiers (the two new
+keys, the names of the software, the time of counting, and the counts where they changed) and the four
+comparison pages under a release, which differ by the name of the comparison software in the note and in the
+links, one added sentence and one empty line, and show the same marks as before (0 and 0; 180 and 189). The
+working comparison no longer offers the address under a release when it read anything from a line end, because
+the release page would show more marks. An address that carries `engine=diff-0.2` answers 404 with the
+explanation (seen for 56K1698), as the existing rule for another version says.
+Pages, through Django's test client on the copy: the comparisons of 56K1754, 56K1698, 56K1750, 56K481, 56K743
+and 56K1550 in both languages answered 200 in 0.1 to 1.2 seconds and state what was read ("50 words broken at
+the end of a line in one version and printed whole in the other are not marked as a difference; in 8 places a
+block was divided at a heading printed inside it" on 56K1698 in Dutch; no such statement on 56K1550, where
+nothing was read); the Dutch page of 56K1698 went from 46 changed paragraphs to 9 and still shows a word broken
+at a line end with its soft hyphens and the space after the line end, as stored (54 soft hyphens in the page);
+the overview of 56K1698, `/overview/56/` and `/api/v1/dossiers/56K1698/` carry the figures.
+The code was broken on purpose in 12 ways (no break read; a capital after the line end taken for a broken word;
+no block divided; the guards of a heading line off; the release offered although a line end was read; the refresh
+not reading the main document, or asking again for one that holds a text; and others): tests failed for 10. Of
+the two that were not caught, one (a reading kept although it does not make the place equal) got a test and is
+caught now; the other removes a first filter whose condition is checked again after the second alignment, so it
+changes no result.
+The reading by a person: the checklist of 30 comparisons for the owner's hand check was drawn, and its counts
+printed, under `diff-0.2`; a reading made with it is a reading of `diff-0.2`. The same draw
+(`sample_comparisons 56 --size 30 --seed 2026`) still gives the same 30 dossiers. Five of them have other counts
+under `diff-0.3`, all through blocks divided at a heading and none through a word at a line end: 56K1596,
+56K1719, 56K1754, 56K1903 and 56K672. In a sixth, 56K481, the counts are the same, but 3 Dutch and 2 French
+words broken at a line end, which stand beside other differences, are no longer marked on its comparison page.
+Not checked: PostgreSQL and the containers; a browser or a screen reader; the refresh change on real data (a
+real run asks the site; five new tests with the existing fakes cover the new text, the limit, a failed request,
+an answer that is not a PDF and a main document that already holds a text); German; the digests "before" were
+taken on the same copy before the code changed and were not made again. Left out of step on purpose: the dated
+entries above keep their figures and their sentence that a word hyphenated at a line end counts as reworded,
+which was true when they were written.
+After the merge, on the main database, without a request: `migrate`, `build_change_summary 55`,
+`build_change_summary 56` (about a minute and a half); until then the pages say that the counts are being made
+again. Then `cross_check 56 --check change-counts` (about a minute), see below.
+
+After review (three reviews of this item by program, 2026-12-26; same copy of the database, no request to any
+site). 791 tests run on SQLite in memory and pass (29 skipped), 9 of them new in this pass; `makemigrations
+--check --dry-run` finds no change and `openspec validate --all` passes (27).
+(1) The cross-check of work item 29, merged from `main` into this branch: its second count of changed paragraphs
+took the two versions without their stored lines, so it divided no block at a heading, while the stored counts are
+now made on divided blocks. Measured on the copy before the correction: for 184 of the 574 counted
+dossier-languages the stored counts would not have added up to the paragraphs of that second count, and each
+would have been listed as a disagreement that is none. The second count now takes the paragraphs as the first
+does (a test holds a block with a heading in it). A stored answer about counts of another comparison version is
+never kept as current: `cross_check` removes it while no count of the running code exists and computes it again
+once `build_change_summary` has written the counts (the versions and the time of the count are part of what the
+answer is made from; a test holds both). Run on the copy after `build_change_summary 55` (4 rows) and
+`build_change_summary 56` (700 rows written, none refused, 98 seconds): `cross_check 56 --check change-counts`
+computed 574 in 51 seconds. Before, as stored in the main database for the `diff-0.2` counts (read without
+writing): 371 agree, 166 within tolerance, 37 disagree. After, for the `diff-0.3` counts: 374 agree, 168 within
+tolerance, 32 disagree, none because counts do not add up. Pairing without order finds more unchanged paragraphs
+than the first way in 61 dossier-languages (169 paragraphs in 48 dossiers) where it was 63 (218 in 48). 56K1698 in
+Dutch, the example of the entry above (36 paragraphs that differed by a line-end hyphen only): the first way now
+counts 87 unchanged and the second 88, within tolerance; in French both give the same four counts. The other
+checks were not run on the copy.
+(2) Both directions. A reviewer's drawn sample found paragraphs for which the direction mattered: where a word
+with a hanging hyphen stands several times and the two printings end a line at another of them, the paragraph was
+unchanged with one version named first and reworded with the other, or another number of words was set aside
+(the reviewer's script, 30,000 drawn pairs: 13 with another number; none in the 704 stored comparisons). Cause:
+the alignment of two word sequences is not the same in both orders. The two paragraphs are now aligned in both
+orders when either holds a word broken at a line end, and the alignment that leaves fewer words apart is taken
+(when both leave as many, the one that starts from the paragraph that sorts first), read from the side it was
+asked from. After the change the same 30,000 pairs give none, a test draws 1,500 pairs and holds the row kind
+and the number set aside in both directions, and the two cases the reviewer gave and a third built like 56K1766
+are tests. `build_change_summary 55`
+and `56` were run again with this code: all 704 rows hold the same seven figures as before it, so every total
+above stands.
+(3) The refresh and a pending bill's main document. Such a document is owed by every later run until it is
+obtained, and texts owed are asked for first. Five that never answer (a file that is not online yet) would
+have reached the limit of five failed requests in a row at the start of every later run, before any new number
+or open dossier was looked at (shown by a reviewer with the test fakes). Now a text owed that failed goes behind
+those never asked for, the one that failed longest ago first, and that limit ends the step of the texts owed
+only: the run goes on with the new numbers, where a site that answers nothing ends it after five more. And a
+main document whose file is in the archive and could not be read (five main documents of legislature 56 have
+more than 600 pages) is not read again each time the dossier's page changes, which would have made each such
+night a night with a failed step; it keeps its review item, and `import_texts --scope main` reads it again after
+the reader has changed. An archived answer that was not the file is still asked for again. Five tests with the
+fakes; not exercised on real data.
+(4) Smaller: the requirement that both figures stand "wherever the counts of a dossier are shown" said more than
+the pages do; it now names the dossier's page, the comparison and the JSON, and the totals in the overview of a
+legislature (the table of all dossiers there gives the four counts only). The comparison page counts the places
+divided in the pass that divides them; the largest page (56K909, about 1,300 paragraphs) still takes about 2
+seconds through Django's test client (2.0 s in Dutch, 1.7 s in French, best of three), as before this pass.
+Not checked in this pass: PostgreSQL, the containers, a browser; the refresh on real data; the cross-checks
+other than the counts (not run on the copy); the main database (`var/dev.sqlite3`) was read, not written: after
+the merge it needs the commands above, and until `cross_check` has run again its `/checks/56/` shows the answers
+about the `diff-0.2` counts, each with that name, or none where the counts are gone.
+
+2026-12-26, a correction to the entries of work items 23 and 24 above, with the figures of the full runs of 25
+December 2026 on the local database (`var/dev.sqlite3`); the runs were not made again for this entry and nothing
+was asked of the site for it. `import_amendments 56` asked for 804 of the 807 amendment sheets listed (2 have no
+file, 1 is listed over the size limit): 804 requests, none failed, no answer unreadable. 619 sheets were read in
+full, 156 in part and 29 gave no amendment; 5,397 amendments were read and 566 were found and not read, which is
+9.5% of 5,963. The trial of 20 sheets had 4 of 220 not read (1.8%), so the trial understated how often the reader
+refuses. 208 dossiers now have both a comparison and at least one amendment read. `import_texts 56 --scope main`
+stored 1,516 main documents in 1,515 requests, none failed; 5 PDFs of more than 600 pages were not read, 47 are
+listed over the size limit and 4 dossiers list no file. The sentences above that say the other 784 sheets wait to
+be asked for, and that the main documents were read for 15 documents only, describe the state before these runs.
+
+2026-12-26, work item 21 (deployment kit: stack for a server, backups and restore, readiness check, smoke test,
+runbook, operations page), on branch `feature/deployment-kit`. **Nothing was deployed and nothing ran on a server:
+no server exists, and the authoring machine has no Docker, so no image was built and no container was started.**
+No request was made to the Chamber's site. The work was done in two sessions on 25 and 26 December; the second
+read the logs of the first, found the scripts unchanged since those runs, and repeated what is marked "again".
+The programs a server would have were run as stand-alone programs from their release pages: Caddy 2.11.9, restic
+0.18.0, shellcheck 0.12.0, Docker Compose v5.8.1 (its `config` command only) and PostgreSQL 16.2 (the `pgserver`
+package), called "the scratch PostgreSQL" below.
+Tests: 775 run on SQLite in memory (739 pass, 36 skipped: they need PostgreSQL, symbolic links or file modes),
+and the same 775 on the scratch PostgreSQL (764 pass, 11 skipped). 73 of them are new (`tests/test_deploy_kit.py`,
+`tests/test_deploy_check.py`); those also pass with dash as `sh` (again). `makemigrations --check --dry-run`: no
+changes. `openspec validate add-deployment-kit`: valid (with warnings that six requirements are long).
+What was run, and on what:
+(1) The fault that started it (again): with static files collected as the `Dockerfile` did, public mode off, the
+start page in public mode fails with `Missing staticfiles manifest entry for 'reader/site.css'`; collected in
+public mode it answers 200 and names `/static/reader/site.c0515266dc2a.css`, and with public mode off the same
+files are served as `/static/reader/site.css`. The image now collects in public mode. Not seen in an image.
+(2) Stack files (again): Compose's `config --quiet` accepts `docker-compose.yml` and, with `POSTGRES_PASSWORD`
+and `SITE_URL` set, `docker-compose.prod.yml`; without either it refuses with `required variable … is missing a
+value: set … in .env`. The services are `db migrate web proxy` (and `import` with its profile); only `proxy`
+publishes ports (80, 443 and 443/udp); `db`, `web` and `proxy` restart unless stopped; every service logs to the
+journal; the volumes are `parliamentgit_pgdata`, `_archive`, `_caddy_data`, `_caddy_config` (and `_bulk`).
+(3) Proxy (again): `caddy validate` says `Valid configuration`. Caddy with the kit's file (three lines changed
+for a laptop: ports 8443 and 8082, the upstream on 127.0.0.1, no trust store) in front of `runserver` in public
+mode on the scratch PostgreSQL with the day's data: `smoke-test.sh https://localhost:8443 --insecure --dossier
+56K0714 --legislature 56` printed `All 24 checks passed` (20 without the two options, first session). The start
+page carried once each `Strict-Transport-Security: max-age=3600`, `X-Content-Type-Options: nosniff`, the content
+security policy and `Referrer-Policy: same-origin`, and no `Server` header; the style sheet was answered 200 with
+`max-age=315360000, public, immutable`; plain http was answered `308` to the https address. With the application
+stopped the proxy answered `502` with `Retry-After: 60` and its own sentence, and wrote no line about the request.
+With debug logging switched on for the trial, the 62 lines about one request held method, host and path and no
+address, client name or cookie; without the rule every one held the address. One debug line of a TLS handshake
+held the address as a field of its own: the rule now removes that field too (0 lines afterwards), and a test
+refuses a `debug` line in the file, because one more debug line (an event) holds the address where no rule
+reaches. No certificate was asked of Let's Encrypt.
+(4) Scripts (again): shellcheck finds nothing in the four files of `docs/deploy/`. The path guard of `restore.sh`
+refuses an empty path, the root itself, `..`, a relative path, a name that only starts like the root, and an
+empty, relative, missing or top-level root; `clean` removed a scratch folder and left a file outside it; the
+database step without `--replace-live-database` called nothing; `backup.sh` named each of six missing settings
+and called nothing. Skipped on Windows, left to the checks on GitHub: a symbolic link that leads out of the root,
+and the executable mode of the scripts (set in git).
+(5) Readiness (again): `manage.py deploy_check` on the local copy (`var/wt/dev.sqlite3`, SQLite, 1,963
+dossiers) ends with an error and lists public mode off (E001), not PostgreSQL (E002), no completed refresh
+(E008), no check-in address (E009), five warnings of Django's own and the two notes (no contact address sent to
+the Chamber, report form closed). On the scratch PostgreSQL with the same data in public mode: E009 alone; with
+a check-in address set, `Ready: …` and exit status 0, the two notes still printed; with the site's name missing
+from the allowed hosts, E010. The one refresh row of that database was written by hand for the trial. `check
+--deploy` without a database is unchanged.
+(6) Moving the data (first session; the row counts and file sizes were read again from its files): route A,
+`dumpdata` of the local copy to one file of 167 MB in 233 s and `loaddata` into the scratch PostgreSQL in 1,951
+s while the laptop did other work: `Installed 1208606 object(s)`, the same number of rows in each of 29 tables;
+then the search index, 1,086,117 rows (132 s by the session's notes). Route B, without the texts: a file of 99
+MB with 37,045 rows (65 s and 95 s by the notes), then `import_texts` for a slice of 40 dossiers with every
+connection outside the machine refused: 654 s, 127 texts with 132,710 paragraphs, the same paragraphs in the same
+order as in the local copy, no request failed, and the command's usual error for one document of 645 pages.
+Route B was not run in full; `docs/DEPLOYMENT.md` recommends route A.
+(7) Backup (restic into a folder, the scratch PostgreSQL in the place of the database container, a stand-in for
+`docker`): the first backup of the day's data took 86 s (dump 980 MiB, 175 MiB stored; archive 5,434 files of
+1.19 GiB, 953 MiB stored; repository 1,130 MB). A second into the same repository the next day (again) took 20 s:
+148 new archive files, repository 1,205 MB, three kinds of copy kept twice, `no errors were found`. A dump made
+to fail half-way ended the script with `FAILED while dumping the database into the repository` and stored no
+copy. 420 nights in a row on small stand-in data left 120 of 1,260 copies: for each of the three kinds the last
+30 nights and the last night of each of the 10 months before.
+(8) Restore: the drill passed twice on the full data, in 228 s and (again) in 175 s: 5,434 and then 5,582 files
+each with the digest it is named after, 3,240 stored copies of the restored database each with its file, 1,963
+dossiers, 5,304 documents, 1,270 texts, 1,170,291 paragraphs, 2 releases, nothing left below the restore root;
+the free disk space was 3.2 GB lower at the lowest point. A stored copy missing from the archive and a damaged
+file of the repository each stopped it with an error. The steps of a real restore (first session): `fetch` 26 s,
+`database --replace-live-database` 61 s with the old database kept under a dated name, `archive` 136 s (41
+files before, 5,434 after, all verified), `clean`.
+(9) Disk, for `docs/OPERATIONS.md`: the archive folder 5,582 files and 1.21 GiB on 26 December (it was being
+filled meanwhile; the copy of the database names 3,240 of them, 677 MB); the database 841 MB in PostgreSQL with
+its search index, 941 MB as a SQLite file.
+Not run by anyone: Docker (the image, both stacks as containers, the health checks, the journal log driver),
+systemd (the three timers and their units), the journal's 14-day rule, restic against an S3 bucket, the scripts
+as root on Linux with a real volume, a certificate from Let's Encrypt, a check-in sent to a monitor, and the new
+steps of the automatic checks on GitHub, which were written without a run. The memory the stack needs and the
+time of the first build were not measured.
+
+2026-12-26, work item 21 after three independent reviews, and after the main line (work item 29) was merged into
+the branch. **Still nothing deployed, no server, no Docker on the authoring machine, no request to the Chamber's
+site.** The reviews reported twelve findings, eleven different ones; each was reproduced before anything was
+changed, and none was rejected. Tests: 869 run on SQLite in memory (831 pass, 38 skipped) and the same 869 on the
+scratch PostgreSQL (857 pass, 12 skipped); 115 of them are in `tests/test_deploy_kit.py` and
+`tests/test_deploy_check.py` (73 before the reviews). `makemigrations --check --dry-run`: no changes. `openspec
+validate --all`: 28 passed, 0 failed (warnings about long requirements). shellcheck 0.12.0 finds nothing in the
+four scripts. What was wrong, what changed, and what was run:
+(a) The path guard of `restore.sh` did not hold under bash. Started as `bash docs/deploy/restore.sh clean <folder>`
+with a restore root that did not exist, the script printed the refusal and then removed the folder (reproduced in
+a scratch folder): the guard ran inside `$( … )`, where bash started under its own name does not end the script,
+and went on with an empty root. Statement (4) of the entry above was true for `sh` only. No refusal passes through
+a command substitution any more, a test refuses one, and the guard cases run with `sh` and with bash: with an
+empty, relative, missing or top-level root, `clean`, `fetch`, `archive`, `database` and `drill` stop before they
+call anything.
+(b) `RESTORE_ROOT` written in the settings file was used by the drill only. Every step reads it there now, and a
+line there wins over the environment. The default is `/var/lib/parliamentgit-restore`: Debian 13 removes what has
+lain 30 days in `/var/tmp` (its release notes, section 5.2.1; not observed on a server).
+(c) `restore.sh database … --replace-live-database` stopped the site, moved the live database aside and then
+loaded; a load that failed left the site stopped on a half-loaded database and said nothing more. It now loads
+the dump into a new database beside the live one while the site stays up, and only after a complete load stops
+the web service and exchanges the two names in one transaction. Run on the scratch PostgreSQL with restic 0.18.0
+and a stand-in for `docker`, with the script as committed: `fetch` 20 s; the step 44 s, the same 1,170,291
+paragraphs, 1,086,117 index rows, 3,240 stored copies and 1,963 dossiers, the earlier database kept (818 MB); a
+dump cut off after 300 MB, started with bash, refused in 11 s with `The live database parliament was not
+changed`, the half-loaded copy removed and the databases as before; the way back the runbook gives (stop, two
+renames) run as written. An exchange whose second rename cannot be made leaves the first undone (two empty
+databases). A failing load, exchange and stop are tests with a stand-in. The drill, a fourth time: 134 s, 5,582
+files, the same rows, nothing left. A full disk was not produced, and no real `docker compose stop` or `start`
+ran.
+(d) After an update the tool container would have run the old code: each of `web`, `migrate` and `import` built
+an image of its own, `docker compose up --build` builds what it starts, and `import` is in a profile. The three
+now run one image, `parliamentgit-app`, built by `migrate`. **Not run: there is no Docker here.** It rests on
+Compose's `config --images` (three times `parliamentgit-app` in both stack files), Docker's documentation and
+Compose's source; the automatic checks on GitHub gained a step that adds a file, updates and asks the tool
+container for it, and that step has never run.
+(e) `deploy_check`: the line it prints on success said "the archive holds the stored copies" after reading ten
+files. It now looks for the file of every stored copy (3,240 in 0.4 s on the local copy), reads the five oldest
+and the five newest, and says exactly that; with an empty archive folder it answered `3240 of 3240 stored copies
+have no file`. On a database without tables it ended in a traceback; it now answers `readiness.E003` with the
+migrations and leaves the checks that read tables for the next run (seen on an empty SQLite file, and on the
+scratch PostgreSQL after the merge: `1 migration(s) are not applied: crosscheck.0001_initial`, then, after
+`migrate`, `Ready: …` in 2 seconds). Two hints named a section of the runbook that does not exist; a test now
+looks up every section a hint or a document names. The specification lists the refusal for a site name that is
+not among the allowed hosts and for a warning of Django's own checks.
+(f) `smoke-test.sh` against an address nothing listens on printed `status 000` and a stray line of `grep` where
+the runbook quotes `no answer`; it prints `no answer` on every line now (seen: `15 of 15 checks failed`).
+(g) The runbook installs git and curl before it uses them (expected from Debian's and Docker's documentation, not
+tried on a server), and its check of the journal rule prints only the two lines in force.
+(h) From the main line: `manage.py cross_check <legislature>` is in the runbook (step 5) and the operations page
+as an optional step that makes no request, and `deploy_check` names it after `Ready:` as something it did not
+look at. On the scratch PostgreSQL it was run for one dossier (56K0714: 10 rows in 10 s, 1 s when run again); the
+whole legislature was run on SQLite only (the entry of work item 29 above), and never in a container.
+Unchanged from the entry above: everything listed there as not run by anyone. The steps added to the automatic
+checks on GitHub, old and new, have still never run.
 
 2026-12-26, work item 25 (votes of a whole legislature, `manage.py import_votes`), on branch `feature/bulk-votes`:
 833 tests run on SQLite in memory (804 pass, 29 skipped as before), 79 of them new, all on reports and lists built in

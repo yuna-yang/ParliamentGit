@@ -1,0 +1,22 @@
+# Daily job the report form promises: erases reply addresses and deletes settled reports after the periods the
+# form states (manage.py purge_reports; docs/DEPLOYMENT.md, "Readers' reports and corrections").
+#
+# DOCUMENTATION UNTIL A SERVER EXISTS: this unit has never been installed or started.
+# Install:  copy this file and parliamentgit-purge-reports.timer to /etc/systemd/system/, set WorkingDirectory,
+#           then: systemctl daemon-reload && systemctl enable --now parliamentgit-purge-reports.timer
+# Read it:  journalctl -u parliamentgit-purge-reports.service -n 20
+
+[Unit]
+Description=Parliament Git: erase reply addresses and old reports
+Requires=docker.service
+After=docker.service
+
+[Service]
+Type=oneshot
+# The folder that holds docker-compose.prod.yml and .env of the deployment.
+WorkingDirectory=/opt/parliamentgit
+# Inside the running web container; -T asks for no terminal, since none exists under systemd.
+ExecStart=/usr/bin/docker compose exec -T web python manage.py purge_reports
+TimeoutStartSec=10min
+# Run as an account that may use Docker and read .env; root works, a dedicated member of the docker group is better.
+# User=parliamentgit

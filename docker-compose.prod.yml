@@ -1,0 +1,122 @@
+# The stack for the server (docs/DEPLOYMENT.md, "First deployment"). On the server, .env holds
+# COMPOSE_FILE=docker-compose.prod.yml, so every "docker compose ..." command uses this file.
+#
+# NOT RUN ON A SERVER YET, and not on the authoring machine (no Docker there). CI validates this file, starts it
+# with Caddy's own local certificate and runs docs/deploy/smoke-test.sh through the proxy.
+#
+# Only the proxy publishes ports. The database password and the site address come from .env and nothing starts
+# without them. Container logs go to the server's journal, which docs/deploy/journald-parliamentgit.conf keeps for
+# 14 days (set LOG_DRIVER=json-file in .env on a machine without journald, such as Docker Desktop).
+name: parliamentgit
+
+x-logging: &logging
+  driver: ${LOG_DRIVER:-journald}
+  options:
+    tag: "{{.Name}}"
+
+# One image for the three services that run the application. The migrate service builds it; web and the tool
+# container (import) use it by its name and build none of their own. "docker compose up --build" builds what it
+# starts, and it always starts migrate, so one update renews the image for all three: with an image per service
+# the tool container, which "up" does not start, stayed on the code of the day it was first built.
+# pull_policy never: the name is asked of no registry; the image exists on this machine or is built here.
+x-app: &app
+  image: parliamentgit-app
+  pull_policy: never
+  env_file: .env
+  environment:
+    # Built here from the one password, so it is written in one place. Generate it as hex (openssl rand -hex 24):
+    # another character could need quoting inside an address.
+    DATABASE_URL: postgres://parliament:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}@db:5432/parliament
+    SOURCE_ARCHIVE_DIR: /app/var/archive
+
+services:
+  db:
+    image: postgres:16
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: parliament
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+      POSTGRES_DB: parliament
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U parliament -d parliament"]
+      interval: 10s
+      timeout: 3s
+      retries: 10
+    stop_grace_period: 1m
+    logging: *logging
+
+  migrate:
+    <<: *app
+    build: .
+    command: python manage.py migrate --noinput
+    depends_on:
+      db:
+        condition: service_healthy
+    restart: "no"
+    logging: *logging
+
+  # No published port: readers come through the proxy. The health check is the image's (it asks /healthz under the
+  # name of the site). 40 s to stop: gunicorn lets running answers finish for 30 s.
+  web:
+    <<: *app
+    restart: unless-stopped
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    expose:
+      - "8000"
+    volumes:
+      - archive:/app/var/archive:ro   # the web process reads evidence, it never writes it
+    stop_grace_period: 40s
+    logging: *logging
+
+  # One-shot commands that write: docker compose run --rm import <command>. ./var/inbox is how a file is handed to
+  # them (the saved pages of a case; the data file of the first load).
+  import:
+    <<: *app
+    profiles: ["tools"]
+    entrypoint: ["python", "manage.py"]
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    volumes:
+      - archive:/app/var/archive
+      - bulk:/app/var/bulk
+      - ./var/inbox:/app/var/inbox:ro
+      - ./manifests:/app/manifests:ro
+    logging: *logging
+
+  # Caddy obtains and renews the certificate for the host of SITE_URL by itself (ports 80 and 443 must reach it and
+  # the name must point at this server). Its settings are docs/deploy/caddy/Caddyfile.
+  proxy:
+    image: caddy:2
+    restart: unless-stopped
+    depends_on:
+      - web
+    ports:
+      - "${HTTP_PORT:-80}:80"
+      - "${HTTPS_PORT:-443}:443"
+      - "${HTTPS_PORT:-443}:443/udp"
+    environment:
+      SITE_URL: ${SITE_URL:?set SITE_URL in .env}
+    volumes:
+      - ./docs/deploy/caddy:/etc/caddy:ro
+      - caddy_data:/data   # certificates and their keys: must survive a restart
+      - caddy_config:/config
+    healthcheck:
+      # A listener of the Caddyfile that only says "ok", reachable inside the container only: it answers when
+      # Caddy runs with its settings loaded.
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:2020/"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+    logging: *logging
+
+volumes:
+  pgdata:
+  archive:
+  bulk:
+  caddy_data:
+  caddy_config:

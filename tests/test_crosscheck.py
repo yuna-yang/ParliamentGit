@@ -374,6 +374,48 @@ class CommandTests(Base):
                 self.assertEqual("The PDF's bookmark puts the bill on pages 6 to 7: the text starts on the first of them and ends within them (pages, not paragraphs)."
                                  in row.summary, number == "001")
 
+    def test_second_count_is_made_on_the_paragraphs_the_stored_count_was_made_on(self):
+        """Work item 19b: the stored count divides a block at a heading printed inside it (diff-0.3). The second count
+        must be made on the same paragraphs, or it reports counts that "do not add up" for every such comparison."""
+        from legislation.models import ChangeSummary, TextBlock
+
+        self.load()
+        bill = TextStage.objects.get(document__number="001")
+        anchor = next(a for a, text in bill.paragraphs("nl") if text == "Art. 2")
+        TextBlock.objects.filter(doc_text__document=bill.document, anchor=anchor).update(text="HOOFDSTUK 2\nSlotbepaling\nArt. 2")
+        ChangeSummary.objects.all().delete()
+        call_command("build_change_summary", "56", stdout=StringIO())
+        stored = ChangeSummary.objects.get(language="nl")
+        self.assertEqual(stored.headings_cut, 2)
+        self.check("--check", "change-counts")
+        row = self.row("change-counts", "nl")
+        self.assertEqual((row.verdict, row.measure), (AGREE, 0), row.summary)
+        self.assertEqual((row.detail["paragraphs_earlier"], row.detail["paragraphs_later"]),
+                         (stored.unchanged + stored.reworded + stored.removed, stored.unchanged + stored.reworded + stored.added))
+        self.assertEqual(self.answers(row)["pairing without order"], {k: getattr(stored, k) for k in runner.COUNT_KEYS})
+
+    def test_counts_made_by_another_comparison_version_are_never_kept_as_the_answer(self):
+        """Work item 19b brought a new comparison (diff-0.3). An answer stored about the counts of an older comparison
+        is not shown as current: it goes when no count of the running code exists, and is computed again once
+        `build_change_summary` has written the counts again."""
+        self.load()
+        self.check("--check", "change-counts")
+        before = dict(CrossCheck.objects.filter(kind="change-counts").values_list("key", "input_digest"))
+        self.assertEqual(sorted(before), ["fr", "nl"])
+        with mock.patch("legislation.diffing.ENGINE_VERSION", "diff-9.9"):
+            # the code is newer than the stored counts: there is nothing to answer about, and the old answers are removed
+            self.assertIn("change-counts: 0 computed, 0 already current, 2 row(s) of vanished units removed", self.check("--check", "change-counts"))
+            call_command("build_change_summary", "56", stdout=StringIO())
+            self.assertIn("change-counts: 2 computed, 0 already current", self.check("--check", "change-counts"))
+            row = self.row("change-counts", "nl")
+            self.assertEqual((row.methods[0]["version"], row.verdict), ("diff-9.9", AGREE))
+            self.assertNotEqual(row.input_digest, before["nl"])
+            self.assertIn("change-counts: 0 computed, 2 already current", self.check("--check", "change-counts"))
+        # and answers kept while the counts were written again are computed again, not left beside the new counts
+        call_command("build_change_summary", "56", stdout=StringIO())
+        self.assertIn("change-counts: 2 computed, 0 already current", self.check("--check", "change-counts"))
+        self.assertEqual(self.row("change-counts", "nl").methods[0]["version"], runner.ChangeSummary.objects.get(language="nl").engine_version)
+
     def test_run_is_idempotent_and_resumes_and_a_changed_input_is_computed_again(self):
         self.load()
         first = self.check()
