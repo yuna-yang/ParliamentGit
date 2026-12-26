@@ -45,6 +45,7 @@ INSTALLED_APPS = [
     "sources",
     "proceedings",
     "legislation",
+    "crosscheck",
     "reader",
     "releases",
     "corrections",

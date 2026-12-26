@@ -7,7 +7,7 @@ Scope (Belgian federal parliament only) and the work-item table: `docs/DEVELOPME
 ## Status
 
 Built so far (see the table in the plan): the evidence foundation, its hardening, document text,
-amendments with an editor's review desk, plenary votes, an XML form of each document rendered by XSLT, a comparison of text versions, numbered releases with a read-only JSON interface, a timeline, a second case, the dossier pages of the whole current legislature (`manage.py import_legislature 56`), the text of the bill and of each adopted text for the dossiers of that legislature that have one (`manage.py import_texts 56`), and for those dossiers a comparison of versions that software locates in the texts and marks as not checked by an editor (`manage.py find_versions 56`). For every dossier with two or more versions the paragraphs unchanged, reworded, removed and added between the earliest and the latest version are counted and stored (`manage.py build_change_summary 56`; a dossier in which a version is found to run on into an annex is not counted and is named with that reason), shown on the dossier and on its comparison page as "text changed in the Chamber", and listed for the whole legislature at `/overview/56/`, which opens with what is covered, says that no editor has checked the comparisons found by software, and counts the dossiers by the status the Chamber prints ("where bills stop"); `manage.py coverage 56` prints the same coverage figures. After a change to the dossier-page parser, `manage.py reparse_pages 56` reads the stored pages again without asking the site and corrects the dossiers whose records differ. To follow the legislature while it runs, `manage.py refresh 56` (work item 22; `docs/DEPLOYMENT.md`, "Nightly refresh") asks the site for new dossier numbers and for the dossiers that are not final, within a fixed number of requests a night, writes what changed and records each change with the value before and after; `/changes/` and `/changes/latest/` show them. It has run once, by hand, for 20 requests; the timer that would start it every night is written and not installed, because there is no server yet. Amendment sheets of the dossiers read in bulk are read by `manage.py import_amendments 56` (work item 24): each amendment as printed, marked as read by software and not checked by an editor, and what the reader cannot place is stored as not read with its reason and is never shown as read. Its sponsors are the heading and the signature lines as the sheet prints them: software joins no name to a person or to a political group. The comparison then shows, under a changed paragraph, which read amendment proposed matching wording, as a match made by software on wording and never as the cause of the change. So far the 20 sheets of a trial are read; the other 784 sheets of legislature 56 that can be asked for wait for that command to be run. Where the Chamber's page prints the submission date without its label (208 dossiers of legislature 56), the overview, the timeline and the JSON say so. The editor's review desk is at `/review/` (create a login with `manage.py createsuperuser`). The
+amendments with an editor's review desk, plenary votes, an XML form of each document rendered by XSLT, a comparison of text versions, numbered releases with a read-only JSON interface, a timeline, a second case, the dossier pages of the whole current legislature (`manage.py import_legislature 56`), the text of the bill and of each adopted text for the dossiers of that legislature that have one (`manage.py import_texts 56`), and for those dossiers a comparison of versions that software locates in the texts and marks as not checked by an editor (`manage.py find_versions 56`). For every dossier with two or more versions the paragraphs unchanged, reworded, removed and added between the earliest and the latest version are counted and stored (`manage.py build_change_summary 56`; a dossier in which a version is found to run on into an annex is not counted and is named with that reason), shown on the dossier and on its comparison page as "text changed in the Chamber", and listed for the whole legislature at `/overview/56/`, which opens with what is covered, says that no editor has checked the comparisons found by software, and counts the dossiers by the status the Chamber prints ("where bills stop"); `manage.py coverage 56` prints the same coverage figures. After a change to the dossier-page parser, `manage.py reparse_pages 56` reads the stored pages again without asking the site and corrects the dossiers whose records differ. To follow the legislature while it runs, `manage.py refresh 56` (work item 22; `docs/DEPLOYMENT.md`, "Nightly refresh") asks the site for new dossier numbers and for the dossiers that are not final, within a fixed number of requests a night, writes what changed and records each change with the value before and after; `/changes/` and `/changes/latest/` show them. It has run once, by hand, for 20 requests; the timer that would start it every night is written and not installed, because there is no server yet. Amendment sheets of the dossiers read in bulk are read by `manage.py import_amendments 56` (work item 24): each amendment as printed, marked as read by software and not checked by an editor, and what the reader cannot place is stored as not read with its reason and is never shown as read. Its sponsors are the heading and the signature lines as the sheet prints them: software joins no name to a person or to a political group. The comparison then shows, under a changed paragraph, which read amendment proposed matching wording, as a match made by software on wording and never as the cause of the change. So far the 20 sheets of a trial are read; the other 784 sheets of legislature 56 that can be asked for wait for that command to be run. Each step of that reading is answered again by one to three other program methods written apart from the first (`manage.py cross_check 56`, work item 29): where a version of the text starts and ends, the text read from the PDF, the number and date of a document, the counts of changed paragraphs and the amendments on a sheet; the answers are stored side by side, the disagreements are listed first at `/checks/56/`, and the dossier and comparison pages say per version whether the program methods agree. The dossier page is also tested against five rules it must satisfy on its own; that is one source and no second method, and is counted apart as "no rule is broken" or "a rule is broken". Agreement of methods is evidence, not proof: nothing is "verified" by it, and methods that share an input share its errors (the page says what each shares). Where the Chamber's page prints the submission date without its label (208 dossiers of legislature 56), the overview, the timeline and the JSON say so. The editor's review desk is at `/review/` (create a login with `manage.py createsuperuser`). The
 application imports a Chamber dossier page and the PDFs of its documents into immutable snapshots and records (for a dossier read in bulk, only the PDFs of the main document, the adopted texts and, with `import_amendments`, the amendment sheets),
 reads the PDF text into language columns with citable anchors, checks a case against expectations declared by
 an editor, reads each amendment on an amendment sheet into its own record, and serves an overview page per
@@ -116,6 +116,7 @@ describes.
 `legislation/` document text, the amendment reader (`amendments.py`), the bulk text step (`import_texts`, with `--scope main` for the main document of every dossier; the refresh reads one document through its `read_document`), the bulk amendment step (`bulkamendments.py`, command `import_amendments`) and the search index (`searchindex.py`, `build_search_index`) · `proceedings/` plenary reports and votes · `reader/` pages, the stored paragraph counts and the overview of a legislature (`build_change_summary`, `coverage`, `sample_comparisons`), the search (`search.py`), the topic pages (`topics.py`) and the pages of recent changes (`recent.py`) ·
 `manifests/` curated cases (TOML) · `tests/` · `docs/` (`DEPLOYMENT.md` with the runbook of a first deployment, `OPERATIONS.md` for running the site; `docs/deploy/` holds the proxy's settings, the backup, restore and smoke-test scripts, the 14-day rule of the journal, and the systemd units and timers of the nightly refresh, the backup and the report purge) · `openspec/` specifications and change history.
 `docker-compose.yml` the local stack, `docker-compose.prod.yml` the stack for a server · `reader/readiness.py` the readiness checks behind `manage.py deploy_check` · `parliamentgit/healthcheck.py` the container's health check.
+`crosscheck/` each extraction step done a second and third way by program (`bounds.py`, `pdfwords.py`, `facts.py`, `counts.py`, `sheets.py`), the comparison of the answers (`runner.py`, command `cross_check`) and the text the page shows about each method (`about.py`); the page itself is `reader/checks.py` ·
 `releases/` numbered releases, the JSON interface with its paged lists (`lists.py`) and the CSV downloads (`datasets.py`, `downloads.py`); references are built in `reader/citation.py`.
 `LICENSE-DATA.md` the licence of the site's own compilation of the data (CC BY 4.0) and what it does not cover.
 
@@ -921,6 +922,130 @@ GitHub, a change recorded by a real refresh. Known and left: a reader that sends
 learn of a corrected dossier title until the feed's next change (the `ETag` covers it); should dossiers ever print
 both a descriptor `X` and a descriptor `X/feed`, the page of the second cannot be reached (no stored descriptor
 holds a slash).
+
+2026-12-25, work item 29 (each extraction step done a second and third way by program), figures renewed on
+2026-12-26 after three reviews: 754 tests pass on SQLite in memory (29 skipped as before), 52 of them new, on
+documents built in the tests: a government bill whose chapter heading is printed three times with the bill last (the
+layout of 56K1550), an adopted text, an amendment sheet, and fixtures on which the methods must disagree or cannot
+answer (a bookmark on the page of the preliminary draft; articles that go on after an annex heading; a last article
+that reads otherwise in the adopted text; stored text reversed; a file with a page the second reader cannot load;
+only a bookmark beside the first way; a dossier page that prints no law). `manage.py cross_check 56` on a copy of
+the local database, without any request to the Chamber, computed the whole legislature again on 2026-12-26 in 10
+minutes 11 seconds (14 minutes 6 seconds on 2026-12-25); a run with nothing to do takes 5 seconds
+and writes nothing. What it stored:
+
+| Check | Compared | All methods agree | Within the stated tolerance | Disagree | Not comparable |
+|---|---|---|---|---|---|
+| Where a version starts and ends (first way; run of numbered articles; wording shared with another document; bookmarks of the PDF, which give pages only) | 1,240 documents | 207 | 311 | 250 | 472 |
+| Text of the PDF (stored text from pdfplumber; PDFium) | 1,260 documents, 40,343 pages | 937 | 219 | 104 | 0 |
+| Number and date of a document (dossier page; first page of the PDF; file properties) | 1,260 documents | 1,246 | none | 14 | 0 |
+| Counts of changed paragraphs (pairing in reading order; pairing without order) | 574 dossier-languages | 371 | 166 | 37 | 0 |
+| Amendments on a sheet (reader; Dutch headings; French headings in a second reading) | 20 sheets | 20 | none | 0 | 0 |
+
+One source, no second method, and therefore counted apart and never as agreement:
+
+| Check | Dossier pages | No rule is broken | A rule is broken | No rule could be tested |
+|---|---|---|---|---|
+| The dossier page against five rules | 1,961 | 1,914 | 47 | 0 |
+
+What the reviews changed in the rules that make a verdict (the methods themselves are as on 2026-12-25, and every
+answer they give is the same):
+
+- A bookmark of the PDF gives pages, never a paragraph. It is no longer counted among the methods that "give the
+  same first and last paragraph", and where it is the only answer beside the first way the row is "within tolerance"
+  with words of its own ("on the pages the PDF's bookmark gives; no paragraph compared"), never agreement: 4
+  documents (document 001 of 56K1130, 56K1702, 56K1703 and 56K1869), which were counted as agreeing before.
+- The tolerance of 6 blocks now holds for the first paragraph only. A last paragraph that differs at all is a
+  disagreement: nothing printed explains a difference there, and 4 blocks is a whole article in two languages. This
+  moved 89 documents from "within tolerance" to "disagree".
+- The rules a dossier page must satisfy have verdicts of their own and a table of their own, and a rule the page
+  prints no values for is "not tested" where it used to count as holding.
+- A file with a page the second reader cannot load is stored as not comparable with the page named and no longer
+  stops the run; an error nobody foresaw in one document is listed, nothing is stored for that document, the other
+  documents and checks are computed and the command ends with an error. A file the second reader cannot open is no
+  longer reported as a file whose properties hold no number. A check named twice runs once. A document of the
+  Senate is kept under its full code, since one dossier page can list several Senate documents numbered 001.
+  In the stored copies of legislature 56 no file has such a page, none failed to open and no document failed, and
+  no text of a Senate document is stored yet.
+
+How to read these figures, and what they do not show:
+
+- They are rates of agreement between programs, not rates of correctness. Nobody read the 207 documents on which
+  all methods agree (three methods that give paragraphs in 149, two in 58; in 73 of the 207 a bookmark also gives
+  the pages). Three of the four start-and-end methods read the same stored blocks, so a block the PDF reader cut
+  wrongly misleads all three; only the bookmarks are independent of the blocks, they give pages and not paragraphs,
+  and only government bills have them (214 of the 768 documents with a comparison).
+- Start and end, "within tolerance" (311): in 307 the last paragraphs are the same and the first paragraphs lie 1
+  to 6 blocks apart. 215 differ by 4 blocks: in 210 of them the run of articles starts 4 blocks later, at article
+  1, where the first way starts at the heading of a first chapter or title with its title in two languages; in 5
+  it is the shared wording alone. 82 differ by 2 blocks, all from the shared wording: in 74 it starts 2 blocks
+  earlier (63 adopted texts, 11 proposals for a resolution), and in the 6 of these that were opened, all adopted
+  texts of resolutions, those 2 blocks are the opening words "De Kamer van volksvertegenwoordigers," in two
+  languages, which the first way leaves out; in 8 it starts 2 blocks later, and none of those was opened. 10 differ by 1, 3, 5 or 6 blocks. The remaining 4 are the documents with
+  only a bookmark beside the first way.
+- Start and end, "not comparable" (472): 371 documents only say that their text is that of another document; for
+  97 no version is stored (in 53 the finder finds none, in 42 it reads that the text is that of another document
+  and no version is stored, in 2 it locates a text that was refused when the versions were stored), and in 47 of
+  these 97 another method does give a first and last paragraph (not followed up here); in 4 only the first way
+  answered (document 001 of 56K0206, 56K0326, 56K0584 and 56K0920).
+- Start and end, the 250 disagreements: 161 differ by more than 6 blocks or do not lie on the bookmark's pages; 89
+  differ only in the last paragraph, by 1 to 6 blocks (in 84 the shared wording ends elsewhere, in 5 the run of
+  articles does). The one method without which the others agree within the tolerance is the shared wording in 186,
+  the first way in 11 (adopted texts and articles adopted at a first vote), the run of articles in 4; in 49 no one
+  method is singled out. The 15 largest were opened in the stored text. In 11 the first way, the run of articles
+  and (where there is one) the bookmark give the same place and the shared wording is wrong: it runs on through
+  annexes and tables both documents print (56K0288, 56K0713, 56K0216, 56K1038, 56K1736, 56K0651, 56K1378 document
+  037), or finds only a part or the preliminary draft (56K0909, 56K0963, 56K1778, 56K1030). In 2 adopted texts
+  (56K0963 document 030, 56K1378 document 028) the first way stops at the heading of an annex and both other
+  methods run on to the end of the document: the first way does what the site says it does (annexes are left
+  out), and the run of articles cannot see an annex in an adopted text. In 56K0619 the first way and the bookmark
+  give the bill on page 27 and both other methods are wrong (the annexed cooperation agreement; the preliminary
+  draft). One is open: 56K1538 document 001 prints two bills (pages 61 to 68 and 225 to 232) and the methods take
+  different ones. None of the other 14 showed the first way placing a text in the wrong part of a document. The
+  other 235 disagreements were not opened.
+- The two dossiers a reader reported: in 56K1550, where a reader found the first way starting in the wrong part
+  before the finder was hardened, every method now starts document 001 on page 96, where the bookmark puts the
+  bill (pages 96 to 123), and the first way and the run of articles end at the same paragraph; the row is a
+  disagreement because the shared wording ends 2 blocks earlier, in the last article, whose stored Dutch paragraph
+  carries the dating line and the signatures (see the faults below). Document 004 is within tolerance and document
+  007 is a disagreement of the same kind (shared wording 2 blocks earlier). In 56K1754 document 001 three methods
+  give the same first and last paragraph and the bookmark gives their pages (96 to 115); document 003 is within
+  tolerance (4 blocks at the start) and document 007 is a disagreement (the shared wording ends 6 blocks earlier).
+- What the second reading of the PDFs found in the stored text (first ways are not changed in this work item; each
+  is a proposed follow-up): 20 documents hold font codes "(cid:…)" in place of letters on 1,015 pages (44,167
+  lines; the font gives no characters, so neither reader can read them); 35 documents hold 138,276 lines read
+  backwards, from rotated pages; table text is stored twice on some pages (56K1508 document 001); two language
+  columns are read as one line on some pages; the dating line and the signatures are run into the last paragraph
+  of a version (seen in 56K1550, 56K0651 and 56K1538; not counted). The comparison is on letters and digits only,
+  never on spaces, and it does not compare the order of the lines and blocks of a page: a page whose lines or
+  columns are stored in another order than they are read in still agrees.
+- Number and date: the 14 disagreements are all dates, the dossier page against the cover (for example 56K1047
+  document 007: page 2028-12-18, cover 2025-12-18; 56K1481 document 007: page 2026-07-02, cover 2027-07-02); which
+  is the misprint needs a person.
+- The rules: 21 dossiers with a law published before its date, 9 with a document filed before the submission date,
+  9 with a gap in the numbering, 8 with a document distributed before it was filed, 3 adopted without an adopted
+  text listed; whether the Chamber's page or the parser is at fault is not known for any of them. "No rule is
+  broken" says little for most pages: the rule about the law's date could be tested for 261 of the 1,961 dossiers
+  and the rule about an adopted text for 362, because the others print no law or no status that says adopted in
+  the Chamber (numbering 1,961, filing date 1,958, distribution 1,960). All five rules were tested for 255
+  dossiers, four for 112, three for 1,592, two for 1 and one for 1.
+- Counts: pairing without order finds more unchanged paragraphs than the pairing in reading order in 63 of 574
+  dossier-languages (218 paragraphs in 48 dossiers), partly because the same paragraph stores a line-end hyphen in
+  two ways ("inspannin-gen"), which the first way counts as reworded (56K1698 Dutch: 36 paragraphs).
+- Legislature 55 (two case-file dossiers, versions declared by an editor): text 9 agree and 1 within tolerance,
+  number and date 10 agree, counts 2 agree, no rule broken on either dossier page; the start-and-end check does
+  not apply.
+
+The second reader is `pypdfium2` (its package states the licence "BSD-3-Clause, Apache-2.0, dependency licenses";
+it wraps PDFium). PyMuPDF was not used because of its AGPL licence, and `pdfminer.six` because it is the engine
+under the first reader.
+
+Not done and not checked: the checks do not run in the scheduled refresh, so a text stored after the last run is
+shown as "not cross-checked since this version was last stored" until `cross_check` is run again; `docs/DEPLOYMENT.md`
+does not mention the command yet; the dossier page has no second reading (its French version is not stored: about
+1,961 requests); the tolerances come from this one run on legislature 56, and whether a last paragraph that differs
+by a few blocks should be a disagreement or a class of its own is for the owner to say; PostgreSQL, a browser and
+the containers were not used; the 20 amendment sheets are those of the trial, the only ones read so far.
 
 2026-12-26, work item 21 (deployment kit: stack for a server, backups and restore, readiness check, smoke test,
 runbook, operations page), on branch `feature/deployment-kit`. **Nothing was deployed and nothing ran on a server:

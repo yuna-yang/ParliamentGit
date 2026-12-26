@@ -159,3 +159,15 @@ def change_summary(dossier: Dossier) -> list[dict]:
         "removed": c.removed, "added": c.added, "same_by_statement": c.same_by_statement, "not_counted": c.not_counted,
         "engine": c.engine_version, "finder": c.finder_version, "summary": c.summary_version, "counted_at": c.computed_at.isoformat(),
     } for c in dossier.change_summaries.current().select_related("from_stage", "to_stage")]
+
+
+def cross_checks(dossier: Dossier) -> list[dict]:
+    """What several program methods, written apart, answered about the dossier and its documents, as stored by
+    `manage.py cross_check`. Agreement is evidence, not proof, and no person has looked.
+
+    Like the counts above, not part of `export_dossier` and so of no release: the rows are remade whenever the
+    command runs and carry its time and method versions."""
+    return [{
+        "check": c.kind, "document": c.document.code_raw if c.document_id else "", "language": c.key if c.kind == "change-counts" else "",
+        "verdict": c.verdict, "summary": c.summary, "difference": c.measure, "methods": c.methods, "compared_at": c.computed_at.isoformat(),
+    } for c in dossier.cross_checks.select_related("document").order_by("kind", "key", "id")]
