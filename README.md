@@ -32,6 +32,26 @@ was given, also when an earlier run stored it. Shown on the Votes page of a doss
 coverage figures; offered as `/downloads/votes.csv`, in the ballots file and as three JSON lists. **So far only a
 trial of 15 of the 159 listed sittings has been read; the full fetch has not been run** (see "Verified").
 
+What the documents print under an article number (work item 28, "why it changed"): `manage.py read_discussion 56`
+reads the stored main document of every bill for its printed parts (memorandum, commentary on the articles,
+preliminary draft, opinion of the Council of State, the bill, annexes), from the headings the Chamber prints in both
+languages, and cuts the commentary and the opinion into passages at their article headings ("Art. 5", "Artikelen 5
+tot 9", "Art. 5 à 9"); `manage.py import_reports 56` fetches the committee reports of the dossiers that have a
+comparison and reads their article-by-article discussion and the sentences that print a vote of the committee, as
+printed. A passage is tied to an article **only by the heading it stands under**, never by its wording, and is shown
+beside a changed paragraph only when its numbers are those of the earlier version compared: the commentary those of
+its own bill; the opinion those of the preliminary draft, shown only when the draft and the bill print the same
+number of articles divided alike, and always named as numbers of the draft; a report those of the main document, or
+of the articles adopted at first reading for a report of the second reading. Every other passage is listed on the
+dossier's Discussion page (`/d/<code>/discussion/`) and shown beside no change, and is counted. Under a changed
+paragraph the comparison shows a collapsed line "Printed under this article number: the commentary (document 001,
+p. 4) · …", each passage with its page of the official PDF; nothing on the site says that a passage is the reason for
+a change. All of it is **found by software and checked by no editor**; the parts are cross-checked against the
+bookmarks of the PDF (`cross_check 56 --check document-parts`). Offered as `/downloads/passages.csv`,
+`/downloads/committee_votes.csv` and two JSON lists. **Only 20 of the 504 committee reports listed for compared
+dossiers have been fetched; the full fetch has not been run**, and the reading by hand of about 30 reports that the
+plan asks for before anything is shown has not been made (see "Verified").
+
 For reuse (work item 20, described in `docs/API.md`): every paragraph of a document text, every change in a
 comparison and every roll-call vote has a "cite" control that gives a reference in English, Dutch and French, as
 BibTeX and as CSL-JSON, built by the server from stored facts only, and usable without JavaScript. A reference
@@ -131,7 +151,7 @@ describes.
 ## Layout
 
 `sources/` manifest, bounded fetcher, snapshot archive, dossier-page parser, importer, the bulk page step and the re-parse of stored pages (`import_legislature`, `reparse_pages`), the scheduled refresh with its record of changes and of runs (`refresh.py`, command `refresh`) and its check-in client (`checkin.py`), commands ·
-`legislation/` document text, the comparison of two versions (`diffing.py`; since work item 19b it takes the stored line ends of each paragraph as evidence), the amendment reader (`amendments.py`), the bulk text step (`import_texts`, with `--scope main` for the main document of every dossier; the refresh reads one document through its `read_document`), the bulk amendment step (`bulkamendments.py`, command `import_amendments`) and the search index (`searchindex.py`, `build_search_index`) · `proceedings/` plenary reports and votes: the reader of a case file's report (`report.py`), the reader of every vote of a report (`votereader.py`), the Chamber's list of sittings (`sittinglist.py`) and the bulk vote step (`bulkvotes.py`, command `import_votes`) · `reader/` pages, the stored paragraph counts and the overview of a legislature (`build_change_summary`, `coverage`, `sample_comparisons`), the search (`search.py`), the topic pages (`topics.py`) and the pages of recent changes (`recent.py`) ·
+`legislation/` document text, the comparison of two versions (`diffing.py`; since work item 19b it takes the stored line ends of each paragraph as evidence), the amendment reader (`amendments.py`), the bulk text step (`import_texts`, with `--scope main` for the main document of every dossier; the refresh reads one document through its `read_document`), the bulk amendment step (`bulkamendments.py`, command `import_amendments`), the search index (`searchindex.py`, `build_search_index`), and the readers of the discussion of the articles (`sections.py` the printed parts of a main document, `passages.py` article headings and passages, `reports.py` committee reports, `discussion.py` what is stored and whose numbering it follows, `bulkreports.py` with the command `import_reports`) · `proceedings/` plenary reports and votes: the reader of a case file's report (`report.py`), the reader of every vote of a report (`votereader.py`), the Chamber's list of sittings (`sittinglist.py`) and the bulk vote step (`bulkvotes.py`, command `import_votes`) · `reader/` pages, the stored paragraph counts and the overview of a legislature (`build_change_summary`, `coverage`, `sample_comparisons`), the search (`search.py`), the topic pages (`topics.py`), the pages of recent changes (`recent.py`) and the Discussion pages with the line under a changed paragraph (`discussion.py`, command `read_discussion`) ·
 `manifests/` curated cases (TOML) · `tests/` · `docs/` (`DEPLOYMENT.md` with the runbook of a first deployment, `OPERATIONS.md` for running the site; `docs/deploy/` holds the proxy's settings, the backup, restore and smoke-test scripts, the 14-day rule of the journal, and the systemd units and timers of the nightly refresh, the backup and the report purge) · `openspec/` specifications and change history.
 `docker-compose.yml` the local stack, `docker-compose.prod.yml` the stack for a server · `reader/readiness.py` the readiness checks behind `manage.py deploy_check` · `parliamentgit/healthcheck.py` the container's health check.
 `crosscheck/` each extraction step done a second and third way by program (`bounds.py`, `pdfwords.py`, `facts.py`, `counts.py`, `sheets.py`; for the votes of a sitting `votes.py` and `sittings.py`), the comparison of the answers (`runner.py`, command `cross_check`) and the text the page shows about each method (`about.py`); the page itself is `reader/checks.py` ·
@@ -1519,3 +1539,49 @@ note on line ends; no vote of the 15 trial sittings prints that dossier's number
 
 Not done: the full fetch of the votes (143 reports, about 17 minutes of requests) is still not run, so the section
 of the runbook describes a run nobody has made; nothing ran in a container, on PostgreSQL or on a server.
+
+2026-12-26, work item 28 (why it changed: what the documents print under an article number), on branch
+`feature/why-it-changed`, merged with the main line after work item 25. 1,035 tests run on SQLite in memory and pass
+(38 skipped: they need PostgreSQL, a saved page, or what Windows does not have); 49 of them are this item's
+(`tests/test_passages_sections.py` for the three readers on written blocks, `tests/test_discussion.py` on built PDFs
+through the bounded fetcher's stand-in, one in `tests/test_deploy_check.py`). `openspec validate add-why-it-changed`
+passes; `makemigrations --check --dry-run` finds no change.
+
+Requests to www.dekamer.be for this item, 20 in all, through the bounded fetcher (one per 5 seconds): 18 committee
+reports from 09:35 to 09:38 local time, by a script that called `legislation.bulktexts.read_document` (the function
+`import_reports` calls; the readings were made afterwards by `read_discussion` from the stored text), and 2 by
+`import_reports 56 --limit 2` itself at 11:05 (the run was started at 11:04:54; both answers are logged at 11:05:18
+and 11:05:25). Of the 20: 17 have a discussion of the articles that was read (388 passages, 26 of them in a numbering
+that is not established, 485 vote sentences) and 3 print no article heading (one of them a report on a resolution);
+none was refused or read in part. This is the read rate of a trial chosen by hand, not of the legislature.
+
+On a copy of the local database (`var/wt/dev2.sqlite3`, SQLite, a laptop): `migrate` applied `crosscheck.0003` after
+the main line's migrations. `read_discussion 56` read the 1,698 stored main documents of bills in 3 min 45 s: 597
+read, 107 read in part (article headings in the memorandum outside a commentary, which sections-0.2 counts as not
+read), 989 without an article heading in a part that is read (mostly members' bills and resolutions), 5 refused;
+16,817 passages, 3,799 of them in a numbering that is not established. Parts with passages: 581 commentaries shown
+beside changes and 23 listed only; 53 opinions shown (numbers of the preliminary draft) and 98 listed only; 16 parts
+of reports shown and 1 listed only. Of the 10,496 Dutch and 10,205 French paragraphs reworded or removed between the
+earliest and the latest version of the 350 comparisons, 7,074 and 6,789 have at least one passage beside them.
+`cross_check 56 --check document-parts` (12 seconds): 226 compared, 207 agree, 16 disagree (8 where the headings put
+a preliminary draft on more pages than the bookmarks, 5 drafts and 1 opinion the headings do not find, 2 bills on more
+pages), 3 not comparable (no bookmarks). `import_reports 56 --dry-run`: 504 reports listed for 339 dossiers with a
+comparison, 18 up to date, "to ask of the site: 483 request(s), about 90 min 58 s at one request per 5 s", 3 listed
+as larger than 8192 kB. `coverage 56` prints the figures above beside the earlier ones.
+
+The comparison page, timed through Django's test client on the three largest comparisons (Dutch), with and without
+the lines under the paragraphs, two runs each: 56K909 (1,202 paragraphs, 435 lines) 2.68 and 3.29 s without, 2.80 and
+3.01 s with; 56K1405 (1,113 paragraphs, no line) 1.31/1.35 s and 1.48/1.27 s;
+56K743 (1,058, 58 lines) 1.35/1.43 s and 1.38/1.34 s. The difference is within the noise, so nothing is precomputed
+for the page. The compare and Discussion pages of the 16 dossiers whose report was read answer 200; 56K1845 shows
+"Printed under this article number: the commentary (document 001, p. 14) · the Council of State (numbers of the
+preliminary draft) (document 001, p. 78) · the committee report (document 002, p. 11)" under a paragraph of article 8,
+and the three passages are about that article (read by the builder of this item, one paragraph, not a hand reading).
+`/downloads/passages.csv` had 17,205 rows (8.9 MB, 4.4 s), `/downloads/committee_votes.csv` 485.
+
+Fixed on the way: the coverage count of reports listed for compared dossiers compared a document's id with a
+dossier's id; the JSON helper for vote sentences had the name of the plenary-vote helper of work item 25, which the
+merge would have replaced. Not done: the full fetch of the 483 reports (about 91 minutes); the reading by hand of
+about 30 reports that the plan asks for before anything is shown (the pages are built, carry the software warning,
+and are live in the working copy); article headings in a memorandum without a commentary heading are counted and
+not read; nothing ran in a container, on PostgreSQL or on a server.

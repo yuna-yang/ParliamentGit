@@ -635,6 +635,32 @@ result on the sitting pages and on `/checks/56/`. **The nightly refresh does not
 `import_votes 56` is run again, which asks for the list and for the new reports only. `deploy_check` does not ask
 whether votes were read.
 
+### Reading the committee reports
+
+```
+docker compose run --rm import read_discussion 56
+docker compose run --rm import import_reports 56 --dry-run
+docker compose run --rm import import_reports 56
+docker compose run --rm import read_discussion 56
+```
+
+Work item 28; optional, after the texts and `find_versions`. `read_discussion 56` asks nothing of the site: it reads
+the stored main document of every bill and every stored committee report for its printed parts and the passages
+under its article headings, and stores, per dossier with a comparison, how many changed paragraphs have a passage
+beside them (3 min 45 s for the 1,698 main documents of legislature 56 on a laptop; a second run only counts again).
+`import_reports 56` asks the site for the PDF of every document the dossier page lists as a committee report
+(VERSLAG, AANVULLEND VERSLAG) of the dossiers that have a comparison, through the same fetcher and at the same pace
+as the other steps, **one request per 5 seconds**, one document per transaction, stores its text and reads it; a
+report already in the archive is not asked for again, dossiers with a case file are not touched, and `--from`, `--to`,
+`--limit`, `--stop-after-failures`, `--stop-after-not-pdf` and `--refetch-unreadable` work as for `import_amendments`.
+One line per report goes to the `bulk` volume (`56K-reports-*.jsonl`). **It ends with an error when a request failed,
+a file could not be read, or article headings of a report could not be read as its discussion of the articles.** On
+26 December 2026 the dry run on a copy of the local database printed: 504 reports listed for 339 dossiers with a
+comparison, 18 up to date, "to ask of the site: 483 request(s), about 90 min 58 s at one request per 5 s", 3 listed
+as larger than 8192 kB. **That run has not been made anywhere**: 20 reports were read as a trial (README, "Verified").
+Run `read_discussion 56` again afterwards so that the counts of the overview include the new reports (the pages
+themselves read the passages when they are asked for). The nightly refresh does not read reports.
+
 ### The search index
 
 `/search/` searches the Dutch titles and the stored paragraphs. On PostgreSQL it reads an index that `migrate` creates
