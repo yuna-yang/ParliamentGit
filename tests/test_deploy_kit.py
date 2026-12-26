@@ -277,6 +277,19 @@ class DocumentTests(SimpleTestCase):
         from django.core.management import get_commands
         self.assertIn("cross_check", get_commands(), "the runbook names a command that does not exist")
 
+    def test_the_votes_are_a_bulk_step_with_its_pace_its_dry_run_and_its_time(self):
+        # Work item 25, added when the deployment kit and the votes met on one branch.
+        section = self.runbook.split("### Reading the votes of the plenary", 1)[1].split("\n### ", 1)[0]
+        for wanted in ("docker compose run --rm import import_votes 56 --dry-run", "docker compose run --rm import import_votes 56\n",
+                       "one request per 5 seconds", "143 report(s), about 16 min 46 s", "about 17 minutes", "has not been made",
+                       "ends with an error", "does not read votes"):
+            self.assertIn(wanted, section)
+        moved = self.step(5)
+        self.assertIn("docker compose run --rm import import_votes 56 --dry-run", moved)
+        self.assertNotIn("import import_votes 56\n", moved, "step 5 only prints the plan; the run that asks the site is its own section")
+        self.assertIn("import_votes", self.step(6))
+        self.assertIn("import_votes 56", read(BASE / "docs" / "OPERATIONS.md"))
+
     def test_every_section_of_the_runbook_that_is_named_somewhere_exists(self):
         headings = [re.sub(r"^#+ (\d+\. )?", "", line).strip() for line in self.runbook.splitlines() if line.startswith("#")]
         places = [BASE / "reader" / "readiness.py", BASE / ".env.example", BASE / "README.md", BASE / "docker-compose.yml", BASE / "docker-compose.prod.yml",

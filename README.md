@@ -1481,3 +1481,41 @@ sitting pages and the checks page and not in `/downloads/cross_checks.csv`. Comm
 joined to a person or a political group. `docs/DEPLOYMENT.md` does not mention `import_votes` yet (the file is being
 changed on another branch). PostgreSQL, a browser and the containers were not used; the ballots file of a whole
 legislature (about ten times the trial) was not measured.
+
+2026-12-26, work item 25 brought up to date with the main line (work items 19b, comparison line ends, and 21,
+deployment kit, both merged into `main` first), on branch `feature/bulk-votes`, no request to any site. Three files
+had to be joined by hand, each keeping both sides: this file (the layout paragraph, and the entries above in the order
+in which they reached the main line, this item's last), and the specifications of the change overview and of the
+comparison (the requirements on line ends and headings beside those on the coverage of votes and on the dates of
+votes; the comparison page says of amendments and votes only what is not stored for the dossier). The migrations
+needed no change: the main line added `legislation.0009`, this branch `sources.0007`, `proceedings.0002` and
+`crosscheck.0002`, no number is used twice and `makemigrations --check --dry-run` finds no change. The plan keeps one
+row per item. 987 tests run on SQLite in memory and pass (38 skipped: they need PostgreSQL, a saved page, or what
+Windows does not have), 2 of them new; `openspec validate --all` passes (29).
+
+Added with the merge, because `docs/DEPLOYMENT.md` and `docs/OPERATIONS.md` are now on this branch (the entry above
+says the runbook does not mention the command; it does now): the runbook has a section "Reading the votes of the
+plenary" among the bulk steps (what the command stores, one request per 5 seconds, the dry run, the options, when it
+ends with an error, that the nightly refresh does not read votes), step 5 prints the plan of the votes after that of
+the amendment sheets, and the owner's page names the command as an optional step after a plenary sitting.
+`deploy_check` names the votes after `Ready:` in its line `Not looked at:`, as optional and as a step that asks the
+Chamber's site, with the dry run; it still does not ask whether votes were read. The smoke test was left as it is:
+`/sittings/<legislature>/` answers "not found" on a site where the optional step was not run, so asking for it would
+fail a deployment that is in order.
+
+On the copy of the local database (`var/wt/dev3.sqlite3`, SQLite; the 15 trial sittings of the entry above): `migrate`
+applied `legislation.0009`; `build_change_summary 56` wrote 700 rows for 350 dossiers in 94 seconds (`diff-0.3`,
+`summary-0.3`), after which the coverage gives 103 words broken at a line end and 1,323 places where a block was
+divided, beside the unchanged figures of the votes (15 sittings read, 338 votes read, 2 not read, 46,043 ballots, 489
+questions, 102 dossiers); `cross_check 56 --check change-counts --check vote-numbers --check vote-totals` ran in 53
+seconds (change counts: 574 compared, 374 agree, 168 within the tolerance, 32 disagree; the two checks of sittings as
+before: 14 of 15 and 11 of 11 agree). `import_votes 56 --dry-run` prints, as before the merge: 159 listed, 1 not
+available, 15 up to date, "to ask of the site: 1 list and 143 report(s), about 16 min 46 s at one request per 5 s",
+2 votes stored as not read. Through Django's test client every page asked for answers 200: `/sittings/56/`,
+`/sittings/56/155/`, `/d/56K1405/votes/`, `/overview/56/` (with the figures of both items), `/checks/56/`,
+`/downloads/` (with `votes.csv` and `ballots.csv` beside the files of the main line), `/d/56K1550/compare/` (with the
+note on line ends; no vote of the 15 trial sittings prints that dossier's number, so no line about votes) and
+`/d/56K1405/compare/` (with the dates of its votes and the note on line ends).
+
+Not done: the full fetch of the votes (143 reports, about 17 minutes of requests) is still not run, so the section
+of the runbook describes a run nobody has made; nothing ran in a container, on PostgreSQL or on a server.
