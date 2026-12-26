@@ -10,12 +10,12 @@ from __future__ import annotations
 import hashlib
 import re
 
-from django.db.models import Exists, F, OuterRef, Subquery, TextField, Value
+from django.db.models import Exists, F, OuterRef, Subquery, Sum, TextField, Value
 from django.db.models.functions import Coalesce
 from django.utils import timezone
 
 from legislation.bulktexts import adopted_text_q
-from legislation.diffing import opens_with_article, renumbered_only
+from legislation.diffing import opens_with_article
 from legislation.models import ChangeSummary, TextStage, code_versions
 from sources.models import Document, Dossier
 
@@ -81,7 +81,7 @@ def summarise(dossier: Dossier) -> list[dict]:
         if row is not None and (row.from_stage_id, row.to_stage_id) == (left.pk, right.pk) and all(getattr(row, k) == v for k, v in versions.items()):
             entries.append({"language": lang, "written": False, "not_counted": row.not_counted})
             continue
-        values = dict(from_stage=left, to_stage=right, unchanged=0, reworded=0, renumbered=0, removed=0, added=0, same_by_statement=False,
+        values = dict(from_stage=left, to_stage=right, unchanged=0, reworded=0, renumbered=0, removed=0, added=0, line_ends=0, headings_cut=0, same_by_statement=False,
                       not_counted="", computed_at=timezone.now(), **versions)
         ctx = compare_context(dossier, {"from": left.key, "to": right.key, "lang": lang})
         if ctx["error"]:  # no text in this language in both versions, or a version that can no longer be located
@@ -98,9 +98,9 @@ def summarise(dossier: Dossier) -> list[dict]:
                 values["not_counted"] = (f"The {annex[0]} version runs on into an annex: no article follows its heading “{annex[1][:80]}”. What stands after "
                                          "that heading is not the bill's text, so the paragraphs are not counted; the comparison shows them.")
             else:
-                renumbered = sum(1 for r in result.rows if r.kind == "changed" and renumbered_only(r.left_text, r.right_text))
-                values.update(unchanged=result.counts["equal"], reworded=result.counts["changed"], renumbered=renumbered,
-                              removed=result.counts["deleted"], added=result.counts["inserted"], same_by_statement=same)
+                values.update(unchanged=result.counts["equal"], reworded=result.counts["changed"], renumbered=sum(1 for r in result.rows if r.renumbered),
+                              removed=result.counts["deleted"], added=result.counts["inserted"], line_ends=result.line_ends,
+                              headings_cut=ctx["headings_cut"], same_by_statement=same)
         ChangeSummary.objects.update_or_create(dossier=dossier, language=lang, defaults=values)
         entries.append({"language": lang, "written": True, "not_counted": values["not_counted"]})
     return entries
@@ -158,6 +158,12 @@ def coverage(legislature: int) -> list[dict]:
          rows.exclude(not_counted="").count()),
         ("waiting", "Comparisons waiting for build_change_summary (their versions were stored again, or the code changed, since the last count)",
          compared.exclude(Exists(rows.filter(dossier=OuterRef("pk")))).count()),
+    ]
+    # Read from the stored line ends and kept out of the counts of changes (comparison engine diff-0.3).
+    counted = rows.filter(not_counted="").aggregate(line_ends=Sum("line_ends"), headings_cut=Sum("headings_cut"))
+    figures += [
+        ("line_ends", "Words broken at the end of a printed line that the counts do not take for a change (Dutch and French together)", counted["line_ends"] or 0),
+        ("headings_cut", "Places where a stored block was divided at a heading printed inside it before counting (Dutch and French together)", counted["headings_cut"] or 0),
     ]
     # Amendment sheets (work item 24). "Read" is what the reader placed; what it could not place is counted apart.
     from legislation.handlers import amendment_sheet_q

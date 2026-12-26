@@ -97,6 +97,26 @@ class ReleaseTests(ImportBase):
         self.assertNotIn("change_summary", Release.objects.get().payload)
         self.assertNotIn("change_summary", self.client.get("/api/v1/releases/1/").json())
 
+    def test_comparison_that_read_the_printed_lines_is_not_offered_as_the_frozen_one(self):
+        """A release holds each paragraph on one line. The working comparison reads a broken word from the stored
+        lines; the comparison under the release cannot, so the two differ and the working page must not call them the same."""
+        from legislation.models import TextBlock, TextStage
+
+        committee = TextStage.objects.get(key="committee")
+        block = TextBlock.objects.get(doc_text__document=committee.document, language="nl", text__startswith="De wet treedt in werking")
+        TextBlock.objects.filter(pk=block.pk).update(text="De wet treedt in wer\u00ad\nking op de dag van de publicatie.")
+        publish(self.case)
+        working = self.client.get("/d/55K9999/compare/?from=bill&to=committee&lang=nl").content.decode()
+        self.assertIn("1 paragraph changed, 0 added, 0 removed, 1 unchanged", working)
+        self.assertIn("1 word broken at the end of a line", working)
+        self.assertNotIn("as frozen in release 1", working)
+        frozen = self.client.get("/r/1/d/55K9999/compare/?from=bill&to=committee&lang=nl").content.decode()
+        self.assertIn("2 paragraphs changed, 0 added, 0 removed, 0 unchanged", frozen)  # the frozen paragraphs, without line ends
+        self.assertIn("without its printed line ends", frozen)
+        self.assertNotIn("broken at the end of a line in one version", frozen)
+        cited = self.client.get("/d/55K9999/compare/change/?from=bill&to=committee&lang=nl&row=0&change=0").content.decode()
+        self.assertNotIn("Frozen in release 1", cited)  # the change is numbered by a comparison the release cannot make
+
     def test_comparison_of_a_release_shows_no_stored_counts(self):
         """The stored counts are of the working copy's first and last version and are remade at any time; the comparison
         under a release shows only what the release froze, so the block of counts stands on the working page alone."""

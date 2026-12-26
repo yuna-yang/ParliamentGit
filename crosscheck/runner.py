@@ -458,8 +458,9 @@ def _counts(row) -> Outcome:
     shares = "the two versions as located and cut into paragraphs by the site"
     methods = [method("pairing in reading order", row.engine_version, first, shares=shares)]
     try:
-        left = [text for _, text in normalise_paragraphs(row.from_stage.paragraphs(row.language))]
-        right = [text for _, text in normalise_paragraphs(row.to_stage.paragraphs(row.language))]
+        # With their stored lines, as the first count takes them: it divides a block at a heading printed inside it.
+        left = [paragraph[1] for paragraph in normalise_paragraphs(row.from_stage.printed(row.language))]
+        right = [paragraph[1] for paragraph in normalise_paragraphs(row.to_stage.printed(row.language))]
     except ValueError:
         methods.append(method("pairing without order", counts.PAIRER, None, "a version can no longer be located in the stored blocks"))
         return Outcome(methods, UNANSWERED, "A version can no longer be located in the stored blocks, so the second count was not made.")
