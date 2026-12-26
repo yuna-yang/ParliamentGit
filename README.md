@@ -1916,12 +1916,13 @@ over its 6 questions, which keep no document number): kept with both values; 72,
 explanation of vote: 6 notes fewer); 16, 56, 83, 135 and 156 ("verslag nr. n/m" read in a heading). Then `migrate`
 (migration 0004) and the rebuild with the reader as committed after review: the stored reading of the 158 listed
 sittings had been made by the first commit of this branch under the same version name, so it was marked as such (the
-listings' `reader_version` set to "vote-reader-0.4 (commit 2a0d898)") for `import_votes 56 --archive-only` to read
-them again (0 requests: 157 reports read, 1 refused as before (sitting 78), 1,459 votes read, 1 annulled, 0 not read,
+listings' `reader_version` set for the time of the run to "vote-reader-0.4 (commit 2a0d898)", which the re-reading
+replaced: all 158 hold `vote-reader-0.4` again) for `import_votes 56 --archive-only` to read them again (0 requests: 157 reports read, 1 refused as before (sitting 78), 1,459 votes read, 1 annulled, 0 not read,
 2,162 questions, 196,950 ballots, 1 note; of the votes read 4 without quorum, 7 with a conflict, 4 without printed
 names; 6 questions with a part not read), `match_names 56` (321 names, 196,950 times, all matched) and `cross_check
 56 --check vote-numbers --check vote-totals` (158 rows of each computed by the first run of this item, 17 seconds;
-after the rebuild all 158 of each were current, since nothing the checks read had changed). The 157 reports were then
+after the rebuild all 158 of each were current, since nothing the checks read had changed: they do not read the
+status, conflicts or names not printed yet, nor take them into the digest of their inputs (VOT-2)). The 157 reports were then
 read again with the committed reader and compared field by field with the stored rows (counts, form, status, reason
 not read, names not printed, conflicts, questions, ballots, agreement): 0 differences over 1,460 votes and 196,950
 names. A vote is stored as agreeing only where its figures are printed twice and are equal: 1,443 of the 1,460; of the
