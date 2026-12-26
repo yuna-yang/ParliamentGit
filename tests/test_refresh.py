@@ -46,9 +46,12 @@ def law(body: bytes) -> bytes:
 
 
 class RefreshBase(BulkTextBase):
-    def store(self, pages: dict) -> None:
-        """Dossiers as an earlier bulk import left them."""
+    def store(self, pages: dict, main_texts: bool = True) -> None:
+        """Dossiers as the bulk steps left them: their pages (import_legislature) and the text of every main document
+        (import_texts --scope main). main_texts=False: the pages only, as before that step existed."""
         self.read_pages(Site(pages), last=max(pages))
+        if main_texts:
+            self.texts(Site(pages), scope="main")
 
     def refresh(self, site, **kw):
         options = dict(max_requests=50, stop_after_missing=2, gap_window=0, policy=policy()) | kw
@@ -173,10 +176,12 @@ class RefreshTests(RefreshBase):
         self.store({1: page(1), 3: page(3)})
         site = Site({1: page(1), 2: page(2), 3: page(3), 4: page(4)})
         run = self.refresh(site, gap_window=5)
-        self.assertEqual(site.requested[:5], ["56K0002", "56K0004", "56K0005", "56K0006", "56K0001"])  # the gap, upward to two missing, then open ones
+        # the gap, upward to two missing, then open ones; each new bill's main document right after its page
+        self.assertEqual(site.requested[:7], ["56K0002", "56K0002001", "56K0004", "56K0004001", "56K0005", "56K0006", "56K0001"])
         self.assertEqual(sorted(Dossier.objects.values_list("number", flat=True)), ["1", "2", "3", "4"])
-        self.assertEqual([(e.kind, e.dossier.code) for e in ChangeEvent.objects.order_by("dossier__number")], [("dossier-new", "56K2"), ("dossier-new", "56K4")])
-        new = ChangeEvent.objects.get(dossier__number="4")
+        self.assertEqual([(e.kind, e.dossier.code) for e in ChangeEvent.objects.order_by("dossier__number", "id")],
+                         [("dossier-new", "56K2"), ("text-stored", "56K2"), ("dossier-new", "56K4"), ("text-stored", "56K4")])
+        new = ChangeEvent.objects.get(dossier__number="4", kind="dossier-new")
         self.assertEqual((new.before, new.after["title"], new.after["documents"]), (None, "Wetsvoorstel nummer 4", ["56K0004001"]))
         self.assertEqual((run.counts["numbers"]["new"], run.counts["numbers"]["missing"]), (2, 2))
         self.assertEqual(ReviewItem.objects.count(), 0)
@@ -306,7 +311,7 @@ class RefreshTests(RefreshBase):
         self.assertTrue(run.completed)
 
     def test_an_unexpected_error_on_one_text_stops_that_document_only(self):
-        self.store({7: law(page(7)), 8: page(8)})
+        self.store({7: law(page(7)), 8: page(8)}, main_texts=False)
         from legislation import bulktexts
 
         real = bulktexts.read_document
@@ -323,11 +328,12 @@ class RefreshTests(RefreshBase):
         self.assertEqual((item.kind, item.key, item.dossier.code), ("refresh-text", "56K0007002", "56K7"))
         self.assertIn("RuntimeError: extractor bug", item.message)
         self.assertEqual(Dossier.objects.get(number="8").status_labels, ["AANGENOMEN KAMER"])  # the run went on
-        self.assertEqual((site.requested, run.requests), (["56K0009", "56K0007", "56K0007001", "56K0008"], 5))  # the request that may have been made is counted
+        # the request that may have been made is counted; dossier 8 lists no adopted text, so its main document is read
+        self.assertEqual((site.requested, run.requests), (["56K0009", "56K0007", "56K0007001", "56K0008", "56K0008001"], 6))
         self.assertIn("1 step(s) failed", run.error)
 
     def test_a_lost_database_connection_still_ends_the_run(self):
-        self.store({7: law(page(7)), 8: page(8)})
+        self.store({7: law(page(7)), 8: page(8)}, main_texts=False)
         from legislation import bulktexts
 
         for lost in (bulktexts._DatabaseLost("OperationalError: server closed the connection"), OperationalError("server closed the connection")):
@@ -353,7 +359,8 @@ class RefreshTests(RefreshBase):
         first = ChangeEvent.objects.count()
         snapshots, runs = SourceSnapshot.objects.count(), ImportRun.objects.count()
         run = self.refresh(Site(changed))
-        self.assertEqual((first, ChangeEvent.objects.count(), SourceSnapshot.objects.count(), ImportRun.objects.count()), (4, 4, snapshots, runs))
+        # the status, the sheet listed and its text for dossier 1; dossier 2 is new and its main document is read with it
+        self.assertEqual((first, ChangeEvent.objects.count(), SourceSnapshot.objects.count(), ImportRun.objects.count()), (5, 5, snapshots, runs))
         self.assertEqual((run.counts["pages"]["unchanged"], run.counts["events"]), (2, {}))
 
     def test_reading_stored_pages_again_creates_no_events(self):
@@ -398,7 +405,7 @@ class RefreshTests(RefreshBase):
         self.assertIn("3 calendar line", refresh.written_as_parsed(2, 3, {"documents": [1, 2], "stage_events": [1]}))
 
     def test_adopted_text_newly_listed_is_read_and_its_versions_found(self):
-        self.store({7: law(page(7))})
+        self.store({7: law(page(7))}, main_texts=False)
         site = Site({7: law(page(7, kinds=ADOPTED))}, bodies={"56K0007001": bill_pdf(), "56K0007002": adopted_pdf()})
         run = self.refresh(site, stop_after_missing=1)
         self.assertEqual(site.requested, ["56K0008", "56K0007", "56K0007001", "56K0007002"])
@@ -418,7 +425,7 @@ class RefreshTests(RefreshBase):
     def test_text_read_again_by_a_newer_extractor_gives_no_event(self):
         pages = {7: law(page(7, kinds=ADOPTED))}
         bodies = {"56K0007001": bill_pdf(), "56K0007002": adopted_pdf()}
-        self.store(pages)
+        self.store(pages, main_texts=False)
         self.texts(Site(pages, bodies=bodies))
         DocumentText.objects.update(extractor_version="an-older-extractor")
         TextStage.objects.filter(key="d002").delete()  # what an older finder would have left out
@@ -429,7 +436,7 @@ class RefreshTests(RefreshBase):
         self.assertFalse(DocumentText.objects.filter(extractor_version="an-older-extractor").exists())
 
     def test_texts_the_budget_did_not_reach_are_read_first_by_the_next_run(self):
-        self.store({7: law(page(7))})
+        self.store({7: law(page(7))}, main_texts=False)
         bodies = {"56K0007001": bill_pdf(), "56K0007002": adopted_pdf()}
         site = Site({7: law(page(7, kinds=ADOPTED))}, bodies=bodies)
         run = self.refresh(site, max_requests=3, stop_after_missing=1)
@@ -446,7 +453,7 @@ class RefreshTests(RefreshBase):
         # for each text it stores, inside the storing transaction (on SQLite the call does nothing).
         from legislation import searchindex
 
-        self.store({7: law(page(7))})
+        self.store({7: law(page(7))}, main_texts=False)
         site = Site({7: law(page(7, kinds=ADOPTED))}, bodies={"56K0007001": bill_pdf(), "56K0007002": adopted_pdf()})
         seen = []
 
@@ -464,7 +471,7 @@ class RefreshTests(RefreshBase):
         from legislation.models import BlockSearch
         from legislation.searchindex import not_indexed
 
-        self.store({7: law(page(7))})
+        self.store({7: law(page(7))}, main_texts=False)
         site = Site({7: law(page(7, kinds=ADOPTED))}, bodies={"56K0007001": bill_pdf(), "56K0007002": adopted_pdf()})
         self.refresh(site, stop_after_missing=1)
         self.assertEqual((DocumentText.objects.count(), not_indexed().count()), (2, 0))
@@ -474,8 +481,72 @@ class RefreshTests(RefreshBase):
         passages = self.client.get("/search/", {"q": word}).context["results"]["passages"]
         self.assertIn("56K0007002", {p["document"].code_raw for p in passages})
 
+    def test_bill_that_appears_gets_the_text_of_its_main_document_in_the_same_run(self):
+        """Work item 19b: a dossier that lists no adopted text has no versions, so the refresh never read its main
+        document: a new bill had no text until `import_texts --scope main` was run by hand."""
+        from legislation import searchindex
+
+        self.store({1: page(1)})
+        pages = {1: page(1), 2: law(page(2))}
+        site, seen = Site(pages, bodies={"56K0002001": bill_pdf()}), []
+        real = searchindex.index_text
+        with mock.patch("legislation.searchindex.index_text", lambda doc_text: seen.append(doc_text.document.code_raw) or real(doc_text)):
+            run = self.refresh(site)
+        self.assertEqual(site.requested[:2], ["56K0002", "56K0002001"])  # the page, then the main document it lists
+        text = DocumentText.objects.get(document__code_raw="56K0002001")
+        self.assertTrue(text.blocks.filter(role="body", language="nl").exists())
+        self.assertEqual((seen, run.counts["texts"], run.error), (["56K0002001"], {"stored": 1}, ""))  # indexed for the search as any stored text
+        event = ChangeEvent.objects.get(kind="text-stored")
+        self.assertEqual((event.dossier.code, event.subject, event.before, event.after["copy"], event.snapshot_id, event.run_id),
+                         ("56K2", "56K0002001", None, text.snapshot.sha256, text.snapshot_id, run.pk))
+        self.assertContains(self.client.get("/d/56K2/doc/001/"), "Deze wet regelt een aangelegenheid.")
+        self.assertContains(self.client.get("/changes/?dossier=56K2"), "Text of document 56K0002001 stored")
+        found = self.client.get("/search/", {"q": "aangelegenheid"}).context["results"]["passages"]
+        self.assertIn("56K0002001", {p["document"].code_raw for p in found if p.get("document")})  # the new bill is found by the search
+        again = Site(pages, bodies={"56K0002001": bill_pdf()})
+        quiet = self.refresh(again)
+        self.assertEqual((again.pdfs(), quiet.counts["events"], quiet.counts["texts"]), ([], {}, {}))  # held: not asked for again
+
+    def test_changed_dossier_without_an_adopted_text_gets_its_main_text_only_when_it_holds_none(self):
+        self.store({1: page(1), 2: page(2)}, main_texts=False)
+        self.texts(Site({1: page(1)}), scope="main", first=1, last=1)  # dossier 1 holds its main text, dossier 2 does not
+        site = Site({1: page(1, status="VERWORPEN KAMER"), 2: page(2, status="VERWORPEN KAMER")})
+        run = self.refresh(site, stop_after_missing=1)
+        self.assertEqual((site.pdfs(), run.counts["texts"]), (["56K0002001"], {"stored": 1}))
+        self.assertEqual(sorted(ChangeEvent.objects.values_list("dossier__number", "kind")), [("1", "status-changed"), ("2", "status-changed"), ("2", "text-stored")])
+
+    def test_main_text_the_limit_did_not_reach_is_read_first_by_the_next_run(self):
+        self.store({1: page(1)})
+        pages = {1: page(1), 2: page(2)}
+        site = Site(pages)
+        run = self.refresh(site, max_requests=1)  # the page of the new number takes the one request
+        self.assertEqual((site.requested, run.counts["texts"], DocumentText.objects.filter(document__dossier__number="2").count()), (["56K0002"], {"no-budget": 1}, 0))
+        self.assertIn("the limit of 1 requests", run.stopped)
+        later = Site(pages)
+        self.refresh(later)
+        self.assertEqual((later.requested[0], DocumentText.objects.filter(document__dossier__number="2").count()), ("56K0002001", 1))  # owed by the earlier run
+        self.assertEqual(sorted(ChangeEvent.objects.values_list("kind", flat=True)), ["dossier-new", "text-stored"])
+
+    def test_main_document_that_cannot_be_fetched_is_reported_and_asked_for_again(self):
+        self.store({1: page(1)})
+        pages = {1: page(1), 2: page(2)}
+        run = self.refresh(Site(pages, broken={"56K0002001"}))
+        item = ReviewItem.objects.get()
+        self.assertEqual((item.kind, item.key, item.dossier.code, item.status), ("refresh-text", "56K0002001", "56K2", "open"))
+        self.assertEqual((run.counts["texts"], Dossier.objects.filter(number="2").count(), self.kinds()), ({"failed": 1}, 1, ["dossier-new"]))  # the page stays written
+        self.assertIn("1 step(s) failed", run.error)
+        again = Site(pages)
+        run = self.refresh(again)
+        self.assertEqual((again.requested[0], run.error, ReviewItem.objects.get().status, self.kinds()), ("56K0002001", "", "gone", ["dossier-new", "text-stored"]))
+
+    def test_main_document_that_is_not_a_pdf_is_reported_and_not_stored(self):
+        self.store({1: page(1)})
+        run = self.refresh(Site({1: page(1), 2: page(2)}, bodies={"56K0002001": b"<html>Onderhoud</html>"}))
+        self.assertEqual((run.counts["texts"], DocumentText.objects.filter(document__dossier__number="2").count()), ({"not-pdf": 1}, 0))
+        self.assertEqual((ReviewItem.objects.get().kind, self.kinds()), ("refresh-text", ["dossier-new"]))
+
     def test_text_that_cannot_be_read_opens_an_item_that_a_page_import_leaves_open(self):
-        self.store({7: law(page(7))})
+        self.store({7: law(page(7))}, main_texts=False)
         changed = {7: law(page(7, kinds=ADOPTED))}
         run = self.refresh(Site(changed, bodies={"56K0007001": bill_pdf(), "56K0007002": b"<html>Onderhoud</html>"}), stop_after_missing=1)
         item = ReviewItem.objects.get()
@@ -539,7 +610,7 @@ class RefreshTests(RefreshBase):
         from reader.changes import summarise
 
         pages = {7: law(page(7, kinds=ADOPTED)), 8: page(8)}
-        self.store(pages)
+        self.store(pages, main_texts=False)
         self.texts(Site(pages, bodies={"56K0007001": bill_pdf(), "56K0007002": adopted_pdf()}))
         with transaction.atomic():
             summarise(Dossier.objects.get(number="7"))
@@ -803,7 +874,8 @@ class CheckinTests(SimpleTestCase):
 
 class PagesTests(RefreshBase):
     def changed(self):
-        self.store({1: page(1), 7: law(page(7))})
+        self.store({1: page(1), 7: law(page(7))}, main_texts=False)
+        self.texts(Site({1: page(1)}), scope="main", first=1, last=1)  # dossier 1 holds its bill; dossier 7 gets its texts in the run
         return self.refresh(Site({1: page(1, status="AANGENOMEN KAMER"), 7: law(page(7, kinds=ADOPTED))},
                                  bodies={"56K0007001": bill_pdf(), "56K0007002": adopted_pdf()}))
 

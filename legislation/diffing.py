@@ -10,6 +10,17 @@ Words are compared by a key that ignores case-preserving noise the PDF extractio
 split at a line end reads "iden-tique"), the kind of apostrophe or quotation mark, and non-breaking spaces.
 The price, stated on the page: a change that consists only of a hyphen or of the style of a quotation mark is
 not shown. Moved text appears as a deletion and an insertion.
+
+A paragraph may come with its stored lines: (anchor, text on one line, text with its printed line ends). Only from
+those lines two things are read, for the comparison alone and never for what is displayed:
+
+- a word broken at a line end ("discrimi" + soft hyphen / "nerende", "netwerk-" / "en") is read as the other
+  version prints it, when the other version prints it one of the two ways such a line end can be read;
+- a heading that stands on a line of its own inside a block ("HOOFDSTUK 1", "Artikel 1") is set apart from the
+  lines before it, as the printings that give it a block of its own do.
+
+Both are counted (Row.line_ends, headings_cut). Without stored lines (a release, which holds each paragraph on one
+line) neither applies.
 """
 from __future__ import annotations
 
@@ -18,7 +29,9 @@ import unicodedata
 from dataclasses import dataclass, field
 from difflib import SequenceMatcher
 
-ENGINE_VERSION = "diff-0.2"  # 0.2: a heading "Art. 4 (vroeger art. 3)" or "Art. 3 (nieuw)" is joined to its paragraph
+# 0.2: a heading "Art. 4 (vroeger art. 3)" or "Art. 3 (nieuw)" is joined to its paragraph
+# 0.3: read with the stored line ends: a word broken there, and a heading on a line of its own inside a block
+ENGINE_VERSION = "diff-0.3"
 SIMILAR = 0.5
 _TOKEN = re.compile(r"\s+|[^\W_]+(?:[-’'][^\W_]+)*-?|[^\w\s]|_", re.UNICODE)
 _QUOTES = str.maketrans({"’": "'", "‘": "'", "“": '"', "”": '"', "«": '"', "»": '"', "\u00a0": " ", "\u202f": " "})
@@ -26,6 +39,8 @@ _QUOTES = str.maketrans({"’": "'", "‘": "'", "“": '"', "”": '"', "«": '
 
 _LETTER = r"[^\W\d_]"
 _SOFT_HYPHEN = re.compile(rf"(?<={_LETTER})-(?={_LETTER})|(?<={_LETTER})-$")
+_HYPHENS = "-\u00ad\u2010\u2011"  # what a PDF holds where a hyphen is printed: also the soft and the non-breaking hyphen
+_BROKEN = re.compile(rf"{_LETTER}[{_HYPHENS}]$")  # a line that ends inside a word
 
 
 def tokens(text: str) -> list[str]:
@@ -54,19 +69,30 @@ _ARTICLE_ONLY = re.compile(rf"^Art(?:icle|ikel|ikel\.|\.)?{_NUMBER}{_NOTE}\.?$",
 _ARTICLE_HEAD = re.compile(rf"^Art(?:icle|ikel|\.){_NUMBER}{_NOTE}\.?\s+", re.IGNORECASE)
 
 
-def join_article_headings(paragraphs: list[tuple[str, str]]) -> list[tuple[str, str]]:
+def _lines(paragraph: tuple) -> str:
+    """The stored lines of a paragraph; its text on one line when it comes without them."""
+    return paragraph[2] if len(paragraph) > 2 else paragraph[1]
+
+
+def _joined(first: tuple, second: tuple, text: str) -> tuple:
+    """Two paragraphs as one, cited by the first; with the lines of both when either came with stored lines."""
+    return (first[0], text, f"{_lines(first)}\n{_lines(second)}") if len(first) > 2 or len(second) > 2 else (first[0], text)
+
+
+def join_article_headings(paragraphs: list[tuple]) -> list[tuple]:
     """One printing sets "Art. 2" on a line of its own, another runs it into the paragraph ("Art. 2. In ...").
     Join a paragraph that is only an article number to the one after it, so both printings segment alike."""
-    out: list[tuple[str, str]] = []
-    pending: tuple[str, str] | None = None
-    for anchor, text in paragraphs:
+    out: list[tuple] = []
+    pending: tuple | None = None
+    for paragraph in paragraphs:
+        anchor, text = paragraph[0], paragraph[1]
         if pending is not None:
-            out.append((pending[0], f"{pending[1]} {text}"))
+            out.append(_joined(pending, paragraph, f"{pending[1]} {text}"))
             pending = None
         elif _ARTICLE_ONLY.match(text.strip()):
-            pending = (anchor, text.strip())
+            pending = (anchor, text.strip(), *paragraph[2:])
         else:
-            out.append((anchor, text))
+            out.append((anchor, text, *paragraph[2:]))
     if pending is not None:
         out.append(pending)
     return out
@@ -98,23 +124,77 @@ def renumbered_only(left: str, right: str) -> bool:
 _OPEN_END = re.compile(r"[^\s.;:!?”\"»)…]$")
 
 
-def join_continuations(paragraphs: list[tuple[str, str]]) -> list[tuple[str, str]]:
+def join_continuations(paragraphs: list[tuple]) -> list[tuple]:
     """A paragraph cut by a page or column break arrives as two blocks. Join a block that ends without closing
     punctuation to a following block that starts with a lower-case letter. Applied to both versions alike."""
-    out: list[tuple[str, str]] = []
-    for anchor, text in paragraphs:
-        text = text.strip()
+    out: list[tuple] = []
+    for paragraph in paragraphs:
+        anchor, text = paragraph[0], paragraph[1].strip()
         if out and text[:1].islower() and _OPEN_END.search(out[-1][1]):
             previous = out[-1][1]
             joiner = "" if previous.endswith("-") else " "
-            out[-1] = (out[-1][0], previous + joiner + text)
+            out[-1] = _joined(out[-1], paragraph, previous + joiner + text)
         else:
-            out.append((anchor, text))
+            out.append((anchor, text, *paragraph[2:]))
     return out
 
 
-def normalise_paragraphs(paragraphs: list[tuple[str, str]]) -> list[tuple[str, str]]:
-    return join_article_headings(join_continuations(paragraphs))
+# A division heading as the Chamber prints its number: the word, the number, and in an adopted text the note that the
+# division is new or which number it had ("HOOFDSTUK 9 (VROEGER HOOFDSTUK 5)"). Roman numerals in capitals only.
+_DIVISION_LINE = re.compile(r"^(?i:hoofdstuk|chapitre|titel|titre|afdeling|section|onderafdeling|sous-section|boek|livre)\s+(?:\d+|[IVXLC]+)"
+                            r"(?i:er|re|ère|bis|ter|quater|quinquies|sexies)?(?:/\d+)?"
+                            r"(?:\s*\((?i:nieuw|nouveau|nouvelle|(?:vroeger|ancien(?:ne)?)\s[^()]{1,40})\))?\.?$")
+
+
+def _heading_line(rows: list[str], n: int) -> str:
+    """ "article" or "division" when line n of a block is the number of an article or of a division and nothing else,
+    "" when it is not or cannot be told. The evidence is in the stored lines alone: the line opens with a capital
+    ("bedoeld in / artikel 8." is a reference), the line after it does not run on in lower case, and the line before
+    it is not left open by a comma or a hyphen."""
+    line = rows[n]
+    if not line[:1].isupper() or (n + 1 < len(rows) and rows[n + 1][:1].islower()) or (n and rows[n - 1][-1] in "," + _HYPHENS):
+        return ""
+    if line[0] == "A" and _ARTICLE_ONLY.match(line):
+        return "article"
+    return "division" if _DIVISION_LINE.match(line) else ""
+
+
+def cut_headings(paragraphs: list[tuple]) -> list[tuple]:
+    """One printing gives "HOOFDSTUK 1", its title and "Artikel 1" a block each; another stores them in one block with
+    the lines around them. Cut a block before a line that is only an article number, and before and after a line that
+    is only a division number, so both printings segment alike. Every piece keeps the anchor of its block and every
+    line is kept, in order: a cut can show a difference that is none, it cannot hide one. A paragraph without stored
+    lines is left as it is."""
+    from .pdftext import flow
+
+    out: list[tuple] = []
+    for paragraph in paragraphs:
+        rows = [row for row in (line.strip() for line in _lines(paragraph).split("\n")) if row]
+        starts = {0}
+        for n in range(len(rows)):
+            kind = _heading_line(rows, n)
+            if kind:
+                starts.add(n)
+            if kind == "division":
+                starts.add(n + 1)
+        cuts = sorted(s for s in starts if s < len(rows))
+        if len(cuts) < 2:
+            out.append(paragraph)
+            continue
+        for start, end in zip(cuts, cuts[1:] + [len(rows)]):
+            piece = "\n".join(rows[start:end])
+            out.append((paragraph[0], flow(piece), piece))
+    return out
+
+
+def headings_cut(paragraphs: list[tuple]) -> int:
+    """How many pieces cut_headings sets apart from the blocks they were stored in."""
+    return len(cut_headings(paragraphs)) - len(paragraphs)
+
+
+def normalise_paragraphs(paragraphs: list[tuple]) -> list[tuple]:
+    """Paragraphs as the comparison aligns them: (anchor, text), or (anchor, text, lines) when they came with lines."""
+    return join_article_headings(join_continuations(cut_headings(paragraphs)))
 
 
 @dataclass
@@ -131,6 +211,8 @@ class Row:
     right_ref: str = ""
     left_text: str = ""  # the whole paragraph in the earlier version ("" when it has none)
     right_text: str = ""
+    line_ends: int = 0  # words broken at a stored line end that were read as the other version prints them
+    renumbered: bool = False  # a changed paragraph that differs only in the article number that opens it
 
     @property
     def parts(self) -> list[dict]:
@@ -163,10 +245,130 @@ class Comparison:
     def identical(self) -> bool:
         return all(r.kind == "equal" for r in self.rows)
 
+    @property
+    def line_ends(self) -> int:
+        """Differences set aside in all paragraphs because a word is broken at a stored line end."""
+        return sum(r.line_ends for r in self.rows)
 
-def diff_words(a: str, b: str) -> list[Segment]:
+
+def _breaks(text: str, lines: str) -> list[tuple[int, int, int]]:
+    """Where the tokens of a paragraph stand across a stored line end that breaks a word: [(index, count, split)].
+    A line breaks a word when it ends in a letter and a hyphen and the next line starts in lower case. count 1: the
+    line ended in "-", which flow joins, so token `index` holds both halves and `split` characters of it stood before
+    the line end. count 3: the line ended in a soft or non-breaking hyphen, after which flow leaves a space, so the
+    halves are the tokens index and index + 2. Empty when the lines do not give exactly the text."""
+    from .pdftext import flow
+
+    rows = [row for row in (line.strip() for line in lines.split("\n")) if row]
+    groups: list[list[str]] = [[]]
+    for n, row in enumerate(rows):
+        if n and _BROKEN.search(rows[n - 1]) and row[:1].islower():
+            groups.append([])
+        groups[-1].append(row)
+    if len(groups) < 2:
+        return []
+    found, toks, joined = [], [], False
+    for group in groups:
+        part = tokens(flow("\n".join(group)))
+        if toks and joined:
+            found.append((len(toks) - 1, 1, len(toks[-1])))
+            toks[-1] += part[0]
+            part = part[1:]
+        elif toks:
+            found.append((len(toks) - 1, 3, 0))
+            toks.append(" ")
+        toks += part
+        joined = group[-1].endswith("-")
+    return found if toks == tokens(text) else []
+
+
+def _read(toks: list[str], breaks: list[tuple[int, int, int]], other: frozenset[int]) -> tuple[list[str], list[str], dict[int, tuple[int, ...]]]:
+    """The words of a paragraph and their keys, with the breaks numbered in `other` read the other way: a joined
+    word as a hanging hyphen, a space and the next word ("netwerk-" " " "en"; the space is compared and not shown,
+    its text is empty), two halves as one word. Also where those went."""
+    start = {breaks[n][0]: n for n in other}
+    texts, keys, at, i = [], [], {}, 0
+    while i < len(toks):
+        if i in start:
+            _, count, split = breaks[start[i]]
+            parts = [toks[i][:split], "", toks[i][split:]] if count == 1 else ["".join(toks[i:i + 3])]
+            at[start[i]] = tuple(range(len(texts), len(texts) + len(parts)))
+            texts += parts
+            keys += [key(parts[0]), " ", key(parts[2])] if count == 1 else [key(toks[i]) + key(toks[i + 2])]
+            i += count
+        else:
+            texts.append(toks[i])
+            keys.append(key(toks[i]))
+            i += 1
+    return texts, keys, at
+
+
+def _candidates(toks: list[str], breaks: list, changed: set[int], other_toks: list[str], other_breaks: list) -> frozenset[int]:
+    """The breaks worth reading the other way: those the plain comparison reports as a difference, when the other
+    paragraph holds the word the other reading gives (as it prints it, or across a line end of its own)."""
+    words = {key(t) for t in other_toks} | {key(other_toks[i]) + key(other_toks[i + 2]) for i, count, _ in other_breaks if count == 3}
+    hanging = {key(t) for t in other_toks if t.endswith("-")}
+    chosen, free = set(), 0
+    for n, (i, count, split) in enumerate(breaks):
+        if i < free or changed.isdisjoint(range(i, i + count)):
+            continue  # shares a token with the break before it, or already compares as equal
+        if (key(toks[i][:split]) in hanging) if count == 1 else (key(toks[i]) + key(toks[i + 2]) in words):
+            chosen.add(n)
+            free = i + count
+    return frozenset(chosen)
+
+
+def _align(a: str, b: str, a_lines: str = "", b_lines: str = "") -> tuple[list[str], list[str], list[str], list[str], list, int]:
+    """Both paragraphs as words and keys, the opcodes that align them, and how many broken words were read the other
+    way. A break is read the other way only where that makes the place equal: one word against the word the other
+    version prints, or a hanging hyphen against a word of the other version that ends in a hyphen too. So without
+    stored lines, and wherever no such place exists, the result is the plain comparison."""
     ta, tb = tokens(a), tokens(b)
-    ka, kb = [key(t) for t in ta], [key(t) for t in tb]
+    breaks_a = _breaks(a, a_lines) if "\n" in a_lines else []
+    breaks_b = _breaks(b, b_lines) if "\n" in b_lines else []
+    other_a = other_b = None
+    while True:
+        xa, ka, at_a = _read(ta, breaks_a, other_a or frozenset())
+        xb, kb, at_b = _read(tb, breaks_b, other_b or frozenset())
+        opcodes = SequenceMatcher(None, ka, kb, autojunk=False).get_opcodes()
+        if not (breaks_a or breaks_b):
+            break
+        a_to_b = {i: j for op, i1, i2, j1, _ in opcodes if op == "equal" for i, j in zip(range(i1, i2), range(j1, j1 + i2 - i1))}
+        b_to_a = {j: i for i, j in a_to_b.items()}
+        if other_a is None:  # the plain comparison was made: pick the breaks that stand in what it reports
+            other_a = _candidates(ta, breaks_a, set(range(len(ta))) - set(a_to_b), tb, breaks_b)
+            other_b = _candidates(tb, breaks_b, set(range(len(tb))) - set(b_to_a), ta, breaks_a)
+            if not (other_a or other_b):
+                break
+            continue
+
+        def holds(units: tuple[int, ...], pairs: dict[int, int], opposite: list[str]) -> bool:
+            return all(u in pairs for u in units) and (len(units) == 1 or opposite[pairs[units[0]]].endswith("-"))
+
+        keep_a = frozenset(n for n in other_a if holds(at_a[n], a_to_b, xb))
+        keep_b = frozenset(n for n in other_b if holds(at_b[n], b_to_a, xa))
+        if (keep_a, keep_b) == (other_a, other_b):
+            break
+        other_a, other_b = keep_a, keep_b
+    return xa, ka, xb, kb, opcodes, len(other_a or ()) + len(other_b or ())
+
+
+def _body(texts: list[str], keys: list[str]) -> list[str]:
+    """The keys of the words that follow the article heading a paragraph opens with."""
+    skip, i = heading_length("".join(texts)), 0
+    while skip > 0 and i < len(texts):
+        skip -= len(texts[i])
+        i += 1
+    return [k for k in keys[i:] if k not in (" ", "")]
+
+
+def diff_words(a: str, b: str, a_lines: str = "", b_lines: str = "") -> list[Segment]:
+    """The words of b marked against a. a_lines, b_lines: the same texts with their stored line ends, when known."""
+    ta, _, tb, _, opcodes, _ = _align(a, b, a_lines, b_lines)
+    return _segments(ta, tb, opcodes)
+
+
+def _segments(ta: list[str], tb: list[str], opcodes: list) -> list[Segment]:
     out: list[Segment] = []
 
     def push(op: str, text: str) -> None:
@@ -177,7 +379,7 @@ def diff_words(a: str, b: str) -> list[Segment]:
         else:
             out.append(Segment(op, text))
 
-    for op, i1, i2, j1, j2 in SequenceMatcher(None, ka, kb, autojunk=False).get_opcodes():
+    for op, i1, i2, j1, j2 in opcodes:
         if op == "equal":
             push("equal", "".join(tb[j1:j2]))
         else:
@@ -211,10 +413,21 @@ def _similarity(a: str, b: str) -> float:
     return SequenceMatcher(None, _keys(a), _keys(b), autojunk=False).ratio()
 
 
-def compare(left: list[tuple[str, str]], right: list[tuple[str, str]]) -> Comparison:
-    """left/right: paragraphs as (anchor, text), earlier version first."""
-    lk = [" ".join(_keys(t)) for _, t in left]
-    rk = [" ".join(_keys(t)) for _, t in right]
+def _paired(left: tuple, right: tuple) -> Row:
+    """Two paragraphs that are at least half alike, compared word by word. When every difference between them is a
+    word broken at a stored line end, they are the same paragraph."""
+    ta, ka, tb, kb, opcodes, line_ends = _align(left[1], right[1], _lines(left), _lines(right))
+    segments = _segments(ta, tb, opcodes)
+    if all(seg.op == "equal" for seg in segments):
+        return Row("equal", [Segment("equal", right[1])], left[0], right[0], left[1], right[1], line_ends=line_ends)
+    renumbered = renumbered_only(left[1], right[1]) or (line_ends > 0 and _body(ta, ka) == _body(tb, kb))
+    return Row("changed", segments, left[0], right[0], left[1], right[1], line_ends=line_ends, renumbered=renumbered)
+
+
+def compare(left: list[tuple], right: list[tuple]) -> Comparison:
+    """left/right: paragraphs as (anchor, text) or (anchor, text, text with its stored line ends), earlier version first."""
+    lk = [" ".join(_keys(p[1])) for p in left]
+    rk = [" ".join(_keys(p[1])) for p in right]
     rows: list[Row] = []
 
     def deleted(i):
@@ -242,7 +455,7 @@ def compare(left: list[tuple[str, str]], right: list[tuple[str, str]]) -> Compar
                     continue
                 for jj in range(j, best):
                     inserted(jj)
-                rows.append(Row("changed", diff_words(left[i][1], right[best][1]), left[i][0], right[best][0], left[i][1], right[best][1]))
+                rows.append(_paired(left[i], right[best]))
                 j = best + 1
             for jj in range(j, j2):
                 inserted(jj)

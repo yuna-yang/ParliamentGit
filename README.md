@@ -7,7 +7,7 @@ Scope (Belgian federal parliament only) and the work-item table: `docs/DEVELOPME
 ## Status
 
 Built so far (see the table in the plan): the evidence foundation, its hardening, document text,
-amendments with an editor's review desk, plenary votes, an XML form of each document rendered by XSLT, a comparison of text versions, numbered releases with a read-only JSON interface, a timeline, a second case, the dossier pages of the whole current legislature (`manage.py import_legislature 56`), the text of the bill and of each adopted text for the dossiers of that legislature that have one (`manage.py import_texts 56`), and for those dossiers a comparison of versions that software locates in the texts and marks as not checked by an editor (`manage.py find_versions 56`). For every dossier with two or more versions the paragraphs unchanged, reworded, removed and added between the earliest and the latest version are counted and stored (`manage.py build_change_summary 56`; a dossier in which a version is found to run on into an annex is not counted and is named with that reason), shown on the dossier and on its comparison page as "text changed in the Chamber", and listed for the whole legislature at `/overview/56/`, which opens with what is covered, says that no editor has checked the comparisons found by software, and counts the dossiers by the status the Chamber prints ("where bills stop"); `manage.py coverage 56` prints the same coverage figures. After a change to the dossier-page parser, `manage.py reparse_pages 56` reads the stored pages again without asking the site and corrects the dossiers whose records differ. To follow the legislature while it runs, `manage.py refresh 56` (work item 22; `docs/DEPLOYMENT.md`, "Nightly refresh") asks the site for new dossier numbers and for the dossiers that are not final, within a fixed number of requests a night, writes what changed and records each change with the value before and after; `/changes/` and `/changes/latest/` show them. It has run once, by hand, for 20 requests; the timer that would start it every night is written and not installed, because there is no server yet. Amendment sheets of the dossiers read in bulk are read by `manage.py import_amendments 56` (work item 24): each amendment as printed, marked as read by software and not checked by an editor, and what the reader cannot place is stored as not read with its reason and is never shown as read. Its sponsors are the heading and the signature lines as the sheet prints them: software joins no name to a person or to a political group. The comparison then shows, under a changed paragraph, which read amendment proposed matching wording, as a match made by software on wording and never as the cause of the change. So far the 20 sheets of a trial are read; the other 784 sheets of legislature 56 that can be asked for wait for that command to be run. Where the Chamber's page prints the submission date without its label (208 dossiers of legislature 56), the overview, the timeline and the JSON say so. The editor's review desk is at `/review/` (create a login with `manage.py createsuperuser`). The
+amendments with an editor's review desk, plenary votes, an XML form of each document rendered by XSLT, a comparison of text versions, numbered releases with a read-only JSON interface, a timeline, a second case, the dossier pages of the whole current legislature (`manage.py import_legislature 56`), the text of the bill and of each adopted text for the dossiers of that legislature that have one (`manage.py import_texts 56`), and for those dossiers a comparison of versions that software locates in the texts and marks as not checked by an editor (`manage.py find_versions 56`). For every dossier with two or more versions the paragraphs unchanged, reworded, removed and added between the earliest and the latest version are counted and stored (`manage.py build_change_summary 56`; a dossier in which a version is found to run on into an annex is not counted and is named with that reason), shown on the dossier and on its comparison page as "text changed in the Chamber", and listed for the whole legislature at `/overview/56/`, which opens with what is covered, says that no editor has checked the comparisons found by software, and counts the dossiers by the status the Chamber prints ("where bills stop"); `manage.py coverage 56` prints the same coverage figures. Since work item 19b the comparison (`diff-0.3`) reads two things from the printed line ends of the stored text, for comparing only: a word broken at the end of a line is compared as the other version prints it, and a line that holds only the number of an article, chapter, title, section or book inside a stored block is taken as a heading of its own. Both versions are still shown as printed, and how often either was done is stated on the comparison, beside the counts and in the coverage. After a change to the dossier-page parser, `manage.py reparse_pages 56` reads the stored pages again without asking the site and corrects the dossiers whose records differ. To follow the legislature while it runs, `manage.py refresh 56` (work item 22; `docs/DEPLOYMENT.md`, "Nightly refresh") asks the site for new dossier numbers and for the dossiers that are not final, within a fixed number of requests a night, writes what changed and records each change with the value before and after; `/changes/` and `/changes/latest/` show them. A bill that lists no adopted text has its main document read by the same run when it holds no text (work item 19b), so a new bill gets its text without the bulk text step. It has run once, by hand, for 20 requests; the timer that would start it every night is written and not installed, because there is no server yet. Amendment sheets of the dossiers read in bulk are read by `manage.py import_amendments 56` (work item 24): each amendment as printed, marked as read by software and not checked by an editor, and what the reader cannot place is stored as not read with its reason and is never shown as read. Its sponsors are the heading and the signature lines as the sheet prints them: software joins no name to a person or to a political group. The comparison then shows, under a changed paragraph, which read amendment proposed matching wording, as a match made by software on wording and never as the cause of the change. It was run in full for legislature 56 on 25 December 2026 (see "Verified"): 804 of the 807 listed sheets were asked for, 5,397 amendments were read and 566 found on the sheets were not read (9.5% of 5,963; the 20 sheets of the trial had given 1.8%). Where the Chamber's page prints the submission date without its label (208 dossiers of legislature 56), the overview, the timeline and the JSON say so. The editor's review desk is at `/review/` (create a login with `manage.py createsuperuser`). The
 application imports a Chamber dossier page and the PDFs of its documents into immutable snapshots and records (for a dossier read in bulk, only the PDFs of the main document, the adopted texts and, with `import_amendments`, the amendment sheets),
 reads the PDF text into language columns with citable anchors, checks a case against expectations declared by
 an editor, reads each amendment on an amendment sheet into its own record, and serves an overview page per
@@ -43,8 +43,8 @@ The stored text of amendment sheets (work item 24) is searched too: a passage fr
 page prints for the document and the label "amendment sheet: proposed wording and its justification, not the text of
 the bill", and the statement at the top says how many of the listed sheets are searched and how many are not yet.
 `manage.py import_texts 56 --scope main` extends the text step to the main document of every dossier, bills first, so
-that pending bills become searchable; it has been run for 15 documents only (see "Verified"), the full run is the
-operator's. `/topics/` lists the Eurovoc main
+that pending bills become searchable; it was run in full for legislature 56 on 25 December 2026 and stored 1,516 main
+documents (see "Verified"). `/topics/` lists the Eurovoc main
 descriptors the Chamber prints on dossier pages, as printed, with a page per descriptor; nothing is translated, merged
 or assigned by software, and the page says how many dossiers print none.
 
@@ -97,7 +97,7 @@ None of this has been executed yet: Docker and PostgreSQL are not installed here
 ## Layout
 
 `sources/` manifest, bounded fetcher, snapshot archive, dossier-page parser, importer, the bulk page step and the re-parse of stored pages (`import_legislature`, `reparse_pages`), the scheduled refresh with its record of changes and of runs (`refresh.py`, command `refresh`) and its check-in client (`checkin.py`), commands ·
-`legislation/` document text, the amendment reader (`amendments.py`), the bulk text step (`import_texts`, with `--scope main` for the main document of every dossier; the refresh reads one document through its `read_document`), the bulk amendment step (`bulkamendments.py`, command `import_amendments`) and the search index (`searchindex.py`, `build_search_index`) · `proceedings/` plenary reports and votes · `reader/` pages, the stored paragraph counts and the overview of a legislature (`build_change_summary`, `coverage`, `sample_comparisons`), the search (`search.py`), the topic pages (`topics.py`) and the pages of recent changes (`recent.py`) ·
+`legislation/` document text, the comparison of two versions (`diffing.py`; since work item 19b it takes the stored line ends of each paragraph as evidence), the amendment reader (`amendments.py`), the bulk text step (`import_texts`, with `--scope main` for the main document of every dossier; the refresh reads one document through its `read_document`), the bulk amendment step (`bulkamendments.py`, command `import_amendments`) and the search index (`searchindex.py`, `build_search_index`) · `proceedings/` plenary reports and votes · `reader/` pages, the stored paragraph counts and the overview of a legislature (`build_change_summary`, `coverage`, `sample_comparisons`), the search (`search.py`), the topic pages (`topics.py`) and the pages of recent changes (`recent.py`) ·
 `manifests/` curated cases (TOML) · `tests/` · `docs/` (`docs/deploy/` holds the systemd unit and timer of the nightly refresh) · `openspec/` specifications and change history.
 `releases/` numbered releases, the JSON interface with its paged lists (`lists.py`) and the CSV downloads (`datasets.py`, `downloads.py`); references are built in `reader/citation.py`.
 `LICENSE-DATA.md` the licence of the site's own compilation of the data (CC BY 4.0) and what it does not cover.
@@ -904,3 +904,124 @@ GitHub, a change recorded by a real refresh. Known and left: a reader that sends
 learn of a corrected dossier title until the feed's next change (the `ETag` covers it); should dossiers ever print
 both a descriptor `X` and a descriptor `X/feed`, the page of the second cannot be reached (no stored descriptor
 holds a slash).
+
+2026-12-26, work item 19b (comparison: words broken at a line end, headings printed inside a block; the refresh
+reads the main document of a pending bill), on branch `feature/comparison-line-ends`, no request to any site.
+Everything below was run on a copy of the local database (`var/wt/dev2.sqlite3`, SQLite, 1,961 dossiers of
+legislature 56 and the two prepared dossiers of legislature 55; `var/dev.sqlite3` was not touched). 730 tests run
+on SQLite in memory and pass (29 skipped: they need PostgreSQL or a saved page), 28 of them new;
+`openspec validate fix-comparison-line-ends` passed before the change was archived and `openspec validate --all`
+passes after it (26); `makemigrations --check --dry-run` finds no change.
+What changed. (1) The comparison is now `diff-0.3` and the counts `summary-0.3`. A stored paragraph comes to the
+comparison with its printed lines. A line end is taken for a break inside a word only when the line ends in a
+letter and a hyphen (the plain one, or the soft or non-breaking hyphen some PDFs hold there) and the next line
+starts in lower case; such a word is compared as the other version prints it only when that makes the place
+equal: one word against the same word, or "netwerk-" / "en" against "netwerk- en". The same in both directions
+and in Dutch and French; "e-mail", "niet-discriminerende", "vice-eersteminister" and "c'est-à-dire" compare as
+before (tests hold each). (2) A stored block is divided before a line that holds only an article number and
+before and after a line that holds only the number of a chapter, title, section, subsection or book, unless the
+line before ends in a comma or hyphen or the line after starts in lower case. (3) Neither changes a displayed
+word: both versions are shown as printed, the page of a document and the search index are as before, and what was
+read from the line ends is counted: above the comparison, beside the counts of a dossier, in two coverage figures
+and in two keys of the working copy's JSON (`line_ends_set_aside`, `heading_cuts`). (4) The refresh reads the
+main document of a dossier that lists no adopted text when that document holds no text, in the same list, under
+the same limit of requests and the same failure rules as its other texts, and records "text stored".
+Counts before and after. `migrate` had nothing to apply (the copy already held the two new columns of
+`legislation/0009`); the 704 stored rows were marked as made by an older version so that the command would write
+them again (no row deleted); `build_change_summary 55` wrote 4 rows for 2 dossiers and `build_change_summary 56`
+wrote 700 rows for 350 dossiers in 89 seconds, none refused; a second run wrote nothing ("0 row(s) written, 700
+already current, 0 not counted"). Legislature 56, `diff-0.2` → `diff-0.3`, both with `stagefinder-0.2`. Dutch:
+unchanged 21,330 → 21,888; reworded 9,370 → 9,299 (of which only renumbered 901 → 914); removed 1,222 → 1,197;
+added 3,227 → 2,940. French: unchanged 21,682 → 22,217; reworded 9,041 → 8,993 (878 → 895); removed 1,236 → 1,212;
+added 3,196 → 2,907. The counts of 98 of the 350 dossiers changed. Legislature 55 (2 dossiers) is the same before
+and after: Dutch 26 / 31 (1) / 0 / 9, French 28 / 29 (1) / 0 / 9, nothing read from a line end. The figures
+"before" are the stored counts of the entry of 2026-12-25; a recount with the new code and no stored lines gave
+the same 704 rows. These totals are still sums of counts that no person has checked.
+Words broken at a line end: 69 Dutch words in 7 comparisons and 34 French in 3 are not taken for a change (103;
+`coverage 56` prints the same figure): 56K1698 (50 Dutch, 20 French), 56K1750 (11, 12), 56K481 (3, 2), 56K1002
+(2 Dutch), 56K1537, 56K1766 and 56K569 (1 Dutch each). 49 paragraphs (36 Dutch, 13 French) that were counted as
+reworded are unchanged for that reason; 29 more (17, 12) hold such a word beside another difference, which is
+still marked. With this rule alone, no block divided, 35 Dutch and 13 French reworded paragraphs became unchanged
+and 18 and 11 more held such a word beside another difference. 101 of the 103 words were listed with their
+stored lines and read (the listing could not place 2): soft hyphens (56K1698, 56K481), non-breaking hyphens
+(56K1750) and hanging hyphens ("netwerk- en", "transmissie- en"); none was a change of wording. What is left
+marked was listed too and is spelling that really differs between the printings ("jointventure" / "joint
+venture", "adjunct federale" / "adjunct-federale", "ingeval" / "in geval", "NIS 2" / "NIS2").
+Headings: 662 places in 98 Dutch comparisons and 661 in 97 French ones were divided (1,323 in the coverage). The
+rows that are not unchanged became fewer in 69 Dutch and 71 French comparisons and more in 7 and 8 (most in
+56K743: 17 and 13 more with 47 and 46 places divided, because a heading is now a row of its own that can differ).
+56K1754, the case that started this: Dutch 53 unchanged, 124 reworded, 4 removed, 19 added → 57, 126, 4, 15;
+French 58, 118, 5, 20 → 62, 120, 5, 16; 8 places divided in each language. What still goes wrong there: article
+1 of the bill is stored as one block that holds two paragraphs, which the adopted text stores apart; nothing in
+the stored lines tells that from a rewritten paragraph, so it is left. Rows there that hold the same words in the
+same order on the other side: 9 → 5 in Dutch, 7 → 3 in French. Most of its reworded paragraphs differ in their
+words (115 of 126 in Dutch and 101 of 120 in French under `diff-0.3`; 8 and 16 more differ in punctuation,
+spacing or capitals only): the adopted text adds "gewijzigd bij de wet van …" and renumbers.
+The ten comparisons with the highest share of changed paragraphs were classified (Dutch, among the 206 of 350
+that hold at least 20 paragraphs, under `diff-0.2`): 56K584, 56K206, 56K1435 and 56K1574 (every paragraph), then
+56K1338, 56K1113, 56K931, 56K1715, 56K326 and 56K736 (96 to 98%). Both languages together, before → after: added
+paragraphs with words the other version does not hold 716 → 713; removed paragraphs that are gone 233 → 233;
+reworded paragraphs whose words differ 159 → 159; paragraphs whose every word stands in the same order on the
+other side, so the same text divided otherwise, 47 → 32 (added 20 → 7, removed 24 → 24, reworded 3 → 1);
+unchanged 14 → 41. These ten are texts that were replaced or rewritten; the comparison is right about them.
+What is still shown as changed although the wording is the same, over all 350 comparisons, counted as adjoining
+rows that are not unchanged and hold the same words in the same order on both sides (a lower bound: it misses
+such text beside a real change): 314 of 13,819 Dutch rows and 257 of 13,473 French under `diff-0.2`; 255 of
+13,436 (1.9%, in 83 places) and 183 of 13,112 (1.4%, in 65) under `diff-0.3`. The causes left: several
+paragraphs, a list or a quoted text that one printing stores as one block and the other as several, and a
+paragraph cut by a page break before a capital letter or a number. The comparison page, the block beside the
+counts and the overview say so with these figures.
+Both directions: every one of the 704 comparisons was made again with its two versions swapped; the number of
+words set aside is the same in all 704, after one correction found by this check (in 56K1766 a hanging hyphen
+whose words come back three times in the paragraph was read from the line end in one direction only; the other
+reading now holds the space the other printing has, and a test holds the case). The paragraph counts themselves
+do not mirror in 60 of the 704 when the versions are swapped; without stored lines, as `diff-0.2` compared, in
+61: the alignment takes the first of equally good matches, and this item did not add to that.
+Releases: the stored releases hold each paragraph without its line ends, so the comparison under a release is
+made without either rule, and its page says so. 43 addresses were digested before and after on the copy: 34 are
+the same byte for byte, among them both releases as JSON (37,672 and 134,214 bytes), the index, the paged lists,
+both release pages of a dossier and three CSV files. Nine differ: the working copy of five dossiers (the two new
+keys, the names of the software, the time of counting, and the counts where they changed) and the four
+comparison pages under a release, which differ by the name of the comparison software in the note and in the
+links, one added sentence and one empty line, and show the same marks as before (0 and 0; 180 and 189). The
+working comparison no longer offers the address under a release when it read anything from a line end, because
+the release page would show more marks. An address that carries `engine=diff-0.2` answers 404 with the
+explanation (seen for 56K1698), as the existing rule for another version says.
+Pages, through Django's test client on the copy: the comparisons of 56K1754, 56K1698, 56K1750, 56K481, 56K743
+and 56K1550 in both languages answered 200 in 0.1 to 1.2 seconds and state what was read ("50 words broken at
+the end of a line in one version and printed whole in the other are not marked as a difference; in 8 places a
+block was divided at a heading printed inside it" on 56K1698 in Dutch; no such statement on 56K1550, where
+nothing was read); the Dutch page of 56K1698 went from 46 changed paragraphs to 9 and still shows a word broken
+at a line end with its soft hyphens and the space after the line end, as stored (54 soft hyphens in the page);
+the overview of 56K1698, `/overview/56/` and `/api/v1/dossiers/56K1698/` carry the figures.
+The code was broken on purpose in 12 ways (no break read; a capital after the line end taken for a broken word;
+no block divided; the guards of a heading line off; the release offered although a line end was read; the refresh
+not reading the main document, or asking again for one that holds a text; and others): tests failed for 10. Of
+the two that were not caught, one (a reading kept although it does not make the place equal) got a test and is
+caught now; the other removes a first filter whose condition is checked again after the second alignment, so it
+changes no result.
+The reading by a person: the checklist of 30 comparisons for the owner's hand check was drawn, and its counts
+printed, under `diff-0.2`; a reading made with it is a reading of `diff-0.2`. The same draw
+(`sample_comparisons 56 --size 30 --seed 2026`) still gives the same 30 dossiers. Five of them have other counts
+under `diff-0.3`, all through blocks divided at a heading and none through a word at a line end: 56K1596,
+56K1719, 56K1754, 56K1903 and 56K672.
+Not checked: PostgreSQL and the containers; a browser or a screen reader; the refresh change on real data (a
+real run asks the site; five new tests with the existing fakes cover the new text, the limit, a failed request,
+an answer that is not a PDF and a main document that already holds a text); German; the digests "before" were
+taken on the same copy before the code changed and were not made again. Left out of step on purpose: the dated
+entries above keep their figures and their sentence that a word hyphenated at a line end counts as reworded,
+which was true when they were written.
+After the merge, on the main database, without a request: `migrate`, `build_change_summary 55`,
+`build_change_summary 56` (about a minute and a half); until then the pages say that the counts are being made
+again.
+
+2026-12-26, a correction to the entries of work items 23 and 24 above, with the figures of the full runs of 25
+December 2026 on the local database (`var/dev.sqlite3`); the runs were not made again for this entry and nothing
+was asked of the site for it. `import_amendments 56` asked for 804 of the 807 amendment sheets listed (2 have no
+file, 1 is listed over the size limit): 804 requests, none failed, no answer unreadable. 619 sheets were read in
+full, 156 in part and 29 gave no amendment; 5,397 amendments were read and 566 were found and not read, which is
+9.5% of 5,963. The trial of 20 sheets had 4 of 220 not read (1.8%), so the trial understated how often the reader
+refuses. 208 dossiers now have both a comparison and at least one amendment read. `import_texts 56 --scope main`
+stored 1,516 main documents in 1,515 requests, none failed; 5 PDFs of more than 600 pages were not read, 47 are
+listed over the size limit and 4 dossiers list no file. The sentences above that say the other 784 sheets wait to
+be asked for, and that the main documents were read for 15 documents only, describe the state before these runs.

@@ -428,7 +428,10 @@ on where it stopped. In this order:
 A page that is the same as the stored copy adds nothing: no copy, no import run, only the time of the comparison,
 which the dossier's overview shows ("found unchanged on"). A page that changed is stored and written exactly as a
 page import writes it; the main document and the adopted texts it lists are then read as `import_texts` reads them,
-and the versions found by software are rebuilt; after those, the amendment sheets it lists are read as
+and the versions found by software are rebuilt; a dossier that lists no adopted text (a bill still pending) has its
+main document read in the same way when that document holds no text yet, so a new bill is searchable after the run
+that found it (work item 19b; same limit of requests, a document the limit did not reach is owed under point 1);
+after those, the amendment sheets it lists are read as
 `import_amendments` reads them (a sheet the night's requests did not reach is read on a later night). Every difference between the dossier's stored records before and
 after is recorded as a change with both values, and is shown on `/changes/`, `/changes/latest/` and the dossier's
 overview. A dossier that has a case file is never asked for and never written. Reading stored pages again

@@ -184,27 +184,29 @@ class TextStage(models.Model):
             stage = stage.same_as
         return stage
 
-    def paragraphs(self, language: str) -> list[tuple[str, str]]:
-        """(anchor, text on one line) of this stage in one language."""
-        from .pdftext import flow
+    def printed(self, language: str) -> list[tuple[str, str, str]]:
+        """(anchor, text on one line, the same text with its stored line ends) of this stage in one language. The
+        lines are evidence for the comparison alone (a word broken at a line end, a heading on a line of its own);
+        nothing is displayed from them. flow(lines) is always the text."""
+        from .pdftext import flow, lines_of
 
         src = self.source()
         blocks = list(src.document.text.blocks.filter(role="body"))
         anchors = [b.anchor for b in blocks]
         start, end = anchors.index(src.from_anchor), anchors.index(src.to_anchor)
         # A block whose language could not be determined (a centred "Art. 3", a number) belongs to every language's text.
-        out = [(b.anchor, flow(b.text)) for b in blocks[start : end + 1] if b.language in (language, "und")]
+        out = [(b.anchor, flow(b.text), b.text) for b in blocks[start : end + 1] if b.language in (language, "und")]
         if src.origin == "detected":  # closing lines and formulas the PDF runs into the first or last article
-            from .stagefinder import own_text
+            from .stagefinder import FORMULA_BLOCKS, TAIL_BLOCKS, own_text
 
-            main = src.document.is_main
-            from .stagefinder import FORMULA_BLOCKS
-
-            from .stagefinder import TAIL_BLOCKS
-
-            last = len(out) - TAIL_BLOCKS
-            out = [(anchor, text) for anchor, text in ((a, own_text(t, main, i < FORMULA_BLOCKS, i >= last)) for i, (a, t) in enumerate(out)) if text]
+            main, last = src.document.is_main, len(out) - TAIL_BLOCKS
+            own = [(anchor, text, own_text(text, main, i < FORMULA_BLOCKS, i >= last), lines) for i, (anchor, text, lines) in enumerate(out)]
+            out = [(anchor, part, lines if part == text else lines_of(lines, part)) for anchor, text, part, lines in own if part]
         return out
+
+    def paragraphs(self, language: str) -> list[tuple[str, str]]:
+        """(anchor, text on one line) of this stage in one language."""
+        return [(anchor, text) for anchor, text, _ in self.printed(language)]
 
     def languages(self) -> list[str]:
         src = self.source()
@@ -217,7 +219,8 @@ class TextStage(models.Model):
 
 # The counting rule of reader.changes; raise it when the meaning of a count changes.
 # 0.2: a version that runs on into an annex is not counted; an opening "Artikel 12 van ..." is wording, not a heading.
-SUMMARY_VERSION = "summary-0.2"
+# 0.3: a paragraph that differs only by a word broken at a line end is unchanged; what was set aside is counted.
+SUMMARY_VERSION = "summary-0.3"
 
 
 def code_versions() -> dict:
@@ -254,6 +257,8 @@ class ChangeSummary(models.Model):
     renumbered = models.PositiveIntegerField(default=0, help_text="Of the reworded: those that differ only in the article number that opens them")
     removed = models.PositiveIntegerField(default=0)
     added = models.PositiveIntegerField(default=0)
+    line_ends = models.PositiveIntegerField(default=0, help_text="Words broken at a stored line end that were not taken for a change")
+    headings_cut = models.PositiveIntegerField(default=0, help_text="Headings set apart from the block they were stored in, in both versions together")
     same_by_statement = models.BooleanField(default=False, help_text="The later version only states that its text is the earlier one")
     not_counted = models.TextField(blank=True, default="", help_text="Why no count could be made; the counts are then zero and mean nothing")
     engine_version = models.CharField(max_length=40)

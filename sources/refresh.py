@@ -371,8 +371,9 @@ class _Refresh:
             self.summary(pk)
 
     def owed_texts(self) -> None:
-        """Version documents of dossiers an earlier refresh wrote, whose file was never obtained and that hold no text:
-        the limit was reached before them, or the request failed."""
+        """Version documents, and the main document of a dossier without an adopted text, of dossiers an earlier
+        refresh wrote, whose file was never obtained and that hold no text: the limit was reached before them, or the
+        request failed."""
         listed = ChangeEvent.objects.filter(dossier__in=self.stored()).values("dossier")
         obtained = SourceSnapshot.objects.filter(kind="pdf").values("url")
         owed = (Document.objects.filter(dossier__in=listed, body="K", text__isnull=True).exclude(pdf_url="").exclude(pdf_url__in=obtained)
@@ -551,17 +552,21 @@ class _Refresh:
         """The documents that print a version of the dossier's text, through the bulk text step (which asks the site
         only for a text it does not hold), and then its amendment sheets, through the bulk amendment step (which also
         reads the amendments); for a dossier whose page was not written in this run, only the texts an earlier run
-        owes. Then the count of the dossier's changed paragraphs, when its page or one of its texts was
+        owes. A dossier that lists no adopted text has no versions to compare; its main document is read all the
+        same when it holds no text, so that a bill that has just appeared can be read and found by the search.
+        Then the count of the dossier's changed paragraphs, when its page or one of its texts was
         written: at once, also when the limit of requests ends the step halfway, so that a run that is interrupted
         later leaves the dossier counted."""
         from legislation.bulkamendments import sheet_documents
-        from legislation.bulktexts import version_documents
+        from legislation.bulktexts import main_documents, version_documents
 
         wrote = page_written
         try:
             listed = Dossier.objects.prefetch_related("documents").get(pk=dossier.pk)
+            versions = version_documents(listed)
+            pending = [] if versions else [doc for doc in main_documents(listed) if not hasattr(doc, "text")]
             # The amendment sheets come after the versions of the text: when the limit ends the step, the versions are in.
-            for doc in version_documents(listed) + sheet_documents(listed):
+            for doc in versions + pending + sheet_documents(listed):
                 if page_written or (doc.pdf_url and not hasattr(doc, "text") and not SourceSnapshot.objects.filter(kind="pdf", url=doc.pdf_url).exists()):
                     wrote = self.text(doc) or wrote
         except _Stop:

@@ -1,7 +1,8 @@
 from django.test import SimpleTestCase
 
-from legislation.diffing import compare, diff_words, tokens
-from legislation.models import TextStage
+from legislation.diffing import compare, cut_headings, diff_words, normalise_paragraphs, tokens
+from legislation.models import TextBlock, TextStage
+from legislation.pdftext import flow, lines_of
 from sources.importer import ImportErrorReport, import_case
 
 from .fiche_builder import fiche
@@ -76,6 +77,195 @@ class DiffEngineTests(SimpleTestCase):
         self.assertEqual(ops(a, b), ops(a, b))
 
 
+
+def printed(anchor, lines):
+    """A paragraph as a stored version gives it: the anchor, the text on one line, and the text with its printed lines."""
+    return (anchor, flow(lines), lines)
+
+
+def one(left_lines, right_lines):
+    """The comparison of two one-paragraph texts given with their printed lines."""
+    return compare(normalise_paragraphs([printed("a", left_lines)]), normalise_paragraphs([printed("b", right_lines)]))
+
+
+class LineEndTests(SimpleTestCase):
+    """A word broken at the end of a printed line. Found in legislature 56: some PDFs print the soft hyphen (U+00AD) or
+    the non-breaking hyphen (U+2011) there, after which the block reads "discrimi nerende"; a line that ends in
+    "netwerk-" before "en" was read as "netwerk-en". The stored block keeps the line ends, and only they are evidence."""
+
+    def test_soft_hyphen_at_a_line_end_is_the_joined_word(self):
+        whole, broken = "Een discriminerende maatregel is verboden.", "Een discrimi\u00ad\nnerende maatregel is verboden."
+        for left, right in ((whole, broken), (broken, whole)):  # the rule is the same in both directions
+            with self.subTest(left=left):
+                result = one(left, right)
+                self.assertTrue(result.identical)
+                self.assertEqual((result.counts["equal"], result.counts["changed"], result.line_ends), (1, 0, 1))
+                row = result.rows[0]
+                self.assertEqual((row.kind, row.line_ends), ("equal", 1))
+                self.assertEqual((row.left_text, row.right_text), (flow(left), flow(right)))  # each side stays as it is printed
+
+    def test_without_the_stored_lines_nothing_is_set_aside(self):
+        result = compare([("a", "Een discriminerende maatregel is verboden.")], [("b", "Een discrimi\u00ad nerende maatregel is verboden.")])
+        self.assertEqual((result.counts["changed"], result.line_ends), (1, 0))
+        # the same two words in the middle of a line are a change of wording, with or without stored lines
+        self.assertEqual(one("Een discriminerende maatregel\nis verboden.", "Een discrimi nerende maatregel\nis verboden.").counts["changed"], 1)
+
+    def test_non_breaking_hyphen_at_a_line_end_in_french(self):
+        result = one("La loi est partielle\u2011\nment abrogée.", "La loi est partiellement abrogée.")
+        self.assertEqual((result.identical, result.line_ends), (True, 1))
+        # that PDF prints the same character for every hyphen: a compound broken after its hyphen is still the compound
+        result = one("Le vice\u2011\npremier ministre décide.", "Le vice-premier ministre décide.")
+        self.assertEqual((result.identical, result.line_ends), (True, 1))
+
+    def test_line_that_ends_in_a_hanging_hyphen(self):
+        """ "netwerk- en informatiebeveiliging": the hyphen stands for the rest of a later word, a space follows."""
+        broken = "De netwerk-\nen informatiebeveiliging wordt geregeld."
+        for other in ("De netwerk- en informatiebeveiliging wordt geregeld.", "De netwerk\u2011 en informatiebeveiliging wordt geregeld."):
+            for left, right in ((broken, other), (other, broken)):
+                with self.subTest(left=left):
+                    result = one(left, right)
+                    self.assertEqual((result.identical, result.line_ends), (True, 1))
+        # without a hyphen on the other side the two differ: a line never ends in a hyphen between two separate words
+        result = one(broken, "De netwerk en informatiebeveiliging wordt geregeld.")
+        self.assertEqual((result.counts["changed"], result.line_ends), (1, 0))
+
+    def test_hanging_hyphen_whose_words_come_back_later_in_the_paragraph(self):
+        """Found in 56K1766: "inlichtingen-" / "en veiligheidsdiensten" at a line end, and the same words again further on.
+        Read the other way the line end is "inlichtingen- en", space included, so it is the same place whichever version
+        is named first."""
+        broken = ("De regeling van de inlichtingen-\nen veiligheidsdiensten, namelijk de burgerlijke inlichtingen- en\n"
+                  "veiligheidsdienst;")
+        other = "De regeling van de\ninlichtingen- en veiligheidsdiensten;"
+        gone = ", namelijk de burgerlijke inlichtingen- en veiligheidsdienst"
+        for left, right, op in ((broken, other, "delete"), (other, broken, "insert")):
+            with self.subTest(left=left):
+                row = one(left, right).rows[0]
+                self.assertEqual((row.kind, row.line_ends), ("changed", 1))
+                self.assertEqual([(s.op, s.text) for s in row.segments if s.op != "equal"], [(op, gone)])
+                self.assertEqual((row.left_text, row.right_text), (flow(left), flow(right)))  # the page shows "inlichtingen-en" as stored
+
+    def test_reading_that_does_not_make_the_place_equal_is_given_up(self):
+        """The other version holds the joined word, but elsewhere: the broken word stays a difference and nothing is counted."""
+        for left, right in (("De discrimi\u00ad\nnerende regel geldt.", "De regel geldt voor discriminerende zaken."),
+                            ("De netwerk-\nen regel geldt hier voor iedereen.", "De regel geldt hier voor iedereen, ook netwerk- en andere.")):
+            for a, b in ((left, right), (right, left)):
+                with self.subTest(left=a):
+                    result = one(a, b)
+                    self.assertEqual((result.counts["changed"], result.line_ends), (1, 0))
+                    plain = compare([("a", flow(a))], [("b", flow(b))])  # exactly the comparison made without the stored lines
+                    self.assertEqual([(s.op, s.text) for s in result.rows[0].segments], [(s.op, s.text) for s in plain.rows[0].segments])
+
+    def test_compounds_keep_comparing_as_before(self):
+        same = (("Een niet-\ndiscriminerende maatregel.", "Een niet-discriminerende maatregel."),  # read as one word already
+                ("De vice-\neersteminister beslist.", "De vice-eersteminister beslist."),
+                ("Un e-mail est envoyé,\nc'est-à-dire un courriel.", "Un e-mail est envoyé, c'est-à-dire\nun courriel."))
+        for left, right in same:
+            with self.subTest(left=left):
+                result = one(left, right)
+                self.assertEqual((result.identical, result.line_ends), (True, 0))  # equal as before: nothing was set aside
+        differ = (("Een niet-\ndiscriminerende maatregel.", "Een niet discriminerende maatregel."),
+                  ("Een e-\nmail wordt verzonden.", "Een e mail wordt verzonden."),
+                  ("Un courriel, c'est-\nà-dire un e-mail.", "Un courriel, c'est à dire un e-mail."),
+                  ("De vice-\neersteminister beslist.", "De vice eersteminister beslist."),
+                  ("Het recht van de Unie\u2011\nRecht en plicht.", "Het recht van de UnieRecht en plicht."))  # a capital follows: not a broken word
+        for left, right in differ:
+            with self.subTest(left=left):
+                result = one(left, right)
+                self.assertEqual((result.counts["changed"], result.line_ends), (1, 0))
+
+    def test_broken_word_beside_a_change_of_wording(self):
+        result = one("De discrimi\u00ad\nnerende maatregel geldt dertig dagen.", "De discriminerende maatregel geldt zestig dagen.")
+        row = result.rows[0]
+        self.assertEqual((row.kind, row.line_ends, result.line_ends), ("changed", 1, 1))
+        self.assertEqual([(s.op, s.text) for s in row.segments if s.op != "equal"], [("delete", "dertig"), ("insert", "zestig")])
+        self.assertEqual("".join(s.text for s in row.segments if s.op != "delete"), "De discriminerende maatregel geldt zestig dagen.")
+        self.assertEqual(ops("a b", "a c"), [("equal", "a "), ("delete", "b"), ("insert", "c")])  # diff_words without lines is unchanged
+
+    def test_word_broken_in_both_versions_at_another_place(self):
+        result = one("De dis\u00ad\ncriminerende maatregel.", "De discrimi\u2011\nnerende maatregel.")
+        self.assertEqual((result.identical, result.line_ends), (True, 2))  # one line end on each side
+
+    def test_word_broken_across_two_blocks(self):
+        left = normalise_paragraphs([printed("a", "De wet verbiedt elke discrimi\u00ad"), printed("b", "nerende maatregel.")])
+        self.assertEqual([(anchor, text) for anchor, text, _ in left], [("a", "De wet verbiedt elke discrimi\u00ad nerende maatregel.")])
+        result = compare(left, [("c", "De wet verbiedt elke discriminerende maatregel.")])
+        self.assertEqual((result.identical, result.line_ends), (True, 1))
+
+    def test_renumbered_article_with_a_broken_word_is_still_only_renumbered(self):
+        result = one("Art. 3\nDe discriminerende maatregel is verboden.", "Art. 4 (vroeger art. 3)\nDe discrimi\u00ad\nnerende maatregel is verboden.")
+        row = result.rows[0]
+        self.assertEqual((row.kind, row.line_ends, row.renumbered), ("changed", 1, True))
+        other = one("Art. 3\nDe discriminerende maatregel is verboden.", "Art. 4 (vroeger art. 3)\nDe discrimi\u00ad\nnerende maatregel is toegestaan.")
+        self.assertEqual((other.rows[0].line_ends, other.rows[0].renumbered), (1, False))
+        plain = compare([("a", "Art. 3 De wet treedt in werking.")], [("b", "Art. 4 (vroeger art. 3) De wet treedt in werking.")])
+        self.assertTrue(plain.rows[0].renumbered)
+
+
+class StoredLinesTests(SimpleTestCase):
+    """A detected version leaves out the royal formula and the closing line a block runs into its article; the lines of
+    what is left are still needed, because the first block of a government bill is where headings run together."""
+
+    BLOCK = "FILIP,\nKoning der Belgen,\nOnze groet.\nHOOFDSTUK 1\nAlgemene bepaling\nArtikel 1\nDeze wet regelt een aan-\ngelegenheid.\nGegeven te Brussel, 2 mei 2024"
+
+    def test_lines_of_a_part_of_a_block(self):
+        part = "HOOFDSTUK 1 Algemene bepaling Artikel 1 Deze wet regelt een aan-gelegenheid."
+        lines = lines_of(self.BLOCK, part)
+        self.assertEqual(lines, "HOOFDSTUK 1\nAlgemene bepaling\nArtikel 1\nDeze wet regelt een aan-\ngelegenheid.")
+        self.assertEqual(flow(lines), part)
+        self.assertEqual(lines_of("Onze groet. Artikel 1\nDeze wet regelt iets.", "Artikel 1 Deze wet regelt iets."), "Artikel 1\nDeze wet regelt iets.")  # cut inside a line
+        self.assertEqual(lines_of(self.BLOCK, flow(self.BLOCK)), "\n".join(self.BLOCK.split("\n")))  # the whole block
+
+    def test_part_that_cannot_be_placed_comes_back_on_one_line(self):
+        for block, part in (("Art. 2\nDe wet.\nArt. 2\nDe wet.", "Art. 2 De wet."),  # stands twice
+                            (self.BLOCK, "Dit staat er niet"), (self.BLOCK, "")):
+            with self.subTest(part=part):
+                self.assertEqual(lines_of(block, part), part)
+
+
+class HeadingLineTests(SimpleTestCase):
+    """Found in 56K1754: the bill as introduced stores "HOOFDSTUK 1 / Algemene bepaling / Artikel 1 / Deze wet ..." as
+    one block, the adopted text sets each apart. The lines of the block show where the headings are."""
+
+    GLUED = "HOOFDSTUK 1\nAlgemene bepaling\nArtikel 1\nDeze wet regelt een aangelegenheid\nals bedoeld in artikel 74 van de Grondwet."
+    APART = [("q1", "HOOFDSTUK 1"), ("q2", "Algemene bepaling"), ("q3", "Artikel 1"), ("q4", "Deze wet regelt een aangelegenheid als bedoeld in artikel 74 van de Grondwet.")]
+
+    def test_block_is_cut_at_its_heading_lines(self):
+        cut = cut_headings([printed("p1", self.GLUED)])
+        self.assertEqual([(anchor, text) for anchor, text, _ in cut],
+                         [("p1", "HOOFDSTUK 1"), ("p1", "Algemene bepaling"), ("p1", "Artikel 1 Deze wet regelt een aangelegenheid als bedoeld in artikel 74 van de Grondwet.")])
+        self.assertEqual("\n".join(lines for _, _, lines in cut), self.GLUED)  # every line is kept, in order
+        result = compare(normalise_paragraphs([printed("p1", self.GLUED)]), normalise_paragraphs(self.APART))
+        self.assertEqual((result.identical, result.counts["equal"]), (True, 3))
+        self.assertEqual([r.left_ref for r in result.rows], ["p1", "p1", "p1"])  # every piece is cited by the block it stands in
+        uncut = compare(normalise_paragraphs([("p1", flow(self.GLUED))]), normalise_paragraphs(self.APART))  # a release holds no lines
+        self.assertFalse(uncut.identical)
+
+    def test_french_forms(self):
+        glued = "sur les écrits bancaires.\nCHAPITRE 1ER\nDisposition générale\nArticle 1er\nLa présente loi règle une matière.\nSection 1re\nChamp d'application\nArt. 2\nLa loi s'applique."
+        self.assertEqual([text for _, text, _ in cut_headings([printed("p1", glued)])],
+                         ["sur les écrits bancaires.", "CHAPITRE 1ER", "Disposition générale", "Article 1er La présente loi règle une matière.", "Section 1re",
+                          "Champ d'application", "Art. 2 La loi s'applique."])
+
+    def test_division_heading_with_the_note_of_its_former_number(self):
+        """Found in legislature 56: an adopted text prints "HOOFDSTUK 9 (VROEGER HOOFDSTUK 5)" above the title of the chapter."""
+        glued = "De wet treedt in werking.\nHOOFDSTUK 9 (VROEGER HOOFDSTUK 5)\nSlotbepalingen\nArt. 30 (vroeger art. 12)\nDe Koning bepaalt de datum."
+        self.assertEqual([text for _, text, _ in cut_headings([printed("p1", glued)])],
+                         ["De wet treedt in werking.", "HOOFDSTUK 9 (VROEGER HOOFDSTUK 5)", "Slotbepalingen", "Art. 30 (vroeger art. 12) De Koning bepaalt de datum."])
+        french = "CHAPITRE 3/1 (NOUVEAU)\nDispositions finales\nTITRE II (ANCIEN TITRE Ier)\nEntrée en vigueur"
+        self.assertEqual([text for _, text, _ in cut_headings([printed("p1", french)])],
+                         ["CHAPITRE 3/1 (NOUVEAU)", "Dispositions finales", "TITRE II (ANCIEN TITRE Ier)", "Entrée en vigueur"])
+
+    def test_what_is_not_a_heading_line_is_left_alone(self):
+        for lines in ("De straf is die bedoeld in\nartikel 8.",  # a reference at the end of a sentence
+                      "In afwijking van het bepaalde in\nArtikel 8\nvan dezelfde wet wordt opgeheven.",  # the sentence runs on
+                      "een strafbaar feit bedoeld in boek II, titel 4,\nHoofdstuk 1",  # the line before it is left open
+                      "de woorden “titel 4,\nhoofdstuk 1”;", "Artikel 1 van de wet\nwordt opgeheven.", "Een zin.\nNog een zin op de volgende regel."):
+            with self.subTest(lines=lines):
+                self.assertEqual(cut_headings([printed("p1", lines)]), [printed("p1", lines)])
+        pair = [("p1", "HOOFDSTUK 1 Algemene bepaling")]  # no stored lines: nothing can be told
+        self.assertEqual(cut_headings(pair), pair)
+
+
 OLD_FR = ["Article 2", "Le ministre décide dans les trente jours", "qui suivent la demande.", "Article 3", "La loi entre en vigueur le jour de sa publication."]
 OLD_NL = ["Artikel 2", "De minister beslist binnen dertig dagen", "na de aanvraag.", "Artikel 3", "De wet treedt in werking op de dag van de publicatie."]
 NEW_FR = ["Article 2", "Le ministre compétent décide dans les soixante", "jours qui suivent la demande.", "Article 3", "La loi entre en vigueur le jour de sa publication."]
@@ -144,6 +334,49 @@ class StageTests(ImportBase):
         fr = self.client.get("/d/55K9999/compare/?from=bill&to=committee&lang=fr").content.decode()
         self.assertIn("compétent ", fr)
         self.assertNotIn("bevoegde", fr)
+
+    def set_lines(self, key, starts, lines):
+        """Give one stored Dutch block of a version other printed lines, as another printing of the PDF would."""
+        stage = TextStage.objects.get(key=key)
+        block = TextBlock.objects.get(doc_text__document=stage.document, language="nl", text__startswith=starts)
+        TextBlock.objects.filter(pk=block.pk).update(text=lines)
+        return stage, block
+
+    def test_word_broken_at_a_line_end_is_not_marked_and_is_counted_on_the_page(self):
+        import_case(case().manifest(), offline=True)
+        url = "/d/55K9999/compare/?from=bill&to=committee&lang=nl"
+        self.assertNotIn("broken at the end of a line", self.client.get(url).content.decode().split('class="diff"')[0])
+        stage, block = self.set_lines("committee", "De wet treedt in werking", "De wet treedt in wer\u00ad\nking op de dag van de publicatie.")
+        html = self.client.get(url).content.decode()
+        self.assertIn("1 paragraph changed, 0 added, 0 removed, 1 unchanged", html)  # as before: the broken word is no change
+        self.assertIn("1 word broken at the end of a line in one version and printed whole in the other is not marked as a difference", html)
+        rows = html.split('class="diff"')[1].split("</div>")[0]
+        self.assertIn('<p class="row-equal">Artikel 3 De wet treedt in wer\u00ad king op de dag van de publicatie.', rows)  # not marked, and shown as printed
+        self.assertEqual(rows.count("<ins>") + rows.count("<del>"), 3)  # only "bevoegde" and "dertig" -> "zestig" of the other article
+        self.assertEqual([t for _, t in stage.paragraphs("nl")][-1], "De wet treedt in wer\u00ad king op de dag van de publicatie.")  # stored text as printed
+
+    def test_page_states_what_is_read_from_line_ends_and_what_is_still_shown_as_a_change(self):
+        import_case(case().manifest(), offline=True)
+        note = self.client.get("/d/55K9999/compare/?from=bill&to=committee&lang=nl").content.decode().split('class="diff"')[1]
+        for limit in ("A word broken at the end of a printed line", "is compared as the other version prints it",
+                      "a line that holds only the number of an article, chapter, title, section or book is taken as a heading of its own",
+                      "where the stored text shows the line ends", "both versions appear as printed, hyphens included",
+                      "Still shown as a change although the wording is the same: several paragraphs, a list or a quoted text that one printing stores as one block "
+                      "and the other as several, and a paragraph cut by a page break before a capital letter or a number",
+                      "Measured on the 350 comparisons of legislature 56 in December 2026: at least 255 of the 13,436 Dutch and 183 of the 13,112 French paragraphs"):
+            with self.subTest(limit=limit):
+                self.assertIn(limit, note)
+
+    def test_heading_printed_inside_a_block_is_set_apart_and_counted_on_the_page(self):
+        import_case(case().manifest(), offline=True)
+        url = "/d/55K9999/compare/?from=bill&to=committee&lang=nl"
+        _, heading = self.set_lines("bill", "Artikel 2", "HOOFDSTUK 1\nAlgemene bepaling\nArtikel 2\nDe minister beslist binnen dertig dagen\nna de aanvraag.")
+        TextBlock.objects.filter(doc_text=heading.doc_text, language="nl", text__startswith="De minister beslist").delete()
+        self.set_lines("committee", "Artikel 2", "HOOFDSTUK 1\nAlgemene bepaling\nArtikel 2")
+        html = self.client.get(url).content.decode()
+        self.assertIn("1 paragraph changed, 0 added, 0 removed, 3 unchanged", html)
+        self.assertIn("in 4 places a block was divided at a heading printed inside it", html)
+        self.assertIn("Both versions are shown as printed", html)
 
     def test_page_offers_the_optional_island_and_works_without_it(self):
         from django.contrib.staticfiles import finders
