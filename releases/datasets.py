@@ -18,7 +18,7 @@ from typing import Callable, Iterable, Iterator
 from django.db.models import IntegerField
 from django.db.models.functions import Cast
 
-from crosscheck.models import CrossCheck
+from crosscheck.models import CONFLICT, UNANSWERED, CrossCheck
 from legislation.models import Amendment, DocumentText, Passage, TextStage, VoteSentence
 from people.models import Person, PrintedName, RegisterLine, RosterName
 from proceedings.models import Ballot, Decision, Intervention, RollCall, VoteQuestion
@@ -551,14 +551,20 @@ TABLES = (
             Column("document", "Code of the document the row is about; empty for a row about the dossier as a whole.", lambda c: c.document.code_raw if c.document_id else ""),
             Column("language", "nl or fr for a count of changed paragraphs; empty otherwise.", lambda c: c.key if c.kind == "change-counts" else ""),
             Column("verdict", "“agree”: every method that answered gives the same answer. “tolerance”: they differ by no more than the tolerance stated for the check "
-                   "(not counted as agreement). “disagree”: they differ by more, so at least one is wrong. “unanswered”: fewer than two methods could answer, so "
-                   "nothing was compared. The check page-rules has one source and no second method, so its rows are never “agree”: “holds” (no rule that could be "
+                   "(not counted as agreement). “disagree”: they differ by more, so at least one is wrong. “conflict”: the sources differ: the methods agree on "
+                   "what each source prints and the Chamber's documents print two different values (see printed); neither agreement nor disagreement, and "
+                   "nothing is corrected. “unanswered”: fewer than two methods could answer, so nothing was compared (see reason_class). The check page-rules has one source and no second method, so its rows are never “agree”: “holds” (no rule that could be "
                    "tested is broken; this does not say the page was read rightly), “broken” (at least one rule is), “unanswered” (no rule could be tested).",
                    lambda c: c.verdict),
             Column("methods_answered", "How many of the methods gave an answer. For version-bounds this counts the bookmark of the PDF too, which gives pages and not "
                    "paragraphs. For page-rules: how many of the rules could be tested (a rule is not tested when the page prints no values for it).",
                    lambda c: c.answered),
             Column("summary", "In words: what differs, or why nothing was compared.", lambda c: c.summary),
+            Column("reason_class", "For a row that is “unanswered”: why, as a fixed key of its check (the page /checks/<legislature>/ lists the keys of each "
+                   "check in words); empty otherwise.", lambda c: c.detail.get("reason_class", "") if c.verdict == UNANSWERED else ""),
+            Column("printed", "For a row that is “conflict”: what each source prints, as JSON: a list of {value, source, place, read_by}, read_by naming the "
+                   "readings of that source that give the value; empty otherwise.",
+                   lambda c: json.dumps(c.detail["printed"], ensure_ascii=False, separators=(",", ":")) if c.verdict == CONFLICT else ""),
             Column("difference", "Size of the difference in the unit of the check: blocks of text (version-bounds), characters plus lines (pdf-text), facts "
                    "(document-facts), rules broken (page-rules), paragraphs (change-counts), amendment numbers (amendment-numbers), persons named by one side only "
                    "(sheet-signatories), parts of a document (document-parts). 0 when the methods agree.",

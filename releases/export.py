@@ -12,6 +12,7 @@ from __future__ import annotations
 import hashlib
 import json
 
+from crosscheck.models import CONFLICT, UNANSWERED
 from legislation.models import Amendment
 from proceedings.models import RollCall, Sitting
 from sources.models import Dossier, SourceSnapshot
@@ -172,5 +173,7 @@ def cross_checks(dossier: Dossier) -> list[dict]:
     command runs and carry its time and method versions."""
     return [{
         "check": c.kind, "document": c.document.code_raw if c.document_id else "", "language": c.key if c.kind == "change-counts" else "",
-        "verdict": c.verdict, "summary": c.summary, "difference": c.measure, "methods": c.methods, "compared_at": c.computed_at.isoformat(),
+        "verdict": c.verdict, "summary": c.summary, "reason_class": c.detail.get("reason_class", "") if c.verdict == UNANSWERED else "",
+        "printed": c.detail["printed"] if c.verdict == CONFLICT else [],
+        "difference": c.measure, "methods": c.methods, "compared_at": c.computed_at.isoformat(),
     } for c in dossier.cross_checks.select_related("document").order_by("kind", "key", "id")]

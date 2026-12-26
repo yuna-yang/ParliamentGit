@@ -15,9 +15,10 @@ from django.urls import reverse
 from django.views.decorators.http import require_GET
 
 from crosscheck import sittings as sitting_checks
-from crosscheck.about import ABOUT, SITTING_ABOUT
-from crosscheck.models import AGREE, BROKEN, DISAGREE, HOLDS, TOLERANCE, UNANSWERED, CrossCheck
-from crosscheck.runner import BOUNDS_START_BLOCKS, FIRST_WAY, totals
+from crosscheck.about import ABOUT, NOT_COMPARABLE, SITTING_ABOUT, SOURCES_DIFFER
+from crosscheck.models import AGREE, BROKEN, CONFLICT, DISAGREE, HOLDS, TOLERANCE, UNANSWERED, CrossCheck
+from crosscheck.rules.bounds import BOUNDS_START_BLOCKS, FIRST_WAY
+from crosscheck.runner import CHECKS, NO_CLASS, UNLISTED, totals
 from sources.hosts import is_safe_link
 from sources.models import Dossier
 
@@ -25,11 +26,23 @@ from .views import BadQuery, get_dossier, read_query
 
 PER_PAGE = 25
 PARAMS = ("check", "verdict", "dossier", "page")
-VERDICT_WORDS = {AGREE: "all methods agree", TOLERANCE: "agree within the tolerance", DISAGREE: "methods disagree", UNANSWERED: "not comparable",
-                 HOLDS: "no rule is broken", BROKEN: "a rule is broken"}
-ORDER = {DISAGREE: 0, BROKEN: 0, TOLERANCE: 1, UNANSWERED: 2, AGREE: 3, HOLDS: 3}
+VERDICT_WORDS = {AGREE: "all methods agree", TOLERANCE: "agree within the tolerance", DISAGREE: "methods disagree", CONFLICT: "the sources differ",
+                 UNANSWERED: "not comparable", HOLDS: "no rule is broken", BROKEN: "a rule is broken"}
+ORDER = {DISAGREE: 0, BROKEN: 0, CONFLICT: 1, TOLERANCE: 1, UNANSWERED: 2, AGREE: 3, HOLDS: 3}
 # The verdicts a check can have, the one listed by default first. Rules on one source are never "agree".
-METHOD_VERDICTS, RULE_VERDICTS = (DISAGREE, TOLERANCE, AGREE, UNANSWERED), (BROKEN, HOLDS, UNANSWERED)
+METHOD_VERDICTS, RULE_VERDICTS = (DISAGREE, TOLERANCE, CONFLICT, AGREE, UNANSWERED), (BROKEN, HOLDS, UNANSWERED)
+
+
+def printed_values(detail: dict) -> list[dict]:
+    """The values each source prints, of a row whose sources differ: [{value, source, place, readings}] for the page."""
+    return [{"value": entry["value"] if isinstance(entry["value"], str) else ", ".join(map(str, entry["value"])) if isinstance(entry["value"], list) else str(entry["value"]),
+             "source": entry["source"], "place": entry["place"], "readings": ", ".join(entry["read_by"])} for entry in detail.get("printed", [])]
+
+
+def reason_of(detail: dict, reasons: dict) -> dict:
+    """The reason class of a row not comparable, with its words ({key, words})."""
+    key = detail.get("reason_class") or ""
+    return {"key": key, "words": reasons.get(key) or (UNLISTED if key else NO_CLASS)}
 
 
 def verdicts_of(kind: str) -> tuple:
@@ -113,6 +126,8 @@ def _decorate(check: CrossCheck) -> CrossCheck:
     check.cells = answer_cells(check)
     check.links = row_links(check)
     check.words = VERDICT_WORDS[check.verdict]
+    check.printed = printed_values(check.detail) if check.verdict == CONFLICT else []
+    check.reason = reason_of(check.detail, CHECKS[check.kind].REASONS) if check.verdict == UNANSWERED else None
     check.one_source = check.kind in CrossCheck.ONE_SOURCE
     if check.one_source:  # said beside the row in every view, not only in the list of methods at the foot of the page
         check.words = "no rule could be tested" if check.verdict == UNANSWERED else check.words
@@ -160,7 +175,7 @@ def checks(request, legislature: str):
         "kind": kind, "kind_title": kinds[kind], "verdict": verdict, "about": ABOUT[kind], "one_source": kind in CrossCheck.ONE_SOURCE,
         "verdict_words": "no rule could be tested" if kind in CrossCheck.ONE_SOURCE and verdict == UNANSWERED else VERDICT_WORDS[verdict],
         "abouts": [{"kind": name, "title": title, "one_source": name in CrossCheck.ONE_SOURCE, **ABOUT[name]} for name, title in CrossCheck.KINDS],
-        "keep": f"check={kind}&verdict={verdict}" if one is None else f"dossier={one.code}",
+        "keep": f"check={kind}&verdict={verdict}" if one is None else f"dossier={one.code}", "sources_differ": SOURCES_DIFFER, "not_comparable": NOT_COMPARABLE,
         "latest": CrossCheck.objects.filter(dossier__legislature=legislature).order_by("-computed_at").values_list("computed_at", flat=True).first(),
     })
 
@@ -195,6 +210,8 @@ def bounds_line(dossier, stages=None) -> dict | None:
         elif check.verdict == DISAGREE:
             alone = check.detail.get("alone")  # the one method without which the others agree within the tolerance, when there is exactly one
             text, verdict = f"the {check.answered} program methods disagree{f' (only the {alone} differs beyond the tolerance)' if alone else ''}: see the check", DISAGREE
+        elif check.verdict == CONFLICT:
+            text, verdict = "the program methods agree on what each source prints, and the sources print different values: see the check", CONFLICT
         else:
             text, verdict = "no second program method could answer", UNANSWERED
         rows.append({"number": stage.document.number, "label": stage.label, "text": text, "verdict": verdict})

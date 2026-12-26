@@ -4,6 +4,9 @@ from proceedings.models import Sitting
 from sources.models import Document, Dossier
 
 AGREE, TOLERANCE, DISAGREE, UNANSWERED = "agree", "tolerance", "disagree", "unanswered"
+# The methods read each source right and the Chamber's own documents print two different values: "the sources differ".
+# Stored only with both printed values in detail["printed"] (crosscheck.outcome.Outcome refuses it otherwise).
+CONFLICT = "conflict"
 # The check of a dossier page against rules has one source and no second method: its rows are never worded or counted
 # as agreement of methods, and have verdicts of their own.
 HOLDS, BROKEN = "holds", "broken"
@@ -29,6 +32,7 @@ class CrossCheck(models.Model):
         (AGREE, "all methods agree"),
         (TOLERANCE, "the methods agree within the stated tolerance"),
         (DISAGREE, "the methods disagree"),
+        (CONFLICT, "the sources differ: the methods agree on what each source prints, and the sources print different values"),
         (UNANSWERED, "fewer than two methods could answer, or no rule could be tested"),
         (HOLDS, "one source, no second method: no rule that could be tested is broken"),
         (BROKEN, "one source, no second method: a rule is broken"),
@@ -46,7 +50,8 @@ class CrossCheck(models.Model):
     verdict = models.CharField(max_length=10, choices=VERDICTS)
     summary = models.TextField(blank=True, default="", help_text="In one line: what differs, or why no comparison could be made")
     measure = models.PositiveIntegerField(default=0, help_text="Size of the difference in the unit of the check (blocks, characters and lines, paragraphs, facts); orders the list")
-    detail = models.JSONField(default=dict, help_text="Figures of the comparison that are no method's answer")
+    detail = models.JSONField(default=dict, help_text="Figures of the comparison that are no method's answer; reason_class for a row not comparable, "
+                              "printed (each value with its source, place and readings) for a row whose sources differ")
     input_digest = models.CharField(max_length=64, help_text="Digest of what was compared and of the method versions; a row with the current digest is not computed again")
     computed_at = models.DateTimeField()
 
@@ -73,7 +78,9 @@ class SittingCheck(models.Model):
         ("vote-numbers", "The votes a report numbers"),
         ("vote-totals", "The counts and names of each vote that was read"),
     ]
-    VERDICTS = [(AGREE, "all methods agree"), (DISAGREE, "the methods disagree"), (UNANSWERED, "fewer than two methods could answer")]
+    VERDICTS = [(AGREE, "all methods agree"), (DISAGREE, "the methods disagree"),
+                (CONFLICT, "the sources differ: the methods agree on what each source prints, and the sources print different values"),
+                (UNANSWERED, "fewer than two methods could answer")]
 
     sitting = models.ForeignKey(Sitting, on_delete=models.CASCADE, related_name="cross_checks")
     kind = models.CharField(max_length=20, choices=KINDS)
@@ -81,7 +88,8 @@ class SittingCheck(models.Model):
     verdict = models.CharField(max_length=10, choices=VERDICTS)
     summary = models.TextField(blank=True, default="")
     measure = models.PositiveIntegerField(default=0, help_text="Votes on which the methods differ; orders the list")
-    detail = models.JSONField(default=dict, help_text="Figures of the comparison that are no method's answer")
+    detail = models.JSONField(default=dict, help_text="Figures of the comparison that are no method's answer; reason_class for a row not comparable, "
+                              "printed (each value with its source, place and readings) for a row whose sources differ")
     input_digest = models.CharField(max_length=64)
     computed_at = models.DateTimeField()
 
