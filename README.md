@@ -40,17 +40,21 @@ tot 9", "Art. 5 à 9"); `manage.py import_reports 56` fetches the committee repo
 comparison and reads their article-by-article discussion and the sentences that print a vote of the committee, as
 printed. A passage is tied to an article **only by the heading it stands under**, never by its wording, and is shown
 beside a changed paragraph only when its numbers are those of the earlier version compared: the commentary those of
-its own bill; the opinion those of the preliminary draft, shown only when the draft and the bill print the same
-number of articles divided alike, and always named as numbers of the draft; a report those of the main document, or
-of the articles adopted at first reading for a report of the second reading. Every other passage is listed on the
-dossier's Discussion page (`/d/<code>/discussion/`) and shown beside no change, and is counted. Under a changed
+its own bill; a report those of the main document, or of the articles adopted at first reading for a report of the
+second reading. The opinion of the Council of State speaks in the numbers of the preliminary draft, which are never
+set beside the bill's: it is listed only, with a note saying whether the draft and the bill print the same number of
+articles divided alike. Every other passage is listed on the dossier's Discussion page (`/d/<code>/discussion/`) and
+shown beside no change, and is counted. The article a changed paragraph stands under is one of the version's own: a
+heading quoted from another act ("Art. 14/3" inserted by article 6) opens none, and where a heading was not read the
+paragraphs in between stand under no article. Under a changed
 paragraph the comparison shows a collapsed line "Printed under this article number: the commentary (document 001,
 p. 4) · …", each passage with its page of the official PDF; nothing on the site says that a passage is the reason for
 a change. All of it is **found by software and checked by no editor**; the parts are cross-checked against the
 bookmarks of the PDF (`cross_check 56 --check document-parts`). Offered as `/downloads/passages.csv`,
-`/downloads/committee_votes.csv` and two JSON lists. **Only 20 of the 504 committee reports listed for compared
-dossiers have been fetched; the full fetch has not been run**, and the reading by hand of about 30 reports that the
-plan asks for before anything is shown has not been made (see "Verified").
+`/downloads/committee_votes.csv` and two JSON lists. **None of it is shown unless the deployment sets
+`DISCUSSION_SHOWN=1`** (off by default): the plan has about 30 committee reports read by hand before anything is
+shown, and that reading has not been made. **Only 20 of the 504 committee reports listed for compared dossiers have
+been fetched; the full fetch has not been run** (see "Verified").
 
 For reuse (work item 20, described in `docs/API.md`): every paragraph of a document text, every change in a
 comparison and every roll-call vote has a "cite" control that gives a reference in English, Dutch and French, as
@@ -1566,9 +1570,10 @@ of reports shown and 1 listed only. Of the 10,496 Dutch and 10,205 French paragr
 earliest and the latest version of the 350 comparisons, 7,074 and 6,789 have at least one passage beside them.
 `cross_check 56 --check document-parts` (12 seconds): 226 compared, 207 agree, 16 disagree (8 where the headings put
 a preliminary draft on more pages than the bookmarks, 5 drafts and 1 opinion the headings do not find, 2 bills on more
-pages), 3 not comparable (no bookmarks). `import_reports 56 --dry-run`: 504 reports listed for 339 dossiers with a
-comparison, 18 up to date, "to ask of the site: 483 request(s), about 90 min 58 s at one request per 5 s", 3 listed
-as larger than 8192 kB. `coverage 56` prints the figures above beside the earlier ones.
+pages), 3 not comparable (no bookmarks). `import_reports 56 --dry-run`, run before the `--limit 2` run: 504 reports
+listed for 339 dossiers with a comparison, 18 up to date, "to ask of the site: 483 request(s), about 90 min 58 s at
+one request per 5 s", 3 listed as larger than 8192 kB (the figures after the review are below). `coverage 56` prints
+the figures above beside the earlier ones.
 
 The comparison page, timed through Django's test client on the three largest comparisons (Dutch), with and without
 the lines under the paragraphs, two runs each: 56K909 (1,202 paragraphs, 435 lines) 2.68 and 3.29 s without, 2.80 and
@@ -1582,7 +1587,37 @@ and the three passages are about that article (read by the builder of this item,
 
 Fixed on the way: the coverage count of reports listed for compared dossiers compared a document's id with a
 dossier's id; the JSON helper for vote sentences had the name of the plenary-vote helper of work item 25, which the
-merge would have replaced. Not done: the full fetch of the 483 reports (about 91 minutes); the reading by hand of
+merge would have replaced. Not done: the full fetch of the remaining reports (481 on this copy, about 91 minutes); the reading by hand of
 about 30 reports that the plan asks for before anything is shown (the pages are built, carry the software warning,
 and are live in the working copy); article headings in a memorandum without a commentary heading are counted and
 not read; nothing ran in a container, on PostgreSQL or on a server.
+
+2026-12-26, work item 28 after review, same branch. Fixed, each with a test that failed first: the article a changed
+paragraph stands under is now one of its version's own (an article heading quoted from another act opened an article
+of its own, such as "Art. 14/3" in article 6 of 56K1785, and where a heading was not read, such as "Art 19" without
+its full stop, the paragraphs in between are now under no article); an opinion of the Council of State is listed and
+shown beside no change, and its note says "divided alike" only when both texts print the same chapters (chapters in
+one of them only counted as alike before); vote sentences before an article heading in the same block are read, and
+those under a part this reader does not read are counted in a note and make the report read in part; two articles
+"4/1" and "41" no longer share an id on the Discussion page; the overview sums only counts made by the running code
+after the last reading, and counts what waits for `read_discussion`; and nothing of the discussion is shown unless
+`DISCUSSION_SHOWN=1`. Versions: `reports-0.2`, `basis-0.2`, `discussed-0.2`. 1,047 tests run on SQLite in memory and
+pass (38 skipped), 12 more than before the review; `makemigrations --check --dry-run` finds no change and
+`openspec validate --all` passes 30 of 30.
+
+On the copy `var/wt/dev2.sqlite3`: of the 702 earliest versions of the 350 comparisons (Dutch and French), 20 print an
+article heading that the new rule leaves out (quoted articles, and printed numbers out of turn such as a second
+"Art. 125" in 56K1914) and 16 skip a number where a heading was not read; 361 of their 64,819 paragraphs stand under
+another article than before, 123 of them now under none. `read_discussion 56` read everything again in 3 min 27 s: the
+1,698 main documents as before (597 read, 107 in part, 989 none, 5 refused; 16,817 passages, 4,274 in a numbering not
+established), the 20 reports 17 read, 2 read in part (56K0129003 with 96 and 56K0145006 with 65 vote sentences under
+the considerations and requests of a resolution), 1 with no article heading; 388 passages, 485 vote sentences. Parts
+with passages: 581 commentaries shown and 23 listed; 151 opinions listed and none shown (31 whose draft and bill print
+the same number of articles divided alike, 20 neither divided, 6 divided differently, the rest of other numbers);
+16 parts of reports shown and 1 listed. Reworded or removed paragraphs with a passage beside them: 7,042 of 10,496 in
+Dutch and 6,773 of 10,205 in French; in 56K1785 the two changed paragraphs of article 6 now have its commentary beside
+them. `coverage 56`: 0 comparisons waiting for `read_discussion`. `import_reports 56 --dry-run` (4 s): 504 listed, 20
+up to date, "to ask of the site: 481 request(s), about 90 min 35 s", 3 larger than 8192 kB; on a database without the
+trial reports at most 501. The comparison page (Dutch, two runs each, switch off then on): 56K909 2.48/2.32 s and
+2.51/2.30 s (432 lines), 56K1405 1.13/1.07 and 1.07/1.14 s (no line), 56K743 1.15/1.11 and 1.14/1.18 s (58 lines).
+No request was made to any site for this review.

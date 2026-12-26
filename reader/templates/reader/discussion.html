@@ -20,8 +20,8 @@
   {% endif %}
 
   {% for article in articles %}
-  <section class="panel" id="art-{{ article.key|slugify }}" aria-labelledby="h-art-{{ article.key|slugify }}">
-    <h2 id="h-art-{{ article.key|slugify }}">{% if article.key == "unique" %}The only article{% else %}Article {{ article.key }}{% endif %} <span class="small">as the headings print it</span></h2>
+  <section class="panel" id="{{ article.id }}" aria-labelledby="h-{{ article.id }}">
+    <h2 id="h-{{ article.id }}">{% if article.key == "unique" %}The only article{% else %}Article {{ article.key }}{% endif %} <span class="small">as the headings print it</span></h2>
     <ul>
     {% for item in article.items %}<li><a href="{{ item.url }}">{{ item.section.title }}, under “<span lang="{{ item.passage.language }}">{{ item.passage.heading }}</span>”</a> · {{ item.language }} · {{ item.document.code_raw }}, {% if item.pdf %}<a href="{{ item.pdf }}">page {{ item.passage.page }} of the official PDF</a>{% else %}page {{ item.passage.page }}{% endif %}{% if item.section.numbering == "preliminary-draft" %} · numbers of the preliminary draft{% endif %}{% if not item.section.shown_beside %} · <span class="tag">listed only</span>{% endif %}{% if item.passage.ends_only %} · the heading prints a range between numbers that are not whole: listed under its first and last number only{% endif %}
       {% if item.votes %}<ul class="plain">{% for vote in item.votes %}<li class="small"><span lang="en">Vote sentence as printed:</span> <q lang="{{ vote.language }}">{{ vote.sentence }}</q> <a class="anchor" href="{% url 'document' dossier.code item.document.number %}#{{ vote.anchor }}">{{ vote.anchor }}</a></li>{% endfor %}</ul>{% endif %}</li>{% endfor %}
@@ -45,7 +45,7 @@
     {% for s in empty %}<li>{{ s.title }} in <a href="{% url 'document' dossier.code s.document.number %}#{{ s.anchor }}">{{ s.document.code_raw }}</a>: this part prints no article heading, so nothing of it is listed by article.</li>{% endfor %}
     {% for d in unread %}<li>The text of <a href="{% url 'document' dossier.code d.number %}">{{ d.code_raw }}</a> ({{ d.type_label }}) is stored and was not read for this page yet (it waits for <code>read_discussion</code>).</li>{% endfor %}
     {% for d in without_text %}<li>{{ d.code_raw }} ({{ d.type_label }}) is listed for this dossier and its text is not stored{% if d.pdf_href %}; read it in the <a href="{{ d.pdf_href }}">official PDF</a>{% endif %}.</li>{% endfor %}
-    <li>Not read in any document: hearings and the general discussion of a report, what a report prints in an annex or in a note of the legal service, an opinion of the Council of State published as a document of its own, and votes by name. A sentence that runs over two columns or two pages is not recognised as a vote sentence.</li>
+    <li>Not read in any document: hearings and the general discussion of a report, what a report prints in an annex or in a note of the legal service, an opinion of the Council of State published as a document of its own, votes by name, and vote sentences printed under another heading of a report than the discussion of the articles or the votes (each report that prints them is named above with their number). A sentence that runs over two columns or two pages is not recognised as a vote sentence.</li>
     </ul>
   </section>
 {% endblock %}

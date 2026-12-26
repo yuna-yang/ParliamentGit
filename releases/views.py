@@ -1,5 +1,6 @@
 import copy
 
+from django.conf import settings
 from django.http import Http404, HttpResponseNotModified, JsonResponse
 from django.shortcuts import redirect, render
 from django.utils.http import parse_etags
@@ -52,9 +53,10 @@ def api_index(request):
                       "votes of a legislature read from the plenary reports, paged": "/api/v1/legislatures/<number>/votes/",
                       "ballots of one vote, paged": "/api/v1/legislatures/<number>/votes/<sitting>/<vote>/ballots/",
                       "votes that print a dossier's number, paged": "/api/v1/dossiers/<code>/votes/",
-                      # Read from the documents of a dossier (work item 28).
-                      "passages printed under an article heading in a dossier's documents, paged": "/api/v1/dossiers/<code>/passages/",
-                      "sentences of a dossier's committee reports that print a vote, paged": "/api/v1/dossiers/<code>/committee-votes/"},
+                      # Read from the documents of a dossier (work item 28), offered when the discussion is shown (settings.DISCUSSION_SHOWN).
+                      **({"passages printed under an article heading in a dossier's documents, paged": "/api/v1/dossiers/<code>/passages/",
+                          "sentences of a dossier's committee reports that print a vote, paged": "/api/v1/dossiers/<code>/committee-votes/"}
+                         if settings.DISCUSSION_SHOWN else {})},
     })
 
 

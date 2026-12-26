@@ -90,7 +90,7 @@ The system SHALL offer a CSV file with one row per question put to a vote read i
 - **THEN** its row says so with the reason, its counts with the list are empty where none is printed, and the ballots file has no row for it
 
 ### Requirement: Files of the passages and of the committee vote sentences
-The downloads SHALL offer a file with one row per stored passage (dossier, document, its type, part, part heading, reading, language, heading and articles as printed, whether only the ends of a range are listed, whose numbering it follows and why, pages, anchors, the path of its page, reader version) and a file with one row per vote sentence of a committee report (the sentence as printed, what it names first, the heading and articles it stands under, page, anchor, reader version), each with origin "software" and the source columns of its PDF. Neither file SHALL say that a passage led to a change or derive a result from a sentence.
+The downloads SHALL offer a file with one row per stored passage (dossier, document, its type, part, part heading, reading, language, heading and articles as printed, whether only the ends of a range are listed, whose numbering it follows and why, pages, anchors, the path of its page, reader version) and a file with one row per vote sentence of a committee report (the sentence as printed, what it names first, the heading and articles it stands under, page, anchor, reader version), each with origin "software" and the source columns of its PDF. Neither file SHALL say that a passage led to a change or derive a result from a sentence. Both SHALL be offered only while the discussion is shown (article-discussion), and SHALL otherwise answer "not found".
 
 #### Scenario: Rows
 - **WHEN** the passages file is asked for

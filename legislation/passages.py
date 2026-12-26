@@ -100,18 +100,96 @@ def opening_article(text: str) -> str | None:
     return article_key(match.group(1))
 
 
+MAX_STEP = 4  # the most a number may run ahead of the article before it when headings were missed: a longer jump is a quotation
+_DROP, _GAP = 2, 3  # what taking a run as the text's own costs: per heading it leaves out, and per place where it skips numbers
+_ORDER = re.compile(rf"(\d+)(?:/(\d+))?({_LATIN})?")
+_LATIN_RANK = {word: n for n, word in enumerate(("bis", "ter", "quater", "quinquies", "sexies", "septies", "octies", "novies", "decies"), start=2)}
+
+
+_ALONE = ()  # the rank of the only article ("Enig artikel"): it stands alone
+
+
+def _rank(key: str) -> tuple:
+    """(number, sub-number, Latin ordinal) of an article key: "5" -> (5, 0, 0), "5/2" -> (5, 2, 0), "5bis" -> (5, 0, 2)."""
+    if key == UNIQUE:
+        return _ALONE
+    match = _ORDER.fullmatch(key)
+    if match is None:
+        raise ValueError(f"not an article key: {key!r}")
+    return int(match.group(1)), int(match.group(2) or 0), _LATIN_RANK.get(match.group(3) or "", 0)
+
+
+def _step(before: tuple | None, after: tuple) -> int | None:
+    """What following `before` with `after` costs in the order of a text's own articles: 0 in turn (the next whole
+    number, or a sub-number of the same article: 5 -> 6, 5 -> 5/1 -> 5bis), _GAP when numbers in between were not
+    seen as headings (5 -> 7, 5 -> 6/1, at most MAX_STEP ahead), None when `after` cannot follow `before` (a lower
+    number, the same one again, or a jump further ahead: an article quoted from another act). `before` None: the
+    start, in turn at article 1 and at any other number as if numbers were skipped (a version that starts later)."""
+    if after == _ALONE or before == _ALONE:
+        return 0 if before is None else None
+    if before is None:
+        return 0 if after == (1, 0, 0) else _GAP
+    if after[0] == before[0] + 1 and after[1:] == (0, 0) or after[0] == before[0] and after[1:] not in ((0, 0), before[1:]):
+        return 0  # the sub-numbers of one article are taken in any order: "5/1" and "5bis" have no order between them
+    return _GAP if before[0] < after[0] <= before[0] + MAX_STEP else None
+
+
+def own_openings(keys: list[str | None]) -> tuple[set, set]:
+    """Of the article headings that open paragraphs (keys, None for a paragraph without one): the positions of those
+    that are the text's own articles, and the positions of the own articles before which numbers were skipped.
+
+    A heading that opens a paragraph is not always the text's own: an article that the text inserts into another act
+    is printed with its heading, often with the quotation mark on the paragraph before ("..., luidende:" / "“Afdeling
+    3" / "Art. 14/3. ..."). And a heading of the text can be missed ("Art 19" without its full stop, a letter lost in the
+    printed copy). The text's own articles are taken as the longest run of headings in the order a text numbers its
+    articles: what leaves out the fewest headings and skips the fewest numbers, the earlier heading when two runs cost
+    the same. Deterministic; it reads the numbers only."""
+    found = [(i, _rank(k)) for i, k in enumerate(keys) if k is not None]
+    best: list[tuple[int, int | None]] = []  # per heading: (cost of the best run that ends with it, the heading before it in that run)
+    for n, (_, rank) in enumerate(found):
+        start = _step(None, rank)
+        choice = (n * _DROP + start, None) if start is not None else (None, None)
+        for m in range(n):
+            if best[m][0] is None or (cost := _step(found[m][1], rank)) is None:
+                continue
+            total = best[m][0] + cost + (n - m - 1) * _DROP
+            if choice[0] is None or total < choice[0]:
+                choice = (total, m)
+        best.append(choice)
+    ends = [(cost + (len(found) - n - 1) * _DROP, n) for n, (cost, _) in enumerate(best) if cost is not None]
+    if not ends:
+        return set(), set()
+    n = min(ends)[1]
+    own, skipped = set(), set()
+    while n is not None:
+        before = best[n][1]
+        own.add(found[n][0])
+        if _step(found[before][1] if before is not None else None, found[n][1]):
+            skipped.add(found[n][0])
+        n = before
+    return own, skipped
+
+
 def articles_of(paragraphs: list[str]) -> list[str | None]:
     """For every paragraph of a version of a text, in order: the key of the article it stands under, by the heading
-    that opens it or the last paragraph before it that a heading opens. None before the first article, and for the
-    number of a division and what follows it up to the next article (a chapter heading and its title stand between
-    two articles)."""
+    of the text's own (own_openings) that opens it or the last paragraph before it that one opens. A heading quoted
+    from another act opens no article: what follows it stays under the article that quotes it. None before the first
+    article; for the number of a division and what follows it up to the next article (a chapter heading and its title
+    stand between two articles); and for the paragraphs after the opening of an article up to an article whose number
+    does not follow it, because the heading of the article in between was not seen and they may stand under either."""
+    keys = [opening_article(text) for text in paragraphs]
+    own, skipped = own_openings(keys)
     out: list[str | None] = []
     current: str | None = None
-    for text in paragraphs:
-        opened = opening_article(text)
-        if opened is not None:
-            current = opened
-        elif DIVISION.match(" ".join(text.split())):
+    for index, (text, key) in enumerate(zip(paragraphs, keys)):
+        if index in own:
+            current = key
+            if index in skipped:  # back to the paragraph after the opening of the article before, which may not be its own
+                back = len(out)
+                while back > 0 and back - 1 not in own:
+                    back -= 1
+                out[back:] = [None] * (len(out) - back)
+        elif key is None and DIVISION.match(" ".join(text.split())):
             current = None
         out.append(current)
     return out

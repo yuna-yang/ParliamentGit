@@ -16,7 +16,9 @@ A report (VERSLAG / RAPPORT) is prose in two columns. What this reader takes fro
   record is the sentence, never a status of an article or an amendment.
 
 The discussion ends where the report is signed ("De rapporteur, ...", "Le rapporteur, ...") or where an annex or a
-note of the legal service starts; article headings printed there are counted and not read.
+note of the legal service starts; article headings printed there are counted and not read. Vote sentences printed in another
+part of the report proper (a report on a resolution votes under "BESPREKING VAN EN STEMMING OVER DE CONSIDERANSEN")
+are counted in a note and not read.
 
 Pure: blocks in, positions out. Deterministic, standard library only, no language model.
 """
@@ -27,7 +29,7 @@ from dataclasses import dataclass, field
 
 from .passages import DIVISION, Found, find_passages, heading_lines, read_heading
 
-REPORTS_VERSION = "reports-0.1"
+REPORTS_VERSION = "reports-0.2"
 
 ARTICLES, VOTES, OTHER = "article-discussion", "votes", "other"
 SECTION_KINDS = [(ARTICLES, "article-by-article discussion"), (VOTES, "votes"), (OTHER, "other part of the report")]
@@ -111,6 +113,7 @@ class Vote:
     language: str  # nl | fr
     sentence: str  # as printed, on one line
     kind: str  # article | amendment | text | unnamed: what the sentence names first; nothing about the result
+    line: int = 0  # the stored line of the block where the stretch that holds the sentence starts (stretches end at article headings)
 
 
 def read_vote(sentence: str, language: str) -> str | None:
@@ -128,18 +131,28 @@ def read_vote(sentence: str, language: str) -> str | None:
 
 
 def block_votes(index: int, block, heading_rows: int = 0) -> list[Vote]:
-    """The vote sentences of one block. A heading that stands on the first lines of the block is no part of them:
-    an article heading, or the heading of a part of the report (heading_rows lines)."""
+    """The vote sentences of one block, read stretch by stretch: the lines before its first article heading, and the
+    lines after each one up to the next. No sentence runs across a heading, and a heading is no part of a sentence:
+    neither an article heading nor the heading of a part of the report (on the block's first heading_rows lines)."""
     if block.language not in ("nl", "fr"):
         return []
     rows = [line.strip() for line in block.text.split("\n") if line.strip()]
-    skip = max(max((n for n, _ in heading_lines(block)), default=-1) + 1, heading_rows)
+    cuts = [n for n, _ in heading_lines(block)]
     out = []
-    for sentence in sentences(one_line(rows[skip:])):
-        kind = read_vote(sentence.replace("-" + _BROKEN, ""), block.language)  # read with the broken words made whole
-        if kind is not None:
-            out.append(Vote(index, block.language, sentence.replace(_BROKEN, ""), kind))
+    for start, end in zip([0] + [n + 1 for n in cuts], cuts + [len(rows)]):
+        start = max(start, heading_rows)
+        for sentence in sentences(one_line(rows[start:end])) if start < end else []:
+            kind = read_vote(sentence.replace("-" + _BROKEN, ""), block.language)  # read with the broken words made whole
+            if kind is not None:
+                out.append(Vote(index, block.language, sentence.replace(_BROKEN, ""), kind, start))
     return out
+
+
+def _holds(passage: Found, index: int, line: int) -> bool:
+    """The passage holds the stored line `line` of block `index`: from its heading line to the line before the next heading."""
+    if index not in passage.members or (index == passage.start and line < passage.start_line):
+        return False
+    return not (index == passage.end and passage.end_line is not None and line >= passage.end_line)
 
 
 # ---------------------------------------------------------------- the parts of a report
@@ -194,6 +207,20 @@ def part_heading(block) -> tuple[str, str, str, int] | None:
     return (OTHER, numbered.group(1), printed, len(rows)) if numbered else None
 
 
+def _votes_outside(out: Reading, blocks: list, indexes: list[int], heading_rows: dict) -> None:
+    """Count the vote sentences printed in the blocks of the report proper that this reader does not read (a report on
+    a resolution votes under "BESPREKING VAN EN STEMMING OVER DE CONSIDERANSEN"): a note, so that they are not left
+    out without a word."""
+    held = [(i, len(block_votes(i, blocks[i], heading_rows.get(i, 0)))) for i in indexes]
+    held = [(i, n) for i, n in held if n]
+    if not held:
+        return
+    titles = list(dict.fromkeys(next((p.title for p in out.parts if p.start <= i <= p.end), "before the first heading of a part") for i, _ in held))
+    out.notes.append(("votes-outside", f"{sum(n for _, n in held)} sentence(s) that print a vote of the committee stand outside the article-by-article discussion and "
+                                       f"the votes ({'; '.join(f'under “{t}”' if t != 'before the first heading of a part' else t for t in titles)}); they were not read",
+                      held[0][0]))
+
+
 def read_report(blocks: list) -> Reading:
     """blocks: the body blocks of a report in reading order (objects with page, language, text)."""
     out = Reading()
@@ -242,6 +269,7 @@ def read_report(blocks: list) -> Reading:
                            "what is printed under them was not read")
         else:
             out.notes.append(("no-discussion", "no part of the report is headed as the article-by-article discussion or as the votes, and it prints no article heading", None))
+            _votes_outside(out, blocks, [i for i in body if i < stop], heading_rows)
         return out
     inside: set[int] = set()
     for n in discussed:
@@ -255,12 +283,12 @@ def read_report(blocks: list) -> Reading:
                 # The passage the sentence stands in: the last one of its language that holds the block from its heading on.
                 # A sentence about the text as a whole, its title or a chapter stands under no article, wherever it is printed.
                 held = None if vote.kind == TEXT else next((first + k for k in range(len(found) - 1, -1, -1)
-                             if found[k].language in (vote.language, "und") and index in found[k].members
-                             and not (index == found[k].end and found[k].end_line is not None and index != found[k].start)), None)
+                                                             if found[k].language in (vote.language, "und") and _holds(found[k], index, vote.line)), None)
                 out.votes.append((n, held, vote))
     outside = sum(len(heading_lines(blocks[i])) for i in body if i < stop and i not in inside)
     if outside:
         out.notes.append(("outside", f"{outside} article heading(s) stand outside the article-by-article discussion and the votes; what is printed under them was not read", None))
+    _votes_outside(out, blocks, [i for i in body if i < stop and i not in inside], heading_rows)
     if not out.passages:
         out.notes.append(("no-passage", "the part headed as the discussion of the articles or as the votes prints no article heading", None))
     return out

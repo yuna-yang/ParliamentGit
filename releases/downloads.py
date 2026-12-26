@@ -21,6 +21,14 @@ from reader.views import _CODE, BadQuery, get_dossier, read_query
 from .datasets import BY_NAME, FORMULA_STARTS, TABLES, csv_lines
 
 
+DISCUSSION_TABLES = ("passages", "committee_votes")  # offered only when the discussion of the articles is shown (settings.DISCUSSION_SHOWN)
+
+
+def offered() -> list:
+    """The files the downloads page offers."""
+    return [t for t in TABLES if settings.DISCUSSION_SHOWN or t.name not in DISCUSSION_TABLES]
+
+
 def _refused(message: str) -> HttpResponse:
     return HttpResponse(message + "\n", status=400, content_type="text/plain; charset=utf-8")
 
@@ -32,7 +40,7 @@ def downloads(request):
     except BadQuery as exc:
         return _refused(str(exc))
     return render(request, "releases/downloads.html", {
-        "tables": [{"table": t, "count": t.count() if t.count else None} for t in TABLES],
+        "tables": [{"table": t, "count": t.count() if t.count else None} for t in offered()],
         "licence_name": settings.DATA_LICENCE_NAME, "licence_url": settings.DATA_LICENCE_URL,
         "formula_starts": ["tab" if c == "\t" else "carriage return" if c == "\r" else c for c in FORMULA_STARTS],
     })
@@ -41,7 +49,7 @@ def downloads(request):
 @require_GET
 def download_csv(request, name: str):
     table = BY_NAME.get(name)
-    if table is None:
+    if table is None or table not in offered():
         raise Http404("There is no such file; the downloads page lists them.")
     scope, suffix = {}, ""
     try:

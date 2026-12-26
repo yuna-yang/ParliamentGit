@@ -417,7 +417,9 @@ shows which sittings were. On 2026-12-26 `/api/v1/dossiers/56K1405/votes/` had `
 
 ### Passages printed under an article heading: `/api/v1/dossiers/<code>/passages/`
 
-Work item 28. One entry per passage: what a document of the dossier prints under one article heading, in one
+Work item 28. This list and the next answer "not found", and the index and a dossier's links leave them out, unless
+the deployment sets `DISCUSSION_SHOWN=1` (docs/DEPLOYMENT.md, "Reading the committee reports"); so do the two CSV
+files below. One entry per passage: what a document of the dossier prints under one article heading, in one
 language, in the commentary on the articles or the opinion of the Council of State of the main document, or in the
 article-by-article discussion or the votes of a committee report. Found by software from the printed headings
 (`origin` is always `software`) and checked by no editor; the tie to an article is the printed heading alone.
@@ -426,11 +428,11 @@ out; `range_ends_only` is true when it prints a range between numbers that are n
 are listed; `"unique"` is "Enig artikel" / "Article unique"). `numbering` says whose article numbers they are:
 `document` (those of `numbering_document`), `preliminary-draft` (those of the preliminary draft printed in the same
 document, never translated) or `uncertain`; `numbering_document` is the document whose versions the passage is shown
-beside on the site, and null when it is shown beside none; `numbering_note` says why. `blocks` is the passage as
+beside on the site, and null when it is shown beside none (always for the opinion); `numbering_note` says why. `blocks` is the passage as
 printed, block by block, with the stored line ends; `vote_sentences` are the sentences in it that print a vote of the
 committee. Order: document number, then the order of the headings. Nothing in an entry says that a passage led to a
-change of the text. `GET /api/v1/dossiers/56K1845/passages/?page_size=1` on 2026-12-26 (copy of the local database;
-`count` 96; the first block shortened here):
+change of the text. `GET /api/v1/dossiers/56K1845/passages/?page_size=1` on 2026-12-26, after the review (copy of the
+local database, `DISCUSSION_SHOWN=1`; `count` 96; the first block shortened here):
 
 ```json
 {"document": "001", "document_code": "56K1845001", "document_type": "WETSONTWERP - KAMER", "part": "commentary",
@@ -438,7 +440,7 @@ change of the text. `GET /api/v1/dossiers/56K1845/passages/?page_size=1` on 2026
  "heading": "Art. 2", "articles": ["2"], "range_ends_only": false, "numbering": "document",
  "numbering_document": "56K1845001", "numbering_note": "The commentary speaks of the articles of the bill printed in this document.",
  "page_from": 10, "page_to": 10, "anchor": "p10-7", "line": 0, "blocks": [{"anchor": "p10-7", "page": 10, "text": "Art. 2"}],
- "vote_sentences": [], "page": "/d/56K1845/discussion/001/p10-7.0/", "reader_version": "sections-0.2 passages-0.1",
+ "vote_sentences": [], "page": "/d/56K1845/discussion/001/p10-7.0/", "reader_version": "sections-0.2 passages-0.1 basis-0.2",
  "origin": "software", "source": {"url": "https://www.dekamer.be/FLWB/PDF/56/1845/56K1845001.pdf", "kind": "pdf", "...": "..."}}
 ```
 
@@ -454,7 +456,7 @@ prints neither. On 2026-12-26 `/api/v1/dossiers/56K1845/committee-votes/` had `c
 ```json
 {"document": "002", "document_code": "56K1845002", "reading": "first", "sentence": "Artikel 1 wordt eenparig aangenomen.",
  "language": "nl", "names_first": "article", "page": 11, "anchor": "p11-3", "under_heading": "Artikel 1",
- "under_articles": ["1"], "page_on_site": "/d/56K1845/doc/002/#p11-3", "reader_version": "reports-0.1 passages-0.1",
+ "under_articles": ["1"], "page_on_site": "/d/56K1845/doc/002/#p11-3", "reader_version": "reports-0.2 passages-0.1 basis-0.2",
  "origin": "software", "source": {"url": "https://www.dekamer.be/FLWB/PDF/56/1845/56K1845002.pdf", "kind": "pdf", "...": "..."}}
 ```
 

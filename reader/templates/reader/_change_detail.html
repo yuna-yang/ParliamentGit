@@ -42,7 +42,7 @@
     {% if card.withdrawn %}<p>The amendment sheet marks this amendment as withdrawn.</p>{% endif %}
     {% for d in card.decisions %}<p>{% if d.kind == "statement" %}Plenary sitting {{ d.sitting.number }}: announced by the chair, as printed: <q lang="nl">{{ d.quote }}</q>{% elif d.roll_call %}Plenary vote {{ d.roll_call.number }} of sitting {{ d.sitting.number }}{% if d.kind == "carried-over" %} (result of the previous roll call applied){% endif %}: {{ d.roll_call.yes }} yes, {{ d.roll_call.no }} no, {{ d.roll_call.abstain }} abstained. <span lang="nl">{{ d.outcome_nl }}</span>{% else %}Plenary sitting {{ d.sitting.number }}: <span lang="nl">{{ d.outcome_nl }}</span>{% endif %}
       (<a href="{% url 'votes' dossier.code %}">votes</a>, <a href="{% url 'plenary' dossier.code d.sitting.number %}#p{{ d.index }}">report ¶{{ d.index }}</a>)</p>
-    {% empty %}<p class="small">No plenary decision on this amendment is stored. A vote in committee is kept only as the sentence the committee report prints, on <a href="{% url 'discussion' dossier.code %}">the Discussion page</a>, and is joined to no amendment.</p>{% endfor %}
+    {% empty %}<p class="small">No plenary decision on this amendment is stored. A vote in committee is kept only as the sentence the committee report prints{% if discussion_shown %}, on <a href="{% url 'discussion' dossier.code %}">the Discussion page</a>,{% endif %} and is joined to no amendment.</p>{% endfor %}
   </div>
   {% empty %}
   <p>{% if not change.added %}Words were removed here and none added, so there is no wording to look for in the amendments.{% elif has_amendments %}No amendment tabled in this dossier proposes these words.{% else %}No amendment has been read for this dossier.{% endif %}
@@ -50,6 +50,7 @@
   {% endfor %}
   <p class="note">A match is a comparison of texts made by software ({{ matcher }}). The documents do not say which amendment produced a change; a match shows where the wording was proposed, not that the proposal was adopted. What a committee report prints about a vote is kept as the printed sentence only and is joined to no amendment.</p>
 
+  {% if discussion_shown %}
   <h3>Printed under this article number</h3>
   {% for d in discussed %}
   <div class="panel">
@@ -58,10 +59,11 @@
     <p class="small"><a href="{{ d.url }}">The whole passage as printed</a>{% if d.pdf %} · <a href="{{ d.pdf }}">page {{ d.page }} of the official PDF</a>{% endif %}{% if d.draft %}. The Council of State gives its opinion on the preliminary draft: this is article {{ article }} of the preliminary draft, which need not be article {{ article }} of the bill{% endif %}</p>
   </div>
   {% empty %}
-  <p>{% if row.kind == "inserted" %}The later version adds this paragraph: it stands under no article of the earlier version, so no passage is shown beside it.{% elif not article %}This paragraph stands under no article heading of the earlier version, so no passage is shown beside it.{% else %}No passage printed under article {{ article }} is shown beside this paragraph: none was read for this dossier, or the numbers the passages follow are not those of the earlier version.{% endif %}
+  <p>{% if row.kind == "inserted" %}The later version adds this paragraph: it stands under no article of the earlier version, so no passage is shown beside it.{% elif not article %}No article of the earlier version is established for this paragraph (it stands under no article heading, or the heading of its article was not read and the next one skips a number), so no passage is shown beside it.{% else %}No passage printed under article {{ article }} is shown beside this paragraph: none was read for this dossier, or the numbers the passages follow are not those of the earlier version.{% endif %}
     <a href="{% url 'discussion' dossier.code %}">Every passage read for this dossier, and what was not read</a>.</p>
   {% endfor %}
   {% if discussed %}<p class="note">A passage is shown because its document prints it under the number of the article this paragraph stands under in the earlier version (article {{ article }} of “{{ left.label }}”). It is what the document prints under this article number and no more: it may be about another paragraph of the article, and this site does not say that it led to the change. The tie is the printed heading, never the wording. <a href="{% url 'discussion' dossier.code %}">Every passage read for this dossier, and what was not read</a>.</p>{% endif %}
+  {% endif %}
   {% endif %}
 
   <h3>This paragraph in every version</h3>

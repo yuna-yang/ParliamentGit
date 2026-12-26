@@ -4,11 +4,14 @@ follows, the bulk step for the committee reports, and every place it is shown or
 import csv
 import io
 import json
+from datetime import timedelta
 from io import StringIO
 from pathlib import Path
 from unittest import mock
 
+from django.conf import settings
 from django.core.management import CommandError, call_command
+from django.test import SimpleTestCase, override_settings
 
 from crosscheck.models import AGREE, DISAGREE, UNANSWERED, CrossCheck
 from legislation import discussion
@@ -28,6 +31,7 @@ KINDS = [("002", "AMENDEMENT"), ("003", "VERSLAG"), ("004", "AANGENOMEN TEKST")]
 AFFIRMATIVE = ("why it changed", "why the text changed", "the reason for the change", "the reason of the change", "is the reason", "the cause of", "caused")
 
 
+@override_settings(DISCUSSION_SHOWN=True)
 class DiscussionBase(BulkAmendmentBase):
     def site(self, main=None, rapport=None, kinds=KINDS, **bodies):
         return Site({7: government_page(7, kinds=kinds)},
@@ -58,10 +62,11 @@ class StorageTests(DiscussionBase):
         commentary, opinion, discussed = self.section("commentary"), self.section("opinion"), self.section("article-discussion")
         # The commentary speaks of the bill printed in its own document.
         self.assertEqual((commentary.numbering, commentary.basis_document), ("document", main))
-        # The Council of State speaks of the preliminary draft; here the draft and the bill print the same number of
-        # articles, so its passages stand beside the bill's paragraphs, always named as numbers of the draft.
-        self.assertEqual((opinion.numbering, opinion.basis_document), ("preliminary-draft", main))
-        self.assertIn("Whether each article kept its number was not checked further", opinion.basis_note)
+        # The Council of State speaks of the preliminary draft. Here the draft and the bill print the same number of
+        # articles, which does not establish that each kept its number: the passages are listed, beside no paragraph.
+        self.assertEqual((opinion.numbering, opinion.basis_document), ("preliminary-draft", None))
+        self.assertIn("both print 4 article(s)", opinion.basis_note)
+        self.assertIn("so the opinion is listed and shown beside no change", opinion.basis_note)
         # A report that names no reading, with no adopted text before it, discusses the articles of the main document.
         self.assertEqual((discussed.numbering, discussed.basis_document), ("document", main))
         self.assertEqual(set(DiscussionReading.objects.values_list("origin", flat=True)), {"software"})
@@ -205,8 +210,8 @@ class ReadDiscussionTests(DiscussionBase):
         with mock.patch("sources.importer.fetch", side_effect=AssertionError("read_discussion asks the official site for nothing")):
             call_command("read_discussion", "56", stdout=out)
         text = out.getvalue()
-        self.assertIn("main documents of bills (sections-0.2 passages-0.1): 1 read in this run", text)
-        self.assertIn("committee reports (reports-0.1 passages-0.1): 0 read in this run, 1 already current", text)
+        self.assertIn("main documents of bills (sections-0.2 passages-0.1 basis-0.2): 1 read in this run", text)
+        self.assertIn("committee reports (reports-0.2 passages-0.1 basis-0.2): 0 read in this run, 1 already current", text)
         nl = DiscussedCount.objects.get(language="nl")
         self.assertEqual((nl.changed, nl.with_passage, nl.not_counted), (1, 1, ""))
         self.assertIn("Dutch: 1 of 1 reworded or removed paragraphs have a passage shown beside them", text)
@@ -230,7 +235,7 @@ class PageTests(DiscussionBase):
         self.assertEqual(diff.count("Printed under this article number: "), 1, "one changed paragraph, one line")
         line = diff.split("Printed under this article number: ")[1].split("</summary>")[0]
         self.assertTrue(line.startswith("the commentary (document 001, p. 4)"), line)
-        self.assertIn("the Council of State (numbers of the preliminary draft) (document 001, p. 6)", line)
+        self.assertNotIn("the Council of State", line, "an opinion speaks in the numbers of the preliminary draft: listed, beside no change")
         self.assertIn("the committee report (document 003, p. 3)", line)
         self.assertIn("/d/56K7/discussion/001/", diff)
         self.assertIn("56K0007001.pdf#page=4", diff, "each opens the page of the official PDF")
@@ -245,7 +250,7 @@ class PageTests(DiscussionBase):
         self.assertIn("<h3>Printed under this article number</h3>", html)
         self.assertIn("Dit artikel verhoogt het plafond", html)
         self.assertIn("found by software, not checked by an editor", html)
-        self.assertIn("this is article 2 of the preliminary draft, which need not be article 2 of the bill", html)
+        self.assertNotIn("of the preliminary draft", html)
         for phrase in AFFIRMATIVE:
             self.assertNotIn(phrase, html.lower())
 
@@ -263,6 +268,14 @@ class PageTests(DiscussionBase):
         for phrase in AFFIRMATIVE:
             self.assertNotIn(phrase, html.lower())
         self.assertEqual(self.client.get("/d/56K9/discussion/").status_code, 404)
+
+    def test_articles_4_1_and_41_have_an_id_each(self):
+        first, second = Passage.objects.order_by("pk")[:2]
+        Passage.objects.filter(pk=first.pk).update(articles=["4/1"])
+        Passage.objects.filter(pk=second.pk).update(articles=["41"])
+        html = self.client.get("/d/56K7/discussion/").content.decode()
+        self.assertEqual((html.count('id="art-4-1"'), html.count('id="art-41"')), (1, 1))
+        self.assertEqual(html.count('aria-labelledby="h-art-41"'), 1)
 
     def test_passage_page_prints_the_passage_with_the_official_pdf(self):
         p = Passage.objects.get(section__kind="commentary", language="nl", articles=["2"])
@@ -289,6 +302,55 @@ class PageTests(DiscussionBase):
         self.assertEqual((figures["discussed_changed_nl"], figures["discussed_nl"]), (1, 1))
         self.assertEqual(figures["passages"], Passage.objects.count())
         self.assertContains(self.client.get("/overview/56/"), "Dossiers with at least one passage read from a committee report")
+        self.assertEqual(figures["discussed_waiting"], 0)
+
+    def test_counts_made_by_other_code_or_before_a_new_reading_are_not_added_up(self):
+        from reader import changes, discussion as pages
+
+        def figures():
+            return {f["key"]: f["value"] for f in changes.coverage(56)}
+
+        with mock.patch.object(pages, "COUNT_VERSION", "discussed-9.9"):
+            now = figures()
+        self.assertEqual((now["discussed_changed_nl"], now["discussed_nl"], now["discussed_waiting"]), (0, 0, 1))
+        DiscussionReading.objects.filter(kind="main").update(read_at=DiscussedCount.objects.get(language="nl").computed_at + timedelta(seconds=1))
+        now = figures()
+        self.assertEqual((now["discussed_nl"], now["discussed_waiting"]), (0, 1), "a document read again after the count makes the count wait")
+
+
+class SwitchedOffTests(DiscussionBase):
+    """Until the owner switches it on (DISCUSSION_SHOWN=1), nothing of the discussion is shown; it is read and counted all the same."""
+
+    def test_the_switch_is_off_unless_the_environment_sets_it(self):
+        self.assertFalse(SimpleSettings.default)
+
+    @override_settings(DISCUSSION_SHOWN=False)
+    def test_nothing_of_it_is_shown_and_it_is_counted_all_the_same(self):
+        self.load()
+        compare = self.client.get("/d/56K7/compare/?lang=nl").content.decode()
+        self.assertNotIn("Printed under this article number", compare)
+        link = compare.split('href="/d/56K7/compare/change/?')[1].split('"')[0].replace("&amp;", "&")
+        change = self.client.get("/d/56K7/compare/change/?" + link).content.decode()
+        self.assertNotIn("Printed under this article number", change)
+        self.assertNotIn("/discussion/", change)
+        self.assertNotIn("/discussion/", self.client.get("/d/56K7/").content.decode(), "no Discussion tab")
+        p = Passage.objects.filter(section__kind="commentary").first()
+        for path in ("/d/56K7/discussion/", f"/d/56K7/discussion/001/{p.ref}/", "/downloads/passages.csv", "/downloads/committee_votes.csv",
+                     "/api/v1/dossiers/56K7/passages/", "/api/v1/dossiers/56K7/committee-votes/"):
+            with self.subTest(path=path):
+                self.assertEqual(self.client.get(path).status_code, 404)
+        (listed,) = self.client.get("/api/v1/legislatures/56/dossiers/").json()["results"]
+        self.assertNotIn("passages", listed["links"])
+        self.assertNotIn("passages.csv", self.client.get("/downloads/").content.decode())
+        self.assertNotIn("/passages/", json.dumps(self.client.get("/api/v1/").json()))
+        self.assertNotContains(self.client.get("/overview/56/"), "Dossiers with at least one passage read from a committee report")
+        self.assertNotIn("/discussion/", self.client.get("/search/", {"q": "eenparig", "in": "text"}).content.decode())
+        figures = {f["key"]: f["value"] for f in __import__("reader.changes", fromlist=["coverage"]).coverage(56)}
+        self.assertEqual((figures["discussed_changed_nl"], figures["discussed_nl"]), (1, 1), "read_discussion counts with the switch off")
+
+
+class SimpleSettings:
+    default = settings.DISCUSSION_SHOWN  # as the test settings have it, read before any test overrides it
 
 
 class DataTests(DiscussionBase):

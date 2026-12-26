@@ -132,6 +132,12 @@ def change_block(dossier: Dossier, stages: list | None = None) -> dict | None:
             "computed_at": max((row.computed_at for row in held.values()), default=None)}
 
 
+# The figures of the discussion of the articles (work item 28): on the overview page only when it is shown
+# (settings.DISCUSSION_SHOWN); the `coverage` command prints them always.
+DISCUSSION_FIGURES = ("commentary_read", "opinion_read", "reports", "reports_stored", "reports_refused", "report_read", "passages", "passages_listed_only",
+                      "vote_sentences", "discussed_changed_nl", "discussed_nl", "discussed_changed_fr", "discussed_fr", "discussed_waiting")
+
+
 def coverage(legislature: int) -> list[dict]:
     """How much of a legislature the counts cover, computed from the database: [{key, text, value}]. The overview page
     and the `coverage` command print exactly this list."""
@@ -193,7 +199,13 @@ def coverage(legislature: int) -> list[dict]:
     reports = Document.objects.filter(report_q(), dossier__legislature=legislature, body=F("dossier__chamber"))
     report_readings = DiscussionReading.objects.filter(kind="report", doc_text__document__dossier__legislature=legislature)
     passages = Passage.objects.filter(section__reading__doc_text__document__dossier__legislature=legislature)
-    discussed = DiscussedCount.objects.filter(dossier__legislature=legislature, not_counted="")
+    from .discussion import versions as discussed_versions
+
+    # Only counts made by the running code and after the last reading of the dossier's documents: the same test as
+    # read_discussion's (reader.discussion.count_discussed). Stored again, a dossier's versions take its counts with them.
+    later = DiscussionReading.objects.filter(doc_text__document__dossier=OuterRef("dossier"), read_at__gt=OuterRef("computed_at"))
+    current = DiscussedCount.objects.filter(dossier__legislature=legislature, versions=discussed_versions()).exclude(Exists(later))
+    discussed = current.filter(not_counted="")
     figures += [
         ("commentary_read", "Dossiers with at least one passage read from the commentary on the articles of their main document (read by software from the printed "
                             "article headings, as every figure below; not checked by an editor)",
@@ -222,6 +234,8 @@ def coverage(legislature: int) -> list[dict]:
             (f"discussed_{lang}", f"Of those, paragraphs with at least one passage shown beside them (the passage printed under the number of their article), in {name}",
              row["with_passage"] or 0),
         ]
+    figures.append(("discussed_waiting", "Comparisons waiting for read_discussion (not counted yet, the code changed, or a document was read again since the last count)",
+                    compared.exclude(Exists(current.filter(dossier=OuterRef("pk")))).count()))
     return [{"key": key, "text": text, "value": value} for key, text, value in figures]
 
 

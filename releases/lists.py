@@ -18,6 +18,7 @@ from django.views.decorators.http import require_GET
 from legislation.discussion import passage_blocks
 from legislation.models import Passage, VoteSentence
 from proceedings.models import Ballot, RollCall, Sitting, VoteQuestion
+from reader.discussion import require_shown, shown as discussion_shown
 from reader.members import PROFILE_URL, signed, summaries
 from reader.views import BadQuery, get_dossier, read_query
 from sources.models import Dossier
@@ -88,9 +89,12 @@ def paged(request, rows, entry, order: str, after_slice=None) -> JsonResponse:
 
 def _links(code: str) -> dict:
     base = f"/api/v1/dossiers/{code}/"
-    return {"working_copy": base, "documents": base + "documents/", "text_versions": base + "text-versions/", "amendments": base + "amendments/",
-            "roll_calls": base + "roll-calls/", "votes": base + "votes/", "passages": base + "passages/", "committee_votes": base + "committee-votes/",
-            "page": f"/d/{code}/"}
+    links = {"working_copy": base, "documents": base + "documents/", "text_versions": base + "text-versions/", "amendments": base + "amendments/",
+             "roll_calls": base + "roll-calls/", "votes": base + "votes/", "passages": base + "passages/", "committee_votes": base + "committee-votes/",
+             "page": f"/d/{code}/"}
+    if not discussion_shown():
+        del links["passages"], links["committee_votes"]
+    return links
 
 
 @require_GET
@@ -154,6 +158,7 @@ def _sentence_entry(vote) -> dict:
 def dossier_passages(request, code: str):
     """Every passage the documents of a dossier print under an article heading, as printed, with the sentences in it
     that print a vote of the committee. Found by software from printed headings; the PDF is the source of each."""
+    require_shown()
     dossier = get_dossier(code)
     rows = (Passage.objects.filter(section__reading__doc_text__document__dossier=dossier)
             .select_related("section__reading__doc_text__document", "section__reading__doc_text__snapshot", "section__basis_document")
@@ -181,6 +186,7 @@ def dossier_passages(request, code: str):
 def dossier_committee_votes(request, code: str):
     """Every sentence of the dossier's committee reports that prints a vote of the committee, as printed. No result
     is derived from a sentence, and none is joined to an amendment."""
+    require_shown()
     dossier = get_dossier(code)
     rows = (VoteSentence.objects.filter(section__reading__doc_text__document__dossier=dossier)
             .select_related("section__reading__doc_text__document", "section__reading__doc_text__snapshot", "passage")

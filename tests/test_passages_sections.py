@@ -4,7 +4,7 @@ from collections import namedtuple
 
 from django.test import SimpleTestCase
 
-from legislation import passages, reports, sections
+from legislation import discussion, passages, reports, sections
 from legislation.passages import Heading, article_key, articles_of, find_passages, heading_lines, numbered_articles, opening_article, passage_lines, read_heading
 
 B = namedtuple("B", "anchor page language text")
@@ -52,6 +52,34 @@ class HeadingTests(SimpleTestCase):
         text = ["WETSONTWERP", "HOOFDSTUK 1", "Algemene bepaling", "Artikel 1 Deze wet regelt een aangelegenheid.", "Art. 2 Het plafond wordt verhoogd.",
                 "Het bedrag wordt jaarlijks aangepast.", "HOOFDSTUK 2", "Slotbepaling", "Art. 3 Deze wet treedt in werking."]
         self.assertEqual(articles_of(text), [None, None, None, "1", "2", "2", None, None, "3"])
+
+    def test_an_article_quoted_from_another_act_does_not_open_an_article_of_the_text(self):
+        # The opening quote mark stands on the paragraph before: the quoted article's own paragraph opens with a bare heading.
+        text = ["Art. 5. Deze wet regelt een aangelegenheid.", "Art. 6. In dezelfde wet wordt een artikel 14/3 ingevoegd, luidende:",
+                "“Afdeling 3 – Nieuwe regels", "Art. 14/3. De minister bepaalt de nadere regels.", "Hij doet dat jaarlijks.”",
+                "Art. 7. In artikel 74 van dezelfde wet worden de woorden vervangen.", "Art. 8. Artikel 74 van dezelfde wet wordt vervangen als volgt:",
+                "Art. 74. Een aangehaald artikel met een heel nummer.", "Art. 74/1. Nog een aangehaald artikel.", "Art. 9. Deze wet treedt in werking."]
+        self.assertEqual(articles_of(text), ["5", "6", "6", "6", "6", "7", "8", "8", "8", "9"])
+        # Articles 7/1 and 7/2 inserted into another act by article 6 of the text, before the text's own article 7.
+        text = ["Art. 6. In dezelfde wet worden de artikelen 7/1 en 7/2 ingevoegd, luidende:", "“Art. 7/1. Eerste.", "Art. 7/2. Tweede.”",
+                "Art. 7. Slot.", "Art. 8. Inwerkingtreding."]
+        self.assertEqual(articles_of(text), ["6", "6", "6", "7", "8"])
+
+    def test_after_a_heading_the_text_misses_no_paragraph_is_tied_to_the_article_before_it(self):
+        # "Art 19" (no full stop) and "Art. 43 iscaal" (a lost letter) are not read as headings: where the next heading
+        # read skips a number, the paragraphs since the last heading in turn may stand under either article.
+        text = ["Art. 17. Een artikel.", "Art. 18. In artikel 4 wordt de bepaling opgeheven.", "Art 19 Artikel 4bis van dezelfde wet wordt opgeheven.", "Onderafdeling 5",
+                "Wijziging van het koninklijk besluit", "Art. 20. Artikel 1bis wordt opgeheven.", "Art. 21. Deze wet treedt in werking."]
+        self.assertEqual(articles_of(text), ["17", "18", None, None, None, "20", "21"])
+
+    def test_an_article_number_printed_twice_ties_nothing_to_either(self):
+        text = ["Art. 124. Artikel 150 wordt gewijzigd.", "Art. 125. Artikel 75 wordt aangevuld.", "Het lid luidt als volgt.",
+                "Art. 125. De artikelen 121 en 123 treden in werking.", "Afdeling 4", "Art. 127. In artikel 48 worden de woorden vervangen.", "Art. 128. Slot."]
+        self.assertEqual(articles_of(text), ["124", "125", None, None, None, "127", "128"])
+
+    def test_inserted_articles_of_an_adopted_text_follow_their_article(self):
+        text = ["Artikel 1. Aangelegenheid.", "Art. 2. Een wijziging.", "Art. 2/1 (nieuw). Een ingevoegd artikel.", "Art. 2bis. Nog een.", "Art. 3. Slot."]
+        self.assertEqual(articles_of(text), ["1", "2", "2/1", "2bis", "3"])
 
 
 class PassageTests(SimpleTestCase):
@@ -172,6 +200,40 @@ REPORT = [(1, "nl", "VERSLAG VAN DE TWEEDE LEZING"), (1, "fr", "RAPPORT DE LA DE
           (7, "und", "Artikel 9 wordt best aangenomen in een andere vorm.")]
 
 
+class OpinionBasisTests(SimpleTestCase):
+    """The Council of State speaks of the preliminary draft. Its numbers are said, never set beside the bill's."""
+
+    def basis(self, draft_divided: bool, bill_divided: bool):
+        def text(divided):
+            rows = []
+            for language, word in (("nl", "HOOFDSTUK"), ("fr", "CHAPITRE")):
+                rows += ([(5, language, f"{word} 1")] if divided else []) + [(5, language, "Artikel 1" if language == "nl" else "Article 1er"), (5, language, "Art. 2")]
+                rows += ([(5, language, f"{word} 2")] if divided else []) + [(5, language, "Art. 3")]
+            return rows
+        rows = blocks(*text(draft_divided), *text(bill_divided))
+        half = len(text(draft_divided))
+        parts = [sections.Section(sections.OPINION, 0, 0), sections.Section(sections.DRAFT, 0, half - 1), sections.Section(sections.BILL, half, len(rows) - 1)]
+        kinds = {sections.OPINION: 1, sections.DRAFT: 1, sections.BILL: 1}
+        return discussion.opinion_basis(rows, parts, kinds)
+
+    def test_an_opinion_is_listed_only_even_when_the_draft_and_the_bill_print_alike(self):
+        numbering, document, note = self.basis(True, True)
+        self.assertEqual((numbering, document), ("preliminary-draft", None))
+        self.assertIn("both print 3 article(s), in Dutch and in French, divided alike over their chapters", note)
+        self.assertIn("shown beside no change", note)
+        numbering, document, note = self.basis(False, False)
+        self.assertEqual(document, None)
+        self.assertNotIn("divided alike", note)
+
+    def test_chapters_printed_in_only_one_of_the_two_texts_are_a_different_division(self):
+        for draft_divided, bill_divided in ((True, False), (False, True)):
+            with self.subTest(draft=draft_divided, bill=bill_divided):
+                numbering, document, note = self.basis(draft_divided, bill_divided)
+                self.assertEqual(document, None)
+                self.assertIn("divide them differently over their chapters", note)
+                self.assertNotIn("divided alike", note)
+
+
 class ReportTests(SimpleTestCase):
     def test_parts_passages_and_vote_sentences_of_a_report_of_the_second_reading(self):
         rows = blocks(*REPORT)
@@ -220,6 +282,33 @@ class ReportTests(SimpleTestCase):
                                            (2, "nl", "De rapporteur,")))
         self.assertEqual(([key for key, _, _ in mixed.notes], len(mixed.passages)), (["outside"], 1))
 
+    def test_a_vote_sentence_before_an_article_heading_in_the_same_block_is_kept_under_its_own_passage(self):
+        block = B("b0", 5, "nl", "Artikel 2 wordt eenparig aangenomen.\nArt. 3\nOver dit artikel worden geen opmerkingen gemaakt.\nArtikel 3 wordt eenparig aangenomen.")
+        self.assertEqual([(v.line, v.sentence) for v in reports.block_votes(0, block)],
+                         [(0, "Artikel 2 wordt eenparig aangenomen."), (2, "Artikel 3 wordt eenparig aangenomen.")])  # line: where its stretch starts
+        rows = blocks((1, "nl", "VERSLAG"), (2, "nl", "III. — STEMMINGEN"), (2, "nl", "Art. 2\nOver dit artikel worden geen opmerkingen gemaakt."), (2, "nl", block.text),
+                      (2, "nl", "Art. 4\nArtikel 4 wordt eenparig aangenomen.\nArt. 5\nArtikel 5 wordt eenparig aangenomen."), (2, "nl", "De rapporteur,"))
+        found = reports.read_report(rows)
+        self.assertEqual([found.passages[k][1].heading.printed if k is not None else None for _, k, _ in found.votes], ["Art. 2", "Art. 3", "Art. 4", "Art. 5"])
+        self.assertEqual([v.sentence[:9] for _, _, v in found.votes], ["Artikel 2", "Artikel 3", "Artikel 4", "Artikel 5"])
+
+    def test_vote_sentences_under_a_heading_this_reader_does_not_read_are_counted_as_not_read(self):
+        # A report on a resolution: its votes stand under "BESPREKING VAN EN STEMMING OVER DE CONSIDERANSEN EN DE VERZOEKEN".
+        rows = blocks((1, "nl", "VERSLAG"), (2, "nl", "II. — ALGEMENE BESPREKING"), (2, "nl", "De minister antwoordt."),
+                      (2, "nl", "III. — BESPREKING VAN EN STEMMING OVER DE CONSIDERANSEN EN DE VERZOEKEN"),
+                      (2, "nl", "Amendement nr. 1 wordt aangenomen met 11 stemmen en 1 onthouding.\nConsiderans A wordt eenparig aangenomen."), (2, "nl", "De rapporteur,"))
+        found = reports.read_report(rows)
+        self.assertEqual((found.refused, found.votes), ("", []))
+        self.assertEqual([key for key, _, _ in found.notes], ["no-discussion", "votes-outside"])
+        self.assertIn("1 sentence(s) that print a vote of the committee stand outside", found.notes[1][1])
+        self.assertIn("III. — BESPREKING VAN EN STEMMING OVER DE CONSIDERANSEN EN DE VERZOEKEN", found.notes[1][1])
+        self.assertEqual(found.notes[1][2], 4)  # the note points at the first block that holds one
+        self.assertIn("votes-outside", discussion.UNREAD_NOTES)
+        # In a report with a discussion of the articles, a vote sentence in another part is counted the same way.
+        mixed = reports.read_report(blocks((1, "nl", "VERSLAG"), (2, "nl", "II. — ALGEMENE BESPREKING"), (2, "nl", "Amendement nr. 3 wordt ingetrokken."),
+                                           (2, "nl", "III. — STEMMINGEN"), (2, "nl", "Art. 2"), (2, "nl", "Artikel 2 wordt aangenomen."), (2, "nl", "De rapporteur,")))
+        self.assertEqual(([key for key, _, _ in mixed.notes], len(mixed.votes)), (["votes-outside"], 1))
+
     def test_what_is_a_vote_sentence_and_what_is_not(self):
         for sentence, language, kind in (
                 ("De artikelen 7 en 8 worden achtereenvolgens eenparig aangenomen.", "nl", "article"),
@@ -250,4 +339,4 @@ class ReportTests(SimpleTestCase):
                          ["M. Tester présente l'amendement n° 150, qui vise à supprimer l'article 57, § 1.", "L'amendement n° 150 est rejeté."])
 
     def test_modules_state_their_versions(self):
-        self.assertEqual((passages.PASSAGES_VERSION, sections.SECTIONS_VERSION, reports.REPORTS_VERSION), ("passages-0.1", "sections-0.2", "reports-0.1"))
+        self.assertEqual((passages.PASSAGES_VERSION, sections.SECTIONS_VERSION, reports.REPORTS_VERSION), ("passages-0.1", "sections-0.2", "reports-0.2"))

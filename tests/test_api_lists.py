@@ -1,4 +1,4 @@
-from django.test import Client
+from django.test import Client, override_settings
 
 from releases.export import export_dossier
 from releases.lists import MAX_PAGE_SIZE, PAGE_SIZE
@@ -133,6 +133,7 @@ class ListTests(ImportBase):
         self.assertEqual([d["code"] for d in entries], codes)
         self.assertEqual(len(set(codes)), len(codes))
 
+    @override_settings(DISCUSSION_SHOWN=True)  # the two lists of the discussion are in the index only when it is shown
     def test_index_lists_the_new_endpoints_and_the_old_ones_answer_as_before(self):
         endpoints = self.client.get("/api/v1/").json()["endpoints"]
         for name, address in (("dossiers", "/api/v1/dossiers/"), ("dossier working copy", "/api/v1/dossiers/<code>/"),

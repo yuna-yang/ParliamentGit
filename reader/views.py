@@ -2,6 +2,7 @@ import re
 from datetime import date
 from urllib.parse import quote
 
+from django.conf import settings
 from django.db import connection
 from django.http import Http404, HttpResponse, HttpResponseBadRequest
 from django.apps import apps
@@ -579,7 +580,7 @@ def compare_response(request, dossier, *, page: str = "reader/compare.html", pin
             ctx = with_change_citation(request, change_context(dossier, params, rows=True, **frozen,
                                                                **({k: pin[k] for k in ("sources", "release_number")} if pin else {})))
         else:
-            ctx = compare_context(dossier, params, proposed="rows", discussed=True, **frozen)
+            ctx = compare_context(dossier, params, proposed="rows", discussed=settings.DISCUSSION_SHOWN, **frozen)
             if not ctx["error"] and params.get("engine", ctx["engine"]) != ctx["engine"]:
                 ctx["change_error"] = (f"This address names comparison software {params['engine'][:40]}; this site now runs {ctx['engine']}. "
                                        "The comparison shown is made by the running software, and no change is selected.")
@@ -696,7 +697,7 @@ def change_context(dossier, params: dict, *, stages=None, urls: dict | None = No
 
     frozen = stages is not None
     # `rows`: the comparison is shown with the change, so its paragraphs get their amendment lines too.
-    ctx = compare_context(dossier, params, stages=stages, urls=urls, proposed="rows" if rows else "index", discussed=True)
+    ctx = compare_context(dossier, params, stages=stages, urls=urls, proposed="rows" if rows else "index", discussed=settings.DISCUSSION_SHOWN)
     ctx["matcher"] = MATCHER_VERSION
     if ctx["error"]:
         return ctx

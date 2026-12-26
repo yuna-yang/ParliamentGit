@@ -10,11 +10,13 @@ from __future__ import annotations
 
 from collections import defaultdict
 
+from django.conf import settings
 from django.db.models import Max
 from django.http import Http404
 from django.shortcuts import render
 from django.urls import reverse
 from django.utils import timezone
+from django.utils.text import slugify
 
 from legislation import discussion as stored
 from legislation.models import DiscussedCount, DiscussionReading, Passage
@@ -24,11 +26,27 @@ from sources.hosts import is_safe_link
 from .changes import LANGUAGES, first_and_last
 from .views import LANGUAGE_NAMES, get_dossier
 
-COUNT_VERSION = "discussed-0.1"  # the rule of count_discussed; raise it when the meaning of a count changes
+COUNT_VERSION = "discussed-0.2"  # the rule of count_discussed; raise it when the meaning of a count changes
 PREVIEW = 700  # characters of a passage shown in the change inspector before the link to the whole passage
 SOURCES = {"commentary": "the commentary", "opinion": "the Council of State", "article-discussion": "the committee report", "votes": "the committee report"}
 SOURCE_TITLES = {"commentary": "Commentary on the articles", "opinion": "Opinion of the Council of State", "article-discussion": "Committee report",
                  "votes": "Committee report"}
+
+
+def shown() -> bool:
+    """The passages are shown (settings.DISCUSSION_SHOWN): beside the changes, on their pages, in the files and lists.
+    They are read and counted either way, so that the owner can look at them before switching them on."""
+    return settings.DISCUSSION_SHOWN
+
+
+def require_shown() -> None:
+    if not shown():
+        raise Http404("The discussion of the articles is not shown on this site yet: it waits for a reading by hand of the committee reports.")
+
+
+def shown_context(request) -> dict:
+    """Template context processor: whether the Discussion tab and the links to it are shown."""
+    return {"discussion_shown": shown()}
 
 
 def pdf_page(document, page: int) -> str:
@@ -40,6 +58,11 @@ def article_sort(key: str) -> tuple:
     """Order of article keys as printed: 2, 2/1, 2bis, 3 ...; the article without a number last."""
     digits = "".join(ch for ch in key.split("/")[0] if ch.isdigit())
     return (int(digits) if digits else 10**9, key)
+
+
+def article_id(key: str) -> str:
+    """The id of an article's section on the Discussion page: one per key ("4/1" -> "art-4-1", "41" -> "art-41")."""
+    return "art-" + slugify(key.replace("/", "-"))
 
 
 def words(passage: Passage, key: str) -> str:
@@ -153,6 +176,7 @@ def _documents(dossier) -> list:
 
 def discussion(request, code: str):
     """Every passage the documents of a dossier print under an article heading, by article, and what was not read."""
+    require_shown()
     dossier = get_dossier(code)
     documents = _documents(dossier)
     readings = [d.reading for d in documents if d.reading is not None]
@@ -185,7 +209,7 @@ def discussion(request, code: str):
     listed_only = [s for s in sections if not s.shown_beside and s.passage_count]
     return render(request, "reader/discussion.html", {
         "dossier": dossier, "documents": documents, "sections": sections,
-        "articles": [{"key": key, "items": by_article[key]} for key in sorted(by_article, key=article_sort)],
+        "articles": [{"key": key, "id": article_id(key), "items": by_article[key]} for key in sorted(by_article, key=article_sort)],
         "passage_count": sum(s.passage_count for s in sections), "vote_count": sum(s.vote_count for s in sections),
         "unnumbered_votes": unnumbered_votes, "listed_only": listed_only,
         "refused": [d for d in documents if d.reading is not None and d.reading.refused],
@@ -200,6 +224,7 @@ def discussion(request, code: str):
 
 def passage(request, code: str, number: str, ref: str):
     """One passage as printed, with the page of the official PDF it starts on."""
+    require_shown()
     dossier = get_dossier(code)
     anchor, _, line = ref.partition(".")
     found = (Passage.objects.filter(section__reading__doc_text__document__dossier=dossier, section__reading__doc_text__document__number=number,

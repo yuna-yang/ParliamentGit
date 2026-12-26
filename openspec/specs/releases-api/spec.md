@@ -168,7 +168,7 @@ The JSON interface SHALL serve, by GET only and with the paging and refusals of 
 - **THEN** the answer is "not found" as JSON with an `error`
 
 ### Requirement: Paged lists of the passages and the committee vote sentences of a dossier
-The JSON interface SHALL offer, per dossier and paged as the other lists, the stored passages with their printed text block by block, whose numbering they follow and why, the vote sentences in them, the address of their page, the reader version, origin "software" and the source; and the vote sentences of the dossier's committee reports, as printed, with the heading they stand under. The index of the interface SHALL list both, and a dossier's links SHALL name them.
+The JSON interface SHALL offer, per dossier and paged as the other lists, the stored passages with their printed text block by block, whose numbering they follow and why, the vote sentences in them, the address of their page, the reader version, origin "software" and the source; and the vote sentences of the dossier's committee reports, as printed, with the heading they stand under. The index of the interface SHALL list both, and a dossier's links SHALL name them, only while the discussion is shown (article-discussion); otherwise both SHALL answer "not found" and neither is listed.
 
 #### Scenario: Paged
 - **WHEN** a client asks for the committee vote sentences of a dossier with a page size of 2

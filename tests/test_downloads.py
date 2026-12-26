@@ -77,6 +77,7 @@ class CellTests(SimpleTestCase):
             self.assertEqual((settings.DATA_LICENCE_NAME, settings.DATA_LICENCE_URL), ("CC BY 4.0", "https://creativecommons.org/licenses/by/4.0/"))
 
 
+@override_settings(DISCUSSION_SHOWN=True)  # every file offered; tests/test_discussion.py checks what the switch leaves out
 class DownloadTests(ImportBase):
     def setUp(self):
         super().setUp()

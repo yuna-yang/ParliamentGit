@@ -10,9 +10,10 @@ A passage is tied to the article numbers its heading prints. Those numbers are t
 
 * the commentary on the articles speaks of the bill printed in the same document;
 * the Council of State gives its opinion on the preliminary draft, whose articles can be numbered otherwise than the
-  bill's. The numbers of the opinion are never translated. Its passages are shown beside a paragraph of the bill only
-  when the preliminary draft and the bill print the same number of articles, in both languages, divided alike over
-  their chapters, and always with the words "of the preliminary draft";
+  bill's. The numbers of the opinion are never translated and never set beside the bill's: its passages are listed
+  for the dossier with the words "numbers of the preliminary draft", and shown beside no change. The basis note says
+  whether the draft and the bill print the same number of articles, divided alike over their chapters; equal counts
+  do not establish that each article kept its number;
 * a report of the first reading, or one that names no reading, speaks of the main document, unless an adopted text
   precedes it in the dossier; a report of the second reading speaks of the articles adopted at first reading, when
   the dossier lists exactly one such document before it.
@@ -36,8 +37,9 @@ from .models import DISCUSSION_ORIGIN, DiscussionReading, DocumentSection, Passa
 from .passages import PASSAGES_VERSION, Found, find_passages, numbered_articles
 from .pdftext import flow
 
-MAIN_VERSION = f"{sections.SECTIONS_VERSION} {PASSAGES_VERSION}"
-REPORT_VERSION = f"{reports.REPORTS_VERSION} {PASSAGES_VERSION}"
+BASIS_VERSION = "basis-0.2"  # the rules below on whose article numbers a part follows; raise it when they change
+MAIN_VERSION = f"{sections.SECTIONS_VERSION} {PASSAGES_VERSION} {BASIS_VERSION}"
+REPORT_VERSION = f"{reports.REPORTS_VERSION} {PASSAGES_VERSION} {BASIS_VERSION}"
 REPORT_PREFIXES = ("VERSLAG", "AANVULLEND VERSLAG")
 FIRST_READING_PREFIX = "ARTIKELEN"  # "ARTIKELEN BIJ 1E STEMMING AANGENOMEN": the text a second reading starts from
 PLAIN_REPORT = "VERSLAG"
@@ -119,7 +121,7 @@ def _store_main(doc: Document, text, blocks: list) -> DiscussionReading:
         passages, basis = [], NO_PASSAGES
         if part.kind in (sections.COMMENTARY, sections.OPINION):
             passages = find_passages(blocks, part.start, part.end)
-            basis = commentary_basis(doc, kinds) if part.kind == sections.COMMENTARY else opinion_basis(doc, blocks, found.sections, kinds)
+            basis = commentary_basis(doc, kinds) if part.kind == sections.COMMENTARY else opinion_basis(blocks, found.sections, kinds)
         heading = " / ".join(" ".join(flow(blocks[i].text).split()) for i in part.headings)
         row = _section(reading, order, part.kind, heading, blocks, part.start, part.end, basis)
         _passages(row, passages, blocks, count)
@@ -134,7 +136,7 @@ def commentary_basis(doc: Document, kinds: Counter) -> tuple:
     return "document", doc, "The commentary speaks of the articles of the bill printed in this document."
 
 
-def opinion_basis(doc: Document, blocks: list, parts: list, kinds: Counter) -> tuple:
+def opinion_basis(blocks: list, parts: list, kinds: Counter) -> tuple:
     said = "The Council of State gives its opinion on the preliminary draft: the article numbers of the opinion are those of the preliminary draft. "
     if kinds[sections.OPINION] != 1 or kinds[sections.DRAFT] != 1 or kinds[sections.BILL] != 1:
         return ("preliminary-draft", None, said + f"The document prints {kinds[sections.OPINION]} opinion(s), {kinds[sections.DRAFT]} preliminary draft(s) and "
@@ -152,12 +154,12 @@ def opinion_basis(doc: Document, blocks: list, parts: list, kinds: Counter) -> t
     if draft_count != bill_count:
         return ("preliminary-draft", None, said + f"The preliminary draft prints {draft_count} article(s) and the bill {bill_count}: "
                                                   "the numbers of the opinion are not those of the bill.")
-    if draft_divisions and bill_divisions and (draft_divisions != bill_divisions or counted["draft", "fr"][1] != counted["bill", "fr"][1]):
+    if draft_divisions != bill_divisions or counted["draft", "fr"][1] != counted["bill", "fr"][1]:  # chapters in one of them only are a difference too
         return ("preliminary-draft", None, said + f"The preliminary draft and the bill both print {bill_count} article(s) but divide them differently over "
                                                   "their chapters: the numbers of the opinion may not be those of the bill.")
-    return ("preliminary-draft", doc, said + f"The preliminary draft and the bill both print {bill_count} article(s), in Dutch and in French"
-                                             + (", divided alike over their chapters" if draft_divisions and bill_divisions else "")
-                                             + ". Whether each article kept its number was not checked further.")
+    return ("preliminary-draft", None, said + f"The preliminary draft and the bill both print {bill_count} article(s), in Dutch and in French"
+                                              + (", divided alike over their chapters" if draft_divisions else ", neither divided into chapters")
+                                              + ". That does not establish that each article kept its number, so the opinion is listed and shown beside no change.")
 
 
 def page_reading(doc: Document) -> str:
@@ -218,15 +220,15 @@ def _store_report(doc: Document, text, blocks: list) -> DiscussionReading:
 
 
 STATES = ("read", "part", "none", "refused")
-# Notes that say article headings of the document itself were left unread. A heading behind the signature of a report
+# Notes that say article headings or vote sentences of the document itself were left unread. A heading behind the signature of a report
 # (an annex, a note of the legal service) is outside what this reader reads by design, and is no such note.
-UNREAD_NOTES = ("outside",)
+UNREAD_NOTES = ("outside", "votes-outside")
 
 
 def state(reading: DiscussionReading) -> dict:
     """What a stored reading amounts to, for the logs and the counts: {state, passages, votes, shown, listed_only, reasons}.
-    state: "read" (passages under article headings were found and nothing was left out), "part" (passages were found
-    and article headings elsewhere in the document were not read), "none" (the document prints no article heading in a
+    state: "read" (passages under article headings were found and nothing was left out), "part" (article headings or
+    vote sentences elsewhere in the document were not read), "none" (the document prints no article heading in a
     part this reader reads), "refused" (the reader could not read it). shown: passages that may stand beside a change;
     listed_only: the others, whose numbering is not established."""
     passages = Passage.objects.filter(section__reading=reading)

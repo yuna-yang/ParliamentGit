@@ -76,6 +76,7 @@ TEMPLATES = [
                 "django.template.context_processors.request",
                 "django.contrib.auth.context_processors.auth",
                 "django.contrib.messages.context_processors.messages",
+                "reader.discussion.shown_context",
             ]
         },
     }
@@ -148,6 +149,10 @@ REPORT_CONTACT_DAYS = _whole_number("REPORT_CONTACT_DAYS", "90", 1)
 REPORT_KEEP_DAYS = _whole_number("REPORT_KEEP_DAYS", "730", 1)
 if REPORT_KEEP_DAYS < REPORT_CONTACT_DAYS:
     raise ImproperlyConfigured("REPORT_KEEP_DAYS must not be shorter than REPORT_CONTACT_DAYS")
+# DISCUSSION_SHOWN=1 shows what the documents print under an article number (work item 28): the line under a changed
+# paragraph, the Discussion and passage pages, and their files and lists. Off by default: the development plan has
+# about 30 committee reports read by hand before anything of it is shown, and the owner switches it on after that.
+DISCUSSION_SHOWN = _flag("DISCUSSION_SHOWN")
 # The only cookie a reader gets is the one protecting the report form; it ends with the browser session.
 CSRF_COOKIE_AGE = None
 

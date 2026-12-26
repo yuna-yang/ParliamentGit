@@ -178,7 +178,7 @@ On SQLite the search SHALL work on the same tables with case-insensitive matchin
 - **THEN** paragraphs holding those letters are listed and the page says it is the simple local search
 
 ### Requirement: A passage from a committee report is labelled
-A passage from a document that the dossier page lists as a committee report SHALL show the document's type as printed and a label saying that it is a committee report, what was said and voted in committee and not the text of the bill, with a link to the dossier's Discussion page.
+A passage from a document that the dossier page lists as a committee report SHALL show the document's type as printed and a label saying that it is a committee report, what was said and voted in committee and not the text of the bill, with a link to the dossier's Discussion page when the discussion is shown.
 
 #### Scenario: Word of a report
 - **WHEN** a reader searches a word that stands in a stored committee report

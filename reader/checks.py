@@ -5,6 +5,7 @@ pages show the answers side by side and say what agreement is: evidence, not pro
 """
 from __future__ import annotations
 
+from django.conf import settings
 from django.core.paginator import Paginator
 from django.db.models import IntegerField
 from django.db.models.functions import Cast
@@ -91,7 +92,7 @@ def row_links(check: CrossCheck) -> list[tuple[str, str]]:
         links.append(("the comparison counted", f"{reverse('compare', args=[code])}?from={check.detail['from']}&to={check.detail['to']}&lang={check.key}"))
     elif check.kind == "amendment-numbers":
         links.append(("amendments of the dossier", reverse("amendments", args=[code])))
-    elif check.kind == "document-parts":
+    elif check.kind == "document-parts" and settings.DISCUSSION_SHOWN:
         links.append(("discussion of the articles of the dossier", reverse("discussion", args=[code])))
     if doc is not None and is_safe_link(doc.pdf_url):
         links.append((f"official PDF of {doc.code_raw}", doc.pdf_url))
