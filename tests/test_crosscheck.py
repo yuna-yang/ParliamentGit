@@ -293,8 +293,8 @@ class SheetTests(SimpleTestCase):
 
 
 class Base(BulkAmendmentBase):
-    def load(self, sheets_too=False, **bodies):
-        s = self.site({7: government_page(7)}, **({"56K0007001": government_bill(), "56K0007004": adopted_text(), "56K0007005": pointer_pdf(),
+    def load(self, sheets_too=False, fiche_page=None, **bodies):
+        s = self.site({7: fiche_page or government_page(7)}, **({"56K0007001": government_bill(), "56K0007004": adopted_text(), "56K0007005": pointer_pdf(),
                                                    "56K0007002": amendment_sheet()} | bodies))
         self.read_pages(s)
         self.texts(s)

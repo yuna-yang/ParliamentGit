@@ -8,9 +8,10 @@ not repeat in them; the cover is read from the stored blocks (the same PDF reade
 
 The cover prints the document's own date: the day it was dated, signed or printed. The dossier page prints the day the
 Chamber filed it and the day it was distributed. These are different facts (fix item FCT-1): a cover date matches the
-page when it lies from COVER_BEFORE_FILING days before the filing date up to the later of the two page dates
-(cover_window). Where it does not, the page's dates are read a second time by a plain text search of the stored page
-(page_dates), written without the page's parser: it shares the stored page and nothing else with it.
+page when it lies from COVER_BEFORE_FILING days before the filing date up to the later of the two page dates, but at
+most COVER_AFTER_FILING days after filing unless it marks itself as a replacement (cover_window). Where it does not,
+the page's dates are read a second time by a plain text search of the stored page (page_dates), written without the
+page's parser: it shares the stored page and nothing else with it.
 
 The rules have one source and are no second method: a dossier page that breaks one is either printed wrongly by the
 Chamber or read wrongly by this site, and the list of pages that break one is what a person looks at. A page that
@@ -32,6 +33,13 @@ RULES = "page-rules-0.2"
 # 2026-12-26): the covers dated before filing lie 1, 2, 5, 10 and 18 days before it, the next one 89 days; every
 # window from 18 to 88 days gives the same verdicts there.
 COVER_BEFORE_FILING = 21  # days
+# How far after filing a cover may be dated and still match (review of FCT-1, 2026-12-27): without a limit a filing date
+# mistyped years early (56K1446001: filed 2023-03-26, distributed and cover 2026-03-26) agrees through the distribution
+# date. A default like the 21 days. Measured on the 33 rows of legislature 56 whose cover is dated after filing (work copy):
+# 1 to 22 days (Christmas recess), 30, 64 (a report of hearings distributed after the summer recess), then 123, 365, 366,
+# 565 and 1,096 days, the dates the diagnosis found mistyped on the page; every limit from 64 to 122 days gives the same
+# verdicts. A replacement is compared with the latest date the page prints, with no such limit.
+COVER_AFTER_FILING = 90  # days
 
 _MONTHS = {
     "nl": ("januari", "februari", "maart", "april", "mei", "juni", "juli", "augustus", "september", "oktober", "november", "december"),
@@ -80,16 +88,25 @@ def cover_facts(header: list[str], body: list[str]) -> dict:
     return {"numbers": [(house, dossier, document) for house in houses for dossier, document in numbers], "dates": dates, "replaces": replaces}
 
 
-def cover_window(filed: date, distributed: date | None) -> tuple[date, date]:
+def latest_page_date(filed: date, distributed: date | None) -> date:
+    """The later of the filing and distribution dates (the filing date when the page prints no distribution date, or one
+    before the filing date)."""
+    return max(filed, distributed) if distributed else filed
+
+
+def cover_window(filed: date, distributed: date | None, replacement: bool = False) -> tuple[date, date]:
     """The first and last date a cover may print and match the page: from COVER_BEFORE_FILING days before the filing
-    date to the later of the filing and distribution dates (the filing date when the page prints no distribution date,
-    or one before the filing date), so that a cover dated on the filing date always matches."""
-    return filed - timedelta(days=COVER_BEFORE_FILING), max(filed, distributed) if distributed else filed
+    date to the latest page date, but at most COVER_AFTER_FILING days after filing unless the cover marks itself as a
+    replacement. A cover dated on the filing date always matches."""
+    last = latest_page_date(filed, distributed)
+    if not replacement:
+        last = min(last, filed + timedelta(days=COVER_AFTER_FILING))
+    return filed - timedelta(days=COVER_BEFORE_FILING), last
 
 
-def cover_relation(cover: date, filed: date, distributed: date | None) -> str | None:
+def cover_relation(cover: date, filed: date, distributed: date | None, replacement: bool = False) -> str | None:
     """Which of the page's dates the cover's date matches, in words, or None when it lies outside cover_window."""
-    first, last = cover_window(filed, distributed)
+    first, last = cover_window(filed, distributed, replacement)
     if not first <= cover <= last:
         return None
     if cover == filed:

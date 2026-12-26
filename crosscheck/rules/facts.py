@@ -20,7 +20,9 @@ from .. import facts, outcome
 from ..models import AGREE, CONFLICT, DISAGREE
 from ..outcome import SHARES_BLOCKS, Outcome, Unit, method, unanswered
 
-RULES = "facts-rules-0.3"  # 0.2 was this change before review, never merged; 0.3 stores the text search with its version
+# 0.2 was this change before review, never merged; 0.3 stores the text search with its version; 0.4 ends the window at most
+# facts.COVER_AFTER_FILING days after filing, except for a replacement
+RULES = "facts-rules-0.4"
 REASONS = {
     "nothing-to-compare": "neither the first page nor the properties of the PDF give a number or a date to compare with the dossier page",
 }
@@ -101,21 +103,29 @@ def verdict(text) -> Outcome:
                                        f"{max(len(numbers), len(covers))} places.")
     on_cover = next(iter(covers.values()))
     cover_date = date.fromisoformat(on_cover)
-    replaced = (" The cover says the document replaces the one distributed before: a replacement, compared with the latest date the page prints "
-                f"for it, {_iso(facts.cover_window(doc.filed_on, doc.distributed_on)[1])}.") if replacement else ""
+    latest = facts.latest_page_date(doc.filed_on, doc.distributed_on)
     lead = (same_number + "; t" if same_number else "T")
-    relation = facts.cover_relation(cover_date, doc.filed_on, doc.distributed_on)
+    relation = facts.cover_relation(cover_date, doc.filed_on, doc.distributed_on, replacement)
     page_dates = f"filing date {doc.filed_on}" + (f", distribution date {doc.distributed_on}" if doc.distributed_on else ", no distribution date")
     if relation:
+        # Say how a replacement was compared only where that changed the comparison: a cover past the ordinary limit.
+        replaced = (" The cover says the document replaces the one distributed before" + (
+            f": a replacement may be dated up to the latest date the page prints, {_iso(latest)}, more than {facts.COVER_AFTER_FILING} days after filing."
+            if cover_date > facts.cover_window(doc.filed_on, doc.distributed_on)[1] else ".")) if replacement else ""
         return Outcome(methods, AGREE, f"{lead}he cover prints the document's own date, {on_cover}: {relation} the dossier page prints ({page_dates}).{replaced}",
                        detail={"cover_matches": relation, **({"replacement": True} if replacement else {})})
-    first, last = facts.cover_window(doc.filed_on, doc.distributed_on)
+    replaced = (" The cover says the document replaces the one distributed before: a replacement, compared with the latest date the page prints "
+                f"for it, {_iso(latest)}.") if replacement else ""
+    first, last = facts.cover_window(doc.filed_on, doc.distributed_on, replacement)
     if cover_date < first:
         apart = f"{_days((doc.filed_on - cover_date).days)} before the filing date"
-    else:
-        apart = f"{_days((cover_date - last).days)} after the {'distribution' if doc.distributed_on and doc.distributed_on >= doc.filed_on else 'filing'} date"
-    outside = (f"The cover prints {on_cover}, {apart}, outside the window from {facts.COVER_BEFORE_FILING} days before filing to the latest date the page prints "
-               f"({_iso(first)} to {_iso(last)}); the dossier page prints {page_dates}.")
+    elif cover_date > latest:
+        apart = f"{_days((cover_date - latest).days)} after the {'distribution' if doc.distributed_on and doc.distributed_on >= doc.filed_on else 'filing'} date"
+    else:  # within the page's dates, but further after filing than an ordinary cover may be
+        apart = f"{_days((cover_date - doc.filed_on).days)} after the filing date"
+    limit = "" if replacement else f", at most {facts.COVER_AFTER_FILING} days after filing"
+    outside = (f"The cover prints {on_cover}, {apart}, outside the window from {facts.COVER_BEFORE_FILING} days before filing to the latest date the page prints"
+               f"{limit} ({_iso(first)} to {_iso(last)}); the dossier page prints {page_dates}.")
     detail = {"window": [_iso(first), _iso(last)], **({"replacement": True} if replacement else {})}
     if len(covers) < 2:
         only = "Dutch" if printed["date_nl"] else "French"
