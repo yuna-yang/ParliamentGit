@@ -174,7 +174,21 @@ class NotReadTests(SimpleTestCase):
         kept = stored_vote(1, not_read="the annex lists this vote twice", body=(3, 2, 0), total=5)
         o = self.totals([kept], read_votes(v1={"body": [3, 2, 1], "total": 6, "annex": [3, 2, 1], "names": [3, 2, 1]}))
         self.assertEqual(o.verdict, DISAGREE, o.summary)
-        self.assertIn("vote 1: the counts at the vote stored 3/2/0, read a second time 3/2/1", o.summary)
+        self.assertTrue(o.summary.startswith("The figures differ for 1 vote(s) not read (compared only on what the reader kept for them): "
+                                             "vote 1: the counts at the vote stored 3/2/0, read a second time 3/2/1"), o.summary)
+        self.assertEqual((o.measure, o.detail["votes_read"]), (1, 0))
+        # beside a vote read that agrees, the vote read is the one compared, and the vote not read is named apart
+        rolls = [stored_vote(1, body=(3, 2, 1), total=6, annex=(3, 2, 1), ballots=(3, 2, 1)),
+                 stored_vote(2, not_read="the annex lists this vote twice", body=(3, 2, 0), total=5)]
+        o = self.totals(rolls, read_votes(v1={"body": [3, 2, 1], "total": 6, "annex": [3, 2, 1], "names": [3, 2, 1]},
+                                          v2={"body": [3, 2, 1], "total": 6, "annex": [3, 2, 1], "names": [3, 2, 1]}))
+        self.assertEqual(o.verdict, DISAGREE, o.summary)
+        self.assertTrue(o.summary.startswith("The figures differ for 1 vote(s) not read (compared only on what the reader kept for them): vote 2:"), o.summary)
+        rolls[0]["ballots"] = [3, 1, 1]
+        o = self.totals(rolls, read_votes(v1={"body": [3, 2, 1], "total": 6, "annex": [3, 2, 1], "names": [3, 2, 1]},
+                                          v2={"body": [3, 2, 1], "total": 6, "annex": [3, 2, 1], "names": [3, 2, 1]}))
+        self.assertTrue(o.summary.startswith("The figures differ for 1 of 1 vote(s) compared and 1 vote(s) not read (compared only on what the reader kept "
+                                             "for them): vote 1:"), o.summary)
 
     def test_beside_a_vote_read_the_vote_not_read_is_named_and_compared_in_part(self):
         rolls = [stored_vote(1, body=(3, 2, 1), total=6, annex=(3, 2, 1), ballots=(3, 2, 1)),

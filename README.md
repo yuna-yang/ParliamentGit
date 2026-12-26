@@ -1978,7 +1978,8 @@ paragraph of the reader and the line of the second reading), `/sittings/56/81/` 
 run on SQLite in memory and pass (38 skipped); `makemigrations --check --dry-run` finds no change; `openspec validate
 fix-sitting-vote-compare` passed before archiving, and `openspec validate --all` passes 31 of 31 after.
 After review (`sittings-rules-0.3`): a vote not read is compared only on what the reader kept of it and no longer counts
-as a vote compared (a sitting none of whose votes is read is not comparable, `no-vote-read`, whatever was kept); the
+as a vote compared (a sitting none of whose votes is read is not comparable, `no-vote-read`, unless a figure kept
+for one of them differs from the second reading: that is a disagreement, named as a vote not read); the
 status "quorum not reached", which the reader stores only for a vote it read, is not compared for a vote not read; and
 after a block of counts the reader's stored total is no longer taken for the members who took part (the stored row does
 not say whether the report prints that sentence: a figure of the second reading is compared with the total instead).
@@ -1986,5 +1987,6 @@ Then `cross_check 56 --check vote-numbers --check vote-totals` on the same copy,
 computed again (17 seconds), the same totals (vote-numbers 157 agree, 0 disagree, 1 not comparable; vote-totals 93
 agree, 0 disagree, 4 the sources differ: 102, 135, 146, 159; 61 not comparable), a second run 316 current. The copy
 holds no vote not read; sitting 155 vote 2 (a block of 74/1/0, total 75, and "75 leden hebben deelgenomen") agrees,
-as do 49 and 110. 1,260 tests run on SQLite in memory and pass (38 skipped), 5 of them new for these points; `openspec
+as do 49 and 110. The last wording of a vote not read that differs came after that run and changes no row: the 316 outcomes computed
+again in memory from the same copy equal the stored rows. 1,260 tests run on SQLite in memory and pass (38 skipped), 5 of them new for these points; `openspec
 validate --all` passes 31 of 31.

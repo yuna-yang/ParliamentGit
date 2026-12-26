@@ -274,6 +274,7 @@ def _totals(listing: ListedSitting, rolls: list[dict], found: dict, first: dict,
     if not rolls:
         return unanswered(methods, "no-numbered-vote", "The sitting has no vote.", detail)
     differ, conflicts, left = {}, {}, {}
+    index_unread = {r["number"]: r["not_read"] and r["status"] != "annulled" for r in rolls}
     for r in rolls:
         said, units, why = _compare(r, stored[r["number"]], read[r["number"]])
         if said:
@@ -283,7 +284,7 @@ def _totals(listing: ListedSitting, rolls: list[dict], found: dict, first: dict,
         elif why:
             left[str(r["number"])] = why
     detail["not_compared"] = left
-    compared = len(rolls) - len(left)
+    compared = detail["votes_read"]  # a vote not read is never counted as a vote compared, whatever the reader kept of it
     taken = [r for r in rolls if str(r["number"]) not in left and not r["not_read"]]
     fewer = ((sum(r["names_not_printed"] for r in taken), "print no names (the reader stores none, and the second reading counts fewer names than "
               "the annex prints): their counts are compared without ballots"),
@@ -295,13 +296,16 @@ def _totals(listing: ListedSitting, rolls: list[dict], found: dict, first: dict,
                 f"{'them' if len(partly) > 1 else 'it'}." if partly else "")
              + (" The report has no annex: each vote is compared on what is printed at the vote." if found["no_annex"] else
                 "".join(f" {k} vote(s) {what}." for k, what in fewer if k)))
-    if not compared:
+    if not compared and not differ:
         return unanswered(methods, "no-vote-read" if unread else "only-annulled",
                           f"No vote of this sitting was read ({unread} stored as not read)." if unread else f"Every vote of this sitting is stated annulled ({void}).", detail)
     told = "; ".join(f"vote {n} ({', '.join(units)})" for n, units in conflicts.items())
     if differ:
         shown = list(differ.items())[:12]
-        return Outcome(methods, DISAGREE, f"The figures differ for {len(differ)} of {compared} vote(s) compared: "
+        unread_differ = sum(index_unread[n] for n in differ)
+        parts = ([f"{len(differ) - unread_differ} of {compared} vote(s) compared"] if len(differ) > unread_differ else []) + (
+            [f"{unread_differ} vote(s) not read (compared only on what the reader kept for them)"] if unread_differ else [])
+        return Outcome(methods, DISAGREE, f"The figures differ for {' and '.join(parts)}: "
                        + "; ".join(f"vote {n}: {', '.join(said)}" for n, said in shown) + (" …" if len(differ) > len(shown) else "") + "."
                        + (f" The body and the annex also print different figures, each read the same way twice, for {told}." if conflicts else "") + notes,
                        len(differ), detail)
