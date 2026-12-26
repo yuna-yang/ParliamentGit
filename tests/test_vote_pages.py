@@ -213,6 +213,9 @@ class FigureTests(Base):
             "sittings_listed": 4, "sittings_read": 2, "sittings_refused": 0, "votes_read": 5, "votes_annulled": 0, "votes_counts": 1, "votes_not_read": 1, "ballots": 24,
             "vote_questions": 7, "questions_one_dossier": 4, "questions_several": 0, "questions_unknown": 0, "questions_no_number": 3,
             "dossiers_with_votes": 2, "votes_editor": 0})
+        # The figures are printed in this order: "Of those, electronic counts" must follow the votes read it refers to.
+        keys = [f["key"] for f in vote_figures(56)]
+        self.assertEqual(keys[keys.index("votes_read") + 1], "votes_counts")
         self.dossiers(1552)
         figures = {f["key"]: f["value"] for f in vote_figures(56)}
         self.assertEqual((figures["questions_one_dossier"], figures["questions_several"], figures["dossiers_with_votes"]), (3, 1, 3))

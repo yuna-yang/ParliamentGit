@@ -85,9 +85,10 @@ _QUESTION = re.compile(r"^(Stemming over|Vote sur) ", re.I)
 _COUNT_NL = re.compile(r"^Uitslag van de telling: (\d+) leden hebben JA geantwoord\.?$", re.I)
 _COUNT_FR = re.compile(r"^R[ée]sultat du comptage: (\d+) membres ont r[ée]pondu OUI\.?$", re.I)
 # "Mag de uitslag van de vorige stemming ook gelden voor deze stemming? (Ja)", or of a vote named by its number:
-# "Mag de uitslag van stemming 9 ook gelden ...", "Peut-on considérer que le résultat du vote 9 est valable ...".
-_CARRIED = (re.compile(r"uitslag van (?:de vorige stemming|stemming (?:nr\.? ?)?(\d+))", re.I),
-            re.compile(r"r[ée]sultat du vote (?:pr[ée]c[ée]dent|(?:n[°o] ?)?(\d+))", re.I))
+# "Mag de uitslag van stemming 9 ook gelden ...", "Peut-on considérer que le résultat du vote 9 est valable ...", or of
+# a previous vote not named: "Mag de uitslag van een vorige stemming ...", "... le résultat d’un vote précédent ..." (s102).
+_CARRIED = (re.compile(r"uitslag van (?:(?:de|een) vorige stemming|stemming (?:nr\.? ?)?(\d+))", re.I),
+            re.compile(r"r[ée]sultat (?:du vote (?:pr[ée]c[ée]dent|(?:n[°o] ?)?(\d+))|d['’]un vote pr[ée]c[ée]dent)", re.I))
 # A vote that needs a majority in each language group prints its counts in three columns under this heading.
 GROUP_COLUMNS = ("N", "Tot.", "F")
 _SPEECH = re.compile(r"^\d{1,3}\.\d{2}\s+\S")

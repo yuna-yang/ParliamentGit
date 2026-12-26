@@ -152,6 +152,23 @@ class CarriedOverTests(SimpleTestCase):
         self.assertEqual([q.carried_over for q in vote.questions], [False, True])
         self.assertIn("is not the vote taken just before it", vote.not_read)
 
+    def test_the_question_about_a_previous_vote_not_named_is_a_carry_over_question(self):
+        """s102 v37: "Mag de uitslag van een vorige stemming ..." / "... le résultat d’un vote précédent ...", then a bare
+        marker naming a vote taken earlier but not just before. The question is printed, so each is carried over; which
+        earlier vote "een vorige" means is not settled here, so the vote is still not read, with that reason."""
+        for apostrophe in ("’", "'"):
+            some = (nl("Mag de uitslag van een vorige stemming ook gelden voor deze stemming? (Ja)")
+                    + fr(f"Peut-on considérer que le résultat d{apostrophe}un vote précédent est valable pour celui-ci? (Oui)"))
+            body = item(marked("(Stemming/vote 1)") + marked("(Stemming/vote 2)", 6, 0, 0)
+                        + "".join(question(*AMENDMENT_3) + some + p("(Stemming/vote 1)") + REJECTED for _ in range(2)))
+            found = read_votes(report56(body, names(1, YES, NO, ABST) + names(2, YES + NO + ABST)))
+            vote = {v.number: v for v in found.votes}[1]
+            self.assertEqual([q.carried_over for q in vote.questions], [False, True, True], apostrophe)
+            self.assertIn("is not the vote taken just before it", vote.not_read, apostrophe)
+            self.assertNotIn("neither a block of counts", vote.not_read, apostrophe)
+            self.assertEqual(found.notes, [], apostrophe)  # no question is taken for one put to no vote
+            self.assertTrue(all(q.question_nl and q.references for q in vote.questions[1:]), apostrophe)
+
 
 class AnnexHeadingTests(SimpleTestCase):
     def test_a_heading_of_names_in_either_order_with_any_dash(self):
