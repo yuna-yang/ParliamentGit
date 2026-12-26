@@ -93,7 +93,7 @@ parameter is refused instead of silently showing another view. The JSON interfac
 members and votes of a legislature; documents, text versions, amendments, roll calls with ballots and votes of a dossier; the ballots of one vote), and `/downloads/`
 offers a CSV file per table with a data dictionary and the terms of reuse. The site's own compilation of the data
 is offered under CC BY 4.0 (the owner's choice of 25 December 2026; `LICENSE-DATA.md` says what that covers and what
-it does not; another deployment names its own licence with `DATA_LICENCE_NAME`). The code has no licence file yet.
+it does not; another deployment names its own licence with `DATA_LICENCE_NAME`). The code is under the MIT licence (`LICENSE`, the owner's choice of 26 December 2026).
 
 Search and topics (work item 23): `/search/` searches the Dutch title of every stored dossier and the stored
 paragraphs of the texts, and lists passages: the paragraph with the words marked, its language as stored, the dossier

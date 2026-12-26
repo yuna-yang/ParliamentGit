@@ -31,8 +31,8 @@ document for what it says. A single paragraph, change or vote has a "cite" contr
   documents of the Chamber remain the authority: the records here are a reading of them, made by software unless a
   record says otherwise, and can contain errors of reading.
 - **The Chamber's website.** Its pages and files are not redistributed by this repository (`var/` is not committed).
-- **The code.** The source code in this repository is not covered by this file. The repository holds no licence
-  file for the code yet; until its owner adds one, no permission to reuse the code is given by this file.
+- **The code.** The source code in this repository is not covered by this file. It is offered under the MIT licence
+  (`LICENSE`).
 - **Third-party files in the repository**, which keep their own licences (`reader/static/reader/vendor/README.md`,
   `reader/static/reader/island/README.md`).
 - **Names of persons.** Members of the Chamber appear only as official documents print them, on author lines,
