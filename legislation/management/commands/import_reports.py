@@ -26,11 +26,16 @@ class Command(BaseCommand):
         parser.add_argument("--stop-after-failures", type=int, default=5, help="stop after this many failed requests in a row (0 = never)")
         parser.add_argument("--stop-after-not-pdf", type=int, default=10, help="stop after this many answers in a row that are not PDF files (0 = never)")
         parser.add_argument("--refetch-unreadable", action="store_true", help="ask the site again for reports whose archived PDF cannot be read (a damaged download)")
+        parser.add_argument("--archive-only", action="store_true", help="make no request at all: a report whose copy is in the archive is read from there (after a change of the "
+                                 "extractor or of the reader), the others are counted as waiting and left as they are")
 
-    def handle(self, *args, legislature, first, last, limit, dry_run, stop_after_failures, stop_after_not_pdf, refetch_unreadable, **options):
+    def handle(self, *args, legislature, first, last, limit, dry_run, stop_after_failures, stop_after_not_pdf, refetch_unreadable, archive_only,
+               **options):
+        if archive_only and refetch_unreadable:
+            raise CommandError("--archive-only makes no request: it does not go with --refetch-unreadable")
         if dry_run:
             try:
-                found = plan(legislature, first, last, limit=limit)
+                found = plan(legislature, first, last, limit=limit, archive_only=archive_only)
             except ValueError as exc:
                 raise CommandError(str(exc)) from exc
             minutes, seconds = divmod(found["seconds"], 60)
@@ -38,9 +43,10 @@ class Command(BaseCommand):
                               f"(dossiers with a case file, skipped: {found['curated']})")
             self.stdout.write(f"up to date: {found['fresh']}; beyond the limit of this run: {found['beyond-limit']}")
             self.stdout.write(f"to read again from the stored text, no request: {found['reread']}")
-            self.stdout.write(f"to read from a copy in the archive, no request unless that copy is not a PDF: {found['archive']}")
+            self.stdout.write(f"to read from a copy in the archive, no request: {found['archive']}")
             self.stdout.write(f"to ask of the site: {found['request']} request(s), about {minutes} min {seconds} s at one request per "
-                              f"{settings.SOURCE_FETCH_MIN_INTERVAL:g} s")
+                              f"{settings.SOURCE_FETCH_MIN_INTERVAL:g} s"
+                              + ("; --archive-only: none is requested, they are counted as waiting" if archive_only else ""))
             self.stdout.write(f"not asked for: {found['no-file']} without a file on the dossier page, {found['too-large']} listed as larger "
                               f"than {settings.SOURCE_FETCH_MAX_BYTES // 1024} kB")
             self.stdout.write("dry run: nothing was requested and nothing was written")
@@ -55,11 +61,13 @@ class Command(BaseCommand):
 
         try:
             report = import_reports(legislature, first, last, limit=limit, stop_after_failures=stop_after_failures,
-                                    stop_after_not_pdf=stop_after_not_pdf, refetch_unreadable=refetch_unreadable, log=log)
+                                    stop_after_not_pdf=stop_after_not_pdf, refetch_unreadable=refetch_unreadable,
+                                    archive_only=archive_only, log=log)
         except ValueError as exc:
             raise CommandError(str(exc)) from exc
         self.stdout.write(f"reports asked for or read: {report.documents}; dossiers with a case file, skipped: {report.curated}")
-        self.stdout.write("documents: " + ", ".join(f"{name}: {report.counts[name]}" for name in OUTCOMES))
+        self.stdout.write("documents: " + ", ".join(f"{name}: {report.counts[name]}" for name in OUTCOMES)
+                          + (f"; waiting for a run that may ask the site: {report.waiting}" if archive_only else ""))
         self.stdout.write("reports read in this run: " + ", ".join(f"{name}: {report.states[name]}" for name in STATES)
                           + f"; passages under an article heading: {report.passages} (of which {report.listed_only} with a numbering that is not established), "
                           f"vote sentences: {report.votes}")
