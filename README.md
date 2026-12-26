@@ -1948,3 +1948,32 @@ the figures: its only conflict is of document numbers) and in sitting 135 vote 1
 (three added columns with defaults and one wider column; CI runs the tests there), a browser. 1,236 tests run on
 SQLite in memory and pass (38 skipped); `makemigrations --check --dry-run` finds no change; `openspec validate
 fix-votereader-questions-conflicts` passed before archiving, and `openspec validate --all` passes after.
+2026-12-26, cross-check fix item VOT-2 (comparing the votes of a sitting, `sittings-rules-0.2` with the second reading
+`vote-count-0.3`), on branch `fix/sitting-vote-compare`, on the copy `var/wt/fix2.sqlite3` (SQLite) and the stored copies
+in `var/archive`, with no request to any site and nothing read again by the vote reader. Censuses over the 158 stored
+reports first, of the lines right after each marker and of the sentence "Dit verslag heeft geen bijlage.": the green
+lights 3 times (48, 92 twice), "n leden hebben deelgenomen aan de stemming. Het quorum is niet bereikt." 3 times (110
+twice, 155 after a block of counts), "Het quorum is niet bereikt." alone once (49), the sentence that the detail of a
+vote is not available once (140 vote 4), and the sentence of no annex in 52 reports, 7 of which print an annex all
+the same (2, 48, 49, 50, 111, 144, 147); "the majority is not reached" (95, 3 times) is no
+quorum not reached. Then `cross_check 56 --check vote-numbers --check vote-totals` (158 rows of each computed, 15 to
+17 seconds; the rows of a first run of this branch were marked stale and computed again after a change of wording, and
+a further run found all 316 current). Before, as stored after VOT-4: vote-numbers 155 agree, 2 disagree (60, 81), 1
+not comparable; vote-totals 85 agree, 12 disagree, 61 not comparable. After: vote-numbers 157 agree, 0 disagree, 1 not
+comparable (78, `reader-refused`): sitting 60 agrees with vote 43 stated annulled in the body and the annex and stored
+so, sitting 81 agrees on the reader and the markers, the annex having no answer (the report has no annex). vote-totals
+93 agree, 0 disagree, 4 the sources differ, 61 not comparable (`no-numbered-vote` 60, `reader-refused` 1). The four:
+102 (vote 38: body 52/84/0 with a total of 36, annex 52/84/0 with 136 names), 135 (vote 10: body 126/7/0, total 133;
+annex 126/0/7, 133 names), 146 (vote 12: 104/27/0 against 104/0/27) and 159 (votes 20 and 29: totals 141 and 143 for
+counts of 145; vote 21: 81/60/0 against 81/0/60), each figure given alike by the reader's stored value and the second
+reading, and each conflict one the reader also stores. Agree now, each compared on what is printed: 48, 92 (green
+lights at the vote and the figure in the annex: 76; 53 and 74), 49 and 50 (counts printed in the annex only; 49 with
+the status quorum not reached on both sides), 110 (0/65/0 and 0/71/0, 65 and 71 who took part, quorum not reached on
+both sides), 140 and 145 (names not printed: counts compared, no ballots), 81 (the counts at the vote only). Not in
+this item: sitting 146 vote 26, whose Dutch and French questions print different document numbers; no sitting check
+reads document numbers. Through Django's test client on the copy `/sittings/56/159/` (both printed values, with the
+paragraph of the reader and the line of the second reading), `/sittings/56/81/` ("2 program methods agree"),
+`/sittings/56/60/`, `/sittings/56/110/` and `/checks/56/` (157, 0, 0, 1 and 93, 0, 4, 61) answer 200 and none says
+"verified". Not checked: PostgreSQL (no model or migration changed; CI runs the tests there), a browser. 1,255 tests
+run on SQLite in memory and pass (38 skipped); `makemigrations --check --dry-run` finds no change; `openspec validate
+fix-sitting-vote-compare` passed before archiving.

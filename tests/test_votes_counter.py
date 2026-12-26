@@ -52,7 +52,7 @@ class IndependenceTests(SimpleTestCase):
         patterns += [p.pattern for value in vars(votereader).values() if isinstance(value, tuple) for p in value if isinstance(p, re.Pattern)]
         self.assertGreater(len(patterns), 5)
         self.assertEqual([x for x in patterns if x in source], [])
-        self.assertEqual(second.COUNTER, "vote-count-0.2")
+        self.assertEqual(second.COUNTER, "vote-count-0.3")
 
 
 class NormalisedLineTests(SimpleTestCase):
@@ -109,7 +109,8 @@ class CountTests(SimpleTestCase):
         raw = report56(body, heading_line("Elektronische telling- Comptage électronique: 1", 76), criv=False)
         found = second.count(raw, ENC)
         self.assertEqual((found["markers"], found["lists"], found["body_forms"], found["annex_forms"]), ([1], [1], {1: "count"}, {1: "count"}))
-        self.assertEqual((found["in_annex"], found["at_vote"]), ({1: [76, None, None]}, {}))
+        # since vote-count-0.3 (fix item VOT-2) the green lights are read as the figure of the count in the body
+        self.assertEqual((found["in_annex"], found["at_vote"]), ({1: [76, None, None]}, {1: [76, None, None]}))
 
     def test_a_count_heading_printed_french_first_ends_the_names_before_it(self):
         """s12: "Comptage électronique – Elektronische telling: 2" after the abstentions of vote 1 is a heading, not a name."""
@@ -238,7 +239,7 @@ class SittingCheckTests(BulkVoteBase):
         self.assertEqual((reader["in_body"], body["in_body"]), ({"1": 2, "2": 1, "3": 1, "4": 1, "5": 1}, {"1": 2, "2": 1, "3": 1, "4": 1, "5": 1}))
         self.assertEqual((reader["carried"], body["carried"], reader["in_annex"], annex["numbers"]), ({"1": 1}, {"1": 1}, [1, 2, 3, 4, 5], [1, 2, 3, 4, 5]))
         self.assertEqual((reader["forms"]["4"], body["forms"]["4"], annex["forms"]["4"]), ("count", "count", "count"))
-        self.assertEqual(row.methods[1]["version"], "vote-count-0.2")
+        self.assertEqual(row.methods[1]["version"], second.COUNTER)
 
     def test_a_vote_marked_more_often_than_the_reader_stored_disagrees(self):
         row = self.rows[84]

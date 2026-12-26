@@ -83,7 +83,7 @@ class OutcomeTests(SimpleTestCase):
         self.assertEqual(versions, {"version-bounds": "bounds-rules-0.1", "pdf-text": "text-rules-0.1", "document-facts": "facts-rules-0.1", "page-rules": "page-rules-0.1",
                                     "change-counts": "counts-rules-0.1", "amendment-numbers": "sheets-rules-0.1", "document-parts": "parts-rules-0.1",
                                     "sheet-signatories": "signatories-rules-0.1"})
-        self.assertEqual(sittings.RULES, "sittings-rules-0.1")
+        self.assertEqual(sittings.RULES, "sittings-rules-0.2")
         self.assertFalse(hasattr(runner, "RUNNER"), "no rules version is shared by all checks")
         for kind, module in runner.CHECKS.items():
             with self.subTest(kind=kind):
@@ -291,7 +291,7 @@ class SittingReasonTests(VoteBase):
         SittingCheck.objects.filter(sitting__number=80, kind="vote-totals").update(verdict=CONFLICT, summary="Body and annex print different counts for vote 10.",
                                                                                   detail={"printed": [body, annex]})
         html = unescape(self.html("/sittings/56/80/"))
-        item = html[html.index("For each vote that was read"):].split("</li>")[0]
+        item = html[html.index("For each vote: what does each place"):].split("</li>")[0]
         self.assertIn("The sources differ: the Chamber's report prints two different values.", item)
         for value in ("body of the report", "75 yes, 0 no, 1 abstained", "annex of the report", "75 yes, 1 no, 0 abstained", "list of vote 10"):
             self.assertIn(value, item)
