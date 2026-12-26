@@ -260,7 +260,7 @@ def _vote_entry(rc) -> dict:
     sitting = rc.sitting
     return {
         "legislature": sitting.legislature, "sitting": sitting.number, "held_on": _d(sitting.held_on), "vote": rc.number, "form": rc.form,
-        "read": not rc.not_read, "not_read": rc.not_read, "yes": rc.yes, "no": rc.no, "abstain": rc.abstain,
+        "read": not (rc.not_read or rc.status), "not_read": rc.not_read, "status": rc.status or None, "yes": rc.yes, "no": rc.no, "abstain": rc.abstain,
         "at_vote": {"yes": rc.body_yes, "no": rc.body_no, "abstain": rc.body_abstain, "total": rc.body_total},
         "language_group_counts": rc.group_totals or None, "remarks_printed": [remark["text"] for remark in rc.remarks],
         "origin": rc.origin, "reader": rc.reader_version,

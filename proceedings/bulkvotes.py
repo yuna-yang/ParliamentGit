@@ -60,6 +60,7 @@ class VoteReport:
     waiting: int = 0  # with archive_only: sittings whose report would have to be asked of the site
     votes_read: int = 0
     votes_not_read: int = 0
+    votes_annulled: int = 0  # stated annulled by the report: stored with no result and no ballot
     questions: int = 0
     ballots: int = 0
     notes: int = 0  # what the reader met in the reports read by this run and could not place
@@ -230,11 +231,12 @@ def _run(report: VoteReport, legislature: int, first: int, last: int, *, limit: 
             if found is not None:
                 report.votes_read += found["read"]
                 report.votes_not_read += len(found["not_read"])
+                report.votes_annulled += found["annulled"]
                 report.questions += found["questions"]
                 report.ballots += found["ballots"]
                 report.notes += len(found["notes"])
             log({"sitting": listing.number, "held_on": listing.held_on.isoformat(), "outcome": outcome, "message": message, "requested": requested,
-                 "votes": found and {"read": found["read"], "questions": found["questions"], "ballots": found["ballots"],
+                 "votes": found and {"read": found["read"], "annulled": found["annulled"], "questions": found["questions"], "ballots": found["ballots"],
                                      "not_read": [{"vote": number, "reason": reason} for number, reason in found["not_read"]],
                                      "notes": found["notes"]},
                  "at": timezone.now().isoformat(timespec="seconds")})
@@ -324,13 +326,13 @@ def store_sitting(listing: ListedSitting, snapshot: SourceSnapshot, found: Sitti
         jurisdiction=listing.jurisdiction, chamber=listing.chamber, legislature=listing.legislature, number=listing.number,
         defaults=dict(held_on=listing.held_on, part_printed=found.part_printed if found else "", snapshot=snapshot))
     sitting.roll_calls.filter(origin="software").delete()
-    out = {"read": 0, "not_read": [], "questions": 0, "ballots": 0, "notes": list(found.notes) if found else []}
+    out = {"read": 0, "annulled": 0, "not_read": [], "questions": 0, "ballots": 0, "notes": list(found.notes) if found else []}
     for vote in found.votes if found else []:
         roll = RollCall.objects.create(
             sitting=sitting, number=vote.number, yes=vote.yes, no=vote.no, abstain=vote.abstain, body_yes=vote.body_yes, body_no=vote.body_no,
-            body_abstain=vote.body_abstain, body_total=vote.body_total, totals_agree=not vote.not_read, body_index=vote.body_index,
+            body_abstain=vote.body_abstain, body_total=vote.body_total, totals_agree=not (vote.not_read or vote.status), body_index=vote.body_index,
             annex_index=vote.annex_index, origin="software", reader_version=READER_VERSION, form=vote.form, not_read=vote.not_read,
-            remarks=vote.remarks, group_totals=vote.group_totals)
+            status=vote.status, remarks=vote.remarks, group_totals=vote.group_totals)
         for q in vote.questions:
             question = VoteQuestion.objects.create(
                 roll_call=roll, index=q.index, carried_over=q.carried_over, question_nl=q.question_nl, question_fr=q.question_fr,
@@ -341,6 +343,9 @@ def store_sitting(listing: ListedSitting, snapshot: SourceSnapshot, found: Sitti
         out["questions"] += len(vote.questions)
         if vote.not_read:
             out["not_read"].append((vote.number, vote.not_read))
+            continue
+        if vote.status:
+            out["annulled"] += 1  # stated annulled by the report: no result and no ballot
             continue
         out["read"] += 1
         ballots = []

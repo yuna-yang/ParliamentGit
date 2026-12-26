@@ -132,7 +132,8 @@ def vote_figures(legislature: int) -> list[dict]:
         ("sittings_refused", "Reports that were stored and not taken for the report of their sitting (the reason is on the sitting's page)",
          listed.exclude(refused="").count()),
         ("votes_read", "Votes read from those reports by software and not checked by an editor: the names printed add up to the counts printed",
-         bulk.filter(not_read="").count()),
+         bulk.filter(not_read="", status="").count()),
+        ("votes_annulled", "Votes the reports state annulled: stored with no result and no ballot", bulk.filter(not_read="", status="annulled").count()),
         ("votes_counts", "Of those, electronic counts (supporters counted; the report prints no names)", bulk.filter(not_read="", form="count").count()),
         ("votes_not_read", "Votes found in those reports and not read, each with its reason on the sitting's page (no ballot is stored for them)",
          bulk.exclude(not_read="").count()),
@@ -164,9 +165,11 @@ def _state(listing: ListedSitting | None, sitting: Sitting | None, counts: dict)
     if listing.refused:
         return {"key": "refused", "words": "the file stored was not taken for the report of this sitting"}
     read, unread = counts.get("read", 0), counts.get("not_read", 0)
-    if not read and not unread:
+    if not read and not unread and not counts.get("annulled"):
         return {"key": "read", "words": "read: the report numbers no vote"}
-    return {"key": "read", "words": f"read: {read} vote{'s' if read != 1 else ''} read" + (f", {unread} not read" if unread else "")}
+    annulled = counts.get("annulled", 0)
+    return {"key": "read", "words": f"read: {read} vote{'s' if read != 1 else ''} read" + (f", {annulled} annulled" if annulled else "")
+            + (f", {unread} not read" if unread else "")}
 
 
 @require_GET
@@ -178,7 +181,8 @@ def sittings(request, legislature: str):
         raise Http404("No plenary sitting of that legislature is stored.")
     counts: dict = defaultdict(dict)
     per = (RollCall.objects.filter(sitting__legislature=legislature).values("sitting_id")
-           .annotate(read=Count("id", filter=Q(not_read="")), not_read=Count("id", filter=~Q(not_read=""))))
+           .annotate(annulled=Count("id", filter=Q(not_read="", status="annulled")), read=Count("id", filter=Q(not_read="", status="")),
+                     not_read=Count("id", filter=~Q(not_read=""))))  # not_read last: an annotation of that name hides the field
     for row in per:
         counts[row["sitting_id"]] = row
     rows = []
@@ -205,7 +209,8 @@ def sitting(request, legislature: str, number: str):
     listing = ListedSitting.objects.filter(jurisdiction="BE", chamber="K", legislature=legislature, number=number).first()
     if stored is None and listing is None:
         raise Http404("No plenary sitting of that number is stored or listed.")
-    found = stored.roll_calls.aggregate(read=Count("id", filter=Q(not_read="")), not_read=Count("id", filter=~Q(not_read=""))) if stored else {}
+    found = stored.roll_calls.aggregate(annulled=Count("id", filter=Q(not_read="", status="annulled")), read=Count("id", filter=Q(not_read="", status="")),
+                                        not_read=Count("id", filter=~Q(not_read=""))) if stored else {}
     ctx = {"legislature": legislature, "number": number, "sitting": stored, "listing": listing, "state": _state(listing, stored, found),
            "held_on": listing.held_on if listing else stored.held_on, "has_dossiers": Dossier.objects.filter(legislature=legislature).exists(),
            "report_href": (report_href(stored) if stored else listing.report_url if is_safe_link(listing.report_url) else "")}
@@ -229,7 +234,8 @@ def sitting(request, legislature: str, number: str):
                        "printed": printed_values(check.detail) if check.verdict == CONFLICT else [],
                        "reason": reason_of(check.detail, REASONS[check.kind]) if check.verdict == UNANSWERED else None})
     ctx.update({
-        "votes": [v for v in votes if not v["roll"].not_read], "not_read": [v for v in votes if v["roll"].not_read], "checks": checks,
+        "votes": [v for v in votes if not (v["roll"].not_read or v["roll"].status)], "not_read": [v for v in votes if v["roll"].not_read],
+        "annulled": [v for v in votes if v["roll"].status and not v["roll"].not_read], "checks": checks,
         "reader_version": listing.reader_version, "questions": sum(1 for q in questions if not q.roll_call.not_read),
     })
     return render(request, "reader/sitting.html", ctx)

@@ -91,7 +91,8 @@ class Command(BaseCommand):
             return
         self.stdout.write("sittings in the range: " + ", ".join(f"{name}: {report.counts[name]}" for name in OUTCOMES)
                           + (f"; waiting for a run that may ask the site: {report.waiting}" if archive_only else ""))
-        self.stdout.write(f"reports asked of the site: {report.requests}; votes read: {report.votes_read}, not read: {report.votes_not_read}; "
+        self.stdout.write(f"reports asked of the site: {report.requests}; votes read: {report.votes_read}, "
+                          + (f"annulled as the report states: {report.votes_annulled}, " if report.votes_annulled else "") + f"not read: {report.votes_not_read}; "
                           f"questions: {report.questions}; ballots: {report.ballots}; notes of the reader: {report.notes}")
         self.stdout.write(f"log: {log_path}")
         if report.stopped:

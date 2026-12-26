@@ -59,10 +59,13 @@ class RollCall(models.Model):
     origin "editor": read for a case file, where an editor follows up (every such vote has its counts and names).
     origin "software": read in bulk by proceedings.votereader and checked by nobody. Such a vote can be an electronic
     count (form "count": one figure, no names printed), and can be stored as not read: `not_read` then gives the
-    reason, the row has no ballots, and the counts hold only what the report prints."""
+    reason, the row has no ballots, and the counts hold only what the report prints. A vote the report states annulled
+    ("(Stemming nr. 43 is geannuleerd.)", or "(geannuleerd/annulé)" after its heading in the annex) has the status
+    "annulled": no counts, no ballots, whatever names the annex prints under it."""
 
     ORIGINS = [("editor", "read for a case file"), ("software", "read by software, not checked by an editor")]
     FORMS = [("named", "vote by name"), ("count", "electronic count: supporters counted, no names printed")]
+    STATUSES = [("", "taken"), ("annulled", "annulled, as the report states")]
 
     sitting = models.ForeignKey(Sitting, on_delete=models.CASCADE, related_name="roll_calls")
     number = models.PositiveIntegerField()
@@ -80,6 +83,8 @@ class RollCall(models.Model):
     reader_version = models.CharField(max_length=40, blank=True, default="")
     form = models.CharField(max_length=6, choices=FORMS, default="named")
     not_read = models.TextField(blank=True, default="", help_text="Why the vote was not read; empty when it was")
+    status = models.CharField(max_length=8, choices=STATUSES, blank=True, default="", help_text=(
+        "“annulled” when the report states the vote annulled; body_index is then the sentence of the body that says so, if any"))
     remarks = models.JSONField(default=list, blank=True, help_text=(
         "[{index, language, text}]: notes the report prints after the vote about how a member voted, as printed. Never applied to a ballot."))
     group_totals = models.JSONField(default=dict, blank=True, help_text=(

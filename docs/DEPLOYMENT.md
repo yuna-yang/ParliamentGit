@@ -638,6 +638,12 @@ result on the sitting pages and on `/checks/56/`. **The nightly refresh does not
 `import_votes 56` is run again, which asks for the list and for the new reports only. `deploy_check` does not ask
 whether votes were read.
 
+After the upgrade that brings `vote-reader-0.3` (fix item VOT-3: markers and headings in either order, the
+electronic-count marker, the section of electronic counts, annulled votes), `migrate` adds the status of a vote and
+`import_votes 56 --archive-only` reads every stored report again without asking the site (32 seconds for the 157
+reports of legislature 56 on the work copy, 26 December 2026); then `match_names 56` (6 seconds) and the vote checks
+above (16 seconds). A vote the report states annulled is counted on its own line, "annulled as the report states".
+
 ### Reading the committee reports
 
 ```

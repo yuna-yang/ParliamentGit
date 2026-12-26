@@ -27,7 +27,7 @@ from .test_bulkvotes import DEFINITIVE, NO_ANNEX, ROWS, BulkVoteBase, VoteSite
 from .test_votes import case
 from .vote_fixtures import AMENDMENT_1, REMARK, group_block, heading, names, question, report56, standard, taken
 
-NOTICE = "read by software (vote-reader-0.2) from the integral reports of the plenary sittings, and not checked by an editor"
+NOTICE = "read by software (vote-reader-0.3) from the integral reports of the plenary sittings, and not checked by an editor"
 UNREADABLE = report56(heading(5, "Wetsontwerp houdende een test (1550/9)", "Projet de loi portant un test (1550/9)", anchor="_Toc5") + taken(1, 3, 2, 1),
                       names(1, YES[:2], NO, ABST, printed={"yes": 3}), sitting=83, date_line="Donderdag 18 december 2025")
 
@@ -118,7 +118,7 @@ class VotesPageTests(Base):
 class SittingPageTests(Base):
     def test_sitting_read_in_bulk(self):
         text = self.html("/sittings/56/80/")
-        self.assertIn("read by software (vote-reader-0.2) from the integral report, and not checked by an editor", text)
+        self.assertIn("read by software (vote-reader-0.3) from the integral report, and not checked by an editor", text)
         self.assertIn("5 votes read, on 6 questions.", text)
         self.assertNotIn("settl", text)
         self.assertIn("read: 5 votes read", text)
@@ -210,7 +210,7 @@ class FigureTests(Base):
     def test_coverage_counts_votes_and_how_they_link_to_dossiers(self):
         figures = {f["key"]: f["value"] for f in vote_figures(56)}
         self.assertEqual(figures, {
-            "sittings_listed": 4, "sittings_read": 2, "sittings_refused": 0, "votes_read": 5, "votes_counts": 1, "votes_not_read": 1, "ballots": 24,
+            "sittings_listed": 4, "sittings_read": 2, "sittings_refused": 0, "votes_read": 5, "votes_annulled": 0, "votes_counts": 1, "votes_not_read": 1, "ballots": 24,
             "vote_questions": 7, "questions_one_dossier": 4, "questions_several": 0, "questions_unknown": 0, "questions_no_number": 3,
             "dossiers_with_votes": 2, "votes_editor": 0})
         self.dossiers(1552)
@@ -243,7 +243,7 @@ class DataTests(Base):
         self.assertEqual((first["kind"], first["kind_evidence"], first["dossiers_printed"], first["references_printed"], first["reference_source"]),
                          ("amendment", "Stemming over amendement", "1550", "(1550/8)", "question"))
         self.assertEqual((first["yes"], first["no"], first["abstain"], first["total_at_vote"], first["read"], first["origin"], first["reader_version"]),
-                         ("3", "2", "1", "6", "true", "software", "vote-reader-0.2"))
+                         ("3", "2", "1", "6", "true", "software", "vote-reader-0.3"))
         self.assertEqual((first["source_url"], first["report_anchor"], first["held_on"]), ("https://www.dekamer.be/doc/PCRI/html/56/ip080x.html", "_Toc12", "2025-12-04"))
         self.assertEqual((whole["kind"], whole["question_nl"], whole["reference_source"], whole["remarks_printed"]), ("whole", "", "heading", REMARK))
         self.assertIn("13 Geheel van het wetsontwerp houdende een test (1550/8) / 13 Ensemble du projet", whole["heading_printed"])
@@ -262,7 +262,7 @@ class DataTests(Base):
         self.assertEqual((votes["count"], votes["pages"], votes["order"]), (6, 2, "sitting number, then vote number, ascending"))
         first = votes["results"][0]
         self.assertEqual((first["sitting"], first["vote"], first["form"], first["read"], first["yes"], first["origin"], first["reader"]),
-                         (80, 1, "named", True, 3, "software", "vote-reader-0.2"))
+                         (80, 1, "named", True, 3, "software", "vote-reader-0.3"))
         self.assertEqual([(q["carried_over"], q["kind"], q["references"][0]["dossier"]) for q in first["questions"]],
                          [(False, "amendment", "56K1550"), (True, "amendment", "56K1550")])
         self.assertEqual((first["source"]["kind"], first["page"]), ("plenary-report", "/sittings/56/80/#v1"))
