@@ -70,10 +70,12 @@ def government_bill(dossier="0007", articles=ARTICLES, bookmarks=True, bill_book
     return pdf([head(dossier, "001", n) + lines_ for n, lines_ in enumerate(pages, start=1)], bookmarks=marks, keywords=code.lower() if keywords is None else keywords)
 
 
-def adopted_text(dossier="0007", number="004", articles=ARTICLES, after=(), chapter=True, cover_date=("4 avril 2025", "4 april 2025")) -> bytes:
-    """Cover, abbreviations, the text on page 3; `after` are (French, Dutch) paragraphs printed on a page after it."""
+def adopted_text(dossier="0007", number="004", articles=ARTICLES, after=(), chapter=True, cover_date=("4 avril 2025", "4 april 2025"),
+                 cover_lines=()) -> bytes:
+    """Cover, abbreviations, the text on page 3; `after` are (French, Dutch) paragraphs printed on a page after it;
+    `cover_lines` are (French, Dutch) paragraphs printed on the cover after its date."""
     pages = [
-        lines(("PROJET DE LOI", "WETSONTWERP"), ("Texte adopté", "Tekst aangenomen"), ("par la commission", "door de commissie"), cover_date),
+        lines(("PROJET DE LOI", "WETSONTWERP"), ("Texte adopté", "Tekst aangenomen"), ("par la commission", "door de commissie"), cover_date, *cover_lines),
         lines(("Abréviations dans la numérotation des publications", "Afkortingen bij de nummering van de publicaties")),
         lines(*text_pairs(articles, chapter)),
         *([lines(*after)] if after else []),

@@ -2,7 +2,7 @@
 One text, shown on the page of the checks and repeated nowhere else, so the page and the code cannot drift apart."""
 from __future__ import annotations
 
-from . import sittings, votes
+from . import facts, sittings, votes
 from .rules.bounds import BOUNDS_START_BLOCKS
 from .rules.counts import COUNT_SHARE
 from .rules.text import COVER_PAGES, TEXT_CHARACTERS, TEXT_LINES
@@ -64,13 +64,24 @@ ABOUT = {
         "question": "Are the number and the date of a document, as read from the dossier page, those the document itself prints?",
         "unit": "one document of the Chamber whose text is stored",
         "methods": [
-            ("dossier page", "The first way: number and filing date as read from the Chamber's dossier page."),
-            ("first page of the PDF", "The number in the header of the document's first page and the date printed there, once in Dutch and once in French."),
+            ("dossier page", "The first way: number, filing date and distribution date as read from the Chamber's dossier page. Where the cover's "
+             "date lies outside the window below, the page's dates are read a second time by a plain text search of the stored page (no HTML parser): "
+             "the dates after “Indieningsdatum” and “Datum ronddeling” in the document's own part of the page."),
+            ("first page of the PDF", "The number in the header of the document's first page and the date printed there, once in Dutch and once in French, "
+             "and whether the page says it replaces the document distributed before (“TER VERVANGING VAN HET VROEGER RONDGEDEELDE STUK”)."),
             ("properties of the PDF file", "The document number the Chamber's typesetting writes in the file's properties (keywords)."),
         ],
-        "shares": "The first page is read from the stored blocks (the same PDF reader as every stored text); the properties are read with PDFium. Neither uses the dossier page.",
-        "agreement": "Agree: every number found is the same and every date found is the same. There is no tolerance. Not comparable: the document gives "
-                     "neither a number nor a date in these places.",
+        "shares": "The first page is read from the stored blocks (the same PDF reader as every stored text); the properties are read with PDFium. Neither uses "
+                  "the dossier page. The text search and the parser of the dossier page read the same stored page.",
+        "agreement": "The numbers must be the same. The date on the cover is taken, by this site's definition, as the document's own date (the day it was dated, "
+                     "signed or printed), a different fact from the day the Chamber filed it; no published rule of the Chamber saying which it is was found. It agrees when it lies from "
+                     f"{facts.COVER_BEFORE_FILING} days before the filing date up to the later of the filing and distribution dates, but at most "
+                     f"{facts.COVER_AFTER_FILING} days after filing, and the row says which date it matches (on legislature 56, December 2026, the covers dated "
+                     "before filing lie at most 18 days before it, the next 89 days; those dated after filing at most 64 days after it, the next 123 days). "
+                     "A cover that says it replaces the document distributed before may be dated up to the latest date the page prints for it, with no "
+                     f"limit of {facts.COVER_AFTER_FILING} days. Outside that window the sources differ, when the Dutch and French covers print the same "
+                     "date and the text search finds the page's dates; otherwise the methods disagree. There is no tolerance. Not comparable: the document "
+                     "gives neither a number nor a date in these places.",
     },
     "page-rules": {
         "question": "Does what was read from a dossier page hold together?",
