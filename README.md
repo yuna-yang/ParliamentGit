@@ -105,8 +105,9 @@ time it was taken. To rebuild `var/inbox/`, download each URL named in the manif
 55K3719 --offline` imports from `./var/inbox`. `.github/workflows/ci.yml` runs migrations on a clean PostgreSQL,
 checks for schema drift, runs the tests, runs Django's deployment checks, builds the image and starts the stack.
 These checks first ran and passed on GitHub on 2026-12-24 (see "Verified"). Work item 21 added steps that have not
-run yet: shellcheck on the deployment scripts, the smoke test against the stack, and the stack for a server
-(`docker-compose.prod.yml`) started behind its proxy with a certificate the proxy issues itself. Docker is not
+run yet: shellcheck on the deployment scripts, the smoke test against the stack, the stack for a server
+(`docker-compose.prod.yml`) started behind its proxy with a certificate the proxy issues itself, and an update of
+that stack after which the tool container must hold the new file. Docker is not
 installed on the authoring machine. A server is set up as `docs/DEPLOYMENT.md`, "First deployment on a server",
 describes.
 
@@ -1125,3 +1126,59 @@ systemd (the three timers and their units), the journal's 14-day rule, restic ag
 as root on Linux with a real volume, a certificate from Let's Encrypt, a check-in sent to a monitor, and the new
 steps of the automatic checks on GitHub, which were written without a run. The memory the stack needs and the
 time of the first build were not measured.
+
+2026-12-26, work item 21 after three independent reviews, and after the main line (work item 29) was merged into
+the branch. **Still nothing deployed, no server, no Docker on the authoring machine, no request to the Chamber's
+site.** The reviews reported twelve findings, eleven different ones; each was reproduced before anything was
+changed, and none was rejected. Tests: 869 run on SQLite in memory (831 pass, 38 skipped) and the same 869 on the
+scratch PostgreSQL (857 pass, 12 skipped); 115 of them are in `tests/test_deploy_kit.py` and
+`tests/test_deploy_check.py` (73 before the reviews). `makemigrations --check --dry-run`: no changes. `openspec
+validate --all`: 28 passed, 0 failed (warnings about long requirements). shellcheck 0.12.0 finds nothing in the
+four scripts. What was wrong, what changed, and what was run:
+(a) The path guard of `restore.sh` did not hold under bash. Started as `bash docs/deploy/restore.sh clean <folder>`
+with a restore root that did not exist, the script printed the refusal and then removed the folder (reproduced in
+a scratch folder): the guard ran inside `$( … )`, where bash started under its own name does not end the script,
+and went on with an empty root. Statement (4) of the entry above was true for `sh` only. No refusal passes through
+a command substitution any more, a test refuses one, and the guard cases run with `sh` and with bash: with an
+empty, relative, missing or top-level root, `clean`, `fetch`, `archive`, `database` and `drill` stop before they
+call anything.
+(b) `RESTORE_ROOT` written in the settings file was used by the drill only. Every step reads it there now, and a
+line there wins over the environment. The default is `/var/lib/parliamentgit-restore`: Debian 13 removes what has
+lain 30 days in `/var/tmp` (its release notes, section 5.2.1; not observed on a server).
+(c) `restore.sh database … --replace-live-database` stopped the site, moved the live database aside and then
+loaded; a load that failed left the site stopped on a half-loaded database and said nothing more. It now loads
+the dump into a new database beside the live one while the site stays up, and only after a complete load stops
+the web service and exchanges the two names in one transaction. Run on the scratch PostgreSQL with restic 0.18.0
+and a stand-in for `docker`, with the script as committed: `fetch` 20 s; the step 44 s, the same 1,170,291
+paragraphs, 1,086,117 index rows, 3,240 stored copies and 1,963 dossiers, the earlier database kept (818 MB); a
+dump cut off after 300 MB, started with bash, refused in 11 s with `The live database parliament was not
+changed`, the half-loaded copy removed and the databases as before; the way back the runbook gives (stop, two
+renames) run as written. An exchange whose second rename cannot be made leaves the first undone (two empty
+databases). A failing load, exchange and stop are tests with a stand-in. The drill, a fourth time: 134 s, 5,582
+files, the same rows, nothing left. A full disk was not produced, and no real `docker compose stop` or `start`
+ran.
+(d) After an update the tool container would have run the old code: each of `web`, `migrate` and `import` built
+an image of its own, `docker compose up --build` builds what it starts, and `import` is in a profile. The three
+now run one image, `parliamentgit-app`, built by `migrate`. **Not run: there is no Docker here.** It rests on
+Compose's `config --images` (three times `parliamentgit-app` in both stack files), Docker's documentation and
+Compose's source; the automatic checks on GitHub gained a step that adds a file, updates and asks the tool
+container for it, and that step has never run.
+(e) `deploy_check`: the line it prints on success said "the archive holds the stored copies" after reading ten
+files. It now looks for the file of every stored copy (3,240 in 0.4 s on the local copy), reads the five oldest
+and the five newest, and says exactly that; with an empty archive folder it answered `3240 of 3240 stored copies
+have no file`. On a database without tables it ended in a traceback; it now answers `readiness.E003` with the
+migrations and leaves the checks that read tables for the next run (seen on an empty SQLite file, and on the
+scratch PostgreSQL after the merge: `1 migration(s) are not applied: crosscheck.0001_initial`, then, after
+`migrate`, `Ready: …` in 2 seconds). Two hints named a section of the runbook that does not exist; a test now
+looks up every section a hint or a document names. The specification lists the refusal for a site name that is
+not among the allowed hosts and for a warning of Django's own checks.
+(f) `smoke-test.sh` against an address nothing listens on printed `status 000` and a stray line of `grep` where
+the runbook quotes `no answer`; it prints `no answer` on every line now (seen: `15 of 15 checks failed`).
+(g) The runbook installs git and curl before it uses them (expected from Debian's and Docker's documentation, not
+tried on a server), and its check of the journal rule prints only the two lines in force.
+(h) From the main line: `manage.py cross_check <legislature>` is in the runbook (step 5) and the operations page
+as an optional step that makes no request, and `deploy_check` names it after `Ready:` as something it did not
+look at. On the scratch PostgreSQL it was run for one dossier (56K0714: 10 rows in 10 s, 1 s when run again); the
+whole legislature was run on SQLite only (the entry of work item 29 above), and never in a container.
+Unchanged from the entry above: everything listed there as not run by anyone. The steps added to the automatic
+checks on GitHub, old and new, have still never run.

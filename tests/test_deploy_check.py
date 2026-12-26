@@ -301,6 +301,15 @@ class ReadyLineTests(SimpleTestCase):
         self.assertIn(f"the {readiness.ARCHIVE_SAMPLE} oldest and the {readiness.ARCHIVE_SAMPLE} newest", deploy_check.READY)
         self.assertIn("restore.sh verify-archive", deploy_check.READY)
 
+    def test_the_step_it_does_not_look_at_is_named_as_optional(self):
+        # Since work item 29 a deployment has one more command to run after the data is loaded. It is the owner's
+        # choice and the site works without it, so the check names it and does not ask whether it ran.
+        self.assertTrue(deploy_check.NOT_LOOKED_AT.startswith("Not looked at: "))
+        self.assertIn("import cross_check <legislature>", deploy_check.NOT_LOOKED_AT)
+        self.assertIn("optional", deploy_check.NOT_LOOKED_AT)
+        self.assertIn("makes no request", deploy_check.NOT_LOOKED_AT)
+        self.assertNotIn("cross", deploy_check.READY, "the line that says ready must not seem to cover it")
+
 
 class CommandTests(ArchiveMixin, TestCase):
     def run_command(self) -> tuple[str, str]:
@@ -327,6 +336,7 @@ class CommandTests(ArchiveMixin, TestCase):
         with override_settings(**public):
             out, err = self.run_command()
         self.assertIn(deploy_check.READY, out)
+        self.assertIn(deploy_check.NOT_LOOKED_AT, out)
         self.assertIn("readiness.I001", err)
         self.assertNotIn("readiness.E", err)
 

@@ -265,6 +265,18 @@ class DocumentTests(SimpleTestCase):
         self.assertIn(wanted, read(DEPLOY / "journald-parliamentgit.conf"))
         self.assertIn(wanted.replace("|", "\\|"), self.step(2))
 
+    def test_the_cross_check_is_a_step_after_the_data_and_is_called_optional(self):
+        # The command came with work item 29 on the main line; a first deployment runs it after the data is there.
+        moved = self.step(5)
+        self.assertIn("docker compose run --rm import cross_check 56", moved)
+        self.assertLess(moved.index("import loaddata"), moved.index("import cross_check 56"))
+        about = moved.split("import cross_check 56", 1)[1]
+        self.assertIn("optional", about.lower())
+        self.assertIn("no request", about)
+        self.assertIn("cross_check", self.step(6))
+        from django.core.management import get_commands
+        self.assertIn("cross_check", get_commands(), "the runbook names a command that does not exist")
+
     def test_every_section_of_the_runbook_that_is_named_somewhere_exists(self):
         headings = [re.sub(r"^#+ (\d+\. )?", "", line).strip() for line in self.runbook.splitlines() if line.startswith("#")]
         places = [BASE / "reader" / "readiness.py", BASE / ".env.example", BASE / "README.md", BASE / "docker-compose.yml", BASE / "docker-compose.prod.yml",

@@ -265,6 +265,7 @@ sudo docs/deploy/restore.sh verify-archive
 docker compose run --rm import build_search_index
 docker compose run --rm import build_change_summary 56
 docker compose run --rm import coverage 56
+docker compose run --rm import cross_check 56          # optional, see below the table
 rm var/inbox/data.jsonl.gz var/inbox/archive.tar
 ```
 
@@ -276,6 +277,17 @@ rm var/inbox/data.jsonl.gz var/inbox/archive.tar
 | `build_search_index` | seen: `done: 1270 documents, 1086117 paragraphs indexed; not in the index: 0` |
 | `build_change_summary 56` | seen: `350 dossier(s) with two or more versions: 0 row(s) written, 700 already current, 0 not counted` (the counts came with the data) |
 | `coverage 56` | seen: 350 comparisons, 350 with counts in Dutch and in French, 0 waiting |
+| `cross_check 56` | not run in a container, and on PostgreSQL for one dossier only (`cross_check 56 --dossier 56K0714` on the scratch PostgreSQL, 26 December: 10 rows computed in 10 seconds, a second run 1 second with every row `already current`). The whole legislature was run on a copy of the local SQLite database (work item 29, README, "Verified"): 10 minutes 11 seconds on 26 December, and 5 seconds when nothing is left to compute. It prints one line per check with the numbers compared, agreeing and disagreeing |
+
+`cross_check 56` (work item 29) is optional and makes no request: it answers each extraction step again by other
+program methods from the stored rows and the PDFs in the archive, and stores the answers for `/checks/56/` and for
+the line on the dossier and comparison pages. Without it that line says of each version found by software "not
+cross-checked since this version was last stored" and `/checks/56/` lists nothing; a
+disagreement it finds is a result to read, not a failure of the deployment, and `deploy_check` does not ask
+whether it ran. If it ran on the laptop before the file was written, its rows travel in the file (the 29 tables
+and 1,208,606 rows above were counted before that command existed) and a run on the server only computes what is
+missing. The nightly refresh does not run it: a text stored later is shown as not cross-checked until the command
+is run again.
 
 Route B differs in the first command on the laptop (add `--exclude legislation.DocumentText --exclude
 legislation.TextBlock --exclude legislation.BlockSearch`) and on the server replaces `build_search_index` by
@@ -312,7 +324,9 @@ index, the counts of changed paragraphs, the last refresh and the check-in addre
 line per reason until all hold; a warning of Django's own checks refuses too. It does not read every file of the
 archive: `sudo docs/deploy/restore.sh verify-archive` does (step 5), and the restore drill does for the backup.
 While a migration is not applied it says so (`readiness.E003`) and leaves the data, the index, the counts and the
-refresh for the next run, because their tables may not exist yet.
+refresh for the next run, because their tables may not exist yet. After the line that starts with `Ready:` it
+prints one that starts with `Not looked at:` and names the optional `cross_check` of step 5, which it does not
+ask about.
 
 | Check | Answer |
 |---|---|

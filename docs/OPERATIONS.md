@@ -44,7 +44,10 @@ Once a month: the server's own updates (`sudo apt update && sudo apt upgrade`; r
 restore drill (`sudo docs/deploy/restore.sh drill`, see "Getting the data back"). The decision in the plan is one
 drill before the site is announced and two a year at the least; a month is the better habit. Once a month too:
 `sudo docs/deploy/restore.sh verify-archive`, which reads every file of the archive and compares it with the digest
-it is named after (the weekly `deploy_check` makes sure that every file is there, and reads ten of them).
+it is named after (the weekly `deploy_check` makes sure that every file is there, and reads ten of them). Optional,
+when the refresh has stored new texts: `docker compose run --rm import cross_check 56`, which makes no request and
+computes the cross-check of the extraction for what is new (until then the dossier page says of a new version
+"not cross-checked since this version was last stored"; the command has not run on a server or in a container).
 
 ## When an alarm comes
 
