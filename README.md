@@ -1754,7 +1754,7 @@ for pdf-text and document-facts, 3,602 each, were made before those 501 texts we
 (`crosscheck.0005_sources_differ`, which only adds a choice: `sqlmigrate` prints no-op), `cross_check 56` computed
 every row again, because every digest now holds its check's own rules version (19 minutes 6 seconds, 756 seconds of
 it pdf-text; a second run 4.5 seconds, every row already current). The totals are exactly those above, and "the
-sources differ 0" for every check. The rows not comparable by reason class: version-bounds `pointer` 371,
+sources differ 0" for every check (printed then without the colon). The rows not comparable by reason class: version-bounds `pointer` 371,
 `pointer-not-stored` 42, `refused-at-store` 2, `not-found` 53, `only-first-way` 4; document-parts `no-bookmarks` 3;
 sheet-signatories `no-signature-read` 31, `signature-not-joined` 29, `no-author-listed` 1, `author-not-joined` 2,
 `signatures-incomplete` 22; vote-numbers `reader-refused` 1; vote-totals `reader-refused` 1, `no-vote-read` 2,
@@ -1766,4 +1766,13 @@ digest. Through Django's test client on that copy `/checks/56/`, `/checks/56/?ch
 `/sittings/56/`, `/sittings/56/1/` and `/d/56K1550/` answer 200. 1,138 tests run on SQLite in memory and pass (38
 skipped); `makemigrations --check --dry-run` finds no change; `openspec validate add-sources-differ-verdict` passes.
 Not checked: PostgreSQL (the migration only changes choices, for which Django writes no SQL; CI runs it), a browser,
-a container. No row is "the sources differ" yet: the owning items of the fix plan move their rows there.
+a container. No row is "the sources differ" yet: the owning items of the fix plan move their rows there. After review, the
+same day, on the same branch and copy: a printed source of "the sources differ" must be one of a fixed list
+(`crosscheck.outcome.PRINTED_SOURCES`), and readings that differ only in case or spacing count as one; a check is
+refused a verdict it cannot have (page-rules, which has one source, is never "the sources differ", so its line has no
+such count; the vote checks are never within a tolerance); the words of `no-numbered-vote` now say what the code knows
+(the vote reader stored no vote for the sitting), because 2 of its 63 sittings (48 and 50) have a list in the annex;
+`/checks/56/` shows the vote checks' rows per reason class and lists their classes; and `cross_check` prints "the
+sources differ: N". No rules version changed. `cross_check 56` on the copy then took 4.5 seconds with every row
+already current and printed the totals above, with "the sources differ: 0" on every line but page-rules. 1,142 tests run on SQLite in memory and pass (38
+skipped); `makemigrations --check --dry-run` finds no change; `openspec validate --all` passes.

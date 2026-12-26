@@ -27,7 +27,7 @@ The system SHALL answer each of these questions about stored data by the first w
 ### Requirement: Verdicts are agreement, tolerance, disagreement or not comparable
 The system SHALL store for every unit (one dossier or one document under one check) of a check with more than one method one of five verdicts: all methods that answered give the same answer; they differ by no more than the tolerance stated for the check; they differ by more; the sources differ; or fewer than two methods answered, with the reason. A result within the tolerance SHALL never be counted or worded as agreement. Each tolerance SHALL be stated with the measurement it comes from. The wording everywhere SHALL be that methods agree, never that anything is verified or checked by a person.
 
-The verdict "the sources differ" (`conflict`) SHALL be stored only when the Chamber's own documents print two different values and the methods read each of them right: each value comes from a different printed source (dossier page and cover; body and annex; Dutch and French column; dossier page and sheet; sheet and register), within each source the methods reading it agree or a second reading of that source confirms the value, and `detail.printed` lists each value with its source, its place (page and block, or line) and the readings that give it. An outcome that names this verdict without at least two such values from different sources SHALL be refused and nothing stored for its unit. It SHALL never be counted or worded as agreement or as disagreement, and nothing SHALL be corrected by it.
+The verdict "the sources differ" (`conflict`) SHALL be stored only when the Chamber's own documents print two different values and the methods read each of them right: each value comes from a different printed source, named from one fixed list so that one document cannot pass as two (dossier page and cover; body and annex; Dutch and French column; dossier page and sheet; sheet and register), within each source the methods reading it agree or a second reading of that source confirms the value, and `detail.printed` lists each value with its source, its place (page and block, or line) and the readings that give it; readings that differ only in case or spacing SHALL count as one, and values that differ only in spacing as the same. An outcome that names this verdict without at least two such values from different sources, or with a source outside the list, SHALL be refused and nothing stored for its unit. A check with one source SHALL never have this verdict, and no check SHALL store a verdict it cannot have. It SHALL never be counted or worded as agreement or as disagreement, and nothing SHALL be corrected by it.
 
 A row that is not comparable SHALL carry `detail.reason_class`, a fixed key from the list its check states, and a plain sentence in its summary. The key SHALL be taken from the branch of the code that could not compare, never from the words of a message. An outcome that is not comparable without a reason class, an outcome of another verdict with one, and a reason class the check does not list SHALL be refused and nothing stored for its unit.
 
@@ -68,8 +68,12 @@ The check of a dossier page against rules SHALL have verdicts of its own: no rul
 - **THEN** the verdict is disagreement and the lines whose mirror image stands in the second reading are counted as read backwards
 
 #### Scenario: The sources differ, with one printed value
-- **WHEN** an outcome names the verdict "the sources differ" with one printed value, or with two values from the same source, or with values that are the same, or with a value that only one reading gives
+- **WHEN** an outcome names the verdict "the sources differ" with one printed value, or with two values from the same source (also when spelled two ways), or from a source outside the list, or with values that are the same, or with a value that only one reading gives (also when that reading is spelled two ways)
 - **THEN** it is refused, nothing is stored for the unit, and the command names the unit as failed
+
+#### Scenario: The rules check says the sources differ
+- **WHEN** the rules of a dossier page, which have one source, return the verdict "the sources differ"
+- **THEN** the outcome is refused, nothing is stored for the unit, and the command names the unit as failed; the line of the rules check therefore has no count of rows whose sources differ
 
 #### Scenario: The sources differ, with two printed values
 - **WHEN** the dossier page prints one date and the cover another, each read by two readings of its source
@@ -131,10 +135,10 @@ The command `cross_check <legislature>` SHALL compute the units of every check, 
 
 #### Scenario: Totals by reason
 - **WHEN** a check has rows that are not comparable for two reasons
-- **THEN** its line of totals gives the number of each reason class after the number not comparable, and the number of rows whose sources differ
+- **THEN** its line of totals gives the number of each reason class after the number not comparable, and the number of rows whose sources differ (`the sources differ: N`)
 
 ### Requirement: A page lists the checks with disagreements first
-The page `/checks/<legislature>/` SHALL show, per check, how many units have each verdict, the rows whose sources differ among them, each count opening its rows, and by default the disagreements of the start-and-end check with the largest difference first. The rules check SHALL be counted in a table of its own, headed as one source and no second method, with its own verdicts, and each of its rows SHALL carry that statement beside it in every view. Each row SHALL show the methods' answers side by side with their versions, the reason where a method gave none, and links to the dossier, the document's text on the site, the comparison and the official PDF or dossier page. A row whose sources differ SHALL show each printed value with its source, its place and the readings that give it; a row that is not comparable SHALL say its reason class in words. The page SHALL say what agreement is and is not, what "the sources differ" means and that nothing is corrected by it, which reason classes each check states, what each check's methods share, when the rows were made, and that a text stored since then is not checked until the command runs again. Unknown parameters, checks or verdicts SHALL be refused; an unknown dossier or legislature is "not found".
+The page `/checks/<legislature>/` SHALL show, per check, how many units have each verdict, the rows whose sources differ among them, each count opening its rows, and by default the disagreements of the start-and-end check with the largest difference first. The rules check SHALL be counted in a table of its own, headed as one source and no second method, with its own verdicts, and each of its rows SHALL carry that statement beside it in every view. Each row SHALL show the methods' answers side by side with their versions, the reason where a method gave none, and links to the dossier, the document's text on the site, the comparison and the official PDF or dossier page. A row whose sources differ SHALL show each printed value with its source, its place and the readings that give it; a row that is not comparable SHALL say its reason class in words. The page SHALL say what agreement is and is not, what "the sources differ" means and that nothing is corrected by it, which reason classes each check states (the checks of the sittings too) and how many rows each class has, what each check's methods share, when the rows were made, and that a text stored since then is not checked until the command runs again. Unknown parameters, checks or verdicts SHALL be refused; an unknown dossier or legislature is "not found".
 
 #### Scenario: Disagreements first
 - **WHEN** the page is opened without parameters
@@ -172,11 +176,15 @@ For every sitting read in bulk the command `cross_check <legislature>` SHALL ans
 - **THEN** the counts check disagrees and names the vote
 
 ### Requirement: The sitting checks are shown as agreement of program methods
-The page of a sitting SHALL show its two rows with the wording "program methods agree", "the program methods disagree" or "the sources differ" (with each printed value, its source and place), each method and what the methods share, and the statement that agreement is evidence and not proof and that no person has looked. The page of checks of a legislature SHALL count the sitting checks in a table of their own, with the rows whose sources differ, and link to the sittings. Neither SHALL use the word "verified".
+The page of a sitting SHALL show its two rows with the wording "program methods agree", "the program methods disagree" or "the sources differ" (with each printed value, its source and place), each method and what the methods share, and the statement that agreement is evidence and not proof and that no person has looked. The page of checks of a legislature SHALL count the sitting checks in a table of their own, with the rows whose sources differ and the rows not comparable per reason class, list the reason classes of each sitting check, and link to the sittings. The words of a reason class SHALL say what the code knows, not what the report prints: a sitting for which the vote reader stored no vote is not thereby a report that numbers no vote. Neither SHALL use the word "verified".
 
 #### Scenario: Sitting page
 - **WHEN** the checks of a sitting are stored
 - **THEN** its page shows both questions with the verdict in those words and the methods
+
+#### Scenario: The reason classes of the sitting checks
+- **WHEN** a sitting check has rows that are not comparable
+- **THEN** the page of checks of the legislature gives the number of rows of each reason class with its words, and lists every reason class of each sitting check
 
 #### Scenario: A sitting whose sources differ
 - **WHEN** the counts check of a sitting has the verdict "the sources differ"

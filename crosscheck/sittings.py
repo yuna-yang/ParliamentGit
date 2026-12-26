@@ -37,8 +37,10 @@ REASONS = {
     "vote-numbers": {"reader-refused": _REFUSED, "second-reader-failed": _UNREAD},
     "vote-totals": {"reader-refused": _REFUSED, "second-reader-failed": _UNREAD,
                     "no-vote-read": "the report numbers votes and none of them was read (each is stored as not read, with its reason)",
-                    "no-numbered-vote": "the report numbers no vote: nothing to compare"},
+                    "no-numbered-vote": "the vote reader stored no vote for this sitting, so there is nothing to compare (the check of the vote "
+                                        "numbers says whether the report numbers any)"},
 }
+VERDICTS = (AGREE, DISAGREE, CONFLICT, UNANSWERED)  # no tolerance: the sitting checks state none
 SHARES = "the stored file of the report, and nothing else"
 FIRST = "vote reader"
 
@@ -134,7 +136,7 @@ def run(legislature: int, *, kinds: list[str] | None = None, progress: Callable[
         if not stale:
             continue
         try:
-            outcomes = {kind: known_reason(made, REASONS[kind], kind) for kind, made in _outcomes(listing, rolls).items()}
+            outcomes = {kind: known_reason(made, REASONS[kind], kind, VERDICTS) for kind, made in _outcomes(listing, rolls).items()}
         except CouldNotRun as exc:
             report.failed += [(kind, f"sitting {sitting.number}", "", str(exc)) for kind in stale]
             continue
@@ -161,8 +163,6 @@ def run(legislature: int, *, kinds: list[str] | None = None, progress: Callable[
         report.seconds[kind] = time.monotonic() - started  # the two checks are made in one reading of each file
     return report
 
-
-VERDICTS = (AGREE, DISAGREE, CONFLICT, UNANSWERED)
 
 
 def totals(legislature: int) -> list[dict]:

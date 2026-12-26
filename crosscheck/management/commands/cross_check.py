@@ -70,7 +70,7 @@ class Command(BaseCommand):
                                   f"a rule broken {row['broken']}, no rule could be tested {row['unanswered']}{by_reason(row)}")
                 continue
             self.stdout.write(f"  {row['kind']}: {row['total']} compared; all methods agree {row['agree']}, within tolerance {row['tolerance']}, "
-                              f"disagree {row['disagree']}, not comparable {row['unanswered']}{by_reason(row)}; the sources differ {row['conflict']}")
+                              f"disagree {row['disagree']}, not comparable {row['unanswered']}{by_reason(row)}; the sources differ: {row['conflict']}")
         failed = list(report.failed) if report else []
         if one is None and of_sittings:
             made = sittings.run(legislature, kinds=of_sittings, progress=progress)
@@ -81,7 +81,7 @@ class Command(BaseCommand):
         self.stdout.write(f"stored for the plenary sittings of legislature {legislature} read in bulk:")
         for row in sittings.totals(legislature):
             self.stdout.write(f"  {row['kind']}: {row['total']} sitting(s) compared; all methods agree {row['agree']}, disagree {row['disagree']}, "
-                              f"not comparable {row['unanswered']}{by_reason(row)}; the sources differ {row['conflict']}")
+                              f"not comparable {row['unanswered']}{by_reason(row)}; the sources differ: {row['conflict']}")
         if failed:
             for kind, code, key, message in failed[:50]:
                 self.stderr.write(f"  {kind} {code} {key}: {message}")

@@ -14,8 +14,8 @@ from django.test import SimpleTestCase
 
 from crosscheck import outcome, runner, sittings
 from crosscheck.bounds import NoAnswer
-from crosscheck.models import AGREE, CONFLICT, DISAGREE, TOLERANCE, UNANSWERED, CrossCheck, SittingCheck
-from crosscheck.outcome import Outcome, OutcomeRefused, method
+from crosscheck.models import AGREE, CONFLICT, DISAGREE, HOLDS, TOLERANCE, UNANSWERED, CrossCheck, SittingCheck
+from crosscheck.outcome import Outcome, OutcomeRefused, known_reason, method
 from crosscheck.rules import page as page_rules
 from crosscheck.signatories import Side, compare
 from legislation.models import TextStage
@@ -55,6 +55,9 @@ class OutcomeTests(SimpleTestCase):
             "one reading of a source": printed(TWO[0], one_reading),
             "one reader named twice": printed(TWO[0], same_reader),
             "a reason class": {**printed(*TWO), "reason_class": "pointer"},
+            "two spellings of one source": printed(TWO[0], {**TWO[1], "source": "Dossier page"}),
+            "a source that is not on the list": printed(TWO[0], {**TWO[1], "source": "front page"}),
+            "one reader spelled twice": printed(TWO[0], {**TWO[1], "read_by": ["first page, Dutch", "First page, Dutch "]}),
         }
         for name, detail in cases.items():
             with self.subTest(name), self.assertRaises(OutcomeRefused):
@@ -84,6 +87,26 @@ class OutcomeTests(SimpleTestCase):
             with self.subTest(kind=kind):
                 self.assertTrue(module.REASONS and all(outcome.REASON_KEY.fullmatch(key) and words for key, words in module.REASONS.items()))
         self.assertNotEqual(runner.digest("pdf-text", [1]), runner.digest("document-facts", [1]))
+
+    def test_every_printed_source_is_one_of_the_list(self):
+        self.assertIn("dossier page", outcome.PRINTED_SOURCES)
+        for entry in TWO:
+            self.assertIn(entry["source"], outcome.PRINTED_SOURCES)
+        from pathlib import Path
+
+        api = (Path(__file__).resolve().parent.parent / "docs" / "API.md").read_text(encoding="utf-8")
+        line = next(line for line in api.splitlines() if line.startswith("| `printed` |"))
+        self.assertIn("`source` is one of a fixed list: " + ", ".join(f"`{name}`" for name in outcome.PRINTED_SOURCES) + ".", line)  # the file and the code say the same list
+
+    def test_a_check_with_one_source_cannot_say_the_sources_differ_and_each_check_keeps_to_its_verdicts(self):
+        conflict = Outcome(self.methods, CONFLICT, "differ", 1, printed(*TWO))
+        with self.assertRaisesMessage(OutcomeRefused, "page-rules"):
+            known_reason(conflict, page_rules.REASONS, "page-rules", runner.verdicts_of("page-rules"))
+        self.assertIs(known_reason(conflict, runner.CHECKS["document-facts"].REASONS, "document-facts", runner.verdicts_of("document-facts")), conflict)
+        with self.assertRaises(OutcomeRefused):
+            known_reason(Outcome(self.methods, HOLDS, "x"), runner.CHECKS["document-facts"].REASONS, "document-facts", runner.verdicts_of("document-facts"))
+        with self.assertRaises(OutcomeRefused):
+            known_reason(Outcome(self.methods, TOLERANCE, "x"), sittings.REASONS["vote-totals"], "vote-totals", sittings.VERDICTS)
 
     def test_rules_of_a_page_that_prints_no_values_name_their_reason(self):
         result = page_rules.verdict(dict(submitted_on=None, status_labels=[], law_dated_on=None, gazette_published_on=None, documents=[]))
@@ -121,9 +144,9 @@ class CommandTests(Base):
         pointer = self.row("version-bounds", "005")
         self.assertEqual((pointer.verdict, pointer.detail["reason_class"]), (UNANSWERED, "pointer"))
         self.assertEqual(self.row("document-facts", "005").detail["reason_class"], "nothing-to-compare")
-        self.assertIn("version-bounds: 3 compared; all methods agree 0, within tolerance 2, disagree 0, not comparable 1 (pointer 1); the sources differ 0", out)
-        self.assertIn("document-facts: 4 compared; all methods agree 2, within tolerance 0, disagree 0, not comparable 2 (nothing-to-compare 2); the sources differ 0", out)
-        self.assertIn("pdf-text: 4 compared; all methods agree 4, within tolerance 0, disagree 0, not comparable 0; the sources differ 0", out)
+        self.assertIn("version-bounds: 3 compared; all methods agree 0, within tolerance 2, disagree 0, not comparable 1 (pointer 1); the sources differ: 0", out)
+        self.assertIn("document-facts: 4 compared; all methods agree 2, within tolerance 0, disagree 0, not comparable 2 (nothing-to-compare 2); the sources differ: 0", out)
+        self.assertIn("pdf-text: 4 compared; all methods agree 4, within tolerance 0, disagree 0, not comparable 0; the sources differ: 0", out)
         for row in CrossCheck.objects.all():
             with self.subTest(kind=row.kind, key=row.key):
                 self.assertEqual("reason_class" in row.detail, row.verdict == UNANSWERED)
@@ -164,6 +187,15 @@ class CommandTests(Base):
         self.assertFalse(CrossCheck.objects.filter(kind="document-facts", key="005").exists())
         self.assertTrue(CrossCheck.objects.filter(kind="document-facts", key="001").exists())
 
+    def test_a_rules_check_that_says_the_sources_differ_is_refused_and_nothing_is_stored(self):
+        self.load()
+        err = StringIO()
+        made = Outcome([method("a", "a-0.1", {"holds": True, "detail": ""})], CONFLICT, "differ", 1, printed(*TWO))
+        with mock.patch("crosscheck.rules.page.verdict", return_value=made), self.assertRaisesMessage(CommandError, "unit(s) could not be computed"):
+            call_command("cross_check", "56", "--check", "page-rules", stdout=StringIO(), stderr=err)
+        self.assertIn("the outcome was refused", err.getvalue())
+        self.assertFalse(CrossCheck.objects.filter(kind="page-rules").exists())
+
     def test_a_change_to_the_rules_of_one_check_computes_that_check_again_and_no_other(self):
         self.load()
         self.check()
@@ -185,7 +217,7 @@ class SourcesDifferDisplayTests(Base):
 
     def test_the_totals_count_the_rows_whose_sources_differ(self):
         out = self.check()
-        self.assertIn("document-facts: 3 compared; all methods agree 1, within tolerance 0, disagree 0, not comparable 1 (nothing-to-compare 1); the sources differ 1", out)
+        self.assertIn("document-facts: 3 compared; all methods agree 1, within tolerance 0, disagree 0, not comparable 1 (nothing-to-compare 1); the sources differ: 1", out)
         html = self.client.get("/checks/56/").content.decode()
         totals = html[html.index('id="check-totals"'):html.index('id="rule-totals"')]
         self.assertIn("The sources differ", totals)
@@ -237,7 +269,7 @@ class SittingReasonTests(VoteBase):
     def test_the_vote_checks_name_their_reasons_and_a_sitting_whose_sources_differ_shows_both(self):
         out = StringIO()
         call_command("cross_check", "56", "--check", "vote-numbers", "--check", "vote-totals", stdout=out)
-        self.assertIn("vote-totals: 2 sitting(s) compared; all methods agree 1, disagree 0, not comparable 1 (no-vote-read 1); the sources differ 0", out.getvalue())
+        self.assertIn("vote-totals: 2 sitting(s) compared; all methods agree 1, disagree 0, not comparable 1 (no-vote-read 1); the sources differ: 0", out.getvalue())
         rows = {(c.sitting.number, c.kind): c for c in SittingCheck.objects.select_related("sitting__snapshot")}
         self.assertEqual(rows[(81, "vote-totals")].detail["reason_class"], "no-vote-read")
         from proceedings.models import ListedSitting
@@ -257,8 +289,22 @@ class SittingReasonTests(VoteBase):
         for value in ("body of the report", "75 yes, 0 no, 1 abstained", "annex of the report", "75 yes, 1 no, 0 abstained", "list of vote 10"):
             self.assertIn(value, item)
         self.assertNotIn("Not comparable", item)
-        checks = self.html("/checks/56/")
+        checks = unescape(self.html("/checks/56/"))
         self.assertIn("The sources differ", checks[checks.index('id="sitting-totals"'):])
+        # the counts per reason class of the vote checks are on the page of checks, and each vote check lists its classes
+        below = checks[checks.index('id="sitting-reason-totals"'):].split("</ul>")[0]
+        self.assertIn("1 the report numbers votes and none of them was read (each is stored as not read, with its reason) (<code>no-vote-read</code>)", below)
+        classes = checks[checks.index('id="sitting-reason-classes"'):].split("</ul>")[0]
+        for key in sittings.REASONS["vote-totals"]:
+            self.assertIn(f"<code>{key}</code>", classes)
+        context = self.client.get("/checks/56/").context["sitting_totals"]
+        totals = {row["kind"]: row for row in context}
+        self.assertEqual(totals["vote-totals"]["reasons"], [{"key": "no-vote-read", "words": sittings.REASONS["vote-totals"]["no-vote-read"], "count": 1}])
+
+    def test_the_class_of_a_sitting_without_a_stored_vote_says_what_the_code_knows(self):
+        words = sittings.REASONS["vote-totals"]["no-numbered-vote"]
+        self.assertNotIn("the report numbers no vote", words)
+        self.assertTrue(words.startswith("the vote reader stored no vote for this sitting"), words)
 
 
 def government_bill_without_dating_line() -> bytes:

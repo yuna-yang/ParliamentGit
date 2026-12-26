@@ -174,7 +174,8 @@ SITTING_ABOUT = {
     },
 }
 
+# Named reason_words, not reasons: the rows of totals carry "reasons", the classes counted, and are merged with these.
 for _kind, _about in ABOUT.items():  # the reason classes come from each check's rules file, so the page and the code cannot drift apart
-    _about["reasons"] = list(CHECKS[_kind].REASONS.items())
+    _about["reason_words"] = list(CHECKS[_kind].REASONS.items())
 for _kind, _about in SITTING_ABOUT.items():
-    _about["reasons"] = list(sittings.REASONS[_kind].items())
+    _about["reason_words"] = list(sittings.REASONS[_kind].items())

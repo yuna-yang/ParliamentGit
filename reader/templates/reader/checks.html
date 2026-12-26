@@ -38,7 +38,9 @@
     <th scope="row">{{ row.title }}</th><td class="num">{{ row.total }}</td><td class="num">{{ row.agree }}</td><td class="num">{{ row.disagree }}</td><td class="num">{{ row.conflict }}</td><td class="num">{{ row.unanswered }}</td>
   </tr>{% endfor %}</tbody>
 </table>
-<p class="small">Each sitting's page shows its two rows with what every method answered: <a href="{% url 'sittings' legislature %}">the plenary sittings of legislature {{ legislature }}</a>. {% for row in sitting_totals %}<strong>{{ row.question }}</strong> {{ row.shares }} {{ row.agreement }} {% endfor %}A sitting without a vote, or with no vote read, is not comparable for the counts.</p>{% endif %}
+<ul class="small" id="sitting-reason-totals">{% for row in sitting_totals %}{% if row.reasons %}<li>{{ row.title }}, not comparable: {% for r in row.reasons %}{{ r.count }} {{ r.words }} (<code>{{ r.key|default:"no class" }}</code>){% if not forloop.last %}; {% endif %}{% endfor %}.</li>{% endif %}{% endfor %}</ul>
+<p class="small">Each sitting's page shows its two rows with what every method answered: <a href="{% url 'sittings' legislature %}">the plenary sittings of legislature {{ legislature }}</a>. {% for row in sitting_totals %}<strong>{{ row.question }}</strong> {{ row.shares }} {{ row.agreement }} {% endfor %}A sitting without a stored vote, or with no vote read, is not comparable for the counts.</p>
+<ul class="small" id="sitting-reason-classes">{% for row in sitting_totals %}<li>{{ row.title }}: why a sitting is not comparable, by reason class: {% for key, words in row.reason_words %}<code>{{ key }}</code>: {{ words }}{% if not forloop.last %}; {% endif %}{% endfor %}.</li>{% endfor %}</ul>{% endif %}
 
 <h2 id="rows">{% if one %}All checks of dossier {{ one.code }}{% else %}{{ kind_title }}: {{ verdict_words }}{% endif %}</h2>
 {% if one %}<p class="small"><span lang="nl">{{ one.title|truncatechars:160 }}</span> · <a href="{% url 'dossier' one.code %}">dossier {{ one.code }}</a> · <a href="{% url 'checks' legislature %}">all dossiers</a></p>
@@ -81,6 +83,6 @@
   <p>{{ a.question }} Compared: {{ a.unit }}.</p>
   <dl class="ms">{% for name, text in a.methods %}<dt>{{ name }}</dt><dd>{{ text }}</dd>{% endfor %}</dl>
   <p class="small">{{ a.agreement }} {% if not a.one_source %}What the methods share: {% endif %}{{ a.shares }}</p>
-  <p class="small">{% if a.one_source %}Why no rule could be tested{% else %}Why a row is not comparable{% endif %}, by reason class: {% for key, words in a.reasons %}<code>{{ key }}</code>: {{ words }}{% if not forloop.last %}; {% endif %}{% endfor %}.</p>
+  <p class="small">{% if a.one_source %}Why no rule could be tested{% else %}Why a row is not comparable{% endif %}, by reason class: {% for key, words in a.reason_words %}<code>{{ key }}</code>: {{ words }}{% if not forloop.last %}; {% endif %}{% endfor %}.</p>
 </section>{% endfor %}
 {% endblock %}

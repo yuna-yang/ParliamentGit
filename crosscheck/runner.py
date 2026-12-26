@@ -68,6 +68,16 @@ class Report:
     seconds: dict = field(default_factory=dict)
 
 
+VERDICTS = (AGREE, TOLERANCE, DISAGREE, CONFLICT, UNANSWERED, HOLDS, BROKEN)
+METHOD_VERDICTS = (AGREE, TOLERANCE, DISAGREE, CONFLICT, UNANSWERED)
+RULE_VERDICTS = (HOLDS, BROKEN, UNANSWERED)  # one source: never agreement of methods, and never "the sources differ"
+
+
+def verdicts_of(kind: str) -> tuple:
+    """The verdicts a row of the check can have."""
+    return RULE_VERDICTS if kind in CrossCheck.ONE_SOURCE else METHOD_VERDICTS
+
+
 def digest(kind: str, inputs: list) -> str:
     """The digest of a unit of a check: its own rules version (read when called), the check and the unit's inputs."""
     return outcome.digest(CHECKS[kind].RULES, kind, inputs)
@@ -93,7 +103,7 @@ def run(legislature: int, *, kinds: list[str] | None = None, dossier: Dossier | 
                 report.current[kind] += 1
                 continue
             try:
-                made = known_reason(unit.compute(), rules.REASONS, kind)
+                made = known_reason(unit.compute(), rules.REASONS, kind, verdicts_of(kind))
             except CouldNotRun as exc:
                 report.failed.append((kind, unit.dossier.code, unit.key, str(exc)))
                 continue
@@ -117,9 +127,6 @@ def run(legislature: int, *, kinds: list[str] | None = None, dossier: Dossier | 
                 report.removed[kind] = CrossCheck.objects.filter(pk__in=gone).delete()[0]
         report.seconds[kind] = time.monotonic() - started
     return report
-
-
-VERDICTS = (AGREE, TOLERANCE, DISAGREE, CONFLICT, UNANSWERED, HOLDS, BROKEN)
 
 
 NO_CLASS = "stored before reason classes were kept: run cross_check again"
