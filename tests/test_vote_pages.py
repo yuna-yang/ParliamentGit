@@ -270,7 +270,7 @@ class DataTests(Base):
         self.assertEqual([(v["sitting"], v["vote"], v["read"]) for v in last], [(80, 4, True), (80, 5, True), (81, 1, False)])
         self.assertEqual([r["dossier"] for r in last[1]["questions"][0]["references"]], ["56K1551", None])
         ballots = json.loads(self.html(first["ballots"] + "?page_size=2"))
-        self.assertEqual((ballots["count"], ballots["results"]), (6, [{"name_printed": "De Smet Bea", "choice": "yes"}, {"name_printed": "De Smet Carl", "choice": "yes"}]))
+        self.assertEqual((ballots["count"], ballots["results"]), (6, [{"name_printed": "De Smet Bea", "choice": "yes", "person": None}, {"name_printed": "De Smet Carl", "choice": "yes", "person": None}]))
         self.assertEqual(json.loads(self.html("/api/v1/legislatures/56/votes/80/4/ballots/"))["count"], 0, "an electronic count prints no names")
         mine = json.loads(self.html("/api/v1/dossiers/56K1550/votes/"))
         self.assertEqual([(q["vote"]["vote"], q["carried_over"], q["kind"]) for q in mine["results"]], [(1, False, "amendment"), (1, True, "amendment"), (2, False, "whole")])

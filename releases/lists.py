@@ -15,6 +15,7 @@ from django.db.models.functions import Cast
 from django.http import Http404, JsonResponse
 from django.views.decorators.http import require_GET
 
+from people.roster import lookup
 from proceedings.models import Ballot, RollCall, Sitting, VoteQuestion
 from reader.members import PROFILE_URL, signed, summaries
 from reader.views import BadQuery, get_dossier, read_query
@@ -137,10 +138,20 @@ def dossier_amendments(request, code: str):
     """Every amendment stored for the dossier, read or not. The PDF of its sheet is the source of each."""
     dossier = get_dossier(code)
     rows = amendments_of(dossier).select_related("document__text__snapshot")
-    return paged(request, rows, lambda am: {**amendment_entry(am), "document_code": am.document.code_raw,
-                                            "page": f"/d/{dossier.code}/amendments/#a-{am.document.number}-{am.number}",
-                                            "source": _source(am.document.text.snapshot)},
-                 "document number of the sheet, then number of the amendment, ascending")
+    return paged(request, rows, lambda am, found: {**amendment_entry(am), "signatories": [{"text": line["text"], **name_entry(found.get(line["text"]))}
+                                                                                         for line in am.signatures],
+                                                   "document_code": am.document.code_raw,
+                                                   "page": f"/d/{dossier.code}/amendments/#a-{am.document.number}-{am.number}",
+                                                   "source": _source(am.document.text.snapshot)},
+                 "document number of the sheet, then number of the amendment, ascending",
+                 after_slice=lambda ams: lookup(dossier.legislature, {line["text"] for am in ams for line in am.signatures}))
+
+
+def name_entry(found) -> dict:
+    """What `match_names` stored for a printed name, as JSON; every field is null when the names were not matched yet."""
+    if found is None:
+        return {"status": None, "key": None, "method": None, "origin": None, "reason": None}
+    return {"status": found.status, "key": found.person.key if found.matched else None, "method": found.method_version, "origin": found.origin, "reason": found.reason}
 
 
 @require_GET
@@ -232,7 +243,14 @@ def vote_ballots(request, legislature: str, sitting: str, vote: str):
     if rc is None:
         raise Http404(f"No vote {int(vote)} of plenary sitting {int(sitting)} of legislature {int(legislature)} is stored.")
     rows = Ballot.objects.filter(roll_call=rc).select_related("member").order_by("member__name_printed", "id")
-    return paged(request, rows, lambda b: {"name_printed": b.member.name_printed, "choice": b.choice}, "name as printed, ascending")
+    legislature = rc.sitting.legislature
+
+    def entry(b, found) -> dict:
+        match = found.get(b.member.name_printed)
+        return {"name_printed": b.member.name_printed, "choice": b.choice, "person": None if match is None else name_entry(match)}
+
+    return paged(request, rows, entry, "name as printed, ascending",
+                 after_slice=lambda ballots: lookup(legislature, {b.member.name_printed for b in ballots}))
 
 
 @require_GET
