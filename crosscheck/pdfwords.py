@@ -14,6 +14,12 @@ the readers differ in where they put a space and in whether they join a word hyp
   such). Header and footer are compared on their characters only: the first reader gives the page number twice in
   many documents ("33" on page 3), which says nothing about the text.
 
+Not compared: the order of the lines and blocks of a page. Each stored line is looked for anywhere in the second
+reader's text of its page, so a page whose lines or columns are stored in another order than they are read in still
+agrees. The two readers order a page differently by design (the first rebuilds the order from the positions of the
+words, band by band and column by column; the second follows the order of the file), so their orders cannot be set
+side by side without a rule of their own.
+
 A stored line that holds "(cid:12)" is counted apart: the font of that text has no table of characters, so neither
 reader can give its letters, and what is stored for it is not text.
 
@@ -30,7 +36,7 @@ MIN_LINE = 8  # letters and digits; a shorter line (a number, a name) can stand 
 
 
 class SecondReadError(ValueError):
-    """The second reader cannot open the file."""
+    """The second reader cannot open the file, or cannot read one of its pages."""
 
 
 def letters(text: str) -> str:
@@ -47,15 +53,22 @@ def read_pages(raw: bytes) -> list[str]:
     except pypdfium2.PdfiumError as exc:
         raise SecondReadError(f"PDFium cannot open the file: {exc}") from exc
     try:
-        pages = []
-        for index in range(len(pdf)):
-            page = pdf[index]
-            textpage = page.get_textpage()
+        pages, count = [], len(pdf)
+        for index in range(count):
+            # A file PDFium opens can hold a page it cannot load (an entry in the list of pages that is no page): the
+            # first reader passes over such an entry, so a text can be stored for a file the second reader refuses.
             try:
-                pages.append(textpage.get_text_bounded())
-            finally:
-                textpage.close()
-                page.close()
+                page = pdf[index]
+                try:
+                    textpage = page.get_textpage()
+                    try:
+                        pages.append(textpage.get_text_bounded())
+                    finally:
+                        textpage.close()
+                finally:
+                    page.close()
+            except pypdfium2.PdfiumError as exc:
+                raise SecondReadError(f"PDFium cannot read page {index + 1} of {count}: {exc}") from exc
         return pages
     finally:
         pdf.close()

@@ -3,6 +3,9 @@ from django.db import models
 from sources.models import Document, Dossier
 
 AGREE, TOLERANCE, DISAGREE, UNANSWERED = "agree", "tolerance", "disagree", "unanswered"
+# The check of a dossier page against rules has one source and no second method: its rows are never worded or counted
+# as agreement of methods, and have verdicts of their own.
+HOLDS, BROKEN = "holds", "broken"
 
 
 class CrossCheck(models.Model):
@@ -23,15 +26,20 @@ class CrossCheck(models.Model):
         (AGREE, "all methods agree"),
         (TOLERANCE, "the methods agree within the stated tolerance"),
         (DISAGREE, "the methods disagree"),
-        (UNANSWERED, "fewer than two methods could answer"),
+        (UNANSWERED, "fewer than two methods could answer, or no rule could be tested"),
+        (HOLDS, "one source, no second method: no rule that could be tested is broken"),
+        (BROKEN, "one source, no second method: a rule is broken"),
     ]
+    ONE_SOURCE = ("page-rules",)  # kinds whose rows are rules on one source, with the verdicts HOLDS and BROKEN
 
     dossier = models.ForeignKey(Dossier, on_delete=models.CASCADE, related_name="cross_checks")
     document = models.ForeignKey(Document, null=True, blank=True, on_delete=models.CASCADE, related_name="cross_checks")
     kind = models.CharField(max_length=20, choices=KINDS)
     key = models.CharField(max_length=20, blank=True, default="", help_text=(
-        "What within the dossier: the number of the document, or the language of a count; empty for the dossier itself"))
-    methods = models.JSONField(help_text="[{name, version, answer, reason, shares}] in a fixed order; answer is null when the method could not answer, and reason says why")
+        "What within the dossier: the number of the document (its full code when it is another house's), or the language of a count; "
+        "empty for the dossier itself"))
+    methods = models.JSONField(help_text="[{name, version, answer, reason, shares}] in a fixed order; answer is null when the method could not answer "
+                               "(or a rule could not be tested), and reason says why")
     verdict = models.CharField(max_length=10, choices=VERDICTS)
     summary = models.TextField(blank=True, default="", help_text="In one line: what differs, or why no comparison could be made")
     measure = models.PositiveIntegerField(default=0, help_text="Size of the difference in the unit of the check (blocks, characters and lines, paragraphs, facts); orders the list")

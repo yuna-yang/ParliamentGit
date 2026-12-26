@@ -6,26 +6,50 @@ Each extraction step answered again by independent program methods, the answers 
 ## Requirements
 
 ### Requirement: Each extraction step is answered by more than one program method
-The system SHALL answer each of these questions about stored data by the first way (the one whose answer the site shows) and by at least one other program method written without the first way's functions or rules: where a version of a bill's text starts and ends in its document; whether the stored text of a document is what its PDF holds; whether the number and date read from the dossier page are those the document prints; how many paragraphs are unchanged, reworded, removed and added between two versions; which amendments an amendment sheet holds. It SHALL also test what was read from each dossier page against rules the page must satisfy on its own, and SHALL say that this is one source and no second reading. No language model SHALL take part.
+The system SHALL answer each of these questions about stored data by the first way (the one whose answer the site shows) and by at least one other program method written without the first way's functions or rules: where a version of a bill's text starts and ends in its document; whether the stored text of a document is what its PDF holds; whether the number and date read from the dossier page are those the document prints; how many paragraphs are unchanged, reworded, removed and added between two versions; which amendments an amendment sheet holds. It SHALL also test what was read from each dossier page against rules the page must satisfy on its own, and SHALL say, beside every such row and in every list and file, that this is one source and no second reading: its results SHALL NOT be worded or counted as agreement of methods. No language model SHALL take part.
 
 #### Scenario: A government bill whose chapter heading is printed three times
 - **WHEN** a main document prints the heading of its first chapter in the memorandum, in the preliminary draft and in the bill, and the bill is the last of the three
 - **THEN** the run of numbered articles closed by the dating line, the wording shared with the adopted text and the bookmark of the PDF all place the text in the bill, and their answers are stored beside the first way's
 
 #### Scenario: A method that cannot answer
-- **WHEN** a method cannot answer (no article 1, no adopted text to align with, no bookmarks, a file the second reader cannot open)
-- **THEN** it gives no answer and the reason is stored; it never guesses
+- **WHEN** a method cannot answer (no article 1, no adopted text to align with, no bookmarks, a file the second reader cannot open, a page of the file the second reader cannot load)
+- **THEN** it gives no answer and the true reason is stored; it never guesses, and a file that could not be read is never reported as a file that holds nothing
+
+#### Scenario: A rule the page prints no values for
+- **WHEN** a dossier page prints no law date, or no status that says adopted in the Chamber
+- **THEN** the rule that needs those values is stored as not tested, with what is missing, and is not counted as holding
 
 #### Scenario: A document that only points to another
 - **WHEN** a document says its text is that of another document
 - **THEN** the other methods are not run for it and the row says there is no first and last paragraph to compare
 
 ### Requirement: Verdicts are agreement, tolerance, disagreement or not comparable
-The system SHALL store for every unit (one dossier or one document under one check) one of four verdicts: all methods that answered give the same answer; they differ by no more than the tolerance stated for the check; they differ by more; or fewer than two methods answered, with the reason. A result within the tolerance SHALL never be counted or worded as agreement. Each tolerance SHALL be stated with the measurement it comes from. The wording everywhere SHALL be that methods agree, never that anything is verified or checked by a person.
+The system SHALL store for every unit (one dossier or one document under one check) of a check with more than one method one of four verdicts: all methods that answered give the same answer; they differ by no more than the tolerance stated for the check; they differ by more; or fewer than two methods answered, with the reason. A result within the tolerance SHALL never be counted or worded as agreement. Each tolerance SHALL be stated with the measurement it comes from. The wording everywhere SHALL be that methods agree, never that anything is verified or checked by a person.
+
+For where a version starts and ends, the tolerance SHALL apply to the first paragraph only (6 blocks: the heading of a first chapter with its title in two languages is 4); a last paragraph that differs at all SHALL be a disagreement. A bookmark of the PDF gives pages and no paragraph: it SHALL NOT be counted among the methods that give the same paragraphs, and when it is the only answer beside the first way the verdict SHALL be "within the tolerance" with words of its own, never agreement.
+
+The check of a dossier page against rules SHALL have verdicts of its own: no rule that could be tested is broken; a rule is broken; no rule could be tested.
 
 #### Scenario: The first way includes a chapter heading
 - **WHEN** the first way starts at the heading of the first chapter and the run of articles starts at article 1, four blocks later, and both end at the same paragraph
-- **THEN** the verdict is "within the tolerance" of 6 blocks, not agreement
+- **THEN** the verdict is "within the tolerance" (6 blocks at the start, none at the end), not agreement
+
+#### Scenario: A last paragraph that differs
+- **WHEN** the wording shared with the adopted text ends two blocks before the last paragraph the first way gives, because the last article was amended
+- **THEN** the verdict is disagreement, and the summary says which method ends earlier and by how many blocks
+
+#### Scenario: Only a bookmark beside the first way
+- **WHEN** no other method gives paragraphs and the first way's text starts on the first page of the part the PDF marks as the bill and ends inside it
+- **THEN** the verdict is "within the tolerance", the summary says that pages and no paragraph were compared, and no page says that methods agree
+
+#### Scenario: A bookmark among several methods
+- **WHEN** three methods give the same first and last paragraph and the bookmark gives the pages they lie on
+- **THEN** the row and the line on the dossier page say that three methods agree and name the bookmark apart
+
+#### Scenario: A dossier page against the rules
+- **WHEN** a dossier page breaks none of the rules that could be tested
+- **THEN** the verdict is "no rule is broken", with how many rules could be tested, and the row is not counted among the rows on which methods agree
 
 #### Scenario: Articles run on after what the first way takes for an annex
 - **WHEN** the first way ends a version at an annex heading and numbered articles follow it
@@ -40,14 +64,14 @@ The system SHALL store for every unit (one dossier or one document under one che
 - **THEN** the verdict is disagreement and the lines whose mirror image stands in the second reading are counted as read backwards
 
 ### Requirement: Each method says what it shares with the others
-Every stored answer SHALL name the method, its version and the input it has in common with other methods (the stored blocks made by one PDF reader, the stored file, the dating line). The page SHALL state for each check what its methods share and therefore cannot check.
+Every stored answer SHALL name the method, its version and the input it has in common with other methods (the stored blocks made by one PDF reader, the stored file, the dating line). The page SHALL state for each check what its methods share and therefore cannot check, and what the comparison leaves out: for the text of a PDF, that the order of the lines and blocks of a page is not compared.
 
 #### Scenario: Methods that read the same blocks
 - **WHEN** the first way, the run of articles and the shared wording agree on a document
 - **THEN** the row and the page say that all three read the same stored blocks, so a block cut wrongly by the PDF reader would mislead all three
 
 ### Requirement: The cross-checks are made by an offline, resumable command
-The command `cross_check <legislature>` SHALL compute the units of every check, or of the checks and the dossier named, from stored rows and stored copies only, without any request to an official site. A unit whose stored row was made from the same inputs by the same method versions SHALL NOT be computed again; each unit SHALL be stored in a transaction of its own. A run over a whole legislature SHALL remove the rows of units that no longer exist. The command SHALL print, per check, how many units were computed and the stored totals per verdict, and SHALL end with an error when it could not run (no dossier of the legislature, an unknown dossier or check) or when a stored copy it needs cannot be read; a disagreement is a result and no error.
+The command `cross_check <legislature>` SHALL compute the units of every check, or of the checks and the dossier named, from stored rows and stored copies only, without any request to an official site. A unit whose stored row was made from the same inputs by the same method versions SHALL NOT be computed again; each unit SHALL be stored in a transaction of its own. A run over a whole legislature SHALL remove the rows of units that no longer exist. The command SHALL print, per check, how many units were computed and the stored totals per verdict (the rules check apart, in its own words), and SHALL end with an error when it could not run (no dossier of the legislature, an unknown dossier or check), when a stored copy it needs cannot be read, or when a unit fails for a reason nobody foresaw; in the last two cases the other units and checks SHALL still be computed and the failed unit named with the error. A check named twice SHALL run once. A dossier that lists several documents of the other house under one number SHALL keep one row for each. A disagreement is a result and no error.
 
 #### Scenario: Second run
 - **WHEN** the command is run twice in a row
@@ -65,12 +89,24 @@ The command `cross_check <legislature>` SHALL compute the units of every check, 
 - **WHEN** the stored copy of a PDF cannot be read
 - **THEN** nothing is stored for the units that need it, the other units are stored, and the command ends with an error naming the units
 
+#### Scenario: A file with a page the second reader cannot load
+- **WHEN** the second reader opens a stored file and cannot load one of its pages
+- **THEN** the unit is stored as not comparable with the page named, and the run goes on
+
+#### Scenario: An error nobody foresaw
+- **WHEN** the computation of one unit raises an error the command does not know
+- **THEN** nothing is stored for that unit, the other units and the later checks are computed, and the command ends with an error naming the unit and the error
+
+#### Scenario: Several Senate documents with one number
+- **WHEN** a dossier lists two documents of the Senate that are both numbered 001 and the text of each is stored
+- **THEN** each has a row of its own under its full code, and a second run computes nothing
+
 #### Scenario: No request
 - **WHEN** the command runs
 - **THEN** the fetcher is never called
 
 ### Requirement: A page lists the checks with disagreements first
-The page `/checks/<legislature>/` SHALL show, per check, how many units have each verdict, each count opening its rows, and by default the disagreements of the start-and-end check with the largest difference first. Each row SHALL show the methods' answers side by side with their versions, the reason where a method gave none, and links to the dossier, the document's text on the site, the comparison and the official PDF or dossier page. The page SHALL say what agreement is and is not, what each check's methods share, when the rows were made, and that a text stored since then is not checked until the command runs again. Unknown parameters, checks or verdicts SHALL be refused; an unknown dossier or legislature is "not found".
+The page `/checks/<legislature>/` SHALL show, per check, how many units have each verdict, each count opening its rows, and by default the disagreements of the start-and-end check with the largest difference first. The rules check SHALL be counted in a table of its own, headed as one source and no second method, with its own verdicts, and each of its rows SHALL carry that statement beside it in every view. Each row SHALL show the methods' answers side by side with their versions, the reason where a method gave none, and links to the dossier, the document's text on the site, the comparison and the official PDF or dossier page. The page SHALL say what agreement is and is not, what each check's methods share, when the rows were made, and that a text stored since then is not checked until the command runs again. Unknown parameters, checks or verdicts SHALL be refused; an unknown dossier or legislature is "not found".
 
 #### Scenario: Disagreements first
 - **WHEN** the page is opened without parameters
@@ -79,6 +115,10 @@ The page `/checks/<legislature>/` SHALL show, per check, how many units have eac
 #### Scenario: One dossier
 - **WHEN** the page is asked for one dossier
 - **THEN** it lists every check of that dossier, of every verdict
+
+#### Scenario: Rows of the rules check
+- **WHEN** the rows of the rules check are listed, or all checks of one dossier
+- **THEN** each such row reads "no rule is broken" or "a rule is broken", says beside it that it has one source and is no second reading, and shows a rule the page prints no values for as not tested
 
 #### Scenario: Nothing stored
 - **WHEN** no cross-check is stored for the legislature

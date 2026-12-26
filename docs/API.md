@@ -359,31 +359,36 @@ An entry of `cross_checks` in `/api/v1/dossiers/<code>/`:
 | `check` | `version-bounds` (where a version of the text starts and ends in its document), `pdf-text` (the stored text against a second reading of the PDF), `document-facts` (number and date of a document), `page-rules` (rules the dossier page must satisfy; one source, no second reading), `change-counts` (counts of changed paragraphs), `amendment-numbers` (the amendments on a sheet) |
 | `document` | the document the entry is about, as on the dossier page (`56K0007001`); empty for an entry about the dossier as a whole |
 | `language` | `nl` or `fr` for `change-counts`, otherwise empty |
-| `verdict` | `agree` (every method that answered gives the same answer), `tolerance` (they differ by no more than the tolerance the page states for the check), `disagree`, `unanswered` (fewer than two methods answered; `summary` says why) |
+| `verdict` | `agree` (every method that answered gives the same answer), `tolerance` (they differ by no more than the tolerance the page states for the check; never counted as agreement), `disagree`, `unanswered` (fewer than two methods answered; `summary` says why). `page-rules` has one source and no second method, so it is never `agree`: `holds` (no rule that could be tested is broken, which does not say the page was read rightly), `broken`, `unanswered` (no rule could be tested) |
 | `summary` | one or two sentences: what differs and by how much |
 | `difference` | the size of the difference in the check's own unit (blocks, characters and lines, paragraphs, values); 0 when the methods agree |
-| `methods` | a list, the first way first: `name`, `version`, `answer` (an object, or `null`), `reason` (why there is no answer), `shares` (the input this method has in common with others) |
+| `methods` | a list, the first way first: `name`, `version`, `answer` (an object, or `null`), `reason` (why there is no answer), `shares` (the input this method has in common with others). For `page-rules` one entry per rule: `answer` is `{holds, detail}`, or `null` when the page prints no values to test the rule with (`reason` says which) |
 | `compared_at` | when the row was made (UTC) |
 
 For `version-bounds` an answer holds `from` and `to` (anchors of the first and last paragraph), `from_index` and
 `to_index` (their place among the paragraphs of the document), `from_page`, `to_page`, the first words of both
 paragraphs, and for the shared-wording method `aligned_with`; the bookmark method gives `first_page` and
-`last_page` only. A stored row is about the text as it was when `compared_at` was written: a text stored again
-since then is not cross-checked until the command runs again, and the pages say so.
+`last_page` only, so it is not counted among the methods that "give the same first and last paragraph": `summary`
+names the bookmark apart, and when the bookmark is the only answer beside the first way the verdict is `tolerance`,
+never `agree` (its summary begins "No other method gives paragraphs"). In the CSV file `methods_answered` counts
+the bookmark too. The tolerance of this check is 6 blocks at the first paragraph and none at the last. For a
+document of the other house the stored key is its full code, since one dossier can list several under one number. A stored row is about the text as it
+was when `compared_at` was written: a text stored again since then is not cross-checked until the command runs
+again, and the pages say so.
 
-The header of `/downloads/cross_checks.csv` and a real row (56K1550 document 001 on 2026-12-25; `answers` is the
+The header of `/downloads/cross_checks.csv` and a real row (56K1550 document 001 on 2026-12-26; `answers` is the
 `methods` list above as JSON in one cell, shortened here):
 
 ```text
 dossier,check,document,language,verdict,methods_answered,summary,difference,answers,compared_at,origin,source_url,source_sha256,source_retrieved_at
-dossier=56K1550 check=version-bounds document=56K1550001 verdict=tolerance methods_answered=4 difference=4
-summary=Against the first way: the run of numbered articles starts 4 blocks later; the wording shared with another document ends 2 blocks earlier. The PDF's bookmark puts the bill on pages 96 to 123, where every answer starts and within which every answer ends. Tolerance: 6 blocks.
+dossier=56K1550 check=version-bounds document=56K1550001 verdict=disagree methods_answered=4 difference=4
+summary=Against the first way: the run of numbered articles starts 4 blocks later; the wording shared with another document ends 2 blocks earlier. The PDF's bookmark puts the bill on pages 96 to 123, where every answer starts and within which every answer ends. Tolerance: 6 blocks at the start, none at the end. Without the wording shared with another document the other methods agree within the tolerance.
 answers=[{"name":"headings and closing lines","version":"stagefinder-0.2","answer":{"from":"p96-17","to":"p123-2","from_page":96,"to_page":123,"from_index":1721,"to_index":2284,…},…},{"name":"run of numbered articles","version":"article-run-0.1",…},…]
 origin=software source_url=https://www.dekamer.be/FLWB/PDF/56/1550/56K1550001.pdf
 ```
 
-On 2026-12-25 the file had 6,339 rows on the local database (6,315 of legislature 56, 24 of legislature 55) and
-6.9 MB. What the rows of that run say, per check, is in README.md under "Verified".
+On 2026-12-26 the file had 6,339 rows on the local database (6,315 of legislature 56, 24 of legislature 55) and
+7.2 MB. What the rows of that run say, per check, is in README.md under "Verified".
 
 ## CSV files
 

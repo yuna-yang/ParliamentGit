@@ -68,7 +68,7 @@ The downloads page SHALL state that official acts carry no copyright in Belgium 
 - **THEN** the page names that licence and links nowhere
 
 ### Requirement: A file of cross-checks
-The system SHALL offer `/downloads/cross_checks.csv`, by GET only and made from the same definition as its data dictionary, with one row per stored cross-check: the dossier, the check, the document or language it is about, the verdict, how many methods answered, the summary, the size of the difference, every method's name, version, answer, reason and shared input as JSON in one cell, when the row was made, origin "software", and the official URL and digest of the stored copy the row is about (the PDF of its document, or the dossier page for a row about the dossier as a whole).
+The system SHALL offer `/downloads/cross_checks.csv`, by GET only and made from the same definition as its data dictionary, with one row per stored cross-check: the dossier, the check, the document or language it is about, the verdict (for the rules check, which has one source, "holds", "broken" or "unanswered" and never "agree"), how many methods answered (for the rules check: how many rules could be tested), the summary, the size of the difference, every method's name, version, answer, reason and shared input as JSON in one cell, when the row was made, origin "software", and the official URL and digest of the stored copy the row is about (the PDF of its document, or the dossier page for a row about the dossier as a whole).
 
 #### Scenario: A row about a document
 - **WHEN** the file holds the start-and-end check of a main document
@@ -76,4 +76,4 @@ The system SHALL offer `/downloads/cross_checks.csv`, by GET only and made from 
 
 #### Scenario: A row about the dossier
 - **WHEN** the file holds the rules check of a dossier page
-- **THEN** the document cell is empty and the source is the dossier page
+- **THEN** the document cell is empty, the source is the dossier page, and the verdict is "holds" or "broken", not "agree"

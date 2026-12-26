@@ -8,6 +8,9 @@ way for what the ways share) and stores the answers side by side with a verdict:
 * disagree: they differ by more: a person has to look;
 * unanswered: the first way gave no answer, or no second way did, so nothing was compared.
 
+The check of a dossier page against rules has one source and no second method. Its rows are not agreement of methods
+and have verdicts of their own: holds (no rule that could be tested is broken) and broken.
+
 Nothing here asks the official site for anything: the inputs are stored rows and the stored copies of the PDFs. A
 unit (one dossier or document under one check) is computed in a transaction of its own and skipped when the row it
 has was made from the same inputs by the same method versions, so a run can be stopped and started again.
@@ -30,13 +33,19 @@ from sources import archive
 from sources.models import Document, Dossier
 
 from . import bounds, counts, facts, pdfwords, sheets
-from .models import AGREE, DISAGREE, TOLERANCE, UNANSWERED, CrossCheck
+from .models import AGREE, BROKEN, DISAGREE, HOLDS, TOLERANCE, UNANSWERED, CrossCheck
 
-# Tolerances, each from the differences measured on legislature 56 on 2026-12-25 (README, "Verified").
-# Blocks between the first (or last) paragraphs two ways give. The article run starts at article 1 and the first way
-# at the heading of the first division, which with its title in two languages is 4 blocks (5 in two documents); the
-# next difference measured between those two ways was 10 blocks.
-BOUNDS_BLOCKS = 6
+# Tolerances, each from the differences measured on legislature 56 on 2026-12-26 (README, "Verified").
+# Blocks between the FIRST paragraphs two ways give. The article run starts at article 1 and the first way at the
+# heading of the first division, which with its title in two languages is 4 blocks. Measured between those two ways
+# over 647 documents: 0 blocks in 331, 1 in 1, 4 in 307, 5 in 3, and then 71 and more.
+BOUNDS_START_BLOCKS = 6
+# Blocks between the LAST paragraphs two ways give: none. Nothing printed explains a difference there. Between the first
+# way and the article run the last paragraphs were the same in 620 of those 647 documents (1 block apart in 6, 3 in 1,
+# 10 and more in 20). The shared wording ended 1 to 6 blocks away from the first way's end in 90 of 705 documents
+# (earlier in 85): 4 blocks is a whole article in two languages, so at the end every difference is a disagreement for
+# a person to look at.
+BOUNDS_END_BLOCKS = 0
 # Share of a document's letters and digits that only one reader gives, and share of its stored lines that do not
 # stand as one run in the second reader's text.
 TEXT_CHARACTERS = 0.001
@@ -49,7 +58,7 @@ COUNT_SHARE = 0.02
 # a sample of 70 documents these were the two lines that did not stand as one run in nearly every document. So are the
 # header and footer of every page: the first reader gives the page number twice in many documents ("33" on page 3).
 COVER_PAGES = 2
-RUNNER = "cross-check-0.1"  # the rules that turn the methods' answers into a verdict; part of every digest
+RUNNER = "cross-check-0.2"  # the rules that turn the methods' answers into a verdict; part of every digest
 MIN_ALIGN_BLOCKS = 8  # an adopted document with fewer blocks after its first two pages only points to another document
 
 
@@ -86,6 +95,13 @@ def _load(digest: str, what: str) -> bytes:
         raise CouldNotRun(f"the stored copy of {what} cannot be read: {exc}") from exc
 
 
+def unit_key(doc: Document) -> str:
+    """The key of a unit about one document. A dossier page can list several documents of the other house under one
+    number (eleven Senate documents numbered 001 on one page of legislature 56): those are told apart by their full
+    code, which is unique within a dossier; the house's own documents keep their number."""
+    return doc.number if doc.body == doc.dossier.chamber else doc.code_raw
+
+
 def _dossiers(legislature: int, dossier: Dossier | None):
     rows = Dossier.objects.filter(legislature=legislature) if dossier is None else Dossier.objects.filter(pk=dossier.pk)
     rows = rows.prefetch_related(Prefetch("documents", queryset=Document.objects.select_related("text__snapshot")))
@@ -120,7 +136,7 @@ def _bounds_units(legislature: int, dossier: Dossier | None) -> Iterator[Unit]:
         for doc in docs:
             stage = stages.get(doc.pk)
             located = None if stage is None else (stage.from_anchor, stage.to_anchor, stage.same_as.document.number if stage.same_as_id else "", stage.finder_version)
-            yield Unit(d, doc, doc.number, [FINDER_VERSION, bounds.ARTICLE_RUN, bounds.ALIGNMENT, bounds.BOOKMARKS, BOUNDS_BLOCKS, MIN_ALIGN_BLOCKS,
+            yield Unit(d, doc, doc.number, [FINDER_VERSION, bounds.ARTICLE_RUN, bounds.ALIGNMENT, bounds.BOOKMARKS, BOUNDS_START_BLOCKS, BOUNDS_END_BLOCKS, MIN_ALIGN_BLOCKS,
                                            doc.type_label, texts, located],
                        lambda d=d, doc=doc, docs=docs, stage=stage, blocks_of=blocks_of: _bounds(d, doc, docs, stage, blocks_of))
 
@@ -207,6 +223,8 @@ def _bounds(dossier, doc, docs, stage, blocks_of) -> Outcome:
 
     if pointer:
         return Outcome(methods, UNANSWERED, f"The document says its text is that of document {pointer}; there is no first and last paragraph to compare.")
+    # A bookmark answers with pages, never with a paragraph: it is counted apart from the methods that give paragraphs,
+    # and what it can say is only that a text starts on the first page of the part marked as the bill and ends inside it.
     answered = len(spans) + (pages is not None)
     if FIRST_WAY not in spans:
         others = [s for n, s in spans.items()]
@@ -223,14 +241,29 @@ def _bounds(dossier, doc, docs, stage, blocks_of) -> Outcome:
     def on_pages(group: dict) -> bool:
         return pages is None or all(blocks[s.start].page == pages[0] and pages[0] <= blocks[s.end].page <= pages[1] for s in group.values())
 
+    def within(group: dict) -> bool:
+        start, end = apart(group)
+        return start <= BOUNDS_START_BLOCKS and end <= BOUNDS_END_BLOCKS and on_pages(group)
+
     start, end = apart(spans)
     inside = on_pages(spans)
     first = spans[FIRST_WAY]
     against = {name: [span.start - first.start, span.end - first.end] for name, span in spans.items() if name != FIRST_WAY}
-    beyond = sorted(name for name, (ds, de) in against.items() if max(abs(ds), abs(de)) > BOUNDS_BLOCKS)
-    detail = {"against_first": against, "beyond_tolerance": beyond, "starts_apart": start, "ends_apart": end, "inside_bookmark": None if pages is None else inside}
+    beyond = sorted(name for name, (ds, de) in against.items() if abs(ds) > BOUNDS_START_BLOCKS or abs(de) > BOUNDS_END_BLOCKS)
+    detail = {"against_first": against, "beyond_tolerance": beyond, "starts_apart": start, "ends_apart": end, "inside_bookmark": None if pages is None else inside,
+              "paragraph_methods": len(spans), "pages_only": False}
+    if len(spans) == 1:  # the first way and the bookmark alone: pages were compared, no paragraph was
+        detail["pages_only"] = True
+        if inside:
+            return Outcome(methods, TOLERANCE, f"No other method gives paragraphs. The PDF's bookmark puts the bill on pages {pages[0]} to {pages[1]}: the first way's text "
+                           "starts on the first of them and ends within them. A bookmark gives pages, not paragraphs: no method confirms the first or the last "
+                           "paragraph.", 0, detail)
+        return Outcome(methods, DISAGREE, f"No other method gives paragraphs. The PDF's bookmark puts the bill on pages {pages[0]} to {pages[1]}, and the first way's text "
+                       f"(pages {blocks[first.start].page} to {blocks[first.end].page}) does not start on the first of them and end within them.", BOUNDS_START_BLOCKS + 1, detail)
     if start == end == 0 and inside:
-        return Outcome(methods, AGREE, f"{answered} methods give the same first and last paragraph" + ("" if pages is None else " (the bookmarks give its pages)") + ".", 0, detail)
+        return Outcome(methods, AGREE, f"{len(spans)} methods give the same first and last paragraph." + ("" if pages is None else
+                       f" The PDF's bookmark puts the bill on pages {pages[0]} to {pages[1]}: the text starts on the first of them and ends within them (pages, not paragraphs)."),
+                       0, detail)
 
     def moved(by: int, what: str) -> str:
         return f"{what} {abs(by)} block{'s' if abs(by) != 1 else ''} {'later' if by > 0 else 'earlier'}"
@@ -239,21 +272,21 @@ def _bounds(dossier, doc, docs, stage, blocks_of) -> Outcome:
     for name, (ds, de) in against.items():
         differs = [moved(by, what) for by, what in ((ds, "starts"), (de, "ends")) if by]
         parts.append(f"the {name} {' and '.join(differs)}" if differs else f"the {name} gives the same first and last paragraph")
-    summary = f"Against the first way: {'; '.join(parts)}." if parts else ""
+    summary = f"Against the first way: {'; '.join(parts)}."
     if pages is not None:
         summary += (f" The PDF's bookmark puts the bill on pages {pages[0]} to {pages[1]}" + (", where every answer starts and within which every answer ends." if inside else
                     ", and not every answer starts on the first of them and ends within them."))
-    verdict = TOLERANCE if max(start, end) <= BOUNDS_BLOCKS and inside else DISAGREE
-    summary += f" Tolerance: {BOUNDS_BLOCKS} blocks."
+    verdict = TOLERANCE if within(spans) else DISAGREE
+    summary += f" Tolerance: {BOUNDS_START_BLOCKS} blocks at the start, none at the end."
     if verdict == DISAGREE and answered > 2:
         # The one method without which the others agree within the tolerance, when there is exactly one such method.
-        alone = [n for n in spans if max(apart({k: v for k, v in spans.items() if k != n})) <= BOUNDS_BLOCKS and on_pages({k: v for k, v in spans.items() if k != n})]
-        if pages is not None and max(start, end) <= BOUNDS_BLOCKS:
+        alone = [n for n in spans if within({k: v for k, v in spans.items() if k != n})]
+        if pages is not None and start <= BOUNDS_START_BLOCKS and end <= BOUNDS_END_BLOCKS:
             alone.append("bookmarks of the PDF")
         if len(alone) == 1:
             detail["alone"] = alone[0]
             summary += f" Without the {alone[0]} the other methods agree within the tolerance."
-    return Outcome(methods, verdict, summary.strip(), max(start, end, 0 if inside else BOUNDS_BLOCKS + 1), detail)
+    return Outcome(methods, verdict, summary.strip(), max(start, end, 0 if inside else BOUNDS_START_BLOCKS + 1), detail)
 
 
 # ---------------------------------------------------------------- the text read from the PDF
@@ -269,7 +302,7 @@ def _texts(legislature: int, dossier: Dossier | None):
 def _text_units(legislature: int, dossier: Dossier | None) -> Iterator[Unit]:
     for text in _texts(legislature, dossier):
         doc = text.document
-        yield Unit(doc.dossier, doc, f"{doc.body}{doc.number}" if doc.body != doc.dossier.chamber else doc.number,
+        yield Unit(doc.dossier, doc, unit_key(doc),
                    [pdfwords.READER, pdfwords.MIN_LINE, TEXT_CHARACTERS, TEXT_LINES, COVER_PAGES, text.snapshot.sha256, text.extractor_version, text.page_count],
                    lambda text=text: _text(text))
 
@@ -351,12 +384,12 @@ def _facts(text) -> Outcome:
     raw = _load(text.snapshot.sha256, doc.code_raw)
     try:
         keyword = facts.keyword_number(facts.read_keywords(raw))
-    except Exception as exc:
+        unread = "" if keyword else "the file's properties hold no keyword that reads as one document number"
+    except Exception as exc:  # PDFium raises its own error type on a file it cannot open
         if type(exc).__name__ != "PdfiumError":
             raise
-        keyword = None
-    methods.append(method("properties of the PDF file", facts.PROPERTIES, {"number": _number(*keyword)} if keyword else None,
-                          "" if keyword else "the file's properties hold no keyword that reads as one document number", shares="the stored PDF file"))
+        keyword, unread = None, f"PDFium cannot open the file: {exc}"  # the file was not read: do not say it holds no keyword
+    methods.append(method("properties of the PDF file", facts.PROPERTIES, {"number": _number(*keyword)} if keyword else None, unread, shares="the stored PDF file"))
     numbers = {m["name"]: m["answer"]["number"] for m in methods if m["answer"] and m["answer"].get("number")}
     dates = {name: value for name, value in (("dossier page", listed["date"]), ("first page, Dutch", printed["date_nl"]), ("first page, French", printed["date_fr"])) if value}
     if len(numbers) < 2 and len(dates) < 2:
@@ -384,12 +417,22 @@ def _rule_units(legislature: int, dossier: Dossier | None) -> Iterator[Unit]:
 
 
 def _rules(values: dict) -> Outcome:
+    """One source, no second method: the verdicts are HOLDS and BROKEN, never agreement. A rule the page prints no values
+    for has no answer (it was not tested; the reason says which values are missing) and is not counted as holding."""
     results = facts.page_rules(**values)
-    methods = [method(r["rule"], facts.RULES, {"holds": r["holds"], "detail": r["detail"]}, shares="the dossier page (one source)") for r in results]
-    broken = [r for r in results if not r["holds"]]
-    if not broken:
-        return Outcome(methods, AGREE, f"The dossier page satisfies the {len(results)} rules.")
-    return Outcome(methods, DISAGREE, " ".join(f"{r['rule']}: not so ({r['detail']})." for r in broken), len(broken))
+    shares = "the dossier page (one source)"
+    methods = [method(r["rule"], facts.RULES, None, r["detail"], shares=shares) if r["holds"] is None else
+               method(r["rule"], facts.RULES, {"holds": r["holds"], "detail": r["detail"]}, shares=shares) for r in results]
+    tested = [r for r in results if r["holds"] is not None]
+    broken = [r for r in tested if not r["holds"]]
+    untested = len(results) - len(tested)
+    could = f"{len(tested)} of the {len(results)} rules could be tested" + (
+        f"; {untested} could not, because the page prints no values for {'it' if untested == 1 else 'them'}" if untested else "")
+    if broken:
+        return Outcome(methods, BROKEN, " ".join(f"{r['rule']}: not so ({r['detail']})." for r in broken) + f" {could[0].upper()}{could[1:]}.", len(broken))
+    if not tested:
+        return Outcome(methods, UNANSWERED, f"None of the {len(results)} rules could be tested: the page prints no values for them.")
+    return Outcome(methods, HOLDS, f"No rule is broken: {could}.")
 
 
 # ---------------------------------------------------------------- the counts of changed paragraphs
@@ -450,7 +493,7 @@ def _sheet_units(legislature: int, dossier: Dossier | None) -> Iterator[Unit]:
         if not hasattr(doc, "text"):
             continue
         numbers = sorted(doc.amendments.values_list("number", flat=True))
-        yield Unit(doc.dossier, doc, doc.number, [sheets.COUNTER, pdfwords.READER, doc.text.snapshot.sha256, reading.reader_version, reading.refused, numbers],
+        yield Unit(doc.dossier, doc, unit_key(doc), [sheets.COUNTER, pdfwords.READER, doc.text.snapshot.sha256, reading.reader_version, reading.refused, numbers],
                    lambda reading=reading, numbers=numbers: _sheet(reading, numbers))
 
 
@@ -509,7 +552,7 @@ def run(legislature: int, *, kinds: list[str] | None = None, dossier: Dossier | 
     import time
 
     report = Report()
-    for kind in kinds or list(CHECKS):
+    for kind in dict.fromkeys(kinds or CHECKS):  # a check named twice runs once
         started = time.monotonic()
         held = {(d, key): (pk, value) for pk, d, key, value in
                 CrossCheck.objects.filter(kind=kind, dossier__legislature=legislature).values_list("pk", "dossier_id", "key", "input_digest")}
@@ -525,6 +568,11 @@ def run(legislature: int, *, kinds: list[str] | None = None, dossier: Dossier | 
             except CouldNotRun as exc:
                 report.failed.append((kind, unit.dossier.code, unit.key, str(exc)))
                 continue
+            except Exception as exc:  # noqa: BLE001 - not swallowed: listed with its kind, the command ends with an error
+                # One document nobody foresaw must not keep every later unit and check from being computed, on this run
+                # and on each run after it. Nothing is stored for the unit, so it is tried again and listed again.
+                report.failed.append((kind, unit.dossier.code, unit.key, f"{type(exc).__name__}: {exc}"))
+                continue
             with transaction.atomic():
                 CrossCheck.objects.update_or_create(dossier=unit.dossier, kind=kind, key=unit.key, defaults=dict(
                     document=unit.document, methods=outcome.methods, verdict=outcome.verdict, summary=outcome.summary, measure=outcome.measure,
@@ -539,12 +587,17 @@ def run(legislature: int, *, kinds: list[str] | None = None, dossier: Dossier | 
     return report
 
 
+VERDICTS = (AGREE, TOLERANCE, DISAGREE, UNANSWERED, HOLDS, BROKEN)
+
+
 def totals(legislature: int) -> list[dict]:
-    """Per check: how many units have each verdict, from the stored rows. The command and the page print this list."""
+    """Per check: how many units have each verdict, from the stored rows. The command and the page print this list.
+    one_source marks the check that is rules on one source: its rows are counted under holds and broken, apart from
+    the checks in which methods agree or disagree."""
     found = Counter(CrossCheck.objects.filter(dossier__legislature=legislature).values_list("kind", "verdict"))
     out = []
     for kind, title in CrossCheck.KINDS:
-        row = {"kind": kind, "title": title, **{verdict: found[(kind, verdict)] for verdict in (AGREE, TOLERANCE, DISAGREE, UNANSWERED)}}
-        row["total"] = sum(row[verdict] for verdict in (AGREE, TOLERANCE, DISAGREE, UNANSWERED))
+        row = {"kind": kind, "title": title, "one_source": kind in CrossCheck.ONE_SOURCE, **{verdict: found[(kind, verdict)] for verdict in VERDICTS}}
+        row["total"] = sum(row[verdict] for verdict in VERDICTS)
         out.append(row)
     return out

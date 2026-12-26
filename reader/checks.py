@@ -14,8 +14,8 @@ from django.urls import reverse
 from django.views.decorators.http import require_GET
 
 from crosscheck.about import ABOUT
-from crosscheck.models import AGREE, DISAGREE, TOLERANCE, UNANSWERED, CrossCheck
-from crosscheck.runner import BOUNDS_BLOCKS, FIRST_WAY, totals
+from crosscheck.models import AGREE, BROKEN, DISAGREE, HOLDS, TOLERANCE, UNANSWERED, CrossCheck
+from crosscheck.runner import BOUNDS_START_BLOCKS, FIRST_WAY, totals
 from sources.hosts import is_safe_link
 from sources.models import Dossier
 
@@ -23,8 +23,15 @@ from .views import BadQuery, get_dossier, read_query
 
 PER_PAGE = 25
 PARAMS = ("check", "verdict", "dossier", "page")
-VERDICT_WORDS = {AGREE: "all methods agree", TOLERANCE: "agree within the tolerance", DISAGREE: "methods disagree", UNANSWERED: "not comparable"}
-ORDER = {DISAGREE: 0, TOLERANCE: 1, UNANSWERED: 2, AGREE: 3}
+VERDICT_WORDS = {AGREE: "all methods agree", TOLERANCE: "agree within the tolerance", DISAGREE: "methods disagree", UNANSWERED: "not comparable",
+                 HOLDS: "no rule is broken", BROKEN: "a rule is broken"}
+ORDER = {DISAGREE: 0, BROKEN: 0, TOLERANCE: 1, UNANSWERED: 2, AGREE: 3, HOLDS: 3}
+# The verdicts a check can have, the one listed by default first. Rules on one source are never "agree".
+METHOD_VERDICTS, RULE_VERDICTS = (DISAGREE, TOLERANCE, AGREE, UNANSWERED), (BROKEN, HOLDS, UNANSWERED)
+
+
+def verdicts_of(kind: str) -> tuple:
+    return RULE_VERDICTS if kind in CrossCheck.ONE_SOURCE else METHOD_VERDICTS
 
 
 def _quoted(text: str) -> str:
@@ -57,7 +64,7 @@ def answer_cells(check: CrossCheck) -> list[dict]:
         elif check.kind == "document-facts":
             names = (("number", "number"), ("date", "date"), ("date_nl", "date in Dutch"), ("date_fr", "date in French"))
             text = ", ".join(f"{label} {answer[key]}" for key, label in names if answer.get(key)) or "nothing found"
-        elif check.kind == "page-rules":
+        elif check.kind == "page-rules":  # a rule that could not be tested has no answer: its reason is shown as "not tested"
             text = "holds" if answer["holds"] else f"does not hold: {answer['detail']}"
         elif check.kind == "change-counts":
             text = ", ".join(f"{name} {answer[name]}" for name in ("unchanged", "reworded", "removed", "added"))
@@ -93,6 +100,12 @@ def _decorate(check: CrossCheck) -> CrossCheck:
     check.cells = answer_cells(check)
     check.links = row_links(check)
     check.words = VERDICT_WORDS[check.verdict]
+    check.one_source = check.kind in CrossCheck.ONE_SOURCE
+    if check.one_source:  # said beside the row in every view, not only in the list of methods at the foot of the page
+        check.words = "no rule could be tested" if check.verdict == UNANSWERED else check.words
+        check.note = ABOUT[check.kind]["shares"]
+    elif check.detail.get("pages_only") and check.verdict == TOLERANCE:  # pages were compared, no paragraph: never worded as agreement
+        check.words = "on the pages the PDF's bookmark gives; no paragraph compared"
     check.what = (f"document {check.document.code_raw}" if check.document_id else {"nl": "Dutch", "fr": "French"}.get(check.key, "the dossier page"))
     return check
 
@@ -105,11 +118,12 @@ def checks(request, legislature: str):
     kinds = dict(CrossCheck.KINDS)
     try:
         params = read_query(request.GET, PARAMS)
-        kind, verdict = params.get("check", "version-bounds"), params.get("verdict", DISAGREE)
+        kind = params.get("check", "version-bounds")
         if kind not in kinds:
             raise BadQuery(f"Unknown check. The checks are: {', '.join(kinds)}.")
-        if verdict not in VERDICT_WORDS:
-            raise BadQuery(f"Unknown verdict. The verdicts are: {', '.join(VERDICT_WORDS)}.")
+        verdict = params.get("verdict", verdicts_of(kind)[0])
+        if verdict not in verdicts_of(kind):
+            raise BadQuery(f"Unknown verdict for the check {kind}. Its verdicts are: {', '.join(verdicts_of(kind))}.")
     except BadQuery as exc:
         return HttpResponseBadRequest(str(exc), content_type="text/plain; charset=utf-8")
     rows = (CrossCheck.objects.filter(dossier__legislature=legislature).select_related("dossier__latest_snapshot", "document__text")
@@ -129,8 +143,9 @@ def checks(request, legislature: str):
     counts = totals(legislature)
     return render(request, "reader/checks.html", {
         "legislature": legislature, "totals": counts, "stored": sum(row["total"] for row in counts), "page": page, "one": one,
-        "kind": kind, "kind_title": kinds[kind], "verdict": verdict, "verdict_words": VERDICT_WORDS[verdict], "about": ABOUT[kind],
-        "abouts": [{"kind": name, "title": title, **ABOUT[name]} for name, title in CrossCheck.KINDS],
+        "kind": kind, "kind_title": kinds[kind], "verdict": verdict, "about": ABOUT[kind], "one_source": kind in CrossCheck.ONE_SOURCE,
+        "verdict_words": "no rule could be tested" if kind in CrossCheck.ONE_SOURCE and verdict == UNANSWERED else VERDICT_WORDS[verdict],
+        "abouts": [{"kind": name, "title": title, "one_source": name in CrossCheck.ONE_SOURCE, **ABOUT[name]} for name, title in CrossCheck.KINDS],
         "keep": f"check={kind}&verdict={verdict}" if one is None else f"dossier={one.code}",
         "latest": CrossCheck.objects.filter(dossier__legislature=legislature).order_by("-computed_at").values_list("computed_at", flat=True).first(),
     })
@@ -152,12 +167,20 @@ def bounds_line(dossier, stages=None) -> dict | None:
         first = next((m["answer"] for m in check.methods if m["name"] == FIRST_WAY), None) if check else None
         if not first or (first.get("from"), first.get("to")) != (stage.from_anchor, stage.to_anchor):
             text, verdict = "not cross-checked since this version was last stored", ""
-        elif check.verdict == AGREE:
-            text, verdict = f"{check.answered} of {check.answered} program methods agree", AGREE
-        elif check.verdict == TOLERANCE:
-            text, verdict = f"{check.answered} program methods agree within {BOUNDS_BLOCKS} blocks", TOLERANCE
+        elif check.verdict in (AGREE, TOLERANCE):
+            # A bookmark gives pages, not paragraphs: it is named apart and never added to the methods that agree.
+            gave = sum(1 for m in check.methods if m["answer"] and "from" in m["answer"])
+            marked = "the text lies on the pages the PDF's bookmark gives" if any(m["answer"] and "first_page" in m["answer"] for m in check.methods) else ""
+            if gave < 2:
+                text = f"no second program method gives paragraphs; {marked}"
+            elif check.verdict == AGREE:
+                text = f"{gave} of {gave} program methods agree on the first and the last paragraph" + (f"; {marked}" if marked else "")
+            else:
+                text = f"{gave} program methods agree on the last paragraph and within {BOUNDS_START_BLOCKS} blocks on the first" + (f"; {marked}" if marked else "")
+            verdict = check.verdict
         elif check.verdict == DISAGREE:
-            text, verdict = f"the {check.answered} program methods disagree: see the check", DISAGREE
+            alone = check.detail.get("alone")  # the one method without which the others agree within the tolerance, when there is exactly one
+            text, verdict = f"the {check.answered} program methods disagree{f' (only the {alone} differs beyond the tolerance)' if alone else ''}: see the check", DISAGREE
         else:
             text, verdict = "no second program method could answer", UNANSWERED
         rows.append({"number": stage.document.number, "label": stage.label, "text": text, "verdict": verdict})

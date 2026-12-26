@@ -4,7 +4,9 @@ Every document is built here: nothing is fetched and no official PDF is used.
 """
 import csv
 import io
+import re
 from datetime import date
+from html import unescape
 from io import StringIO
 from unittest import mock
 
@@ -13,18 +15,28 @@ from django.test import SimpleTestCase
 
 from crosscheck import bounds, counts, facts, pdfwords, runner, sheets
 from crosscheck.bounds import NoAnswer, Span
-from crosscheck.models import AGREE, DISAGREE, TOLERANCE, UNANSWERED, CrossCheck
+from crosscheck.models import AGREE, BROKEN, DISAGREE, HOLDS, TOLERANCE, UNANSWERED, CrossCheck
 from legislation.models import TextStage
 from legislation.stagefinder import find_in_main
 from sources import archive
 from sources.models import Document
 
-from .crosscheck_builder import adopted_text, amendment_sheet, government_bill, government_page
+from .crosscheck_builder import ARTICLES, adopted_text, amendment_sheet, government_bill, government_page
 from .pdf_builder import pdf
 from .test_bulkamendments import BulkAmendmentBase
 from .test_stagefinder import blocks, pointer_pdf
 
 FIRST, ARTICLE_RUN, WORDING, BOOKMARKS = runner.FIRST_WAY, "run of numbered articles", "wording shared with another document", "bookmarks of the PDF"
+
+
+def unloadable_page() -> bytes:
+    """A file of two pages whose second entry in the list of pages is no page (it is the font): PDFium opens the file and
+    cannot load that page; pdfminer, behind the stored text, passes over it."""
+    raw = pdf([[(50, 100, "eerste bladzijde")], [(50, 100, "tweede bladzijde")]])
+    kids = re.search(rb"/Kids \[(\d+) 0 R (\d+) 0 R\]", raw)
+    bad = raw.replace(kids.group(0), b"/Kids [%s 0 R 3 0 R]" % kids.group(1) + b" " * (len(kids.group(2)) - 1))
+    assert len(bad) == len(raw)  # the table of offsets still holds
+    return bad
 
 
 def text_rows(page, second="Het plafond bedoeld in artikel 12 van de wet van 3 juli 1978 wordt verhoogd tot duizend euro per jaar."):
@@ -195,6 +207,20 @@ class SecondReaderTests(SimpleTestCase):
         with self.assertRaisesMessage(pdfwords.SecondReadError, "cannot open"):
             pdfwords.read_pages(b"this is not a PDF file")
 
+    def test_a_page_the_second_reader_cannot_load_is_a_refusal_that_names_the_page(self):
+        bad = unloadable_page()
+        self.assertEqual(bounds.read_bookmarks(bad), ([], 2))  # the file opens
+        with self.assertRaisesMessage(pdfwords.SecondReadError, "PDFium cannot read page 2 of 2: Failed to load page"):
+            pdfwords.read_pages(bad)
+
+    def test_the_order_of_lines_on_a_page_is_not_compared_and_the_page_says_so(self):
+        lines = ["line number three is here", "line number one is here", "line number two is here"]
+        page = pdfwords.compare_page(lines, "line number one is here\nline number two is here\nline number three is here")
+        self.assertEqual((page.only_stored, page.only_second, page.lines, page.apart), (0, 0, 3, 0))  # shuffled lines pass: a stated limit
+        from crosscheck.about import ABOUT
+
+        self.assertIn("The order of the lines and blocks of a page is not compared", ABOUT["pdf-text"]["shares"])
+
 
 class CountTests(SimpleTestCase):
     A, B, C = ("De Koning bepaalt de nadere regels van het toezicht door de bevoegde dienst.", "Het plafond wordt verhoogd tot duizend euro per jaar.",
@@ -246,7 +272,15 @@ class FactTests(SimpleTestCase):
         self.assertIn("not listed: 002, 003, 004", broken[0]["detail"])
         self.assertIn("document 001 filed 2025-01-09, submission 2025-01-10", broken[1]["detail"])
         empty = facts.page_rules(submitted_on=None, status_labels=[], law_dated_on=None, gazette_published_on=None, documents=[])
-        self.assertEqual([r["holds"] for r in empty], [True] * 5)  # a rule whose values the page does not print holds
+        self.assertEqual([r["holds"] for r in empty], [None] * 5)  # a rule whose values the page does not print is not tested: it does not hold
+        self.assertEqual([r["detail"] for r in empty], [
+            "the page lists no document of the Chamber", "the page prints no submission date", "no document has both a filing date and a distribution date",
+            "the status printed is not “adopted in the Chamber”", "the page prints no date of the law"])
+        part = facts.page_rules(submitted_on=date(2025, 1, 10), status_labels=["IN BEHANDELING KAMER"], law_dated_on=date(2025, 6, 1), gazette_published_on=None,
+                                documents=[doc("001", None)])
+        self.assertEqual([(r["holds"], r["detail"]) for r in part], [
+            (True, ""), (None, "no document has a filing date"), (None, "no document has both a filing date and a distribution date"),
+            (None, "the status printed is not “adopted in the Chamber”"), (None, "the page prints no date of publication")])
 
 
 class SheetTests(SimpleTestCase):
@@ -287,7 +321,14 @@ class CommandTests(Base):
         self.assertIn("version-bounds: 3 compared; all methods agree 0, within tolerance 2, disagree 0, not comparable 1", out)
         self.assertIn("pdf-text: 4 compared; all methods agree 4, within tolerance 0, disagree 0, not comparable 0", out)
         self.assertIn("document-facts: 4 compared; all methods agree 2, within tolerance 0, disagree 0, not comparable 2", out)
-        self.assertIn("page-rules: 1 compared; all methods agree 1,", out)
+        self.assertIn("page-rules: 1 dossier page(s) against the rules (one source, no second method); no rule broken 1, a rule broken 0, no rule could be tested 0", out)
+        self.assertNotIn("page-rules: 1 compared", out)
+        rules = self.row("page-rules", "")
+        # The page of the built dossier prints no law: one rule is not tested, and is not counted as holding.
+        self.assertEqual((rules.verdict, rules.answered, rules.measure), (HOLDS, 4, 0))
+        self.assertEqual(rules.summary, "No rule is broken: 4 of the 5 rules could be tested; 1 could not, because the page prints no values for it.")
+        self.assertEqual([(m["answer"], m["reason"]) for m in rules.methods][-1], (None, "the page prints no date of publication"))  # not tested
+        self.assertEqual(rules.methods[0]["answer"], {"holds": True, "detail": ""})
         self.assertIn("change-counts: 2 compared; all methods agree 2,", out)
         self.assertIn("amendment-numbers: 1 compared; all methods agree 1,", out, [(c.summary, c.methods) for c in CrossCheck.objects.filter(kind="amendment-numbers")])
         main = self.row("version-bounds", "001")
@@ -299,7 +340,9 @@ class CommandTests(Base):
         self.assertEqual((answers[WORDING]["from"], answers[WORDING]["to"], answers[WORDING]["aligned_with"]), (answers[FIRST]["from"], answers[FIRST]["to"], "document 004"))
         self.assertEqual(answers[BOOKMARKS], {"first_page": 6, "last_page": 7})
         self.assertEqual((main.verdict, main.measure, main.answered), (TOLERANCE, 4, 4))
+        self.assertEqual((main.detail["paragraph_methods"], main.detail["starts_apart"], main.detail["ends_apart"], main.detail["pages_only"]), (3, 4, 0, False))
         self.assertIn("the run of numbered articles starts 4 blocks later", main.summary)
+        self.assertIn("Tolerance: 6 blocks at the start, none at the end.", main.summary)
         self.assertEqual(main.detail["against_first"][ARTICLE_RUN], [4, 0])
         self.assertTrue(all(m["version"] and m["shares"] for m in main.methods))
         stage = TextStage.objects.get(document__number="001")
@@ -325,8 +368,11 @@ class CommandTests(Base):
                 answers = self.answers(row)
                 # No heading stands before article 1: the first way starts there too, as the run of articles does by construction.
                 self.assertEqual({(a["from"], a["to"]) for name, a in answers.items() if name != BOOKMARKS}, {(answers[FIRST]["from"], answers[FIRST]["to"])})
-                self.assertEqual((row.verdict, row.measure, row.answered), (AGREE, 0, methods))
-                self.assertIn(f"{methods} methods give the same first and last paragraph", row.summary)
+                # The bookmark gives pages: it is not counted among the methods that give the same paragraphs.
+                self.assertEqual((row.verdict, row.measure, row.answered, row.detail["paragraph_methods"]), (AGREE, 0, methods, 3))
+                self.assertTrue(row.summary.startswith("3 methods give the same first and last paragraph."), row.summary)
+                self.assertEqual("The PDF's bookmark puts the bill on pages 6 to 7: the text starts on the first of them and ends within them (pages, not paragraphs)."
+                                 in row.summary, number == "001")
 
     def test_run_is_idempotent_and_resumes_and_a_changed_input_is_computed_again(self):
         self.load()
@@ -393,6 +439,131 @@ class CommandTests(Base):
         self.assertFalse(CrossCheck.objects.filter(kind__in=("pdf-text", "document-facts"), key="004").exists())
         self.assertTrue(CrossCheck.objects.filter(kind="pdf-text", key="001").exists())  # the other units were made
         self.assertIn("pdf-text: 2 compared", out.getvalue())
+
+    def test_a_file_with_a_page_the_second_reader_cannot_load_is_stored_as_not_comparable(self):
+        self.load(sheets_too=True)
+        digests = {code: Document.objects.get(code_raw=code).text.snapshot.sha256 for code in ("56K0007004", "56K0007002")}
+        bad = unloadable_page()
+
+        def load(digest, what):
+            return bad if digest in digests.values() else archive.load(digest)
+
+        with mock.patch.object(runner, "_load", side_effect=load):
+            out = self.check()  # the run goes on: no traceback, totals printed
+        self.assertIn("stored for legislature 56", out)
+        text = self.row("pdf-text", "004")
+        self.assertEqual((text.verdict, text.methods[1]["answer"]), (UNANSWERED, None))
+        self.assertIn("PDFium cannot read page 2 of 2: Failed to load page", text.methods[1]["reason"])
+        self.assertIn("The second reader gives no text: PDFium cannot read page 2 of 2", text.summary)
+        self.assertEqual(self.row("pdf-text", "001").verdict, AGREE)  # the units after it were computed
+        sheet = self.row("amendment-numbers", "002")
+        self.assertEqual((sheet.verdict, [m["answer"] for m in sheet.methods[1:]]), (UNANSWERED, [None, None]))
+        self.assertIn("0 computed", self.check().split("pdf-text:")[1].split("\n")[0])  # the unit has a row: it is not tried again on every run
+
+    def test_an_error_nobody_foresaw_in_one_unit_is_listed_and_the_other_units_and_checks_are_still_computed(self):
+        self.load()
+        real = pdfwords.read_pages
+        doomed = Document.objects.get(code_raw="56K0007004").text.snapshot.sha256
+
+        def read(raw):
+            if archive.load(doomed) == raw:
+                raise RuntimeError("a fault in the reader")
+            return real(raw)
+
+        out, err = StringIO(), StringIO()
+        with mock.patch.object(pdfwords, "read_pages", side_effect=read), self.assertRaisesMessage(CommandError, "1 unit(s) could not be computed; nothing was stored for them"):
+            call_command("cross_check", "56", stdout=out, stderr=err)
+        self.assertIn("pdf-text 56K7 004: RuntimeError: a fault in the reader", err.getvalue())
+        self.assertFalse(CrossCheck.objects.filter(kind="pdf-text", key="004").exists())
+        self.assertEqual(sorted(CrossCheck.objects.filter(kind="pdf-text").values_list("key", flat=True)), ["001", "005"])
+        for kind in ("document-facts", "page-rules", "change-counts"):  # the checks after it ran
+            self.assertTrue(CrossCheck.objects.filter(kind=kind).exists(), kind)
+        self.assertIn("stored for legislature 56", out.getvalue())
+
+    def test_only_a_bookmark_beside_the_first_way_is_not_agreement(self):
+        self.load()
+        with mock.patch.object(bounds, "by_article_run", side_effect=NoAnswer("the Dutch and the French run of articles found do not stand in the same part of the document")), \
+                mock.patch.object(bounds, "by_alignment", side_effect=NoAnswer("no adopted text of the dossier is stored with its own text")):
+            self.check("--check", "version-bounds")
+        main = self.row("version-bounds", "001")
+        self.assertEqual([name for name, answer in self.answers(main).items() if answer], [FIRST, BOOKMARKS])
+        # A bookmark gives pages: nothing has confirmed the first or the last paragraph, so this is never "agree".
+        self.assertEqual((main.verdict, main.measure, main.detail["paragraph_methods"], main.detail["pages_only"]), (TOLERANCE, 0, 1, True))
+        self.assertEqual(main.summary, "No other method gives paragraphs. The PDF's bookmark puts the bill on pages 6 to 7: the first way's text starts on the first of "
+                         "them and ends within them. A bookmark gives pages, not paragraphs: no method confirms the first or the last paragraph.")
+        self.assertNotIn("same first and last paragraph", main.summary)
+        line = unescape(self.client.get("/d/56K7/").content.decode())
+        line = line[line.index('id="cross-check"'):].split("</p>")[0]
+        self.assertIn("document 001: no second program method gives paragraphs; the text lies on the pages the PDF's bookmark gives", line)
+        self.assertNotIn("program methods agree", line.split("Agreement of methods")[0])
+        listed = self.client.get("/checks/56/?check=version-bounds&verdict=tolerance").content.decode()
+        row = listed[listed.index('id="c-56K7-version-bounds-001"'):].split("</article>")[0]
+        self.assertIn('<span class="tag">on the pages the PDF&#x27;s bookmark gives; no paragraph compared</span>', row)  # words of its own
+        self.assertNotIn("agree", row.split("<table")[0])
+        self.assertEqual(self.row("version-bounds", "004").verdict, UNANSWERED)  # an adopted text has no bookmark: only the first way answered
+        self.assertEqual(self.row("version-bounds", "004").summary, "Only the first way answered.")
+
+    def test_only_a_bookmark_beside_the_first_way_and_the_text_not_on_its_pages_is_a_disagreement(self):
+        self.load(**{"56K0007001": government_bill(bill_bookmark=3)})  # the typesetting marks the page of the preliminary draft as the bill
+        with mock.patch.object(bounds, "by_article_run", side_effect=NoAnswer("no article 1")), \
+                mock.patch.object(bounds, "by_alignment", side_effect=NoAnswer("no adopted text of the dossier is stored with its own text")):
+            self.check("--check", "version-bounds")
+        main = self.row("version-bounds", "001")
+        self.assertEqual((main.verdict, main.measure, main.detail["pages_only"], main.detail["inside_bookmark"]), (DISAGREE, 7, True, False))
+        self.assertEqual(main.summary, "No other method gives paragraphs. The PDF's bookmark puts the bill on pages 4 to 4, and the first way's text (pages 6 to 7) "
+                         "does not start on the first of them and end within them.")
+
+    def test_a_document_of_the_other_house_is_keyed_by_its_full_code_in_every_check(self):
+        self.load()
+        main = Document.objects.get(code_raw="56K0007001")
+        senate = Document(dossier=main.dossier, code_raw="56S0121001", body="S", number="001")
+        self.assertEqual((runner.unit_key(main), runner.unit_key(senate)), ("001", "56S0121001"))
+
+    def test_a_last_paragraph_that_differs_is_a_disagreement_however_small(self):
+        # The last article reads otherwise in the adopted text: the shared wording stops before it. At the start the heading of a
+        # chapter explains up to 6 blocks; at the end nothing measured explains a difference, so there is no tolerance there.
+        amended = (*ARTICLES[:-1], ("Le Roi fixe la date à laquelle chacun des articles produit ses effets.", "De Koning bepaalt de datum waarop elk van de artikelen uitwerking heeft."))
+        self.load(**{"56K0007004": adopted_text(articles=amended)})
+        self.check("--check", "version-bounds")
+        main = self.row("version-bounds", "001")
+        self.assertEqual(main.detail["against_first"], {ARTICLE_RUN: [4, 0], WORDING: [0, -2]})
+        self.assertEqual((main.verdict, main.measure, main.detail["starts_apart"], main.detail["ends_apart"], main.detail["alone"]), (DISAGREE, 4, 4, 2, WORDING))
+        self.assertIn("the wording shared with another document ends 2 blocks earlier", main.summary)
+        self.assertIn("Tolerance: 6 blocks at the start, none at the end. Without the wording shared with another document the other methods agree within the tolerance.", main.summary)
+        line = self.client.get("/d/56K7/").content.decode()
+        # The line names the one method that differs, so a reader can tell this from methods that all differ; it stays a disagreement.
+        self.assertIn("document 001: the 4 program methods disagree (only the wording shared with another document differs beyond the tolerance): see the check", line)
+        self.assertIn('class="gap" id="cross-check"', line)
+
+    def test_number_and_date_say_so_when_the_second_reader_cannot_open_the_file(self):
+        import pypdfium2
+
+        self.load()
+        with mock.patch.object(facts, "read_keywords", side_effect=pypdfium2.PdfiumError("Failed to load document (PDFium: Data format error).")):
+            self.check("--check", "document-facts")
+        properties = self.row("document-facts", "001").methods[2]
+        self.assertEqual((properties["answer"], properties["reason"]), (None, "PDFium cannot open the file: Failed to load document (PDFium: Data format error)."))
+        self.assertEqual(self.row("document-facts", "001").verdict, AGREE)  # dossier page and first page still agree
+
+    def test_a_check_named_twice_runs_once(self):
+        self.load()
+        out = self.check("--check", "version-bounds", "--check", "version-bounds")
+        self.assertEqual(out.count("version-bounds: 3 computed, 0 already current"), 1)
+        self.assertNotIn("version-bounds: 0 computed", out)
+
+    def test_documents_of_the_senate_with_one_number_in_one_dossier_each_keep_a_row(self):
+        from legislation.models import DocumentText
+
+        self.load()
+        main = Document.objects.get(code_raw="56K0007001")
+        for code in ("56S0121001", "56S0234001"):  # as on the page of 56K702: several documents of the Senate, all numbered 001
+            senate = Document.objects.create(dossier=main.dossier, snapshot=main.snapshot, code_raw=code, body="S", number="001", type_label="WETSONTWERP")
+            DocumentText.objects.create(document=senate, snapshot=main.text.snapshot, page_count=main.text.page_count, extractor_version=main.text.extractor_version)
+        self.assertIn("pdf-text: 5 computed, 0 already current", self.check("--check", "pdf-text"))
+        rows = dict(CrossCheck.objects.filter(kind="pdf-text", document__body="S").values_list("key", "document__code_raw"))
+        self.assertEqual(rows, {"56S0121001": "56S0121001", "56S0234001": "56S0234001"})
+        self.assertEqual(self.row("pdf-text", "001").document, main)  # the Chamber's own document keeps its number as key
+        self.assertIn("pdf-text: 0 computed, 5 already current", self.check("--check", "pdf-text"))  # no row is overwritten in turn
 
     def test_bookmark_on_another_part_of_the_file_is_a_disagreement(self):
         self.load(**{"56K0007001": government_bill(bill_bookmark=3)})  # the typesetting marks the page of the preliminary draft as the bill
@@ -481,10 +652,27 @@ class PageTests(Base):
         self.assertIn("All checks of dossier 56K7", one)
         for kind in ("version-bounds", "pdf-text", "document-facts", "page-rules", "change-counts"):
             self.assertIn(f'id="c-56K7-{kind}-', one)
+        # The rules have one source: their row says so beside it in every view, and is not worded as agreement of methods.
+        rules = one[one.index('id="c-56K7-page-rules-"'):].split("</article>")[0]
+        self.assertIn('<span class="tag">no rule is broken</span>', rules)
+        self.assertIn("One source: the dossier page as read. This is not a second reading, and no method agrees with another here.", rules)
+        self.assertIn("What each rule gives for 56K7", rules)
+        self.assertIn("<em>not tested</em>: the page prints no date of publication", rules)
+        self.assertNotIn("methods agree", rules)
+        listed = self.client.get("/checks/56/?check=page-rules").content.decode()  # its own verdicts; "a rule is broken" first
+        self.assertIn("The dossier page against its own rules: a rule is broken", listed)
+        self.assertIn("No row of this check has this verdict.", listed)
+        kept = self.client.get("/checks/56/?check=page-rules&verdict=holds").content.decode()
+        self.assertIn('id="c-56K7-page-rules-"', kept)
+        self.assertIn("One source: the dossier page as read. This is not a second reading, and no method agrees with another here.", kept[kept.index('id="c-56K7-page-rules-"'):].split("</article>")[0])
+        totals = one[one.index('id="check-totals"'):one.index('id="rows"')]
+        self.assertNotIn("The dossier page against its own rules", totals.split('id="rule-totals"')[0])  # not in the table of agreeing methods
+        self.assertIn('<a href="?check=page-rules&amp;verdict=holds#rows">1<span class="vh"> dossier pages that break no rule', totals)
         self.assertIn("unchanged 6, reworded 0, removed 0, added 0", one)
         self.assertIn('<a href="/d/56K7/compare/?from=d001&amp;to=d005&amp;lang=nl">the comparison counted</a>', one)
         self.assertIn("official dossier page", one)
-        for address, status in (("/checks/56/?check=nonsense", 400), ("/checks/56/?verdict=maybe", 400), ("/checks/56/?sort=1", 400), ("/checks/56/?check=pdf-text&check=page-rules", 400),
+        for address, status in (("/checks/56/?check=nonsense", 400), ("/checks/56/?verdict=maybe", 400), ("/checks/56/?sort=1", 400), ("/checks/56/?check=pdf-text&check=page-rules", 400), ("/checks/56/?check=page-rules&verdict=agree", 400),
+                                ("/checks/56/?check=pdf-text&verdict=holds", 400),
                                 ("/checks/56/?dossier=56K9", 404), ("/checks/56/?dossier=x", 404), ("/checks/99/", 404), ("/checks/56/?page=99", 200)):
             with self.subTest(address=address):
                 self.assertEqual(self.client.get(address).status_code, status)
@@ -500,9 +688,10 @@ class PageTests(Base):
         for address in ("/d/56K7/", "/d/56K7/compare/"):
             with self.subTest(address=address):
                 html = self.client.get(address).content.decode()
-                line = html[html.index('id="cross-check"'):].split("</p>")[0]
-                self.assertIn("document 001: 4 program methods agree within 6 blocks", line)
-                self.assertIn("document 004: the 3 program methods disagree: see the check", line)
+                line = unescape(html[html.index('id="cross-check"'):].split("</p>")[0])
+                self.assertIn("document 001: 3 program methods agree on the last paragraph and within 6 blocks on the first; "
+                              "the text lies on the pages the PDF's bookmark gives", line)
+                self.assertIn("document 004: the 3 program methods disagree (only the run of numbered articles differs beyond the tolerance): see the check", line)
                 self.assertNotIn("document 005", line)  # it only says its text is that of another document
                 self.assertIn("Agreement of methods is evidence, not proof, and no editor has checked it.", line)
                 self.assertIn('<a href="/checks/56/?dossier=56K7#rows">', line)
@@ -532,7 +721,8 @@ class DataTests(Base):
         self.assertEqual(main["source_url"], "https://www.dekamer.be/FLWB/PDF/56/0007/56K0007001.pdf")
         self.assertEqual(len(main["source_sha256"]), 64)
         rules = next(r for r in rows if r["check"] == "page-rules")
-        self.assertEqual((rules["document"], rules["verdict"], rules["source_url"]), ("", "agree", "https://www.dekamer.be/flwb/html/56/N/56K0007.html"))
+        self.assertEqual((rules["document"], rules["verdict"], rules["methods_answered"], rules["source_url"]), ("", "holds", "4", "https://www.dekamer.be/flwb/html/56/N/56K0007.html"))
+        self.assertNotIn("agree", {r["verdict"] for r in rows if r["check"] == "page-rules"})  # one source: never counted as agreement of methods
         self.assertEqual(sorted(r["language"] for r in rows if r["check"] == "change-counts"), ["fr", "nl"])
         self.assertContains(self.client.get("/downloads/"), 'id="dict-cross_checks"')
         entries = self.client.get("/api/v1/dossiers/56K7/").json()["cross_checks"]

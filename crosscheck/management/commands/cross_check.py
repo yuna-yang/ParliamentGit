@@ -12,8 +12,8 @@ class Command(BaseCommand):
             "page against its own rules, the counts of changed paragraphs, the amendments on each sheet. Makes no request: it "
             "reads stored rows and the stored copies of the PDFs. A unit whose row was made from the same inputs by the same "
             "method versions is not computed again, so a run can be stopped and started again. Agreement of the methods is "
-            "evidence, not proof, and no person has looked. Ends with an error when it could not run or a stored copy is missing; "
-            "a disagreement is a result, not an error.")
+            "evidence, not proof, and no person has looked. Ends with an error when it could not run, a stored copy is missing or a "
+            "unit failed (the other units are still computed); a disagreement is a result, not an error.")
 
     def add_arguments(self, parser):
         parser.add_argument("legislature", type=int, help="e.g. 56")
@@ -40,12 +40,17 @@ class Command(BaseCommand):
                 self.stdout.write(f"  {kind}: {done} gone through")
                 self.stdout.flush()
 
+        check = list(dict.fromkeys(check)) if check else None  # the option may be repeated; a check named twice runs and is printed once
         report = run(legislature, kinds=check, dossier=one, progress=progress)
         for kind in check or sorted(CHECKS):
             self.stdout.write(f"{kind}: {report.computed[kind]} computed, {report.current[kind]} already current, {report.removed[kind]} row(s) of "
                               f"vanished units removed, {report.seconds[kind]:.0f} s")
         self.stdout.write(f"stored for legislature {legislature} (all dossiers):")
         for row in totals(legislature):
+            if row["one_source"]:  # rules on one source: never printed as agreement of methods
+                self.stdout.write(f"  {row['kind']}: {row['total']} dossier page(s) against the rules (one source, no second method); no rule broken {row['holds']}, "
+                                  f"a rule broken {row['broken']}, no rule could be tested {row['unanswered']}")
+                continue
             self.stdout.write(f"  {row['kind']}: {row['total']} compared; all methods agree {row['agree']}, within tolerance {row['tolerance']}, "
                               f"disagree {row['disagree']}, not comparable {row['unanswered']}")
         if report.failed:

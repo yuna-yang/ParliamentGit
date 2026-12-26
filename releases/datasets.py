@@ -335,8 +335,9 @@ TABLES = (
     Table(
         name="cross_checks", title="Cross-checks of the extraction steps",
         row_is="One row per question that several program methods, written apart, answered about one dossier or document: where a version of the text starts and "
-               "ends, the text read from a PDF, the number and date of a document, the dossier page against its own rules, the counts of changed paragraphs, the "
-               "amendments on a sheet. Agreement of the methods is evidence, not proof: methods that share an input share its errors, and no person has looked.",
+               "ends, the text read from a PDF, the number and date of a document, the counts of changed paragraphs, the amendments on a sheet; and one row per "
+               "dossier page tested against rules it must satisfy on its own (one source, no second method). Agreement of the methods is evidence, not proof: "
+               "methods that share an input share its errors, and no person has looked.",
         rows=_cross_checks, count=CrossCheck.objects.count,
         columns=(
             Column("dossier", "Code of the dossier.", lambda c: c.dossier.code),
@@ -346,14 +347,19 @@ TABLES = (
             Column("language", "nl or fr for a count of changed paragraphs; empty otherwise.", lambda c: c.key if c.kind == "change-counts" else ""),
             Column("verdict", "“agree”: every method that answered gives the same answer. “tolerance”: they differ by no more than the tolerance stated for the check "
                    "(not counted as agreement). “disagree”: they differ by more, so at least one is wrong. “unanswered”: fewer than two methods could answer, so "
-                   "nothing was compared.", lambda c: c.verdict),
-            Column("methods_answered", "How many of the methods gave an answer.", lambda c: c.answered),
+                   "nothing was compared. The check page-rules has one source and no second method, so its rows are never “agree”: “holds” (no rule that could be "
+                   "tested is broken; this does not say the page was read rightly), “broken” (at least one rule is), “unanswered” (no rule could be tested).",
+                   lambda c: c.verdict),
+            Column("methods_answered", "How many of the methods gave an answer. For version-bounds this counts the bookmark of the PDF too, which gives pages and not "
+                   "paragraphs. For page-rules: how many of the rules could be tested (a rule is not tested when the page prints no values for it).",
+                   lambda c: c.answered),
             Column("summary", "In words: what differs, or why nothing was compared.", lambda c: c.summary),
             Column("difference", "Size of the difference in the unit of the check: blocks of text (version-bounds), characters plus lines (pdf-text), facts "
                    "(document-facts), rules broken (page-rules), paragraphs (change-counts), amendment numbers (amendment-numbers). 0 when the methods agree.",
                    lambda c: c.measure),
             Column("answers", "What each method answered, as JSON: a list of {name, version, answer, reason, shares} in a fixed order; answer is null when the method "
-                   "could not answer and reason says why; shares names the input the method has in common with others.",
+                   "could not answer (for page-rules: when the rule could not be tested) and reason says why; shares names the input the method has in common "
+                   "with others.",
                    lambda c: json.dumps(c.methods, ensure_ascii=False, separators=(",", ":"))),
             Column("compared_at", "When the row was made (ISO 8601, UTC).", lambda c: c.computed_at),
             Column("origin", "Always “software”: every method is a program, and no editor checked this row.", lambda c: SOFTWARE),
