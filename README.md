@@ -1740,3 +1740,37 @@ keys alone, because the register was never read into this copy, and matched 14,1
 Through Django's test client `/d/56K1845/compare/`, `/d/56K1181/amendments/` (88 links to member pages), `/m/07950/`,
 `/overview/56/`, `/checks/56/` and `/downloads/` answer 200 with `DISCUSSION_SHOWN` off and on; `/d/56K1845/discussion/`
 answers 404 off and 200 on, and the compare page shows 74 lines "Printed under this article number" only when it is on.
+
+2026-12-26, fix item PREP-0 of the cross-check fix plan (rebuild from the archive only), on branch
+`fix/archive-only-rebuild`. `import_texts`, `import_amendments` and `import_reports` take `--archive-only`, as
+`import_votes` does, and `import_texts` takes `--dry-run`. 1,134 tests pass on SQLite in memory (38 skipped), 13 of them
+new in `tests/test_archive_only.py`. Those 13 replace the fetcher with one that fails the test when it is called.
+`makemigrations --check --dry-run` finds no change. `openspec validate --all` passes 32 of 32 before the archive and
+31 of 31 specs after it.
+
+On the copy `var/wt/fix.sqlite3`, the commands were run one after another with the archive `var/archive`. During
+each run the fetcher was replaced by a function that counts its calls and refuses each one:
+
+- `import_amendments 56 --archive-only --dry-run`: 807 sheets listed, 804 up to date, 0 to ask of the site,
+  2 without a file, 1 over 8192 kB. The real run with `--archive-only` (5 s) found 804 fresh, 2 without a file,
+  1 too large, 0 read again and 0 waiting, and ended without error.
+- `import_reports 56 --archive-only --dry-run`: 504 reports listed for 339 dossiers, 501 up to date, 0 to ask,
+  3 over 8192 kB. The real run (2 s) found 501 fresh, 3 too large and 0 waiting, and ended without error.
+- `import_texts 56 --archive-only --dry-run`, scope `adopted`: 378 dossiers, 1,240 documents current, 34 to obtain,
+  0 to be requested, 5 in the archive, 28 over the size limit, 1 without a file.
+- The same dry run, scope `main`: 1,905 current, 56 to obtain, 0 to be requested, 5 in the archive, 47 over the
+  size limit, 4 without a file.
+- The real runs of `import_texts` with `--archive-only` (15 s for `adopted`, 9 s for `main`) read the same 5
+  archived PDFs (56K0416001, 56K1215001, 56K1531001, 56K1880001, 56K1914001) and refused them again as unreadable.
+  This is not new: they print 645, 682, 613, 664 and 713 pages, over the reader's limit of 600.
+  Both runs left 0 documents waiting, and they end with an error because of those 5.
+
+In all eight runs the fetcher was called 0 times. `SourceSnapshot` held 6,260 rows with highest id 6,260 before and
+after every run. The runs' logs (3, 3, 1,274 and 56 lines) hold no line with `"requested": true`. Each run's
+waiting count equals the "to ask" or "to be requested" count of its dry run, but both are 0 on this copy: the copy
+holds nothing that would need a request. A waiting count above 0 is shown only by the tests.
+
+A first dry run of the scope `adopted` was refused by SQLite ("Expression tree is too large") because one query
+prefetched every dossier. The planner now reads one dossier at a time, as the run does.
+
+Not done: no request to any site. Nothing ran on PostgreSQL or in a container.

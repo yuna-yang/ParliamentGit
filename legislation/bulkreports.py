@@ -21,11 +21,11 @@ from django.utils import timezone
 from sources import archive
 from sources.bulk import curated_reason
 from sources.fetch import FetchPolicy
-from sources.models import Document, Dossier, SourceSnapshot
+from sources.models import Document, Dossier
 
 from . import discussion
 from .bulktexts import OUTCOMES as TEXT_OUTCOMES
-from .bulktexts import PROBLEMS, _DatabaseLost, policy_allows, read_document
+from .bulktexts import PROBLEMS, _DatabaseLost, archived_pdf, policy_allows, read_document
 from .models import DocumentText, TextStage
 from .pdftext import EXTRACTOR_VERSION
 
@@ -64,6 +64,7 @@ class ReportRun:
     problems: list = field(default_factory=list)  # (document code, outcome, message)
     documents: int = 0  # reports for which the site was asked or a text was read: what the limit counts
     curated: int = 0
+    waiting: int = 0  # with archive_only: reports that would have to be asked of the site, left as they are
     stopped: str = ""
     limit_reached: bool = False
 
@@ -89,9 +90,13 @@ def _check(legislature: int, first: int, last: int, *limits: int) -> None:
         raise ValueError("the limits must not be negative")
 
 
-def plan(legislature: int, first: int = 1, last: int = 99999, *, limit: int = 0, policy: FetchPolicy | None = None) -> dict:
+def plan(legislature: int, first: int = 1, last: int = 99999, *, limit: int = 0, policy: FetchPolicy | None = None,
+         archive_only: bool = False) -> dict:
     """What import_reports would do, without doing it and without a request: how many reports, how many of them would
-    be asked of the site, and how long that takes at the pace the site asks for."""
+    be asked of the site, and how long that takes at the pace the site asks for. A report is counted as read from the
+    archive only when the last answer kept for its address is a PDF, as read_document reads it; any other answer is
+    asked for again, so it is counted under "request". With archive_only the reports under "request" are those the run
+    leaves waiting, and they do not use up the limit."""
     _check(legislature, first, last, limit)
     policy = policy or FetchPolicy.from_settings()
     out = {"dossiers": 0, "reports": 0, "curated": 0, "fresh": 0, "reread": 0, "archive": 0, "request": 0, "no-file": 0, "too-large": 0, "beyond-limit": 0}
@@ -113,25 +118,30 @@ def plan(legislature: int, first: int = 1, last: int = 99999, *, limit: int = 0,
                 kind = "no-file"
             elif text_is_current(doc):
                 kind = "reread"
-            elif SourceSnapshot.objects.filter(url=doc.pdf_url, kind="pdf").exists():
-                kind = "archive"  # a copy was obtained before; it is asked for again only when that copy is no PDF
+            elif archived_pdf(doc.pdf_url):
+                kind = "archive"
             else:
                 kind = "request" if policy_allows(doc, policy) else "too-large"
             out[kind] += 1
-            todo += kind not in ("no-file", "too-large")  # nothing can be done for these: they do not use up the limit
+            # Nothing can be done for these, and with archive_only nothing is done for a request: they do not use up the limit.
+            todo += kind not in ("no-file", "too-large") and not (archive_only and kind == "request")
     out["seconds"] = round(out["request"] * (policy.min_interval + READ_SECONDS))
     return out
 
 
 def import_reports(legislature: int, first: int = 1, last: int = 99999, *, limit: int = 0, stop_after_failures: int = 5,
-                   stop_after_not_pdf: int = 10, refetch_unreadable: bool = False, policy: FetchPolicy | None = None,
-                   log: Callable[[dict], None] = lambda entry: None) -> ReportRun:
+                   stop_after_not_pdf: int = 10, refetch_unreadable: bool = False, archive_only: bool = False,
+                   policy: FetchPolicy | None = None, log: Callable[[dict], None] = lambda entry: None) -> ReportRun:
     """limit: ask the site for, or read the stored text of, at most this many reports (0 = all). A report that is up to
     date is not counted, and neither is one for which nothing can be done (no file on the dossier page, listed over
     the size limit, an archived copy that cannot be read): those are reported on every run and never use up the
     limit, so the same command with the same limit goes on where the last run stopped. A report whose request fails,
-    or whose answer is not a PDF, is asked for again on every run and does count."""
+    or whose answer is not a PDF, is asked for again on every run and does count.
+    archive_only: make no request at all: a report whose copy is in the archive is read from there, the others are
+    counted as waiting (report.waiting), are not logged and do not use up the limit. It does not go with refetch_unreadable."""
     _check(legislature, first, last, limit, stop_after_failures, stop_after_not_pdf)
+    if archive_only and refetch_unreadable:
+        raise ValueError("archive_only makes no request: it does not go with refetch_unreadable")
     policy = policy or FetchPolicy.from_settings()  # one policy for the whole run, so the pause between requests holds
     report = ReportRun()
     failure_run = not_pdf_run = 0
@@ -150,7 +160,10 @@ def import_reports(legislature: int, first: int = 1, last: int = 99999, *, limit
                 if limit and report.documents >= limit:
                     report.stopped, report.limit_reached = f"the limit of {limit} reports was reached; run again to go on", True
                     return report
-                outcome, message, requested, found = read_report_document(doc, policy, refetch_unreadable)
+                outcome, message, requested, found = read_report_document(doc, policy, refetch_unreadable, allow_request=not archive_only)
+                if outcome == "no-budget":  # archive_only, and no copy in the archive: left as it is
+                    report.waiting += 1
+                    continue
                 report.documents += requested or found is not None
                 report.counts[outcome] += 1
                 if outcome in PROBLEMS:
