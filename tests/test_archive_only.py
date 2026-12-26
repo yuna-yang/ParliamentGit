@@ -206,6 +206,7 @@ class SheetsTests(ArchiveOnlyBase):
         self.assertEqual((planned["archive"], planned["request"], planned["beyond-limit"]), (1, 0, 1))
         self.assertEqual((limited.counts["unreadable"], limited.documents, limited.waiting, limited.limit_reached), (1, 0, 1, False))
         self.assertEqual((unlimited_plan["request"], unlimited.waiting), (1, 1), "without a limit the two agree")
+        self.assertEqual(SheetReading.objects.count(), 0, "no reading is stored")
 
 
 class ReportsTests(DiscussionBase, ArchiveOnlyBase):
