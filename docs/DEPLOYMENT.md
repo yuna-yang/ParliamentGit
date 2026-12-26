@@ -574,7 +574,8 @@ part, when lines before its first heading read like an amendment, when it does n
 last amendment of the sheet listed before it (as far as that sheet was read; the note follows when that sheet is
 read later), or when the first sheet of a dossier does not start at 1. All of it is shown on the dossier's
 amendments page with a link to the official PDF. The sponsors of an amendment read by software are its heading and
-its signature lines as printed: no name is joined to a listed author, a person or a political group. One line per sheet
+its signature lines as printed: no name is joined to a listed author or a political group, and to a person only by
+`match_names` ("The person lookup" below). One line per sheet
 goes to the `bulk` volume (`56K-amendments-*.jsonl`) with the outcome, the amendments read and not read, and each
 reason. **The command ends with an error when any request failed, any file could not be read, or anything on a sheet
 was not read**, so expect an error from a full run and read the log: on the trial of 20 sheets, 4 of 220 amendments

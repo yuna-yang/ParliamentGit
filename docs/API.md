@@ -557,7 +557,8 @@ the columns.
   sent in chunks and the closing chunk is then missing); a file is complete only when the transfer ended normally.
   The number of rows of each whole-table file is shown on `/downloads/`.
 
-The header of `/downloads/amendments.csv` (work item 24), and what a row holds for an amendment that was not read
+The header of `/downloads/amendments.csv` as work item 24 made it (work item 26 added four columns after `signed_printed`; the
+current header is shown further down), and what a row holds for an amendment that was not read
 (56K0963003 no. 6 on 2026-12-25; the empty cells are left out here):
 
 ```text
