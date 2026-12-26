@@ -94,6 +94,10 @@ class Command(BaseCommand):
         self.stdout.write(f"reports asked of the site: {report.requests}; votes read: {report.votes_read}, "
                           + (f"annulled as the report states: {report.votes_annulled}, " if report.votes_annulled else "") + f"not read: {report.votes_not_read}; "
                           f"questions: {report.questions}; ballots: {report.ballots}; notes of the reader: {report.notes}")
+        if report.votes_no_quorum or report.votes_conflicts or report.votes_names_not_printed or report.questions_not_read:
+            self.stdout.write(f"of the votes read: quorum not reached: {report.votes_no_quorum}, printed twice differently (both values kept): "
+                              f"{report.votes_conflicts}, names not printed by the report: {report.votes_names_not_printed}; "
+                              f"questions of which a part is not read: {report.questions_not_read}")
         self.stdout.write(f"log: {log_path}")
         if report.stopped:
             self.stdout.write(f"stopped: {report.stopped}")

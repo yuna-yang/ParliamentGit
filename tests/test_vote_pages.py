@@ -27,16 +27,18 @@ from .test_bulkvotes import DEFINITIVE, NO_ANNEX, ROWS, BulkVoteBase, VoteSite
 from .test_votes import case
 from .vote_fixtures import AMENDMENT_1, REMARK, group_block, heading, names, question, report56, standard, taken
 
-NOTICE = "read by software (vote-reader-0.3) from the integral reports of the plenary sittings, and not checked by an editor"
+NOTICE = "read by software (vote-reader-0.4) from the integral reports of the plenary sittings, and not checked by an editor"
 UNREADABLE = report56(heading(5, "Wetsontwerp houdende een test (1550/9)", "Projet de loi portant un test (1550/9)", anchor="_Toc5") + taken(1, 3, 2, 1),
                       names(1, YES[:2], NO, ABST, printed={"yes": 3}), sitting=83, date_line="Donderdag 18 december 2025")
 
 
 class Base(BulkVoteBase):
+    sitting_81 = NO_ANNEX  # the report of sitting 81 the site serves
+
     def setUp(self):
         super().setUp()
         self.dossiers(1550, 1551, 1553)
-        self.report = self.run_votes(VoteSite(ROWS, {80: standard(), 81: NO_ANNEX}, broken=[83]))
+        self.report = self.run_votes(VoteSite(ROWS, {80: standard(), 81: self.sitting_81}, broken=[83]))
 
     def dossiers(self, *numbers):
         site = Site({number: page(number, kinds=[]) for number in numbers})
@@ -118,7 +120,7 @@ class VotesPageTests(Base):
 class SittingPageTests(Base):
     def test_sitting_read_in_bulk(self):
         text = self.html("/sittings/56/80/")
-        self.assertIn("read by software (vote-reader-0.3) from the integral report, and not checked by an editor", text)
+        self.assertIn("read by software (vote-reader-0.4) from the integral report, and not checked by an editor", text)
         self.assertIn("5 votes read, on 6 questions.", text)
         self.assertNotIn("settl", text)
         self.assertIn("read: 5 votes read", text)
@@ -166,10 +168,11 @@ class SittingPageTests(Base):
 
     def test_what_was_not_read_and_what_is_not_there(self):
         text = self.html("/sittings/56/81/")
-        self.assertIn("0 votes read; 1 not read", text)
-        self.assertIn("read: 0 votes read, 1 not read", text)
-        self.assertIn("<h3>Vote 1: not read</h3>", text)
-        self.assertIn("has no annex “Detail van de naamstemmingen”", text)
+        # vote-reader-0.4: vote 1 is read without names (the report has no annex); vote 2 has no result printed.
+        self.assertIn("1 vote read, on 1 question; 1 not read", text)
+        self.assertIn("read: 1 vote read, 1 not read", text)
+        self.assertIn("<h3>Vote 2: not read</h3>", text)
+        self.assertIn("has no annex of names (“Detail van de naamstemmingen”)", text)
         self.assertIn("Printed at the vote: 3 yes, 0 no, 1 abstained, total 4.", text)
         self.assertNotIn("names as printed", text)
         self.assertIn("The Chamber has not published the report of this sitting yet", self.html("/sittings/56/82/"))
@@ -200,7 +203,7 @@ class SittingPageTests(Base):
         self.assertIn('<th scope="row"><a href="/sittings/56/80/">80</a></th>', rows)
         self.assertIn('<th scope="row">83</th>', rows)
         self.assertIn("read: 5 votes read", rows)
-        self.assertIn("read: 0 votes read, 1 not read", rows)
+        self.assertIn("read: 1 vote read, 1 not read", rows)
         self.assertIn("the Chamber has not published the report yet", rows)
         self.assertIn("not read yet (waits for import_votes)", rows)
         self.assertIn('<span lang="nl">nog niet beschikbaar</span>', rows)
@@ -210,8 +213,9 @@ class FigureTests(Base):
     def test_coverage_counts_votes_and_how_they_link_to_dossiers(self):
         figures = {f["key"]: f["value"] for f in vote_figures(56)}
         self.assertEqual(figures, {
-            "sittings_listed": 4, "sittings_read": 2, "sittings_refused": 0, "votes_read": 5, "votes_annulled": 0, "votes_counts": 1, "votes_not_read": 1, "ballots": 24,
-            "vote_questions": 7, "questions_one_dossier": 4, "questions_several": 0, "questions_unknown": 0, "questions_no_number": 3,
+            "sittings_listed": 4, "sittings_read": 2, "sittings_refused": 0, "votes_read": 6, "votes_annulled": 0, "votes_counts": 1, "votes_no_quorum": 0,
+            "votes_conflicts": 0, "votes_names_not_printed": 1, "questions_not_read": 0, "votes_not_read": 1, "ballots": 24, "vote_questions": 8,
+            "questions_one_dossier": 4, "questions_several": 0, "questions_unknown": 0, "questions_no_number": 4,
             "dossiers_with_votes": 2, "votes_editor": 0})
         # The figures are printed in this order: "Of those, electronic counts" must follow the votes read it refers to.
         keys = [f["key"] for f in vote_figures(56)]
@@ -221,7 +225,7 @@ class FigureTests(Base):
         self.assertEqual((figures["questions_one_dossier"], figures["questions_several"], figures["dossiers_with_votes"]), (3, 1, 3))
         Dossier.objects.filter(number__in=["1551", "1552"]).delete()
         figures = {f["key"]: f["value"] for f in vote_figures(56)}
-        self.assertEqual((figures["questions_one_dossier"], figures["questions_unknown"], figures["questions_no_number"]), (3, 1, 3))
+        self.assertEqual((figures["questions_one_dossier"], figures["questions_unknown"], figures["questions_no_number"]), (3, 1, 4))
 
     def test_overview_and_coverage_command_print_the_same_figures(self):
         out = StringIO()
@@ -241,36 +245,39 @@ class DataTests(Base):
         rows = self.rows("votes")
         self.assertEqual([(r["sitting"], r["vote"], r["paragraph"] != "", r["carried_over"]) for r in rows],
                          [("80", "1", True, "false"), ("80", "1", True, "true"), ("80", "2", True, "false"), ("80", "3", True, "false"),
-                          ("80", "4", True, "false"), ("80", "5", True, "false"), ("81", "1", True, "false")])
-        first, whole, count, two, unread = rows[0], rows[2], rows[4], rows[5], rows[6]
+                          ("80", "4", True, "false"), ("80", "5", True, "false"), ("81", "1", True, "false"), ("81", "2", True, "false")])
+        first, whole, count, two, once, unread = rows[0], rows[2], rows[4], rows[5], rows[6], rows[7]
         self.assertEqual((first["kind"], first["kind_evidence"], first["dossiers_printed"], first["references_printed"], first["reference_source"]),
                          ("amendment", "Stemming over amendement", "1550", "(1550/8)", "question"))
         self.assertEqual((first["yes"], first["no"], first["abstain"], first["total_at_vote"], first["read"], first["origin"], first["reader_version"]),
-                         ("3", "2", "1", "6", "true", "software", "vote-reader-0.3"))
+                         ("3", "2", "1", "6", "true", "software", "vote-reader-0.4"))
         self.assertEqual((first["source_url"], first["report_anchor"], first["held_on"]), ("https://www.dekamer.be/doc/PCRI/html/56/ip080x.html", "_Toc12", "2025-12-04"))
         self.assertEqual((whole["kind"], whole["question_nl"], whole["reference_source"], whole["remarks_printed"]), ("whole", "", "heading", REMARK))
         self.assertIn("13 Geheel van het wetsontwerp houdende een test (1550/8) / 13 Ensemble du projet", whole["heading_printed"])
         self.assertEqual((count["form"], count["yes"], count["no"], count["yes_at_vote"]), ("count", "4", "", "4"))
         self.assertEqual((two["dossiers_printed"], two["references_printed"]), ("1551;1552", "(1551/3);(1552/2)"))
-        self.assertEqual((unread["read"], unread["yes"], unread["yes_at_vote"], unread["total_at_vote"]), ("false", "", "3", "4"))
-        self.assertIn("has no annex", unread["not_read"])
+        self.assertEqual((once["read"], once["yes"], once["yes_at_vote"], once["total_at_vote"], once["not_read"]), ("true", "", "3", "4", ""))
+        self.assertIn("has no annex", once["names_not_printed"])
+        self.assertEqual((unread["read"], unread["yes"], unread["yes_at_vote"]), ("false", "", ""))
+        self.assertIn("has neither a block of counts", unread["not_read"])
         self.assertEqual(len(self.rows("ballots")), 24)
         self.assertEqual({(b["sitting"], b["vote"]) for b in self.rows("ballots")}, {("80", "1"), ("80", "2"), ("80", "3"), ("80", "5")})
         response = self.client.get("/downloads/votes.csv")
-        self.assertEqual(len(b"".join(response.streaming_content).decode().splitlines()), 8)
+        self.assertEqual(len(b"".join(response.streaming_content).decode().splitlines()), 9)
         self.assertIn('<h3 id="dict-votes">votes.csv</h3>', self.html("/downloads/"))
 
     def test_paged_json_lists(self):
         votes = json.loads(self.html("/api/v1/legislatures/56/votes/?page_size=3"))
-        self.assertEqual((votes["count"], votes["pages"], votes["order"]), (6, 2, "sitting number, then vote number, ascending"))
+        self.assertEqual((votes["count"], votes["pages"], votes["order"]), (7, 3, "sitting number, then vote number, ascending"))
         first = votes["results"][0]
         self.assertEqual((first["sitting"], first["vote"], first["form"], first["read"], first["yes"], first["origin"], first["reader"]),
-                         (80, 1, "named", True, 3, "software", "vote-reader-0.3"))
+                         (80, 1, "named", True, 3, "software", "vote-reader-0.4"))
         self.assertEqual([(q["carried_over"], q["kind"], q["references"][0]["dossier"]) for q in first["questions"]],
                          [(False, "amendment", "56K1550"), (True, "amendment", "56K1550")])
         self.assertEqual((first["source"]["kind"], first["page"]), ("plenary-report", "/sittings/56/80/#v1"))
         last = json.loads(self.html("/api/v1/legislatures/56/votes/?page_size=3&page=2"))["results"]
-        self.assertEqual([(v["sitting"], v["vote"], v["read"]) for v in last], [(80, 4, True), (80, 5, True), (81, 1, False)])
+        self.assertEqual([(v["sitting"], v["vote"], v["read"]) for v in last], [(80, 4, True), (80, 5, True), (81, 1, True)])
+        self.assertIn("has no annex", last[2]["names_not_printed"])
         self.assertEqual([r["dossier"] for r in last[1]["questions"][0]["references"]], ["56K1551", None])
         ballots = json.loads(self.html(first["ballots"] + "?page_size=2"))
         self.assertEqual((ballots["count"], ballots["results"]), (6, [{"name_printed": "De Smet Bea", "choice": "yes", "person": None}, {"name_printed": "De Smet Carl", "choice": "yes", "person": None}]))
@@ -315,7 +322,7 @@ class SittingCheckTests(Base):
         self.assertEqual(error, "")
         self.assertIn("vote-numbers: 2 computed, 0 already current", out)
         self.assertIn("vote-numbers: 2 sitting(s) compared; all methods agree 1, disagree 1, not comparable 0", out)
-        self.assertIn("vote-totals: 2 sitting(s) compared; all methods agree 1, disagree 0, not comparable 1", out)
+        self.assertIn("vote-totals: 2 sitting(s) compared; all methods agree 1, disagree 1, not comparable 0", out)
         self.assertNotIn("version-bounds:", out.split("stored for legislature")[0], "only the checks named are run")
         rows = self.rows()
         numbers, totals = rows[(80, "vote-numbers")], rows[(80, "vote-totals")]
@@ -324,8 +331,11 @@ class SittingCheckTests(Base):
         self.assertEqual((totals.verdict, totals.methods[0]["answer"]["1"], totals.methods[1]["answer"]["4"], totals.detail["votes_read"]), (AGREE, [3, 2, 1], [4, None, None], 5))
         self.assertTrue(all(m["shares"] for c in rows.values() for m in c.methods))
         none = rows[(81, "vote-numbers")]
-        self.assertEqual((none.verdict, none.measure, rows[(81, "vote-totals")].verdict), (DISAGREE, 1, UNANSWERED))
-        self.assertIn("No vote of this sitting was read (1 stored as not read).", rows[(81, "vote-totals")].summary)
+        self.assertEqual((none.verdict, none.measure), (DISAGREE, 2), "two votes marked, no annex lists them")
+        # Since vote-reader-0.4 vote 1 of sitting 81 is read without names (the report has no annex). The check, which
+        # fix item VOT-2 changes, still counts its ballots: none stored against 3/0/1 printed, so it disagrees until then.
+        unnamed = rows[(81, "vote-totals")]
+        self.assertEqual((unnamed.verdict, [m["answer"]["1"] for m in unnamed.methods]), (DISAGREE, [[0, 0, 0], [3, 0, 1], None]))
         again, _, _ = self.check("--check", "vote-totals")
         self.assertIn("vote-totals: 0 computed, 2 already current", again)
         page_text = self.html("/sittings/56/80/")

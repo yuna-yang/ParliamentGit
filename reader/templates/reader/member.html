@@ -64,7 +64,7 @@
     <td><time datetime="{{ s.held_on|date:'Y-m-d' }}">{{ s.held_on|date:"j M Y" }}</time></td>
     <td><a href="{% url 'sitting' s.legislature s.number %}">sitting {{ s.number }}</a></td>
     <td><a href="{% url 'sitting' s.legislature s.number %}#v{{ b.roll_call.number }}">vote {{ b.roll_call.number }}</a></td>
-    <td>{{ b.choice }}</td>
+    <td>{{ b.choice }}{% if b.roll_call.status == "no-quorum" %} <span class="small">(quorum not reached: the vote settled nothing)</span>{% elif b.roll_call.figures_differ %} <span class="small">(the report prints this vote's figures twice, differently: see the vote)</span>{% endif %}</td>
     <td>{{ b.member.name_printed }}</td>
   </tr>{% endwith %}
   {% endfor %}</tbody>

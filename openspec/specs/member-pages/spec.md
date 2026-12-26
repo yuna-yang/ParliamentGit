@@ -48,6 +48,10 @@ When the person lookup holds the person, the member page SHALL list, besides the
 - **WHEN** a name under a stored vote was joined to the member
 - **THEN** the page lists the sitting, the vote, the answer as printed and the name as printed, and counts nothing per answer
 
+#### Scenario: A ballot in a vote whose figures the report prints twice
+- **WHEN** a ballot joined to the member is in a vote whose stored conflicts include counts, a total or the members who took part
+- **THEN** the ballot is marked "(the report prints this vote's figures twice, differently: see the vote)"; a vote whose only conflict is the document numbers of its Dutch and French question (unit references) gets no such mark
+
 ### Requirement: The register's lines are shown as what the service printed
 The member page SHALL list the lines of the member register about the person (seat in the plenary assembly, membership of a group) with the label, begin and end as printed, the day the answer was read, and the service's notice that its data are test data, not necessarily complete or up to date, and SHALL say that the site does not say which group the person belongs to today.
 

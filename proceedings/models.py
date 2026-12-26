@@ -61,11 +61,16 @@ class RollCall(models.Model):
     count (form "count": one figure, no names printed), and can be stored as not read: `not_read` then gives the
     reason, the row has no ballots, and the counts hold only what the report prints. A vote the report states annulled
     ("(Stemming nr. 43 is geannuleerd.)", or "(geannuleerd/annulé)" after its heading in the annex) has the status
-    "annulled": no counts, no ballots, whatever names the annex prints under it."""
+    "annulled": no counts, no ballots, whatever names the annex prints under it. A vote after which the report states
+    that the quorum was not reached has the status "no-quorum": it settled nothing, body_total holds the members who
+    took part when the report prints that number, and its counts and names are kept as printed. A vote whose names the report does not print keeps its
+    counts with the reason in `names_not_printed` and no ballot; what the report prints twice differently is kept in
+    `conflicts` with both values, and nothing is corrected. A vote is read when `not_read` is empty and it is not
+    annulled."""
 
     ORIGINS = [("editor", "read for a case file"), ("software", "read by software, not checked by an editor")]
     FORMS = [("named", "vote by name"), ("count", "electronic count: supporters counted, no names printed")]
-    STATUSES = [("", "taken"), ("annulled", "annulled, as the report states")]
+    STATUSES = [("", "taken"), ("annulled", "annulled, as the report states"), ("no-quorum", "quorum not reached, as the report states")]
 
     sitting = models.ForeignKey(Sitting, on_delete=models.CASCADE, related_name="roll_calls")
     number = models.PositiveIntegerField()
@@ -83,8 +88,14 @@ class RollCall(models.Model):
     reader_version = models.CharField(max_length=40, blank=True, default="")
     form = models.CharField(max_length=6, choices=FORMS, default="named")
     not_read = models.TextField(blank=True, default="", help_text="Why the vote was not read; empty when it was")
-    status = models.CharField(max_length=8, choices=STATUSES, blank=True, default="", help_text=(
-        "“annulled” when the report states the vote annulled; body_index is then the sentence of the body that says so, if any"))
+    status = models.CharField(max_length=12, choices=STATUSES, blank=True, default="", help_text=(
+        "“annulled” when the report states the vote annulled; body_index is then the sentence of the body that says so, if any. "
+        "“no-quorum” when it states that the quorum was not reached; body_total is then the members who took part, when the report prints that number"))
+    names_not_printed = models.TextField(blank=True, default="", help_text=(
+        "Why the report prints no names for this vote, whose counts are read (no annex, technical reasons, the file ends); empty when it prints them"))
+    conflicts = models.JSONField(default=list, blank=True, help_text=(
+        "[{unit, words, values: [{source, place, what, value}]}]: what the report prints twice differently for this vote "
+        "(unit counts, total, took-part or references), both values as printed. Nothing is corrected."))
     remarks = models.JSONField(default=list, blank=True, help_text=(
         "[{index, language, text}]: notes the report prints after the vote about how a member voted, as printed. Never applied to a ballot."))
     group_totals = models.JSONField(default=dict, blank=True, help_text=(
@@ -100,6 +111,12 @@ class RollCall(models.Model):
         if None in (self.yes, self.no, self.abstain):
             return None
         return self.yes + self.no + self.abstain
+
+    @property
+    def figures_differ(self) -> bool:
+        """The report prints a figure of this vote twice, differently (counts, a total, who took part). A difference in
+        the document numbers of its two languages (unit references) is no difference in its figures."""
+        return any(c["unit"] != "references" for c in self.conflicts)
 
     def __str__(self) -> str:
         return f"vote {self.number} of {self.sitting}"
@@ -188,6 +205,8 @@ class VoteQuestion(models.Model):
     outcome_index = models.PositiveIntegerField(null=True, blank=True)
     kind = models.CharField(max_length=10, choices=KINDS, blank=True, default="")
     kind_evidence = models.CharField(max_length=80, blank=True, default="", help_text="The printed words the kind was read from")
+    not_read = models.TextField(blank=True, default="", help_text=(
+        "What of this question is not read and why (which earlier result it took, its document numbers); empty when all of it is"))
 
     class Meta:
         ordering = ["roll_call_id", "index"]
