@@ -1,0 +1,30 @@
+# Nightly backup of Parliament Git to storage outside the server (docs/deploy/backup.sh).
+#
+# DOCUMENTATION UNTIL A SERVER EXISTS: this unit has never been installed or started. Written from the systemd
+# manual pages (systemd.service, systemd.timer; read 2026-12-25). The script itself was run on the authoring
+# machine (README, "Verified", work item 21). Try it by hand on the server before enabling the timer.
+#
+# Install:  copy this file and parliamentgit-backup.timer to /etc/systemd/system/, set the path in ExecStart,
+#           then: systemctl daemon-reload && systemctl enable --now parliamentgit-backup.timer
+# Run once: systemctl start parliamentgit-backup.service
+# Read it:  journalctl -u parliamentgit-backup.service -n 100
+
+[Unit]
+Description=Parliament Git: nightly encrypted backup off the server
+# The dump comes out of the database container; the copy goes over the network.
+Requires=docker.service
+After=docker.service network-online.target
+Wants=network-online.target
+
+[Service]
+# One-shot: "failed" when the script ends with an error, which it does when any step fails.
+Type=oneshot
+# The script in the checkout of the deployment. It reads /etc/parliamentgit/backup.env.
+ExecStart=/opt/parliamentgit/docs/deploy/backup.sh
+# Runs as root (no User= line): the archive volume lies under Docker's own folder, and the settings file with
+# the storage keys is readable by root only. The script deletes nothing on the server.
+# The first run uploads everything (about 1.2 GB on 2026-12-25); later runs send what changed. Two hours means
+# something hangs.
+TimeoutStartSec=2h
+# Leave the processor to the site.
+Nice=10

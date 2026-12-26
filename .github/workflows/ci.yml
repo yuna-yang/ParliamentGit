@@ -34,6 +34,8 @@ jobs:
         run: uv run python manage.py makemigrations --check --dry-run
       - name: Tests (offline; no live network; real pages are not in the repository)
         run: uv run python manage.py test tests
+      - name: Shell scripts of the deployment kit pass shellcheck
+        run: shellcheck -x docs/deploy/*.sh
       - name: Deployment checks with public-mode settings
         env:
           DJANGO_HTTPS: "1"
@@ -63,9 +65,68 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: cp .env.example .env
-      - name: Build the image and start the stack
+      - name: Build the image and start the local stack
         run: docker compose up -d --build --wait
-      - name: The site answers
-        run: curl --fail --silent http://127.0.0.1:8000/healthz
+      - name: The local stack passes the smoke test
+        run: sh docs/deploy/smoke-test.sh http://127.0.0.1:8000
       - if: always()
         run: docker compose logs --no-color | tail -n 100
+      - name: Stop the local stack
+        run: docker compose down --volumes
+      # The production stack, as docs/DEPLOYMENT.md ("First deployment") sets it up, with one difference: the name is
+      # localhost, for which the proxy makes its own certificate instead of asking Let's Encrypt for one.
+      - name: Settings of a public deployment
+        run: |
+          {
+            echo "COMPOSE_FILE=docker-compose.prod.yml"
+            echo "POSTGRES_PASSWORD=$(openssl rand -hex 24)"
+            echo "DJANGO_SECRET_KEY=$(openssl rand -hex 32)"
+            echo "DJANGO_HTTPS=1"
+            echo "DJANGO_DEBUG=0"
+            echo "SITE_URL=https://localhost"
+            echo "DJANGO_ALLOWED_HOSTS=localhost"
+            echo "DJANGO_CSRF_TRUSTED_ORIGINS=https://localhost"
+          } > .env
+          # Container logs go to the journal on a server. A runner without it uses files, and says so.
+          if ! docker run --rm --log-driver journald postgres:16 true; then
+            echo "::warning::journald is not available on this runner: the production stack was started with LOG_DRIVER=json-file"
+            echo "LOG_DRIVER=json-file" >> .env
+          fi
+      - name: The production stack file is valid
+        run: docker compose config --quiet
+      - name: The production stack refuses to start without a database password
+        run: |
+          if POSTGRES_PASSWORD= docker compose config --quiet 2>refusal.txt; then
+            echo "the stack file was accepted without POSTGRES_PASSWORD"; exit 1
+          fi
+          grep POSTGRES_PASSWORD refusal.txt
+      - name: Start the production stack
+        run: docker compose up -d --build --wait
+      - name: The production stack passes the smoke test over TLS
+        run: sh docs/deploy/smoke-test.sh https://localhost --insecure
+      - name: Plain http is sent to https
+        run: test "$(curl --silent --output /dev/null --write-out '%{http_code} %{redirect_url}' http://localhost/search/)" = "308 https://localhost/search/"
+      - name: The database is not reachable from outside the stack
+        run: |
+          test -z "$(docker port "$(docker compose ps --quiet db)")"
+      - name: The proxy logged no reader address
+        run: |
+          docker compose logs --no-color proxy > proxy.log
+          if grep -E 'remote_ip|client_ip|User-Agent' proxy.log; then echo "the proxy log holds a reader address or header"; exit 1; fi
+      - name: An empty site is not called ready
+        run: |
+          if docker compose run --rm -T import deploy_check >readiness.txt 2>&1; then
+            echo "deploy_check called a site without data ready"; exit 1
+          fi
+          cat readiness.txt
+          grep -q "readiness.E004" readiness.txt
+      # An update is: the checkout changes and the stack is started again with --build. The tool container ran in
+      # the step above, so an image of its own would be the one from before the change. It must hold the new file.
+      - name: After an update the tool container runs the new image
+        run: |
+          echo "added after the first build" > update-marker.txt
+          docker compose up -d --build --wait
+          test "$(docker compose run --rm -T --no-deps --entrypoint cat import update-marker.txt)" = "added after the first build"
+          test "$(docker compose --profile tools config --images | grep -c -x parliamentgit-app)" = 3
+      - if: always()
+        run: docker compose logs --no-color | tail -n 150

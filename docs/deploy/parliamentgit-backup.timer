@@ -1,0 +1,19 @@
+# Starts parliamentgit-backup.service once a night. A timer starts the service of the same name.
+#
+# DOCUMENTATION UNTIL A SERVER EXISTS: never installed or run (see the note in parliamentgit-backup.service).
+# Check after enabling:  systemctl list-timers parliamentgit-backup.timer
+
+[Unit]
+Description=Parliament Git: start the nightly backup
+
+[Timer]
+# 05:00 in the server's own time zone: after the refresh, which starts between 02:30 and 03:15 and runs for about
+# an hour. A backup that overlaps a refresh is still sound: the database is dumped as of one moment, and the
+# archive, read after it, only ever gains files.
+OnCalendar=*-*-* 05:00:00
+RandomizedDelaySec=15min
+# If the server was off at 05:00, run once after it is back up.
+Persistent=true
+
+[Install]
+WantedBy=timers.target
