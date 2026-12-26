@@ -352,7 +352,7 @@ TABLES = (
     ),
     Table(
         name="votes", title="Votes read from the plenary reports",
-        row_is="One row per question settled by a vote that software read from the integral report of a plenary sitting: the vote itself, and each further question "
+        row_is="One row per question put to a vote that software read from the integral report of a plenary sitting: the vote itself, and each further question "
                "the house applied its result to. A vote the software could not read has its row too, with the reason and without counts taken from names. "
                "Nobody checked these rows. The roll calls of editors' case files are in the roll calls file.",
         rows=_votes, count=_vote_rows,

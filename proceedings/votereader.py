@@ -18,6 +18,17 @@ two printed counts differ, or whose names cannot be read is returned as not read
 Which dossier a vote is about is read from the document number the report prints in the question or, when no question
 is printed, in the agenda heading; a kind (amendment, article, point, whole text, motion) only from the words of that
 line. Notes printed after a vote ("(Mme X a voté comme son groupe.)") are returned as printed and never applied.
+
+What stands near a vote and is not printed for it is not given to it (measured on the same 17 reports, 456 printed
+questions and 38 notes; version 0.2):
+
+* a question belongs to the marker that follows it only when nothing but the sentences of the voting itself stands
+  between them. A question followed by other text was put to no numbered vote: it is noted, and a vote that then
+  follows without a question of its own gets neither a document number nor a kind, not even the heading's;
+* a note in brackets belongs to a vote only right after its result: within REMARK_WITHIN paragraphs after the counts
+  and before the next numbered speech. One that stands elsewhere is noted for the sitting and attached to no vote;
+* a bracket such as "(2024/2025)" or "(2019/1937)", with a number of more than three digits after the stroke, is not a
+  document of a dossier (the documents of the 17 reports are numbered up to 46): it is noted and not stored.
 """
 from __future__ import annotations
 
@@ -29,7 +40,7 @@ from lxml import html as lxml_html
 
 from .report import _CRIV, _DATE_NL, _MONTHS_NL, DEFAULT_ENCODING, ReportParseError, _norm
 
-READER_VERSION = "vote-reader-0.1"
+READER_VERSION = "vote-reader-0.2"
 
 _MARK = re.compile(r"^\(Stemming/vote (\d+)\)$", re.I)
 _ANNEX_NAMED = re.compile(r"^(?:Vote nominatif - Naamstemming|Naamstemming - Vote nominatif): ?(\d+)$", re.I)
@@ -48,9 +59,14 @@ _SPEECH = re.compile(r"^\d{1,3}\.\d{2}\s+\S")
 # A document of a dossier as the reports print it: "(853/8)", "(853/1-8)", "(1619/7+8)". An interpellation is printed
 # "(nr. 62)" and an oral question "(56001259P)": neither has this shape, and neither is a dossier.
 _REF = re.compile(r"\((\d{1,4})/(\d[\d\-+,/ ]{0,40})\)")
+DOCUMENT_DIGITS = 3  # a number after the stroke with more digits is a year or another act, not a document of the dossier
 # A note in brackets about how a member voted, printed after the result.
 _REMARK = re.compile(r"^\(.*\b(gestemd|stemde|stemmen|vot[ée]e?s?|voter|onthouden|abstenue?s?|vergist|tromp[ée]e?s?)\b.*\)$", re.I)
 _START_OF_VOTE = ("Begin van de stemming", "Vraagt iemand het woord", "Quelqu'un demande-t-il la parole", "Quelqu’un demande-t-il la parole")
+# The sentences of the voting itself, in either language first: with the question whether an earlier result also holds
+# (_CARRIED) they are all that the reports print between a question and the marker of its vote.
+_RITUAL = ("Begin van de stemming", "Début du vote", "Heeft iedereen gestemd", "Tout le monde a-t-il voté", "Einde van de stemming", "Fin du vote",
+           "Uitslag van de stemming", "Résultat du vote")
 
 CHOICES = ("yes", "no", "abstain")
 _LABELS = {"yes": {"Ja", "Oui"}, "no": {"Nee", "Non"}, "abstain": {"Onthoudingen", "Abstentions"}, "total": {"Totaal", "Total"}}
@@ -69,6 +85,9 @@ KINDS = ("amendment", "article", "point", "whole", "motion")
 _ITEM_NUMBER = re.compile(r"^\d{1,3}\s+")
 NAME_MAX = 80
 RESULT_WITHIN = 6  # the sentences that state the result stand within this many paragraphs after the marker or its counts
+# A note in brackets about a member's vote stands within this many paragraphs after the marker or its counts: after the
+# result in both languages and "Reden van onthouding?" in both, at most 4 paragraphs further in the reports measured.
+REMARK_WITHIN = 8
 
 
 @dataclass
@@ -187,13 +206,28 @@ def paragraphs(raw: bytes, encoding: str = DEFAULT_ENCODING) -> list[Para]:
     return out
 
 
-def _references(lines: list[str], source: str) -> list[Reference]:
+def _references(lines: list[Para], source: str, notes: list[str]) -> list[Reference]:
+    """The documents of dossiers these paragraphs print. A bracket of that shape with a number of more than
+    DOCUMENT_DIGITS digits after the stroke is not one: it is noted once, where it is first printed."""
     found: dict = {}
+    odd: dict = {}
     for line in lines:
-        for m in _REF.finditer(line):
+        for m in _REF.finditer(line.text):
             ref = Reference(m.group(1).lstrip("0") or "0", m.group(2).strip(), m.group(0), source)
-            found.setdefault((ref.number, ref.documents), ref)
+            if any(len(n) > DOCUMENT_DIGITS for n in re.findall(r"\d+", ref.documents)):
+                odd.setdefault(ref.printed, line.index)
+            else:
+                found.setdefault((ref.number, ref.documents), ref)
+    for printed, index in odd.items():
+        note = (f"“{printed}” in the {'agenda heading' if source == 'heading' else source} at paragraph {index} has the shape of a document reference, "
+                f"but a number of more than {DOCUMENT_DIGITS} digits after the stroke: not read as a document of a dossier")
+        if note not in notes:
+            notes.append(note)
     return list(found.values())
+
+
+def _ritual(text: str) -> bool:
+    return text.startswith(_RITUAL) or any(pattern.search(text) for pattern in _CARRIED)
 
 
 def _kind(question: list[str], heading: list[str]) -> tuple[str, str]:
@@ -294,10 +328,12 @@ def read_votes(raw: bytes, *, encoding: str = DEFAULT_ENCODING) -> SittingVotes:
     heading: list[Para] = []
     heading_open = False  # the last paragraph was a heading: the next heading continues the same block
     question: dict = {}
+    orphan: Para | None = None  # a printed question that other text followed before any marker: it was put to no numbered vote
     last: Vote | None = None  # the vote whose result is being printed: notes in brackets belong to it
     last_question: Question | None = None
     taken: Vote | None = None  # the last vote that was taken: a marker without counts applies its result
     result_before = 0  # the result of a vote is looked for before this paragraph
+    remarks_before = 0  # and a note in brackets about it before this one
     markers = 0
     i = 0
     while i < annex_start:
@@ -311,26 +347,38 @@ def read_votes(raw: bytes, *, encoding: str = DEFAULT_ENCODING) -> SittingVotes:
                 heading_open = True
             else:
                 heading, heading_open = [], False
-            question, last, last_question = {}, None, None
+            question, orphan, last, last_question = {}, None, None, None
             i += 1
             continue
         heading_open = False
         m = _MARK.match(p.text)
         if m is None:
+            whole = p.text.startswith("(") and p.text.endswith(")")
             if _QUESTION.match(p.text):
                 language = p.language or ("nl" if p.text.lower().startswith("stemming") else "fr")
                 if language in question:  # a second question in the same language before any vote: the first was not voted on by name
                     question = {}
                 question[language] = p
                 last, last_question = None, None
-            elif p.text.startswith(_START_OF_VOTE):
+                i += 1
+                continue
+            if question and not _ritual(p.text):
+                # Between a question and the marker of its vote the reports print the sentences of the voting and nothing else.
+                orphan = min(question.values(), key=lambda x: x.index)
+                notes.append(f"the question printed at paragraph {orphan.index} is followed by other text (paragraph {p.index}) before any vote marker: "
+                             f"it is taken for the question of no vote: {orphan.text[:120]!r}")
+                question = {}
+            if p.text.startswith(_START_OF_VOTE) or _SPEECH.match(p.text):
                 last, last_question = None, None
-            elif last is not None:
-                whole = p.text.startswith("(") and p.text.endswith(")")
-                if whole and _REMARK.match(p.text):
+            elif whole and _REMARK.match(p.text):
+                if last is not None and p.index < remarks_before:
                     last.remarks.append({"index": p.index, "language": p.language, "text": p.text})
-                elif (last_question is not None and not whole and "?" not in p.text and p.language in ("nl", "fr") and not _SPEECH.match(p.text)
-                      and not getattr(last_question, f"outcome_{p.language}") and p.index < result_before):
+                else:
+                    notes.append(f"paragraph {p.index} prints a note in brackets that reads as a remark about a vote and does not stand right after a vote: "
+                                 f"it is attached to no vote: {p.text[:200]!r}")
+            elif last is not None:
+                if (last_question is not None and not whole and "?" not in p.text and p.language in ("nl", "fr")
+                        and not getattr(last_question, f"outcome_{p.language}") and p.index < result_before):
                     setattr(last_question, f"outcome_{p.language}", p.text)
                     last_question.outcome_index = p.index if last_question.outcome_index is None else last_question.outcome_index
                 elif last_question is not None and not whole:
@@ -389,12 +437,18 @@ def read_votes(raw: bytes, *, encoding: str = DEFAULT_ENCODING) -> SittingVotes:
         q.heading = [{"text": h.text, "language": h.language} for h in heading]
         q.heading_index = heading[0].index if heading else None
         q.anchor = next((h.anchor for h in heading if h.anchor), "")
-        asked, headed = [x for x in (q.question_nl, q.question_fr) if x], [h.text for h in heading]
-        q.references = _references(asked, "question") or ([] if asked else _references(headed, "heading"))
-        q.kind, q.kind_evidence = _kind(asked, headed)
-        result_before = after + RESULT_WITHIN
+        asked = [x for x in (q.question_nl, q.question_fr) if x]
+        if orphan is not None and not asked:
+            # A question was printed under this heading and put to no vote; this vote prints none. Whether the heading
+            # names what this vote is about is then not stated: nothing is read from it.
+            notes.append(f"vote {number} (marker at paragraph {p.index}) follows the question at paragraph {orphan.index}, which was put to no vote, and "
+                         "prints no question of its own: no document number and no kind are read for it from the agenda heading")
+        else:
+            q.references = _references(list(question.values()), "question", notes) or ([] if asked else _references(heading, "heading", notes))
+            q.kind, q.kind_evidence = _kind(asked, [h.text for h in heading])
+        result_before, remarks_before = after + RESULT_WITHIN, after + REMARK_WITHIN
         vote.questions.append(q)
-        last, last_question, question = vote, q, {}
+        last, last_question, question, orphan = vote, q, {}, None
         i = after
 
     # ---- the annex: one block per vote

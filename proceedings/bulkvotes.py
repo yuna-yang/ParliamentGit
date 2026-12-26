@@ -7,6 +7,10 @@ for, and every vote the report numbers is read by proceedings.votereader. One si
 Nobody checks these readings: a vote is stored with the origin "software" and the reader's version, a vote the reader
 could not read is stored as not read with the reason and without ballots, and a file that is not the report of the
 sitting is refused whole. A sitting that was read for a case file is never touched here: its votes are an editor's.
+
+A refused file was not read: the next run asks the site for that report again (a newer reader first tries the stored
+copy). And a run answers for the state of its range, not only for what it did itself: the sittings still refused and
+the votes still stored as not read are counted at the end of every run (stored_problems), whoever stored them.
 """
 from __future__ import annotations
 
@@ -58,6 +62,11 @@ class VoteReport:
     votes_not_read: int = 0
     questions: int = 0
     ballots: int = 0
+    notes: int = 0  # what the reader met in the reports read by this run and could not place
+    # What is stored for the sittings of the range when the run ends, by this run or an earlier one (stored_problems).
+    # None when the run could not look: the database was lost.
+    stored_refused: list | None = None  # (sitting number, reason)
+    stored_not_read: list | None = None  # (sitting number, vote number, reason)
     problems: list = field(default_factory=list)  # (sitting number, outcome, message)
     stopped: str = ""
     limit_reached: bool = False
@@ -86,13 +95,16 @@ def _snapshot(listing: ListedSitting) -> SourceSnapshot | None:
 def classify(listing: ListedSitting, refetch: bool = False) -> str:
     """What a run does with one listed sitting: curated, not-available, fresh, archive (read the stored copy, no
     request) or request. A stored copy is read as it is unless the list prints another state for the report than when
-    it was last read (a provisional version that became definitive): then, and with refetch, the site is asked."""
+    it was last read (a provisional version that became definitive): then, and with refetch, the site is asked. A
+    sitting whose file this version of the reader refused is never up to date: it is asked for again."""
     if case_file_sitting(listing) is not None:
         return "curated"
     if listing.status_printed.lower().startswith("nog niet beschikbaar"):
         return "not-available"
     if refetch:
         return "request"
+    if listing.refused and listing.reader_version == READER_VERSION:
+        return "request"  # this reader refused the stored copy: it was not read, and only another answer of the site can be
     same_status = listing.read_status_printed == listing.status_printed
     if listing.reader_version == READER_VERSION and same_status:
         return "fresh"
@@ -111,7 +123,8 @@ def plan(legislature: int, first: int = 1, last: int = 9999, *, limit: int = 0, 
     this legislature is stored: the number of reports is then not known before the list is asked for."""
     _check(legislature, first, last, limit)
     policy = policy or FetchPolicy.from_settings()
-    out = {"listed": None, "list_read_at": None, "curated": 0, "not-available": 0, "fresh": 0, "archive": 0, "request": 0, "beyond-limit": 0}
+    out = {"listed": None, "list_read_at": None, "curated": 0, "not-available": 0, "fresh": 0, "archive": 0, "request": 0, "beyond-limit": 0,
+           "refused": 0, "not-read": 0}  # refused: of the reports to ask for, those an earlier run refused. not-read: votes stored as not read.
     rows = list(_listings(legislature, first, last).select_related("listed_in"))
     everything = ListedSitting.objects.filter(jurisdiction=JURISDICTION, chamber=CHAMBER, legislature=legislature)
     if everything.exists():
@@ -122,10 +135,23 @@ def plan(legislature: int, first: int = 1, last: int = 9999, *, limit: int = 0, 
         if kind == "request" and limit and out["request"] >= limit:
             kind = "beyond-limit"
         out[kind] += 1
+        out["refused"] += kind == "request" and bool(row.refused)
+    out["not-read"] = len(stored_problems(legislature, first, last)[1])
     # The list itself is one request, before any report.
     out["pause"] = policy.min_interval
     out["seconds"] = round((1 + out["request"]) * policy.min_interval + out["request"] * READ_SECONDS)
     return out
+
+
+def stored_problems(legislature: int, first: int = 1, last: int = 9999) -> tuple[list, list]:
+    """What is stored for the sittings of the range and was not read, whichever run stored it: the sittings whose file
+    was refused [(sitting number, reason)] and the votes stored as not read [(sitting number, vote number, reason)].
+    Votes of case files are an editor's and are not counted."""
+    refused = list(_listings(legislature, first, last).exclude(refused="").values_list("number", "refused"))
+    unread = RollCall.objects.filter(
+        origin="software", sitting__jurisdiction=JURISDICTION, sitting__chamber=CHAMBER, sitting__legislature=legislature,
+        sitting__number__gte=first, sitting__number__lte=last).exclude(not_read="")
+    return refused, list(unread.order_by("sitting__number", "number").values_list("sitting__number", "number", "not_read"))
 
 
 def fetch_list(legislature: int, policy: FetchPolicy) -> int:
@@ -154,12 +180,23 @@ def import_votes(legislature: int, first: int = 1, last: int = 9999, *, limit: i
     """limit: ask the site for at most this many reports (0 = all). A report read from the archive, or left alone, is
     not counted, so the same command with the same limit goes on where the last run stopped.
     archive_only: make no request at all. The list is the one stored, and only the reports whose copy is in the archive
-    are read (after a change of the reader, or to read copies stored by another step); the others are counted as waiting."""
+    are read (after a change of the reader, or to read copies stored by another step); the others are counted as waiting.
+    The report also says what is stored for the range and not read when the run ends (stored_refused, stored_not_read)."""
     _check(legislature, first, last, limit, stop_after_failures, stop_after_refused)
     if archive_only and (refetch or list_only):
         raise ValueError("archive_only makes no request: it goes with neither refetch nor list_only")
-    policy = policy or FetchPolicy.from_settings()  # one policy for the whole run, so the pause between requests holds
     report = VoteReport()
+    database_lost = _run(report, legislature, first, last, limit=limit, refetch=refetch, list_only=list_only, archive_only=archive_only,
+                         stop_after_failures=stop_after_failures, stop_after_refused=stop_after_refused, policy=policy, log=log)
+    if not list_only and not database_lost:
+        report.stored_refused, report.stored_not_read = stored_problems(legislature, first, last)
+    return report
+
+
+def _run(report: VoteReport, legislature: int, first: int, last: int, *, limit: int, refetch: bool, list_only: bool, archive_only: bool,
+         stop_after_failures: int, stop_after_refused: int, policy: FetchPolicy | None, log: Callable[[dict], None]) -> bool:
+    """The run itself, written into report. Returns whether it stopped because the database could not be reached."""
+    policy = policy or FetchPolicy.from_settings()  # one policy for the whole run, so the pause between requests holds
     if archive_only:
         report.listed = ListedSitting.objects.filter(jurisdiction=JURISDICTION, chamber=CHAMBER, legislature=legislature).count()
         if not report.listed:
@@ -168,7 +205,7 @@ def import_votes(legislature: int, first: int = 1, last: int = 9999, *, limit: i
         report.listed = fetch_list(legislature, policy)
         log({"list": LIST_URL.format(legislature=legislature), "listed": report.listed, "at": timezone.now().isoformat(timespec="seconds")})
     if list_only:
-        return report
+        return False
     members: dict[str, Member] = {}
     failure_run = refused_run = 0
     at = f"legislature {legislature}"
@@ -184,7 +221,7 @@ def import_votes(legislature: int, first: int = 1, last: int = 9999, *, limit: i
                 continue
             if kind == "request" and limit and report.requests >= limit:
                 report.stopped, report.limit_reached = f"the limit of {limit} requests was reached; run again to go on", True
-                return report
+                return False
             outcome, message, requested, found = read_sitting(listing, policy, use_archive=kind == "archive", members=members)
             report.requests += requested
             report.counts[outcome] += 1
@@ -195,6 +232,7 @@ def import_votes(legislature: int, first: int = 1, last: int = 9999, *, limit: i
                 report.votes_not_read += len(found["not_read"])
                 report.questions += found["questions"]
                 report.ballots += found["ballots"]
+                report.notes += len(found["notes"])
             log({"sitting": listing.number, "held_on": listing.held_on.isoformat(), "outcome": outcome, "message": message, "requested": requested,
                  "votes": found and {"read": found["read"], "questions": found["questions"], "ballots": found["ballots"],
                                      "not_read": [{"vote": number, "reason": reason} for number, reason in found["not_read"]],
@@ -206,22 +244,29 @@ def import_votes(legislature: int, first: int = 1, last: int = 9999, *, limit: i
             refused_run = refused_run + 1 if outcome == "refused" else 0
             if stop_after_failures and failure_run >= stop_after_failures:
                 report.stopped = f"{failure_run} requests in a row failed: the site or the connection is in trouble, stopped to avoid hammering it"
-                return report
+                return False
             if stop_after_refused and refused_run >= stop_after_refused:
                 report.stopped = (f"{refused_run} answers in a row were not the report asked for: the site may be answering with something else "
-                                  "(maintenance, a block); stopped")
-                return report
+                                  "(maintenance, a block); stopped. The refused files are kept as evidence and their sittings hold no vote; "
+                                  f"a later run asks for those reports again (to go on past them now: --from {listing.number + 1})")
+                return False
     except KeyboardInterrupt:
         report.stopped = f"interrupted by the user at {at}; run again to continue"
     except (_DatabaseLost, OperationalError, InterfaceError) as exc:
         detail = str(exc) if isinstance(exc, _DatabaseLost) else f"{type(exc).__name__}: {exc}"
         report.stopped = f"the database could not be reached at {at} ({detail}); run again to continue"
-    return report
+        return True
+    return False
 
 
 def _refusal(listing: ListedSitting, found: SittingVotes) -> str:
-    """Why a file that reads as a report is not taken for the report of this sitting; empty when it is."""
-    if found.held_on is not None and found.held_on != listing.held_on:
+    """Why a file that reads as a report is not taken for the report of this sitting; empty when it is. Every report
+    prints the date of its sitting (17 of 17 measured): a page without one is an answer of another kind, however long,
+    and must not be stored as a sitting without votes."""
+    if found.held_on is None:
+        return (f"the file prints no date line of a sitting (such as “Donderdag 4 december 2025”) where a plenary report prints one: "
+                f"not taken for the report of sitting {listing.number}")
+    if found.held_on != listing.held_on:
         return f"the report is dated {found.held_on.isoformat()}, the list gives {listing.held_on.isoformat()} for sitting {listing.number}"
     named = [number for legislature, number in found.criv if legislature == listing.legislature]
     if found.criv and listing.number not in named:
@@ -280,8 +325,6 @@ def store_sitting(listing: ListedSitting, snapshot: SourceSnapshot, found: Sitti
         defaults=dict(held_on=listing.held_on, part_printed=found.part_printed if found else "", snapshot=snapshot))
     sitting.roll_calls.filter(origin="software").delete()
     out = {"read": 0, "not_read": [], "questions": 0, "ballots": 0, "notes": list(found.notes) if found else []}
-    if found is not None and found.held_on is None:
-        out["notes"].append("the report prints no date line; the date is the one the list of sittings gives")
     for vote in found.votes if found else []:
         roll = RollCall.objects.create(
             sitting=sitting, number=vote.number, yes=vote.yes, no=vote.no, abstain=vote.abstain, body_yes=vote.body_yes, body_no=vote.body_no,

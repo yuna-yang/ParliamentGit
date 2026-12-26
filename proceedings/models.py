@@ -161,8 +161,8 @@ class Intervention(models.Model):
 
 
 class VoteQuestion(models.Model):
-    """One question a vote read in bulk settled: the vote itself, or a further question the house applied its result
-    to. One row per "(Stemming/vote n)" marker of the report. Everything is the report's own print; the kind is set
+    """One question put to a vote read in bulk: the vote itself, or a further question the house applied its result
+    to. Whether the vote settled it is for the printed result to say (a vote without a quorum settles nothing). One row per "(Stemming/vote n)" marker of the report. Everything is the report's own print; the kind is set
     only when the printed line says it in so many words."""
 
     KINDS = [("amendment", "an amendment"), ("article", "an article"), ("point", "a point of a text"), ("whole", "a text as a whole"),

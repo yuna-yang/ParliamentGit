@@ -311,22 +311,22 @@ made one, the link to an amendment. A ballot says how a member voted, not why.
 ### Votes read from the plenary reports: `/api/v1/legislatures/<number>/votes/`
 
 Work item 25. Every vote that `manage.py import_votes <legislature>` found in the integral reports of the plenary
-sittings, read or not, with the questions it settled. **Read by software, checked by no editor** (`origin`
+sittings, read or not, with the questions put to it. **Read by software, checked by no editor** (`origin`
 `software`, `reader` the version of the reader). The roll calls of editors' case files are not in this list; they are
 under a dossier's `roll-calls`. Order: sitting number, then vote number. 404 when no plenary sitting of the legislature
 is stored.
 
 | Field | Meaning |
 |---|---|
-| `sitting`, `held_on`, `vote` | number of the sitting, its date as the Chamber's list of sittings gives it (a report that prints another date is refused and nothing is read from it), number of the vote as printed |
+| `sitting`, `held_on`, `vote` | number of the sitting, its date as the Chamber's list of sittings gives it (a file that prints another date, or no date line of a sitting at all, is refused and nothing is read from it), number of the vote as printed |
 | `form` | `named`: a vote by name, with a list of names. `count`: an electronic count: the report prints how many members answered yes, and no names |
 | `read`, `not_read` | `read` is true only when the names printed add up to the counts printed, at the vote and with the list. Otherwise `not_read` gives the reason and the vote has no ballots |
 | `yes`, `no`, `abstain` | the counts printed with the list of names; `null` where the report prints none |
 | `at_vote` | the counts printed at the moment of the vote in the body of the report |
 | `language_group_counts` | only where the report prints counts per language group (columns `N`, `Tot.`, `F`); otherwise `null`. No counts per political group are printed in the reports, and none are made |
-| `remarks_printed` | notes printed after the vote about how a member voted, as printed. They are **not applied** to the ballots |
-| `questions` | one entry per question: the vote itself, and each further question the house applied its result to (`carried_over` true). `question` and `heading` are the report's own print; `kind` is `amendment`, `article`, `point`, `whole` or `motion` only when the printed line says so in so many words (`kind_evidence`), otherwise `null` |
-| `questions[].references` | the document numbers the report prints for the question: `printed` as in the report, `source` `question` or `heading` (the heading is used only when no question is printed), `dossier` the code of the stored dossier of that number in the sitting's legislature, or `null` when none is stored. This is the only link from a vote to a dossier; nothing is inferred from a date or a title |
+| `remarks_printed` | notes in brackets printed right after the vote (before the next speech) about how a member voted, as printed. They are **not applied** to the ballots. A note of that kind printed elsewhere in the report is attached to no vote; the page of the sitting lists it |
+| `questions` | one entry per question: the vote itself, and each further question the house applied its result to (`carried_over` true). `question` and `heading` are the report's own print; a question is given to a vote only when nothing but the sentences of the voting stands between it and the vote's marker, otherwise `question` is empty in both languages; `kind` is `amendment`, `article`, `point`, `whole` or `motion` only when the printed line says so in so many words (`kind_evidence`), otherwise `null` |
+| `questions[].references` | the document numbers the report prints for the question: `printed` as in the report, `source` `question` or `heading` (the heading is used only when no question is printed; when a question printed before the vote was put to no vote, the list is empty and the page of the sitting says why), `dossier` the code of the stored dossier of that number in the sitting's legislature, or `null` when none is stored. This is the only link from a vote to a dossier; nothing is inferred from a date or a title |
 | `ballots`, `page`, `source` | address of the names, the page of the sitting on this site, the stored copy of the report |
 
 `GET /api/v1/legislatures/56/votes/?page_size=1&page=38` on 2026-12-26 (15 trial sittings read; `source` shortened):
@@ -357,7 +357,7 @@ is stored.
    "language_group_counts": null,
    "remarks_printed": [],
    "origin": "software",
-   "reader": "vote-reader-0.1",
+   "reader": "vote-reader-0.2",
    "ballots": "/api/v1/legislatures/56/votes/19/38/ballots/",
    "page": "/sittings/56/19/#v38",
    "source": {"url": "https://www.dekamer.be/doc/PCRI/html/56/ip019x.html", "kind": "plenary-report", "sha256": "270bae4314003cc1ca81a5fa61970af187cb19449053d10d17790cb9587fcdaa"},
@@ -406,10 +406,10 @@ how a member voted on that question, not why. Real entries of
 ### Votes that print a dossier's number: `/api/v1/dossiers/<code>/votes/`
 
 The questions, among the votes read in bulk, for which the report prints this dossier's number. An entry has the
-fields of an entry of `questions` above plus `vote`, the vote that settled it (the fields of the list above without
+fields of an entry of `questions` above plus `vote`, the vote it was put to (the fields of the list above without
 `questions`). Order: date of the sitting, sitting number, position in the report. Empty when no report that was read
 prints the number, which also happens when the sitting of the vote has not been read: `/sittings/<legislature>/`
-shows which sittings were. On 2026-12-26 `/api/v1/dossiers/56K1405/votes/` had `count` 76 (76 questions settled by
+shows which sittings were. On 2026-12-26 `/api/v1/dossiers/56K1405/votes/` had `count` 76 (76 questions put to
 46 votes of sitting 123).
 
 ### Members as printed: `/api/v1/legislatures/<number>/members/`
@@ -508,7 +508,7 @@ the columns.
 | `/downloads/text_versions.csv` | a version of a bill's text located in the stored documents |
 | `/downloads/amendments.csv` | an amendment found on an amendment sheet whose text is stored, read or not |
 | `/downloads/roll_calls.csv` | a question of a dossier decided by a roll call, for the case files of editors |
-| `/downloads/votes.csv` | a question settled by a vote that software read from a plenary report (work item 25), read or not |
+| `/downloads/votes.csv` | a question put to a vote that software read from a plenary report (work item 25), read or not |
 | `/downloads/ballots.csv` | a name printed under a roll call of a case file or under a vote read in bulk |
 | `/downloads/cross_checks.csv` | one comparison of program methods: one dossier or document under one check |
 | `/downloads/paragraphs.csv?dossier=<code>` | a block of stored text, for one dossier |
@@ -553,7 +553,7 @@ legislature=56 sitting=19 held_on=2024-12-19 vote=2 form=named read=true paragra
 question_nl=Stemming over amendement nr. 5 van Sofie Merckx op littera A50120. (501/3) heading_printed=20 Kamer van volksvertegenwoordigers – Begroting 2025 – Aangehouden amendementen (501/2-3) / 20 Chambre des représentants – Budget 2025 – Amendements réservés (501/2-3)
 kind=amendment kind_evidence=Stemming over amendement
 dossiers_printed=501 references_printed=(501/3) reference_source=question outcome_nl=Bijgevolg is het amendement verworpen.
-yes=32 no=102 abstain=0 yes_at_vote=32 no_at_vote=102 abstain_at_vote=0 total_at_vote=134 report_anchor=_Toc194486504 reader_version=vote-reader-0.1 origin=software
+yes=32 no=102 abstain=0 yes_at_vote=32 no_at_vote=102 abstain_at_vote=0 total_at_vote=134 report_anchor=_Toc194486504 reader_version=vote-reader-0.2 origin=software
 legislature=56 sitting=81 held_on=2025-12-11 vote=1 form=named read=false paragraph=41 carried_over=false
 not_read=the report has no annex “Detail van de naamstemmingen”: it prints this vote once, without names
 heading_printed=01 Agenda / 01 Ordre du jour yes_at_vote=75 no_at_vote=0 abstain_at_vote=1 total_at_vote=76

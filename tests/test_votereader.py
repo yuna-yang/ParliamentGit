@@ -6,7 +6,7 @@ from django.test import SimpleTestCase
 
 from proceedings.report import ReportParseError, parse_report
 from proceedings.sittinglist import SittingListError, parse_sitting_list
-from proceedings.votereader import READER_VERSION, read_votes
+from proceedings.votereader import READER_VERSION, REMARK_WITHIN, read_votes
 
 from . import report_builder
 from .report_builder import ABST, NO, YES, nl, p
@@ -25,6 +25,7 @@ def one(body, annex="", **kw):
 class StandardSittingTests(SimpleTestCase):
     def check(self, found):
         self.assertEqual((found.held_on, found.part_printed, found.criv, found.markers), (date(2025, 12, 4), "Namiddag", [(56, 80)], 6))
+        self.assertEqual(found.notes, [], "a speech before a vote, a remark right after its result: nothing is left unplaced")
         votes = {v.number: v for v in found.votes}
         self.assertEqual(sorted(votes), [1, 2, 3, 4, 5])
         self.assertEqual([v.not_read for v in found.votes], [""] * 5)
@@ -217,6 +218,82 @@ class KindAndReferenceTests(SimpleTestCase):
         self.assertEqual((q.outcome_nl, q.outcome_fr, q.outcome_index), ("", "", None))
 
 
+ITEM = heading(9, "Wetsontwerp houdende een test (1550/8)", "Projet de loi portant un test (1550/8)", anchor="_Toc9")
+SPEECH = nl("9.01 Cor Tester (Open): Mevrouw de voorzitster, ik heb nog een vraag.")
+
+
+class NothingBorrowedTests(SimpleTestCase):
+    """What stands near a vote and is not printed for it is not given to it (review of 2026-12-26): a question that was
+    not put to a numbered vote, a note in brackets printed later, a bracket that is no document of a dossier."""
+
+    def first(self, body, annex=None, item=ITEM):
+        found = read_votes(report56(item + body, names(1, YES, NO, ABST) if annex is None else annex))
+        return found, found.votes[0], found.votes[0].questions[0]
+
+    def test_a_question_that_was_not_put_to_a_numbered_vote_is_not_given_to_the_next_vote(self):
+        body = (question(*AMENDMENT_1) + nl("Het amendement wordt ingetrokken.") + nl("Wij stemmen nu over het geheel van het wetsvoorstel. (1777/4)")
+                + taken(1, 3, 2, 1, outcome=ADOPTED))
+        found, vote, q = self.first(body)
+        self.assertEqual((vote.not_read, vote.names["yes"], q.outcome_nl), ("", YES, ADOPTED[0]), "the vote itself is read")
+        self.assertEqual((q.question_nl, q.question_fr, q.question_index, q.kind, q.kind_evidence), ("", "", None, "", ""))
+        self.assertEqual(q.references, [], "neither the amendment's number nor the heading's: the report prints no question for this vote")
+        self.assertEqual(len(found.notes), 2, found.notes)
+        self.assertIn("is followed by other text", found.notes[0])
+        self.assertIn("Stemming over amendement nr. 1", found.notes[0])
+        self.assertIn("vote 1", found.notes[1])
+        self.assertIn("no document number and no kind are read for it", found.notes[1])
+
+    def test_one_sentence_between_a_question_in_one_language_and_the_marker_is_enough(self):
+        # Six paragraphs from question to marker, as when both languages are printed: the distance alone would not tell.
+        body = nl(f"Stemming over {AMENDMENT_1[0]}") + nl("Het amendement wordt bij zitten en opstaan verworpen.") + taken(1, 3, 2, 1)
+        found, _, q = self.first(body)
+        self.assertEqual((q.question_nl, q.kind, q.references, len(found.notes)), ("", "", [], 2))
+
+    def test_the_next_vote_under_the_heading_and_a_vote_with_its_own_question_are_read_as_before(self):
+        body = (question(*AMENDMENT_1) + nl("Het amendement wordt ingetrokken.") + taken(1, 3, 2, 1) + taken(2, 6, 0, 0)
+                + question(*AMENDMENT_1) + nl("Het amendement wordt ingetrokken.") + question("artikel 5. (1550/3)", "l'article 5. (1550/3)") + taken(3, 6, 0, 0))
+        found = read_votes(report56(ITEM + body, names(1, YES, NO, ABST) + names(2, YES + NO + ABST) + names(3, YES + NO + ABST)))
+        second, third = found.votes[1].questions[0], found.votes[2].questions[0]
+        self.assertEqual([(r.printed, r.source) for r in second.references], [("(1550/8)", "heading")], "no question stood before this vote")
+        self.assertEqual((third.kind, [(r.printed, r.source) for r in third.references]), ("article", [("(1550/3)", "question")]))
+        self.assertEqual(len(found.notes), 3, found.notes)
+
+    def test_a_question_dropped_before_a_new_heading_is_noted_and_changes_no_vote(self):
+        body = question(*AMENDMENT_1) + nl("Het amendement wordt ingetrokken.") + heading(10, "Geheel van het wetsontwerp (1550/8)", "Ensemble (1550/8)") + taken(1, 3, 2, 1)
+        found, _, q = self.first(body)
+        self.assertEqual((q.kind, [(r.printed, r.source) for r in q.references], len(found.notes)), ("whole", [("(1550/8)", "heading")], 1))
+
+    def test_a_bracket_far_after_a_vote_is_not_a_remark_about_it(self):
+        later = ("".join(nl(f"9.{n:02d} Cor Tester (Open): Ik heb nog een vraag.") + nl("Het antwoord volgt.") for n in range(1, 15))
+                 + p("(Over de motie wordt later gestemd.)") + p("(Les amendements et les articles sont réservés; il sera voté ultérieurement.)"))
+        found, vote, _ = self.first(taken(1, 3, 2, 1) + p(REMARK) + later)
+        self.assertEqual([r["text"] for r in vote.remarks], [REMARK])
+        self.assertEqual(len(found.notes), 2, found.notes)
+        self.assertTrue(all("does not stand right after a vote" in note for note in found.notes))
+        self.assertIn("(Over de motie wordt later gestemd.)", found.notes[0])
+
+    def test_a_remark_is_taken_only_before_the_next_speech_and_within_the_window(self):
+        found, vote, _ = self.first(taken(1, 3, 2, 1) + SPEECH + p(REMARK))
+        self.assertEqual((vote.remarks, len(found.notes)), ([], 1), "after a speech the note in brackets is no longer the vote's")
+        filler = "".join(p(f"Mededeling {n}.") for n in range(REMARK_WITHIN))
+        found, vote, _ = self.first(taken(1, 3, 2, 1, outcome=("", "")) + filler + p(REMARK))
+        self.assertEqual((vote.remarks, len(found.notes)), ([], 1))
+        found, vote, _ = self.first(taken(1, 3, 2, 1) + nl("Reden van onthouding? (Nee)") + p(REMARK) + p("(M. Cor Tester a voté comme son groupe.)"))
+        self.assertEqual(([r["text"] for r in vote.remarks], found.notes), ([REMARK, "(M. Cor Tester a voté comme son groupe.)"], []))
+
+    def test_a_bracket_with_a_number_of_four_digits_after_the_stroke_is_no_document(self):
+        title = "Voorstel van resolutie over de begroting (2024/2025) en richtlijn (2019/1937), en het wetsontwerp (1619/7+8)"
+        found = read_votes(report56(heading(4, title, title) + taken(1, 3, 2, 1) + taken(2, 6, 0, 0), names(1, YES, NO, ABST) + names(2, YES + NO + ABST)))
+        for vote in found.votes:
+            self.assertEqual([(r.number, r.printed) for r in vote.questions[0].references], [("1619", "(1619/7+8)")])
+        self.assertEqual(len(found.notes), 2, "one note per bracket, not one per vote under the heading")
+        self.assertIn("(2024/2025)", found.notes[0])
+        self.assertIn("not read as a document of a dossier", found.notes[0])
+        asked = question("artikel 5 van de wet (2019/1937). (9/3)", "l'article 5 de la loi (2019/1937). (9/3)")
+        found, _, q = self.first(asked + taken(1, 3, 2, 1))
+        self.assertEqual(([r.printed for r in q.references], len(found.notes)), (["(9/3)"], 1))
+
+
 class NotAReportTests(SimpleTestCase):
     def test_refused_whole(self):
         for raw, words in ((b"<html><body><p>Even geduld</p></body></html>", "almost no text"), (b"", "cannot parse HTML"),
@@ -230,7 +307,7 @@ class NotAReportTests(SimpleTestCase):
         self.assertEqual((found.held_on, found.votes, found.markers), (None, [], 0))
 
     def test_version(self):
-        self.assertEqual(READER_VERSION, "vote-reader-0.1")
+        self.assertEqual(READER_VERSION, "vote-reader-0.2")
 
 
 ROWS = [(159, "donderdag PM", "17 december 2026", "voorlopige versie"), (158, "woensdag PM", "16 december 2026", "nog niet beschikbaar"),

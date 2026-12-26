@@ -21,13 +21,13 @@ from sources.importer import import_case
 from sources.models import Dossier
 
 from . import report_builder as rb
-from .report_builder import ABST, NO, YES
+from .report_builder import ABST, NO, YES, nl, p
 from .test_bulktexts import Site, page, policy
 from .test_bulkvotes import DEFINITIVE, NO_ANNEX, ROWS, BulkVoteBase, VoteSite
 from .test_votes import case
-from .vote_fixtures import REMARK, group_block, heading, names, report56, standard, taken
+from .vote_fixtures import AMENDMENT_1, REMARK, group_block, heading, names, question, report56, standard, taken
 
-NOTICE = "read by software (vote-reader-0.1) from the integral reports of the plenary sittings, and not checked by an editor"
+NOTICE = "read by software (vote-reader-0.2) from the integral reports of the plenary sittings, and not checked by an editor"
 UNREADABLE = report56(heading(5, "Wetsontwerp houdende een test (1550/9)", "Projet de loi portant un test (1550/9)", anchor="_Toc5") + taken(1, 3, 2, 1),
                       names(1, YES[:2], NO, ABST, printed={"yes": 3}), sitting=83, date_line="Donderdag 18 december 2025")
 
@@ -55,7 +55,8 @@ class VotesPageTests(Base):
         text = self.html("/d/56K1550/votes/")
         self.assertIn(NOTICE, text)
         self.assertIn("because the report prints this dossier's number (1550)", text)
-        self.assertIn("3 questions settled by 2 votes", text)
+        self.assertIn("3 questions put to 2 votes", text)
+        self.assertNotIn("settl", text, "whether a vote settled its question is for the printed result to say")
         self.assertIn("2 of the 4 sittings the Chamber lists for legislature 56 have been read", text)
         self.assertEqual(text.count('<span class="tag">read by software, not checked by an editor</span>'), 3)
         self.assertIn("Stemming over amendement nr. 1 van Cor Tester op artikel 3. (1550/8)", text)
@@ -83,7 +84,7 @@ class VotesPageTests(Base):
     def test_a_vote_that_was_not_read_is_listed_with_its_reason_and_without_names(self):
         self.run_votes(VoteSite(ROWS, {83: UNREADABLE}))
         text = self.html("/d/56K1550/votes/")
-        self.assertIn("3 questions settled by 2 votes; 1 more could not be read", text)
+        self.assertIn("3 questions put to 2 votes; 1 more could not be read", text)
         self.assertIn("3 of the 4 sittings", text)
         listed = text[text.index('id="votes-not-read"'):]
         self.assertIn("Vote 1 of <a href=\"/sittings/56/83/#v1\">plenary sitting 83</a>", listed)
@@ -117,14 +118,15 @@ class VotesPageTests(Base):
 class SittingPageTests(Base):
     def test_sitting_read_in_bulk(self):
         text = self.html("/sittings/56/80/")
-        self.assertIn("read by software (vote-reader-0.1) from the integral report, and not checked by an editor", text)
-        self.assertIn("5 votes read, settling 6 questions.", text)
+        self.assertIn("read by software (vote-reader-0.2) from the integral report, and not checked by an editor", text)
+        self.assertIn("5 votes read, on 6 questions.", text)
+        self.assertNotIn("settl", text)
         self.assertIn("read: 5 votes read", text)
         self.assertEqual(text.count('<article class="panel" id="v'), 5)
         self.assertIn("<h2>Electronic count 4", text)
         self.assertIn("<strong>Electronic count:</strong> 4 members answered yes. The report prints this one figure and no names", text)
         self.assertIn("a motion", text)
-        self.assertIn("none. This vote is tied to no dossier.", text)
+        self.assertIn("none is read for this vote: it is tied to no dossier.", text)
         self.assertIn('(1551/3): <a href="/d/56K1551/votes/">dossier 56K1551</a>', text)
         self.assertIn("(1552/2): no dossier 1552 of legislature 56 is stored", text)
         self.assertIn('<a href="https://www.dekamer.be/doc/PCRI/html/56/ip080x.html">', text)
@@ -143,6 +145,24 @@ class SittingPageTests(Base):
         self.assertIn("Counts per language group, as the report prints them for this vote", text)
         self.assertIn('<tr><th scope="row">Yes</th><td>2</td><td>3</td><td>1</td></tr>', text)
         self.assertNotIn("Counts per language group", self.html("/sittings/56/80/"))
+
+    def test_what_the_reader_could_not_place_is_listed_with_the_sitting_and_ties_no_vote_to_a_dossier(self):
+        unplaced = report56(heading(5, "Wetsontwerp houdende een test (1550/9)", "Projet de loi portant un test (1550/9)", anchor="_Toc5")
+                            + question(*AMENDMENT_1) + nl("Het amendement wordt ingetrokken.") + taken(1, 3, 2, 1)
+                            + nl("5.01 Cor Tester (Open): Ik heb nog een vraag.") + p("(Over de motie wordt later gestemd.)"),
+                            names(1, YES, NO, ABST), sitting=83, date_line="Donderdag 18 december 2025")
+        report = self.run_votes(VoteSite(ROWS, {83: unplaced}))
+        self.assertEqual((report.votes_read, report.notes), (1, 3))
+        text = self.html("/sittings/56/83/")
+        self.assertIn("1 vote read, on 1 question.", text)
+        self.assertIn("What the software met in this report and could not place (3)", text)
+        self.assertIn("it is taken for the question of no vote", text)
+        self.assertIn("no document number and no kind are read for it from the agenda heading", text)
+        self.assertIn("it is attached to no vote: &#x27;(Over de motie wordt later gestemd.)&#x27;", text)
+        self.assertIn("none is read for this vote: it is tied to no dossier.", text)
+        self.assertNotIn("Printed after this vote", text)
+        self.assertNotIn("plenary sitting 83", self.html("/d/56K1550/votes/"), "the vote is on no dossier's page: the report prints no question for it")
+        self.assertNotIn("could not place", self.html("/sittings/56/80/"))
 
     def test_what_was_not_read_and_what_is_not_there(self):
         text = self.html("/sittings/56/81/")
@@ -223,7 +243,7 @@ class DataTests(Base):
         self.assertEqual((first["kind"], first["kind_evidence"], first["dossiers_printed"], first["references_printed"], first["reference_source"]),
                          ("amendment", "Stemming over amendement", "1550", "(1550/8)", "question"))
         self.assertEqual((first["yes"], first["no"], first["abstain"], first["total_at_vote"], first["read"], first["origin"], first["reader_version"]),
-                         ("3", "2", "1", "6", "true", "software", "vote-reader-0.1"))
+                         ("3", "2", "1", "6", "true", "software", "vote-reader-0.2"))
         self.assertEqual((first["source_url"], first["report_anchor"], first["held_on"]), ("https://www.dekamer.be/doc/PCRI/html/56/ip080x.html", "_Toc12", "2025-12-04"))
         self.assertEqual((whole["kind"], whole["question_nl"], whole["reference_source"], whole["remarks_printed"]), ("whole", "", "heading", REMARK))
         self.assertIn("13 Geheel van het wetsontwerp houdende een test (1550/8) / 13 Ensemble du projet", whole["heading_printed"])
@@ -242,7 +262,7 @@ class DataTests(Base):
         self.assertEqual((votes["count"], votes["pages"], votes["order"]), (6, 2, "sitting number, then vote number, ascending"))
         first = votes["results"][0]
         self.assertEqual((first["sitting"], first["vote"], first["form"], first["read"], first["yes"], first["origin"], first["reader"]),
-                         (80, 1, "named", True, 3, "software", "vote-reader-0.1"))
+                         (80, 1, "named", True, 3, "software", "vote-reader-0.2"))
         self.assertEqual([(q["carried_over"], q["kind"], q["references"][0]["dossier"]) for q in first["questions"]],
                          [(False, "amendment", "56K1550"), (True, "amendment", "56K1550")])
         self.assertEqual((first["source"]["kind"], first["page"]), ("plenary-report", "/sittings/56/80/#v1"))

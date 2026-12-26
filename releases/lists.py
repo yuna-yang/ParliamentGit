@@ -207,8 +207,8 @@ def _known(legislature: int, questions) -> dict:
 @require_GET
 @json_not_found
 def legislature_votes(request, legislature: str):
-    """Every vote read in bulk from the plenary reports of a legislature, read or not, each with the questions it
-    settled as printed. The roll calls of case files are under a dossier's roll-calls."""
+    """Every vote read in bulk from the plenary reports of a legislature, read or not, each with the questions put
+    to it as printed. The roll calls of case files are under a dossier's roll-calls."""
     legislature = int(legislature)
     if not Sitting.objects.filter(legislature=legislature).exists():
         raise Http404(f"No plenary sitting of legislature {legislature} is stored.")

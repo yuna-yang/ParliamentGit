@@ -22,7 +22,13 @@ printed in both languages. These votes are **read by software and checked by no 
 only when the names add up to the printed counts; otherwise it is stored as not read, with the reason and without
 names. A vote is tied to a dossier only by a document number the report prints for it, such as "(1550/8)"; nothing is
 inferred from a date or a title, and what was voted on (amendment, article, whole text, motion) is stated only when
-the printed line says so. Shown on the Votes page of a dossier, on a page per sitting (`/sittings/56/`) and in the
+the printed line says so. What stands near a vote and is not printed for it is given to no vote and listed on the page
+of the sitting: a question that no numbered vote follows directly, a note in brackets that does not stand right after
+a vote, a bracket such as "(2024/2025)" that is no document of a dossier. A file that is not the report of its sitting
+(another date, no date line, another sitting, a block page) is refused whole and asked for again by the next run, and
+the command ends with an error for as long as a refused file or a vote that was not read is stored for the sittings it
+was given, also when an earlier run stored it. Shown on the Votes page of a dossier, on a page per sitting
+(`/sittings/56/`) and in the
 coverage figures; offered as `/downloads/votes.csv`, in the ballots file and as three JSON lists. **So far only a
 trial of 15 of the 159 listed sittings has been read; the full fetch has not been run** (see "Verified").
 
@@ -1042,9 +1048,41 @@ by a few blocks should be a disagreement or a class of its own is for the owner 
 the containers were not used; the 20 amendment sheets are those of the trial, the only ones read so far.
 
 2026-12-26, work item 25 (votes of a whole legislature, `manage.py import_votes`), on branch `feature/bulk-votes`:
-818 tests run on SQLite in memory (789 pass, 29 skipped as before), 64 of them new, all on reports and lists built in
+833 tests run on SQLite in memory (804 pass, 29 skipped as before), 79 of them new, all on reports and lists built in
 the tests (`tests/vote_fixtures.py`): both layouts of legislature 56, an electronic count, a result applied to further
 questions, counts per language group, a report without an annex, names that do not add up, a file that is no report.
+
+Changed after an independent review on the same day (15 of the 79 tests; the reader is now `vote-reader-0.2`, and
+every figure below was taken again after the change):
+
+- A file that was refused is no longer counted as read. Before, a sitting answered with a block page was marked "up
+  to date", never asked for again, and a second run ended without an error; so did a second run over a sitting with a
+  vote stored as not read. Now the next run asks for a refused sitting again (a newer reader first tries the stored
+  copy), and every run prints and ends with an error on what is stored for its range as refused or not read, whichever
+  run stored it. On the copy: `import_votes 56 --archive-only` run twice ends with an error both times and names
+  sitting 81 (2 votes not read); the second run reads nothing. Before the change, the review found, the same second
+  run printed "not read: 0" and ended without an error.
+- A page without the date line of a sitting is refused. Before, 14 paragraphs of a maintenance notice were stored as
+  "read: the report numbers no vote". All 17 reports measured print the line.
+- A printed question is given to a vote only when nothing but the sentences of the voting stands between it and the
+  vote's marker (so it is in all 456 questions of the 17 reports measured: 4 paragraphs from question to marker when a
+  result is applied, 6 when a vote is taken). Before, a question that was not voted on by name stayed pending and was
+  given, with its document number and kind, to the next vote under the heading. Now it is listed with the sitting, and
+  a vote that follows it without a question of its own gets no document number and no kind, not from the heading
+  either.
+- A note in brackets is given to a vote only within 8 paragraphs after its counts and before the next numbered speech
+  (in the 17 reports, 2 to 4 paragraphs stand between the counts and each of the 38 notes: the result, and the
+  question about reasons for abstaining). One printed elsewhere is listed with the sitting and attached to no vote.
+- A bracket with a number of more than three digits after the stroke, such as "(2024/2025)" or "(2019/1937)", is not
+  stored as a document of a dossier and is listed with the sitting (the document numbers of the trial go up to 46).
+- The pages and files no longer say that a vote "settled" its question: vote 2 of sitting 155 is read and its printed
+  result is that the quorum was not reached. They say "put to".
+- The specification said that a run goes on from a stored list when the Chamber's list cannot be obtained. The command
+  stops, as before; the specification now says so, and the error names `--archive-only`.
+
+On the 15 trial files the changed reader gives the same 340 votes, 489 questions, references, kinds, results and 32
+remarks as before, compared row by row with what version 0.1 had stored, and leaves 0 texts unplaced. The three rules
+on questions, notes and brackets therefore rest on built reports only: no real report has exercised them yet.
 
 **A trial, not the legislature.** 17 requests were made to the Chamber's site through the bounded fetcher (one per 5
 seconds): the list of sittings twice and the reports of 15 sittings of legislature 56, chosen by hand to be spread
@@ -1059,8 +1097,8 @@ table of contents, sittings 139, 151 and 155), and on sitting 88 it returned 54 
 without saying so, because the heading of the lists is printed with its two languages the other way round. It read
 the names of 52 of the 340 votes.
 
-What `import_votes 56 --archive-only` stored from the same 15 files on a copy of the local database (5 seconds, no
-request):
+What `import_votes 56 --archive-only` stored from the same 15 files on a copy of the local database (6 seconds, no
+request; it ends with an error because of the 2 votes of sitting 81, as designed):
 
 | | |
 |---|---|
@@ -1070,17 +1108,18 @@ request):
 | Votes read: names add up to the printed counts at the vote and with the list | 338 (335 by name, 3 electronic counts, which print no names; one vote prints counts per language group) |
 | Votes not read | 2, both of sitting 81, whose report prints the votes with counts and has no annex of names |
 | Ballots (one per printed name) | 46,043 |
-| Questions put to those votes | 489 (149 of them settled by applying the result of an earlier vote) |
+| Questions put to those votes | 489 (149 of them by applying the result of an earlier vote) |
 | Questions that print the number of exactly one stored dossier | 457 (317 in the question, 140 in the agenda heading), on 102 dossiers |
 | of more than one stored dossier / of a dossier that is not stored | 0 / 0 |
 | Questions that print no document number (27 motions, 5 others) | 32 |
 | What was voted on, by the printed words | amendment 311, whole text 36, motion 27, point 6, not stated 109 |
 | Printed remarks about a member's vote, stored and never applied | 32, on 30 votes |
+| Texts the reader gave to no vote (listed on the page of the sitting) | 0 |
 
 The same reader on the two stored reports of legislature 55 (sittings 272 and 304) gave, when both were run on 2026-12-26, the 88 votes of the first
 reader with the same names and counts; the three roll calls of the case files are untouched.
 
-Cross-check (`cross_check 56 --check vote-numbers --check vote-totals`, 3 seconds for both, a second run computes
+Cross-check (`cross_check 56 --check vote-numbers --check vote-totals`, 2 to 3 seconds for both, a second run computes
 nothing): a second program method that reads the file as plain text finds the same vote numbers as the reader in 14
 of the 15 sittings and disagrees on sitting 81 (two votes marked, no list); for the 11 sittings with a vote that was
 read, the stored ballots, the counts printed at the vote and the counts and names in the annex give the same figures
@@ -1088,19 +1127,27 @@ for all 338 votes; 4 sittings have no vote read and are not comparable. This is 
 the file: a misprinted name, or a member the Chamber lists under the wrong answer, cannot be found this way, and no
 person has compared a vote with the report.
 
-Pages and files on that copy, through Django's test client, best of three: list of sittings 0.06 s; the sitting
-with the most votes (68 votes, 371 kB) 0.13 s; Votes page of 56K1405 (76 questions settled by 46 votes, 305 kB)
-0.09 s; `/downloads/votes.csv` 489 rows, 0.4 MB, 0.1 s; `/downloads/ballots.csv` 46,417 rows, 9.3 MB, 1.0 s (it took
+Pages and files on that copy, through Django's test client, best of three: list of sittings 0.05 s; the sitting
+with the most votes (68 votes, 371 kB) 0.14 s; Votes page of 56K1405 (76 questions put to 46 votes, 305 kB)
+0.12 s; `/downloads/votes.csv` 489 rows, 0.4 MB, 0.12 s; `/downloads/ballots.csv` 46,417 rows, 9.3 MB, 1.2 s (it took
 4.5 s before the file was made from plain values instead of one object per row; the bytes are the same);
-`/api/v1/legislatures/56/votes/?page_size=200` 0.06 s. `import_votes 56 --dry-run` then prints: 159 listed, 15 up to
-date, 1 not available, "to ask of the site: 1 list and 143 report(s), about 16 min 46 s at one request per 5 s".
+`/api/v1/legislatures/56/votes/?page_size=200` 0.04 s. `import_votes 56 --dry-run` then prints: 159 listed, 15 up to
+date, 1 not available, "to ask of the site: 1 list and 143 report(s), about 16 min 46 s at one request per 5 s" and
+"votes stored as not read in the range: 2; a run ends with an error while a vote is not read or a file is refused".
 
 Not done and not checked: the full fetch, so every figure above is of 15 sittings; a database without these 15 copies
 asks for 158 reports. The reader was written while looking at the trial files and its fixtures were built afterwards,
 so the tests pin what was found, not what the other 143 reports may print. The Chamber's `robots.txt` was not read
 again for this item. A printed number is read as a dossier of the sitting's legislature; a report that cites a
 document of an earlier legislature would be shown under the wrong dossier (none seen). Remarks are stored only when
-printed in brackets right after a vote. No change event "vote stored" is recorded (the event table belongs to a
+printed in brackets right after a vote; a correction made in a speech, or in a bracket after a speech, is not attached
+to its vote (the bracket is listed with the sitting). A bracket such as "(2024/25)", with a short number after the
+stroke, would still be read as a document of dossier 2024. A refused file is asked for again by every run until it is
+read, one request each time; five refused answers in a row stop a run, and a run of five sittings whose reports the
+reader refuses for a reason of its own needs `--from` to get past them. When a report is asked for again (another
+state in the Chamber's list, or `--refetch`) and the answer is refused, the votes read from the earlier copy are
+removed until a run reads the report. Because the 2 votes of sitting 81 cannot be read, every run over that sitting
+ends with an error. No change event "vote stored" is recorded (the event table belongs to a
 dossier and a refresh run), so feeds and "recent changes" do not show votes. The checks of sittings are on the
 sitting pages and the checks page and not in `/downloads/cross_checks.csv`. Committee votes are not read. No name is
 joined to a person or a political group. `docs/DEPLOYMENT.md` does not mention `import_votes` yet (the file is being
