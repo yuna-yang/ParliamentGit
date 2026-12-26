@@ -23,12 +23,20 @@ Before step 1 only the letters a reader of the printed page sees are kept, each 
   font, size and direction within REPEAT_TOLERANCE and half its width of a letter already kept, in both directions
   (_once).
 
+Sideways text (page_text): the letters kept are split by how far each is turned on the page (turn_of: the direction of
+its baseline in its matrix, to the nearest quarter turn). The upright ones are read as above. Each set turned 90, 180
+or 270 degrees is moved into its own reading frame, where its letters stand upright, read there by the same steps (all
+its lines as body: the sheet's header and footer are upright), and its blocks follow the page's upright blocks, marked
+with their rotation and boxed where they lie on the page. A landscape table printed sideways no longer reads backwards
+("LAROTCELE TEH" for "HET ELECTORAL"), and a sideways margin label no longer mixes with the body's lines.
+
 Pure: bytes in, records out. Known limits (kept visible, not hidden): words hyphenated at a line end stay
 hyphenated; drop capitals on cover pages come out as separate fragments; scanned PDFs have no text and are refused;
 a clipping path counts by its bounding box, so a letter inside the box of a curved clip but outside the curve is kept
 (a filled shape counts by its box too, and a stroked line by the box of each segment, widened by half the line width);
 a letter covered by a shape painted after it is kept; an OCR layer over a scan (render mode 3) would be dropped (none
-is known in legislature 56).
+is known in legislature 56); a mirrored letter is read with the upright ones (none is known); the rotation of a block
+is not stored (TextBlock has no field for it); a repeated title of a sideways page is stored as body.
 """
 from __future__ import annotations
 
@@ -39,7 +47,8 @@ import statistics
 from collections import Counter
 from dataclasses import dataclass
 
-EXTRACTOR_VERSION = "pdftext-0.3"  # 0.2: control characters are removed from the words; 0.3: only painted letters, once
+EXTRACTOR_VERSION = "pdftext-0.4"  # 0.2: control characters are removed from the words; 0.3: only painted letters, once;
+# 0.4: sideways text is read in its own direction
 GUTTER_MIN = 8.0  # points
 PAGE_MARGIN = 2.0  # points around the CropBox inside which a letter's centre still counts as on the page
 REPEAT_TOLERANCE = 1.0  # points: the same letter drawn again within this distance (and half its width) is the same letter
@@ -68,10 +77,11 @@ class BlockRec:
     language: str  # fr | nl | de | und
     role: str  # body | running
     text: str  # lines joined with "\n", as extracted
-    x0: float
+    x0: float  # the block's box on the page (pdfplumber's coordinates: from the top left corner), turned text included
     top: float
     x1: float
     bottom: float
+    rotation: int = 0  # degrees counter-clockwise the block's letters are turned on the page: 0, 90, 180 or 270
 
 
 def detect_language(text: str) -> str:
@@ -208,20 +218,25 @@ def _paragraphs(col_lines, pitch):
     yield para
 
 
-def _block(page_no, band, column, columns, role, para) -> BlockRec:
+def _block(page_no, band, column, columns, role, para, turn=0, page_box=None) -> BlockRec:
     text = "\n".join(" ".join(w["text"] for w in line) for line in para)
     words = [w for line in para for w in line]
-    return BlockRec(page_no, band, column, columns, "und", role, text,
-                    round(min(w["x0"] for w in words), 1), round(min(w["top"] for w in words), 1),
-                    round(max(w["x1"] for w in words), 1), round(max(w["bottom"] for w in words), 1))
+    box = min(w["x0"] for w in words), min(w["top"] for w in words), max(w["x1"] for w in words), max(w["bottom"] for w in words)
+    if turn:
+        box = _unturned(box, turn, page_box)
+    return BlockRec(page_no, band, column, columns, "und", role, text, *(round(v, 1) for v in box), rotation=turn)
 
 
-def _page_blocks(page_no, words, height) -> list[BlockRec]:
+def _page_blocks(page_no, words, height, band=0, turn=0, page_box=None) -> list[BlockRec]:
+    """The blocks of one set of a page's words, all read in the same direction. `height` is the height of the page:
+    lines in its top and bottom margins are running text; None: the set has no header or footer, every line is body.
+    `band` is the last band number already given on the page. For turned words (`turn` degrees counter-clockwise, read
+    in their own frame) the boxes are turned back onto the page, `page_box`."""
     blocks: list[BlockRec] = []
     lines = _lines(words)
-    running = [ln for ln in lines if ln[0]["top"] < 0.075 * height or ln[0]["top"] > 0.92 * height]
-    body = [ln for ln in lines if not (ln[0]["top"] < 0.075 * height or ln[0]["top"] > 0.92 * height)]
-    band = 0
+    margin = (lambda ln: False) if height is None else (lambda ln: ln[0]["top"] < 0.075 * height or ln[0]["top"] > 0.92 * height)
+    running = [ln for ln in lines if margin(ln)]
+    body = [ln for ln in lines if not margin(ln)]
     if body:
         gaps = [b[0]["top"] - a[0]["top"] for a, b in zip(body, body[1:])]
         small = [g for g in gaps if 4 < g < 30]
@@ -239,10 +254,10 @@ def _page_blocks(page_no, words, height) -> list[BlockRec]:
                 for c, col_lines in enumerate(cols):
                     if col_lines:
                         for para in _paragraphs(col_lines, pitch):
-                            blocks.append(_block(page_no, band, c, columns, "body", para))
+                            blocks.append(_block(page_no, band, c, columns, "body", para, turn, page_box))
     for line in running:
         band += 1
-        blocks.append(_block(page_no, band, 0, 1, "running", [line]))
+        blocks.append(_block(page_no, band, 0, 1, "running", [line], turn, page_box))
     # Language. A single short block is easy to misread ("N° 1 de M. Van Quickenborne" scores as Dutch), so the
     # column decides: when the confidently read text of one column position is at least 80 % one language, every
     # block at that position takes it. Otherwise each block keeps its own reading, or "und".
@@ -502,6 +517,78 @@ def _once(chars: list[dict]) -> list[dict]:
     return kept
 
 
+def turn_of(char: dict) -> int:
+    """How far a letter is turned on the page, in degrees counter-clockwise: the direction of its baseline in its matrix
+    (the text matrix times the current transformation matrix, so a turn made either way counts, and a page's /Rotate
+    too, as the letter is seen), to the nearest quarter turn. 90 reads from the bottom of the page to the top. An italic
+    font slants its letters through the matrix and stays at 0. A mirrored letter (a matrix with a negative
+    determinant) is no turn of upright text: it is given 0 and read with the upright letters, as before pdftext-0.4."""
+    a, b, c, d, _, _ = char["matrix"]
+    if a * d - b * c < 0:
+        return 0
+    return round(math.degrees(math.atan2(b, a)) / 90) % 4 * 90
+
+
+def _turned(box, turn, page_box):
+    """A box (x0, top, x1, bottom) on the page, in the reading frame of letters turned `turn` degrees counter-clockwise:
+    the page turned back by `turn`, so that those letters stand upright and read from left to right, line under line.
+    The frame's own corner is (0, 0)."""
+    px0, pt0, px1, pt1 = page_box
+    x0, top, x1, bottom = box
+    if turn == 90:  # the frame's top is the page's left edge, its left the page's bottom
+        return pt1 - bottom, x0 - px0, pt1 - top, x1 - px0
+    if turn == 180:
+        return px1 - x1, pt1 - bottom, px1 - x0, pt1 - top
+    if turn == 270:  # the frame's top is the page's right edge, its left the page's top
+        return top - pt0, px1 - x1, bottom - pt0, px1 - x0
+    raise ValueError(f"not a quarter turn: {turn}")
+
+
+def _unturned(box, turn, page_box):
+    """The inverse of _turned: a box in the reading frame, back on the page."""
+    px0, pt0, px1, pt1 = page_box
+    x0, top, x1, bottom = box
+    if turn == 90:
+        return px0 + top, pt1 - x1, px0 + bottom, pt1 - x0
+    if turn == 180:
+        return px1 - x1, pt1 - bottom, px1 - x0, pt1 - top
+    if turn == 270:
+        return px1 - bottom, pt0 + x0, px1 - top, pt0 + x1
+    raise ValueError(f"not a quarter turn: {turn}")
+
+
+def _words(chars) -> list[dict]:
+    from pdfplumber.utils import extract_words
+
+    words = []
+    for w in extract_words(chars, x_tolerance=2, y_tolerance=3):
+        w["text"] = _CONTROL.sub("", w["text"])  # a font may map a glyph to NUL, which PostgreSQL text refuses
+        if w["text"].strip():
+            words.append(w)
+    return words
+
+
+def page_text(page_no, chars, page_box) -> list[BlockRec]:
+    """The blocks of one page from its painted chars. The chars are split by how far they are turned (turn_of). The
+    upright ones are read as they always were. Each turned set is read in its own frame (_turned), where its letters
+    stand upright, through the same line, band, column and paragraph steps, all as body (header and footer are the
+    upright ones); its blocks are marked with their rotation, keep their box on the page, and follow the page's upright
+    blocks (header and footer included), the bands numbered on.
+    So a turned margin label or table no longer mixes with the upright lines, and its words no longer read backwards."""
+    sets: dict[int, list[dict]] = {}
+    for c in chars:
+        sets.setdefault(turn_of(c), []).append(c)
+    px0, pt0, px1, pt1 = page_box
+    blocks = _page_blocks(page_no, _words(sets.pop(0, [])), pt1 - pt0)
+    for turn in sorted(sets):
+        frame = [{**c, "x0": x0, "top": top, "x1": x1, "bottom": bottom, "doctop": top, "upright": True}
+                 for c in sets[turn] for x0, top, x1, bottom in [_turned((c["x0"], c["top"], c["x1"], c["bottom"]), turn, page_box)]]
+        # No header or footer: those of the printed sheet are upright. The frame's margins are the sheet's sides, where
+        # a landscape table runs to within 30 pt of the edge (56K0530004: 36 table rows there were taken as running).
+        blocks += _page_blocks(page_no, _words(frame), None, max((b.band for b in blocks), default=0), turn, page_box)
+    return blocks
+
+
 def extract_blocks(raw: bytes) -> tuple[int, list[BlockRec]]:
     """Return (page count, blocks). Raises PdfTextError when the PDF has no usable text."""
     import pdfplumber  # imported here so the rest of the application does not load it
@@ -513,13 +600,8 @@ def extract_blocks(raw: bytes) -> tuple[int, list[BlockRec]]:
                 raise PdfTextError(f"PDF has {len(pages)} pages; the limit is {MAX_PAGES}")
             blocks: list[BlockRec] = []
             for i, page in enumerate(pages, start=1):
-                words = []
                 seen, _ = painted_page(pdf, page)
-                for w in seen.extract_words(x_tolerance=2, y_tolerance=3):
-                    w["text"] = _CONTROL.sub("", w["text"])  # a font may map a glyph to NUL, which PostgreSQL text refuses
-                    if w["text"].strip():
-                        words.append(w)
-                blocks.extend(_page_blocks(i, words, float(page.height)))
+                blocks.extend(page_text(i, seen.chars, tuple(float(v) for v in page.bbox)))
                 page.flush_cache()
             count = len(pages)
     except PdfTextError:
