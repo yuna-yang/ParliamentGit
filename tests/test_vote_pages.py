@@ -317,7 +317,7 @@ class SittingCheckTests(Base):
         rows = self.rows()
         numbers, totals = rows[(80, "vote-numbers")], rows[(80, "vote-totals")]
         self.assertEqual((numbers.verdict, numbers.summary, [m["answer"]["numbers"] for m in numbers.methods]),
-                         (AGREE, "Three counts give the same 5 vote number(s).", [[1, 2, 3, 4, 5]] * 3))
+                         (AGREE, "Three counts give the same 5 vote number(s), each marked as often in the body, listed in the annex and of the same form.", [[1, 2, 3, 4, 5]] * 3))
         self.assertEqual((totals.verdict, totals.methods[0]["answer"]["1"], totals.methods[1]["answer"]["4"], totals.detail["votes_read"]), (AGREE, [3, 2, 1], [4, None, None], 5))
         self.assertTrue(all(m["shares"] for c in rows.values() for m in c.methods))
         none = rows[(81, "vote-numbers")]
@@ -326,7 +326,7 @@ class SittingCheckTests(Base):
         again, _, _ = self.check("--check", "vote-totals")
         self.assertIn("vote-totals: 0 computed, 2 already current", again)
         page_text = self.html("/sittings/56/80/")
-        self.assertIn("<strong>Which votes does the report of a sitting number?</strong> 3 program methods agree. Three counts give the same 5 vote number(s).", page_text)
+        self.assertIn("<strong>Which votes does the report of a sitting number?</strong> 3 program methods agree. Three counts give the same 5 vote number(s), each marked as often in the body, listed in the annex and of the same form.", page_text)
         self.assertIn("Agreement is evidence, not proof", page_text)
         self.assertIn("The program methods disagree: a person has to look.", self.html("/sittings/56/81/"))
         checks = self.html("/checks/56/")

@@ -5,7 +5,8 @@ Two questions per sitting, each answered by the reader's stored rows and by a se
 REASONS, and the rules of both checks have the version RULES, part of the digest of every row:
 
 * vote-numbers: which votes does the report number? The stored votes, the distinct markers in the body, and the
-  headings of the lists in the annex.
+  headings of the lists in the annex; and for each vote, how often the body marks it (and carries an earlier result
+  over), whether the annex heads it and its form where either states one, and the numbers 1..n without a gap.
 * vote-totals: for every vote that was read, the stored ballots counted per answer, the counts printed at the vote
   and the counts and number of names printed in the annex.
 
@@ -19,6 +20,7 @@ from collections import Counter, defaultdict
 from typing import Callable
 
 from django.db import transaction
+from django.db.models import Count, Q
 from django.utils import timezone
 
 from proceedings.models import Ballot, ListedSitting
@@ -54,8 +56,10 @@ def _units(legislature: int):
         cast[roll][choice] += 1
     for listing in listings:
         rolls = [{"number": r.number, "form": r.form, "not_read": bool(r.not_read), "printed": [r.yes, r.no, r.abstain],
-                  "ballots": [cast[r.pk]["yes"], cast[r.pk]["no"], cast[r.pk]["abstain"]]}
-                 for r in listing.sitting.roll_calls.filter(origin="software").order_by("number")]
+                  "ballots": [cast[r.pk]["yes"], cast[r.pk]["no"], cast[r.pk]["abstain"]],
+                  "markers": r.marked, "carried": r.carried, "in_annex": r.annex_index is not None}
+                 for r in listing.sitting.roll_calls.filter(origin="software").order_by("number").annotate(
+                     marked=Count("questions"), carried=Count("questions", filter=Q(questions__carried_over=True)))]
         yield listing, rolls
 
 
@@ -75,18 +79,40 @@ def _outcomes(listing: ListedSitting, rolls: list[dict]) -> dict[str, Outcome]:
     # ---- which votes
     stored = [r["number"] for r in rolls]
     lists = [stored, sorted(found["markers"]), sorted(found["lists"])]
-    methods = [method(FIRST, answer=None if refused else {"count": len(stored), "numbers": stored}, **first),
-               method(names[0], votes.COUNTER, {"count": len(lists[1]), "numbers": lists[1]}, shares=SHARES),
-               method(names[1], votes.COUNTER, {"count": len(lists[2]), "numbers": lists[2]}, shares=SHARES)]
+    keyed = lambda values: {str(n): v for n, v in sorted(values.items()) if v}  # noqa: E731 - JSON keys are text
+    methods = [method(FIRST, answer=None if refused else {"count": len(stored), "numbers": stored, "in_body": keyed({r["number"]: r["markers"] for r in rolls}),
+                                                          "carried": keyed({r["number"]: r["carried"] for r in rolls}),
+                                                          "in_annex": [r["number"] for r in rolls if r["in_annex"]],
+                                                          "forms": keyed({r["number"]: r["form"] for r in rolls})}, **first),
+               method(names[0], votes.COUNTER, {"count": len(lists[1]), "numbers": lists[1], "in_body": keyed(found["occurrences"]), "carried": keyed(found["carried"]),
+                                                "forms": keyed(found["body_forms"]), "unnumbered": found["unnumbered"]}, shares=SHARES),
+               method(names[1], votes.COUNTER, {"count": len(lists[2]), "numbers": lists[2], "forms": keyed(found["annex_forms"]), "status": keyed(found["status"])},
+                      shares=SHARES)]
     if refused:
         out["vote-numbers"] = unanswered(methods, "reader-refused", f"The reader refused the file; the second reading finds {len(lists[1])} marked vote(s) and "
                                          f"{len(lists[2])} list(s) in the annex.")
-    elif lists[0] == lists[1] == lists[2]:
-        out["vote-numbers"] = Outcome(methods, AGREE, f"Three counts give the same {len(stored)} vote number(s).")
     else:
-        odd = sorted(n for n in set().union(*map(set, lists)) if not all(numbers.count(n) == 1 for numbers in lists))
-        out["vote-numbers"] = Outcome(methods, DISAGREE, f"The counts are {len(lists[0])} (reader), {len(lists[1])} (markers in the body) and {len(lists[2])} "
-                                      f"(lists in the annex); numbers not found once by all three: {', '.join(map(str, odd[:30]))}{' …' if len(odd) > 30 else ''}.", len(odd))
+        by_vote, gaps, signs = _number_differences(rolls, found)
+        if not (by_vote or gaps or signs) and lists[0] == lists[1] == lists[2]:
+            out["vote-numbers"] = Outcome(methods, AGREE, f"Three counts give the same {len(stored)} vote number(s)"
+                                          + (", each marked as often in the body, listed in the annex and of the same form." if stored else "."))
+        else:
+            words = []
+            odd = sorted(n for n in set().union(*map(set, lists)) if not all(numbers.count(n) == 1 for numbers in lists))
+            if odd:
+                words.append(f"The counts are {len(lists[0])} (reader), {len(lists[1])} (markers in the body) and {len(lists[2])} (lists in the annex); "
+                             f"numbers not found once by all three: {', '.join(map(str, odd[:30]))}{' …' if len(odd) > 30 else ''}.")
+            if by_vote:
+                shown = list(by_vote.items())[:12]
+                words.append("Vote by vote: " + "; ".join(f"vote {n}: {', '.join(said)}" for n, said in shown) + (" …" if len(by_vote) > len(shown) else "") + ".")
+            if gaps:
+                words.append(f"The numbers do not run from 1 to {max(set().union(*map(set, lists)))} without a gap: "
+                             f"{', '.join(map(str, gaps[:30]))} missing from the series in every method.")
+            if signs:
+                words.append(f"The second reading finds {len(signs)} sign(s) of a vote that no marker numbers: "
+                             + "; ".join(f"{sign['sign']} at line {sign['line']} of the plain text (“{sign['text'][:60]}”)" for sign in signs[:5])
+                             + (" …" if len(signs) > 5 else "") + ".")
+            out["vote-numbers"] = Outcome(methods, DISAGREE, " ".join(words), len(set(odd) | set(by_vote)) + len(gaps) + len(signs))
     # ---- the counts of every vote that was read
     read = [r for r in rolls if not r["not_read"]]
     unread = len(rolls) - len(read)
@@ -114,6 +140,39 @@ def _outcomes(listing: ListedSitting, rolls: list[dict]) -> dict[str, Outcome]:
                                          "counts and names printed in the annex give the same figures." + (f" {unread} vote(s) not read are not compared." if unread else ""),
                                          detail=detail)
     return out
+
+
+def _number_differences(rolls: list[dict], found: dict) -> tuple[dict, list, list]:
+    """What the reader stored against the second reading, vote by vote: ({number: [what differs, in words]}, numbers
+    missing from the series 1..n in every method, signs of a vote that no marker numbers). Each vote is compared on how
+    often the body marks it and how many of those markers carry an earlier result over, whether the annex heads it,
+    and its form where the body or the annex states one."""
+    stored = {r["number"]: r for r in rolls}
+    every = set(stored) | set(found["markers"]) | set(found["lists"])
+    out: dict = {}
+    for n in sorted(every):
+        said, r = [], stored.get(n)
+        marked, carried, headed = found["occurrences"].get(n, 0), found["carried"].get(n, 0), found["lists"].count(n)
+        status = f" ({found['status'][n]})" if n in found["status"] else ""
+        if r is None:
+            where = " and ".join(x for x, here in (("in the body", marked), ("in the annex", headed)) if here)
+            said.append(f"the reader stores no vote, the second reading finds it {where}{status}")
+        else:
+            if (r["markers"], r["carried"]) != (marked, carried):
+                said.append(f"the reader stores {r['markers']} marker(s) ({r['carried']} carried over), the second reading finds {marked} ({carried} carried over)")
+            if r["in_annex"] and not headed:
+                said.append("the reader read a line for it in the annex, the second reading finds no heading")
+            elif headed and not r["in_annex"]:
+                said.append(f"the reader read no line for it in the annex, the second reading finds its heading{status}")
+            for where, form in (("the body", found["body_forms"].get(n)), ("the annex", found["annex_forms"].get(n))):
+                if form and form != r["form"]:
+                    said.append(f"the reader stores the form {r['form']}, {where} states {form}")
+        if headed > 1:
+            said.append(f"the annex heads it {headed} times")
+        if said:
+            out[n] = said
+    gaps = [n for n in range(1, max(every, default=0) + 1) if n not in every]
+    return out, gaps, found["unnumbered"]
 
 
 def run(legislature: int, *, kinds: list[str] | None = None, progress: Callable[[str, int], None] = lambda kind, done: None) -> Report:
