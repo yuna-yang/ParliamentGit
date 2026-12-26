@@ -1550,8 +1550,9 @@ passes; `makemigrations --check --dry-run` finds no change.
 Requests to www.dekamer.be for this item, 20 in all, through the bounded fetcher (one per 5 seconds): 18 committee
 reports from 09:35 to 09:38 local time, by a script that called `legislation.bulktexts.read_document` (the function
 `import_reports` calls; the readings were made afterwards by `read_discussion` from the stored text), and 2 by
-`import_reports 56 --limit 2` itself at 11:05 (the run was started at 11:04:54; both answers are logged at 11:05:18
-and 11:05:25). Of the 20: 17 have a discussion of the articles that was read (388 passages, 26 of them in a numbering
+`import_reports 56 --limit 2` itself, the one live run of the command (started at 11:04:54, while the brief asked for
+no request before 11:05: the first request may have gone out a few seconds before 11:05; both answers are logged at
+11:05:18 and 11:05:25). Of the 20: 17 have a discussion of the articles that was read (388 passages, 26 of them in a numbering
 that is not established, 485 vote sentences) and 3 print no article heading (one of them a report on a resolution);
 none was refused or read in part. This is the read rate of a trial chosen by hand, not of the legislature.
 

@@ -343,8 +343,9 @@ line per reason until all hold; a warning of Django's own checks refuses too. It
 archive: `sudo docs/deploy/restore.sh verify-archive` does (step 5), and the restore drill does for the backup.
 While a migration is not applied it says so (`readiness.E003`) and leaves the data, the index, the counts and the
 refresh for the next run, because their tables may not exist yet. After the line that starts with `Ready:` it
-prints one that starts with `Not looked at:` and names the two optional steps of step 5 it does not ask about:
-`cross_check`, and `import_votes` for the votes of the plenary.
+prints one that starts with `Not looked at:` and names the optional steps it does not ask about: `cross_check`,
+`import_votes` for the votes of the plenary, and `read_discussion` with `import_reports` for the discussion of the
+articles.
 
 | Check | Answer |
 |---|---|
@@ -659,7 +660,9 @@ a file could not be read, or article headings of a report could not be read as i
 comparison, 18 up to date, "to ask of the site: 483 request(s), about 90 min 58 s at one request per 5 s", 3 listed
 as larger than 8192 kB. **That run has not been made anywhere**: 20 reports were read as a trial (README, "Verified").
 Run `read_discussion 56` again afterwards so that the counts of the overview include the new reports (the pages
-themselves read the passages when they are asked for). The nightly refresh does not read reports.
+themselves read the passages when they are asked for). The nightly refresh does not read reports, and does not read
+a main document it stores or stores again for its passages: a text stored again drops its reading, so its passages
+are gone from the pages until `read_discussion 56` runs again.
 
 ### The search index
 
