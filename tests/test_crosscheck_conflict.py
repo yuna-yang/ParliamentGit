@@ -83,7 +83,7 @@ class OutcomeTests(SimpleTestCase):
         self.assertEqual(versions, {"version-bounds": "bounds-rules-0.1", "pdf-text": "text-rules-0.1", "document-facts": "facts-rules-0.1", "page-rules": "page-rules-0.1",
                                     "change-counts": "counts-rules-0.1", "amendment-numbers": "sheets-rules-0.1", "document-parts": "parts-rules-0.1",
                                     "sheet-signatories": "signatories-rules-0.1"})
-        self.assertEqual(sittings.RULES, "sittings-rules-0.2")
+        self.assertEqual(sittings.RULES, "sittings-rules-0.3")
         self.assertFalse(hasattr(runner, "RUNNER"), "no rules version is shared by all checks")
         for kind, module in runner.CHECKS.items():
             with self.subTest(kind=kind):

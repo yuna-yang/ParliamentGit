@@ -11,7 +11,8 @@ REASONS, and the rules of both checks have the version RULES, part of the digest
 * vote-totals: for every stored vote, each place of the report read twice: the reader's stored counts at the vote,
   total, members who took part, counts in the annex and ballots against the second reading of the same place, and the
   status of each. Where both readings agree everywhere and only the body and the annex differ (as the reader also
-  stores), the sources differ, with both printed values; any other difference is a disagreement.
+  stores), the sources differ, with both printed values; any other difference is a disagreement. A vote not read is
+  compared only on what the reader kept of it and is never counted as a vote compared.
 
 Nothing here asks the official site for anything. A sitting whose rows were made from the same file by the same
 versions is not computed again. Sittings read for a case file are not checked here: an editor answers for those.
@@ -35,7 +36,7 @@ from .outcome import CouldNotRun, Outcome, OutcomeRefused, known_reason, method,
 from .runner import Report, reason_counts
 
 KINDS = tuple(kind for kind, _ in SittingCheck.KINDS)
-RULES = "sittings-rules-0.2"
+RULES = "sittings-rules-0.3"
 _REFUSED = "the vote reader refused the file of the report"
 _UNREAD = "the second reading (as plain text) gives no text of the file"
 REASONS = {
@@ -147,12 +148,17 @@ def _empty(values):
 
 def _as_stored(r: dict) -> dict:
     """What the reader stored of one vote, by the place of the report: the counts at the vote, their total and the
-    members who took part, the counts in the annex and the ballots counted (None where the report prints no names)."""
+    members who took part, the counts in the annex and the ballots counted (None where the report prints no names).
+
+    The reader keeps no figure of members who took part of its own: it is stated by a conflict that prints it, or, for
+    a vote without quorum whose body prints no counts, by the stored total, which is then that figure. After a block of
+    counts the stored total is the block's, whether or not a sentence says as many took part: none is given here (see
+    _took_part_open)."""
     body = _empty(r["body"])
     took = next((v["value"]["took_part"] for c in r["conflicts"] if c.get("unit") == "took-part" for v in c.get("values", [])
                  if isinstance(v.get("value"), dict) and "took_part" in v["value"]), None)
-    if took is None and r["status"] == "no-quorum":
-        took = r["body_total"]  # with the status no-quorum the stored total is the members who took part, where printed
+    if took is None and r["status"] == "no-quorum" and body is None:
+        took = r["body_total"]  # no block of counts: the stored total is the members who took part, where printed
     names = r["ballots"] if r["form"] == "named" and not (r["names_not_printed"] or r["not_read"] or r["status"] == "annulled") else None
     return {"status": r["status"], "body": body, "total": r["body_total"] if body is not None else None, "took_part": took, "annex": _empty(r["annex"]), "names": names}
 
@@ -167,6 +173,24 @@ def _as_read(n: int, found: dict) -> dict:
 
 _PLACES = {"body": "the counts at the vote", "total": "the total printed at the vote", "took_part": "the members who took part", "annex": "the counts in the annex"}
 _STATUS_WORDS = {"": "taken", "annulled": "annulled", "no-quorum": "quorum not reached"}
+PARTLY = "not read, compared in part"
+
+
+def _took_part_open(r: dict, stored: dict) -> bool:
+    """Whether the stored row leaves open if a figure of members who took part is printed: a vote without quorum whose
+    body prints a block of counts, with no conflict on who took part. The reader then stores the same whether the
+    report says only that the quorum is not reached or that as many members took part as the block's total."""
+    return (stored["status"] == "no-quorum" and stored["body"] is not None and stored["took_part"] is None
+            and not any(c.get("unit") == "took-part" for c in r["conflicts"]))
+
+
+def _differs(k: str, r: dict, stored: dict, read: dict) -> str:
+    """How place k differs between the stored row and the second reading, in words, or "" where it does not."""
+    if k == "took_part" and _took_part_open(r, stored):
+        if read["took_part"] in (None, stored["total"]):
+            return ""
+        return f"{_PLACES[k]} stored none apart from the total {_shown(stored['total'])}, read a second time {_shown(read['took_part'])}"
+    return "" if stored[k] == read[k] else f"{_PLACES[k]} stored {_shown(stored[k])}, read a second time {_shown(read[k])}"
 
 
 def _shown(values) -> str:
@@ -176,21 +200,23 @@ def _shown(values) -> str:
 def _compare(r: dict, stored: dict, read: dict) -> tuple[list[str], list[str], str]:
     """(what the two readings give differently, in words; the units on which the body and the annex differ while both
     readings agree, as the reader names them: counts, total, took-part; why the vote is not compared, or "")."""
-    if stored["status"] != read["status"]:
-        return [f"the reader stores it {_STATUS_WORDS.get(stored['status'], stored['status'])}, the second reading finds it "
-                f"{_STATUS_WORDS.get(read['status'], read['status'])}"], [], ""
+    # The reader stores "quorum not reached" only for a vote it read; "annulled" also for a vote it did not read.
+    found = "" if r["not_read"] and read["status"] == "no-quorum" else read["status"]
+    if stored["status"] != found:
+        mine = "not annulled" if r["not_read"] and not stored["status"] else _STATUS_WORDS.get(stored["status"], stored["status"])
+        return [f"the reader stores it {mine}, the second reading finds it {_STATUS_WORDS.get(found, found)}"], [], ""
     if stored["status"] == "annulled":
         return [], [], "annulled"
     keys = [k for k in _PLACES if not r["not_read"] or stored[k] is not None]
-    said = [f"{_PLACES[k]} stored {_shown(stored[k])}, read a second time {_shown(read[k])}" for k in keys if stored[k] != read[k]]
+    said = [words for k in keys for words in [_differs(k, r, stored, read)] if words]
     if r["form"] == "named" and not r["not_read"]:
         if stored["names"] is None:
             if read["names"] is not None and read["names"] == read["annex"]:
                 said.append(f"the reader stores no names (the report prints none, it says), the second reading counts {_shown(read['names'])} names, as many as the annex prints")
         elif stored["names"] != read["names"]:
             said.append(f"the ballots stored {_shown(stored['names'])}, the names counted in the annex {_shown(read['names'])}")
-    if r["not_read"]:
-        return said, [], "" if keys else "not read"
+    if r["not_read"]:  # compared on what the reader kept of it only, and never counted as a vote compared
+        return said, [], "" if said else PARTLY if keys else "not read"
     if said:
         return said, [], ""
     body, annex, total, took = read["body"], read["annex"], read["total"], read["took_part"]
@@ -240,8 +266,8 @@ def _totals(listing: ListedSitting, rolls: list[dict], found: dict, first: dict,
                       shares=SHARES),
                method(names[3], votes.COUNTER, None, NO_ANNEX, SHARES) if found["no_annex"] else
                method(names[3], votes.COUNTER, {str(n): {k: v[k] for k in ("annex", "names")} for n, v in read.items()} if answered else None, shares=SHARES)]
-    unread = sum(r["not_read"] for r in rolls)
     void = sum(r["status"] == "annulled" for r in rolls)
+    unread = sum(r["not_read"] and r["status"] != "annulled" for r in rolls)
     detail = {"votes_read": len(rolls) - unread - void, "votes_not_read": unread, "votes_annulled": void}
     if refused:
         return unanswered(methods, "reader-refused", "The reader refused the file.", detail)
@@ -262,7 +288,11 @@ def _totals(listing: ListedSitting, rolls: list[dict], found: dict, first: dict,
     fewer = ((sum(r["names_not_printed"] for r in taken), "print no names (the reader stores none, and the second reading counts fewer names than "
               "the annex prints): their counts are compared without ballots"),
              (sum(stored[r["number"]]["body"] is None for r in taken), "print no count at the vote: they are compared on what the annex prints"))
+    partly = [n for n, w in left.items() if w == PARTLY]
     notes = ("".join(f" {k} {what}, not compared." for k, what in ((void, "annulled"), (sum(w == "not read" for w in left.values()), "not read")) if k)
+             + (f" {len(partly)} not read (vote{'s' if len(partly) > 1 else ''} {', '.join(partly)}): compared only on the figures the reader kept for "
+                f"{'them' if len(partly) > 1 else 'it'}, which the second reading gives the same; the body is not compared with the annex for "
+                f"{'them' if len(partly) > 1 else 'it'}." if partly else "")
              + (" The report has no annex: each vote is compared on what is printed at the vote." if found["no_annex"] else
                 "".join(f" {k} vote(s) {what}." for k, what in fewer if k)))
     if not compared:

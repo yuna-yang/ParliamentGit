@@ -658,8 +658,8 @@ read; the run still ends with its error for the refused file of sitting 78). Exp
 checks read those fields (fix item VOT-2): vote-numbers 155 agree, 2 disagree (60, 81), 1 not comparable; vote-totals
 85 agree, 12 disagree and 61 not comparable.
 
-After the upgrade that brings the vote checks `sittings-rules-0.2` with the second reading `vote-count-0.3` (fix item
-VOT-2: each vote compared place by place, annulled votes, reports without annex, "the sources differ"), only
+After the upgrade that brings the vote checks `sittings-rules-0.3` with the second reading `vote-count-0.3` (fix item
+VOT-2: each vote compared place by place, annulled votes, votes not read, reports without annex, "the sources differ"), only
 `cross_check 56 --check vote-numbers --check vote-totals` is run, without a request (158 rows of each computed again,
 about 20 seconds); nothing is read again and nothing migrates. Expected on legislature 56 (work copy, 26 December
 2026): vote-numbers 157 agree, 0 disagree, 1 not comparable (sitting 78, file refused); vote-totals 93 agree, 0

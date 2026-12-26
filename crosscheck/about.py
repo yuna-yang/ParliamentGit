@@ -177,11 +177,14 @@ SITTING_ABOUT = {
     },
     "vote-totals": {
         "question": "For each vote: what does each place of the report print, and do the body and the annex print the same?",
-        "unit": "one plenary sitting read in bulk; an annulled vote is not compared on figures, a vote not read is compared on what the reader stored",
+        "unit": "one plenary sitting read in bulk; an annulled vote is not compared on figures; a vote not read is compared only on what the reader kept "
+                "of it and is not counted as a vote compared",
         "methods": [
             ("vote reader: the figures it stored (at the vote, in the annex, and the ballots counted per answer)",
              "The first way: for each vote the status it stores (taken, annulled, quorum not reached), the counts and total printed at the vote, the members "
-             "who took part, the counts printed in the annex and the stored ballots counted per answer (none where it stores that the names are not printed)."),
+             "who took part (where the stored row states them: after a block of counts the stored total does not say whether that sentence was printed, and a "
+             "figure of the second reading is then compared with that total), the counts printed in the annex and the stored ballots counted per answer "
+             "(none where it stores that the names are not printed)."),
             ("counts printed at the vote, second reading", "After the marker in the text of the file: the figures after “Ja/Oui”, “Nee/Non”, "
              "“Onthoudingen/Abstentions” and “Totaal/Total”, the sentence of an electronic count or its green lights (“Er branden 53 groene lichtjes”), and, in "
              "the lines right after the vote, the members who took part (“65 leden hebben deelgenomen aan de stemming”) and the statement that the quorum "

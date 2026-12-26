@@ -1,4 +1,4 @@
-"""Fix item VOT-2 (sittings-rules-0.2, vote-count-0.3): the two vote checks of a sitting compare each vote with what
+"""Fix item VOT-2 (sittings-rules-0.3, vote-count-0.3): the two vote checks of a sitting compare each vote with what
 the report prints, source by source. The reader's stored figures (at the vote, in the annex, the ballots) are set
 against the check's own second reading of the same places; a status the reader stores (annulled, quorum not reached)
 is compared with what the second reading finds; and where both readings agree on each source but the body and the
@@ -80,6 +80,10 @@ REPORTS = {
     87: at(87, ONE + question(*AMENDMENT_3) + taken(2, 3, 2, 1), names(1, YES, NO, ABST) + counts_only(2, 3, 2, 1)),
     # a sitting with a conflict and a real disagreement (a ballot of vote 2 is deleted below)
     88: at(88, question(*AMENDMENT_1) + taken(1, 3, 2, 0) + question(*AMENDMENT_3) + taken(2, 3, 2, 1), names(1, YES, (), NO) + names(2, YES, NO, ABST)),
+    # A block of counts and then only "the quorum is not reached" (vote 2), or the members who took part as many as the
+    # block's total (vote 3, s155 v2): the reader stores the same for both, the status and the block's total.
+    89: at(89, ONE + BEGIN + p("(Stemming/vote 2)") + block(3, 2, 1) + NOT_REACHED + BEGIN + p("(Stemming/vote 3)") + block(3, 2, 1) + took_part(6),
+           names(1, YES, NO, ABST) + names(2, YES, NO, ABST) + names(3, YES, NO, ABST)),
 }
 
 
@@ -130,6 +134,73 @@ class SecondReadingTests(SimpleTestCase):
         self.assertFalse(second.count(silent, ENC)["no_annex"])
 
 
+def stored_vote(number, *, not_read="", status="", body=(None, None, None), total=None, annex=(None, None, None), ballots=(0, 0, 0), form="named"):
+    """One vote as crosscheck.sittings._units gives it from the stored rows."""
+    return {"number": number, "form": form, "not_read": bool(not_read), "status": status, "names_not_printed": False, "body": list(body), "body_total": total,
+            "annex": list(annex), "ballots": list(ballots), "conflicts": [], "markers": 1, "carried": 0, "in_annex": True, "body_index": 10 * number,
+            "annex_index": None if not_read else 100 + number}
+
+
+def read_votes(**by_vote):
+    """What the second reading finds, for votes given as {"v<n>": {"body": .., "total": .., "annex": .., "names": .., "no_quorum": ..}}."""
+    found = {"annulled_in_body": [], "status": {}, "no_quorum": [], "at_vote": {}, "totals": {}, "took_part": {}, "in_annex": {}, "names": {},
+             "no_annex": False, "marked_at": {}, "headed_at": {}}
+    for key, v in by_vote.items():
+        n = int(key[1:])
+        found["at_vote"][n], found["totals"][n], found["in_annex"][n], found["names"][n] = v.get("body"), v.get("total"), v.get("annex"), v.get("names")
+        found["marked_at"][n], found["headed_at"][n] = 5 * n, 50 + n
+        if v.get("no_quorum"):
+            found["no_quorum"].append(n)
+    return found
+
+
+class NotReadTests(SimpleTestCase):
+    """Review of VOT-2: a vote stored as not read is compared on what the reader kept of it and on nothing else, and is
+    never counted as a vote compared: a sitting none of whose votes is read is not comparable (no-vote-read)."""
+    listing = mock.Mock(refused="", reader_version="vote-reader-0.4")
+    first = {"version": "vote-reader-0.4", "reason": "", "shares": sitting_checks.SHARES}
+
+    def totals(self, rolls, found):
+        return sitting_checks._totals(self.listing, rolls, found, self.first, ("markers", "headings", "at the vote", "annex"))
+
+    def test_a_vote_not_read_with_figures_kept_is_not_a_vote_compared(self):
+        kept = stored_vote(1, not_read="the annex lists this vote twice", body=(3, 2, 0), total=5)
+        o = self.totals([kept], read_votes(v1={"body": [3, 2, 0], "total": 5, "annex": [3, 0, 2], "names": [3, 0, 2]}))
+        self.assertEqual((o.verdict, o.detail["reason_class"]), (UNANSWERED, "no-vote-read"), o.summary)
+        self.assertEqual((o.detail["votes_read"], o.detail["votes_not_read"]), (0, 1))
+        self.assertNotIn("the body and the annex print the same figures", o.summary)
+
+    def test_a_figure_kept_for_a_vote_not_read_that_the_report_does_not_print_is_a_disagreement(self):
+        kept = stored_vote(1, not_read="the annex lists this vote twice", body=(3, 2, 0), total=5)
+        o = self.totals([kept], read_votes(v1={"body": [3, 2, 1], "total": 6, "annex": [3, 2, 1], "names": [3, 2, 1]}))
+        self.assertEqual(o.verdict, DISAGREE, o.summary)
+        self.assertIn("vote 1: the counts at the vote stored 3/2/0, read a second time 3/2/1", o.summary)
+
+    def test_beside_a_vote_read_the_vote_not_read_is_named_and_compared_in_part(self):
+        rolls = [stored_vote(1, body=(3, 2, 1), total=6, annex=(3, 2, 1), ballots=(3, 2, 1)),
+                 stored_vote(2, not_read="the annex lists this vote twice", body=(3, 2, 0), total=5)]
+        o = self.totals(rolls, read_votes(v1={"body": [3, 2, 1], "total": 6, "annex": [3, 2, 1], "names": [3, 2, 1]},
+                                          v2={"body": [3, 2, 0], "total": 5, "annex": [3, 0, 2], "names": [3, 0, 2]}))
+        self.assertEqual(o.verdict, AGREE, o.summary)
+        self.assertTrue(o.summary.startswith("For each of the 1 vote(s) compared"), o.summary)
+        self.assertIn("1 not read (vote 2): compared only on the figures the reader kept for it, which the second reading gives the same; "
+                      "the body is not compared with the annex for it.", o.summary)
+        self.assertEqual(o.detail["not_compared"], {"2": "not read, compared in part"})
+
+    def test_a_vote_not_read_carries_no_status_of_quorum(self):
+        """The reader stores "quorum not reached" only for a vote it read: a vote not read is not "taken" either."""
+        unread = stored_vote(1, not_read="names an electronic count, and a block of counts of a vote by name follows it")
+        o = self.totals([unread], read_votes(v1={"body": [3, 2, 1], "total": 6, "annex": [3, 2, 1], "names": [3, 2, 1], "no_quorum": True}))
+        self.assertEqual((o.verdict, o.detail["reason_class"]), (UNANSWERED, "no-vote-read"), o.summary)
+        self.assertNotIn("stores it taken", o.summary)
+        # the reader does store "annulled" for a vote not read: that status is still compared
+        found = read_votes(v1={"body": None, "annex": None})
+        found["annulled_in_body"] = [1]
+        o = self.totals([unread], found)
+        self.assertEqual(o.verdict, DISAGREE, o.summary)
+        self.assertIn("vote 1: the reader stores it not annulled, the second reading finds it annulled", o.summary)
+
+
 class CompareTests(BulkVoteBase):
     def setUp(self):
         super().setUp()
@@ -151,7 +222,7 @@ class CompareTests(BulkVoteBase):
         return response.content.decode()
 
     def test_versions(self):
-        self.assertEqual((sitting_checks.RULES, second.COUNTER), ("sittings-rules-0.2", "vote-count-0.3"))
+        self.assertEqual((sitting_checks.RULES, second.COUNTER), ("sittings-rules-0.3", "vote-count-0.3"))
 
     def test_the_standard_sitting_agrees_vote_by_vote_and_source_by_source(self):
         row = self.row(80)
@@ -196,6 +267,25 @@ class CompareTests(BulkVoteBase):
         self.assertEqual(row.verdict, AGREE, row.summary)
         self.assertEqual((row.methods[0]["answer"]["2"]["took_part"], row.methods[1]["answer"]["2"]["took_part"], row.methods[1]["answer"]["2"]["status"]),
                          (5, 5, "no-quorum"))
+
+    def test_a_quorum_not_reached_after_a_block_of_counts_states_no_members_who_took_part(self):
+        """Review of VOT-2: after a block of counts the reader's stored total is the block's, whether or not a sentence
+        says how many took part; the stored row does not say which, so no figure of members who took part is made up
+        for the reader, and the second reading agrees when it finds none or the same figure as the total."""
+        reader = {(r.number): (r.status, r.body_total, r.conflicts) for r in RollCall.objects.filter(sitting__number=89)}
+        self.assertEqual((reader[2], reader[3]), (("no-quorum", 6, []), ("no-quorum", 6, [])), "the reader stores the two layouts alike")
+        row = self.row(89)
+        self.assertEqual(row.verdict, AGREE, row.summary)
+        stored, at_vote = row.methods[0]["answer"], row.methods[1]["answer"]
+        self.assertEqual([stored[n]["took_part"] for n in ("2", "3")], [None, None], "the reader stores no figure of its own for them")
+        self.assertEqual([at_vote[n]["took_part"] for n in ("2", "3")], [None, 6])
+        # a figure of members who took part other than the stored total, with no conflict stored, is a difference
+        RollCall.objects.filter(sitting__number=89, number=3).update(body_total=7)
+        call_command("cross_check", "56", "--check", "vote-totals", stdout=StringIO())
+        changed = SittingCheck.objects.get(sitting__number=89, kind="vote-totals")
+        self.assertEqual(changed.verdict, DISAGREE)
+        self.assertIn("vote 3: the total printed at the vote stored 7, read a second time 6, the members who took part stored none apart from the total 7, "
+                      "read a second time 6", changed.summary)
 
     def test_counts_printed_as_green_lights_or_not_at_all(self):
         row = self.row(84)
@@ -246,8 +336,8 @@ class CompareTests(BulkVoteBase):
 
     def test_the_totals_of_the_command(self):
         out = self.out.getvalue()
-        self.assertIn("vote-numbers: 9 sitting(s) compared; all methods agree 9, disagree 0", out)
-        self.assertIn("vote-totals: 9 sitting(s) compared; all methods agree 6, disagree 1, not comparable 0; the sources differ: 2", out)
+        self.assertIn("vote-numbers: 10 sitting(s) compared; all methods agree 10, disagree 0", out)
+        self.assertIn("vote-totals: 10 sitting(s) compared; all methods agree 7, disagree 1, not comparable 0; the sources differ: 2", out)
 
     def test_the_sitting_page_shows_both_printed_values(self):
         from html import unescape
