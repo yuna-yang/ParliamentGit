@@ -5,18 +5,37 @@ def _esc(text: str) -> bytes:
     return text.encode("cp1252").replace(b"\\", b"\\\\").replace(b"(", b"\\(").replace(b")", b"\\)")
 
 
-def pdf(pages, bookmarks=(), keywords="") -> bytes:
-    """pages: list of pages; a page is a list of (x, y_from_top, text). A4, 10 pt type.
-    bookmarks: (title, page index from 0) for the file's outline; keywords: the Keywords entry of its properties."""
+def show(x, y, text) -> bytes:
+    """Operators that show one line at (x, y from the top), in its own text object."""
+    return b"BT /F1 10 Tf 1 0 0 1 %s %s Tm (%s) Tj ET\n" % (_num(x), _num(842 - y), _esc(text))
+
+
+def _num(value) -> bytes:
+    return (b"%d" % value) if float(value).is_integer() else (b"%.3f" % value)
+
+
+def pdf(pages, bookmarks=(), keywords="", cropbox=None, forms=None) -> bytes:
+    """pages: list of pages; a page is a list of items, each (x, y_from_top, text) or raw content-stream operators as
+    bytes, drawn in that order. A4, 10 pt type. The text state (render mode, colour) set by raw operators carries on.
+    bookmarks: (title, page index from 0) for the file's outline; keywords: the Keywords entry of its properties;
+    cropbox: (x0, y0, x1, y1) in PDF units for every page; forms: {name: (bbox, operators)}: form XObjects a page can
+    draw with b"/name Do"."""
     objects = ["<< /Type /Catalog /Pages 2 0 R >>", None,
                "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>"]
+    xobjects = []
+    for name, (bbox, ops) in (forms or {}).items():
+        head = b"<< /Type /XObject /Subtype /Form /BBox [%s] /Resources << /Font << /F1 3 0 R >> >> /Length %d >>\nstream\n" % (
+            " ".join(str(v) for v in bbox).encode(), len(ops))
+        objects.append(head + ops + b"\nendstream")
+        xobjects.append(f"/{name} {len(objects)} 0 R")
+    resources = "<< /Font << /F1 3 0 R >>" + (f" /XObject << {' '.join(xobjects)} >>" if xobjects else "") + " >>"
+    crop = f" /CropBox [{' '.join(str(v) for v in cropbox)}]" if cropbox else ""
     kids = []
-    for lines in pages:
-        stream = b"BT /F1 10 Tf\n" + b"".join(
-            b"1 0 0 1 %d %d Tm (%s) Tj\n" % (x, 842 - y, _esc(t)) for x, y, t in lines) + b"ET"
+    for items in pages:
+        stream = b"".join(item if isinstance(item, bytes) else show(*item) for item in items)
         content_no = len(objects) + 1
         objects.append(b"<< /Length %d >>\nstream\n" % len(stream) + stream + b"\nendstream")
-        objects.append(f"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 3 0 R >> >> /Contents {content_no} 0 R >>")
+        objects.append(f"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842]{crop} /Resources {resources} /Contents {content_no} 0 R >>")
         kids.append(f"{len(objects)} 0 R")
     objects[1] = f"<< /Type /Pages /Kids [{' '.join(kids)}] /Count {len(kids)} >>"
     if bookmarks:
