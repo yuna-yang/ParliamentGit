@@ -78,3 +78,46 @@ For every sitting read in bulk the command `cross_check <legislature>` SHALL ans
 #### Scenario: The check is independent of the reader
 - **WHEN** the source of the second reading is inspected
 - **THEN** it imports nothing from the vote reader and contains none of its patterns
+
+### Requirement: The cross-checks are made by an offline, resumable command
+The command `cross_check <legislature>` SHALL compute the units of every check, or of the checks and the dossier named, from stored rows and stored copies only, without any request to an official site. Each check's units and verdict rules SHALL be kept in a file of their own with the tolerances of that check and a rules version of their own (`<check>-rules-0.1`; for the checks of the sittings `sittings-rules-0.2`), and the digest of each unit SHALL hold that check's rules version and no version shared by all checks, so that a change to one check's rules computes that check again and no other. A unit whose stored row was made from the same inputs by the same method and rules versions SHALL NOT be computed again; each unit SHALL be stored in a transaction of its own. A run over a whole legislature SHALL remove the rows of units that no longer exist. The command SHALL print, per check, how many units were computed and the stored totals per verdict (the rules check apart, in its own words), with the rows not comparable counted per reason class and the rows whose sources differ, and SHALL end with an error when it could not run (no dossier of the legislature, an unknown dossier or check), when a stored copy it needs cannot be read, when an outcome was refused, or when a unit fails for a reason nobody foresaw; in the last three cases the other units and checks SHALL still be computed and the failed unit named with the error. A check named twice SHALL run once. A dossier that lists several documents of the other house under one number SHALL keep one row for each. A disagreement is a result and no error.
+
+#### Scenario: Second run
+- **WHEN** the command is run twice in a row
+- **THEN** the second run computes nothing, writes nothing and prints the same totals
+
+#### Scenario: Interrupted run
+- **WHEN** a run stopped before all units were stored
+- **THEN** the next run computes only the missing units
+
+#### Scenario: Changed input
+- **WHEN** a document's filing date changes on the dossier page
+- **THEN** only the units that depend on it are computed again
+
+#### Scenario: Missing stored copy
+- **WHEN** the stored copy of a PDF cannot be read
+- **THEN** nothing is stored for the units that need it, the other units are stored, and the command ends with an error naming the units
+
+#### Scenario: A file with a page the second reader cannot load
+- **WHEN** the second reader opens a stored file and cannot load one of its pages
+- **THEN** the unit is stored as not comparable with the page named, and the run goes on
+
+#### Scenario: An error nobody foresaw
+- **WHEN** the computation of one unit raises an error the command does not know
+- **THEN** nothing is stored for that unit, the other units and the later checks are computed, and the command ends with an error naming the unit and the error
+
+#### Scenario: Several Senate documents with one number
+- **WHEN** a dossier lists two documents of the Senate that are both numbered 001 and the text of each is stored
+- **THEN** each has a row of its own under its full code, and a second run computes nothing
+
+#### Scenario: No request
+- **WHEN** the command runs
+- **THEN** the fetcher is never called
+
+#### Scenario: One check's rules change
+- **WHEN** the rules version of the check of the text read from the PDF changes
+- **THEN** the next run computes the units of that check again and finds the rows of every other check current
+
+#### Scenario: Totals by reason
+- **WHEN** a check has rows that are not comparable for two reasons
+- **THEN** its line of totals gives the number of each reason class after the number not comparable, and the number of rows whose sources differ (`the sources differ: N`)

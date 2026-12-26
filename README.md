@@ -1976,4 +1976,4 @@ paragraph of the reader and the line of the second reading), `/sittings/56/81/` 
 `/sittings/56/60/`, `/sittings/56/110/` and `/checks/56/` (157, 0, 0, 1 and 93, 0, 4, 61) answer 200 and none says
 "verified". Not checked: PostgreSQL (no model or migration changed; CI runs the tests there), a browser. 1,255 tests
 run on SQLite in memory and pass (38 skipped); `makemigrations --check --dry-run` finds no change; `openspec validate
-fix-sitting-vote-compare` passed before archiving.
+fix-sitting-vote-compare` passed before archiving, and `openspec validate --all` passes 31 of 31 after.
