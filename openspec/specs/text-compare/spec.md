@@ -59,15 +59,19 @@ The system SHALL offer a page to choose two versions and a language and SHALL sh
 - **THEN** only the result fragment is returned
 
 ### Requirement: Limits are stated
-The comparison page SHALL state who located the versions (an editor's choice recorded in the case file, or software) and which kinds of difference are not shown. For versions found by software it SHALL also state that footnotes printed at the foot of a page are compared with the text, that annexes are meant to be left out but a version can run on into one, and that amendments and votes have not been read for the dossier.
+The comparison page SHALL state who located the versions (an editor's choice recorded in the case file, or software) and which kinds of difference are not shown. For versions found by software it SHALL also state that footnotes printed at the foot of a page are compared with the text, that annexes are meant to be left out but a version can run on into one, and, for whichever of amendments and votes nothing is stored for the dossier, that they have not been read.
 
 #### Scenario: Reader opens the page
 - **WHEN** the page of a dossier with editor-declared versions is shown
 - **THEN** the note about the editor's choice and about hyphens and quotation marks is visible
 
 #### Scenario: Detected versions
-- **WHEN** the page of a dossier with detected versions is shown
+- **WHEN** the page of a dossier with detected versions is shown and neither an amendment nor a vote is stored for it
 - **THEN** the note says software decided the versions, and the page does not promise amendments or votes
+
+#### Scenario: Detected versions with a vote stored
+- **WHEN** a vote read in bulk prints the dossier's number
+- **THEN** the page does not say that votes have not been read
 
 ### Requirement: Explanations reach the reader in every mode
 When a comparison cannot be shown (unknown version, no shared language, a version that can no longer be located), the explanation SHALL be displayed both on a full page load and when the result is replaced by HTMX, and the language choices SHALL match the chosen versions. When both versions are pointers to the same text, each document's statement SHALL be cited.
@@ -161,3 +165,14 @@ For versions located by software, the comparison page SHALL show one line, besid
 #### Scenario: The version was stored again
 - **WHEN** a version has other first and last paragraphs than the stored check was made for
 - **THEN** the line says the version was not cross-checked since it was last stored
+
+### Requirement: The comparison page links to the votes and names no cause
+When at least one vote read in bulk prints the dossier's number, the comparison page SHALL say on which dates such votes took place in plenary and link to the dossier's Votes page. It SHALL say that a vote is a fact of its day and is not shown as the cause of any change between the versions, and SHALL NOT attach a vote to a changed paragraph.
+
+#### Scenario: Vote stored
+- **WHEN** a vote of 4 December 2025 prints the dossier's number
+- **THEN** the page gives that date with a link to the Votes page and the statement that it is not shown as a cause
+
+#### Scenario: No vote stored
+- **WHEN** no vote read in bulk prints the dossier's number
+- **THEN** the page shows no such line

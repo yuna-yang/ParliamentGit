@@ -15,14 +15,25 @@ dossier, a text page per document, an amendments page and a votes page. From the
 roll call with every member's ballot, and each decision with the report's own sentences; an editor links
 decisions to amendments in the manifest.
 
+Votes of a whole legislature (work item 25): `manage.py import_votes 56` reads the Chamber's list of plenary sittings
+and, for each sitting, the integral report, and stores every vote the report numbers: the counts printed at the vote
+and with the list of names, the names under each answer as printed, and the question, agenda heading and result as
+printed in both languages. These votes are **read by software and checked by no editor**. A vote is stored as read
+only when the names add up to the printed counts; otherwise it is stored as not read, with the reason and without
+names. A vote is tied to a dossier only by a document number the report prints for it, such as "(1550/8)"; nothing is
+inferred from a date or a title, and what was voted on (amendment, article, whole text, motion) is stated only when
+the printed line says so. Shown on the Votes page of a dossier, on a page per sitting (`/sittings/56/`) and in the
+coverage figures; offered as `/downloads/votes.csv`, in the ballots file and as three JSON lists. **So far only a
+trial of 15 of the 159 listed sittings has been read; the full fetch has not been run** (see "Verified").
+
 For reuse (work item 20, described in `docs/API.md`): every paragraph of a document text, every change in a
 comparison and every roll-call vote has a "cite" control that gives a reference in English, Dutch and French, as
 BibTeX and as CSL-JSON, built by the server from stored facts only, and usable without JavaScript. A reference
 names a release only for what that release froze, read from the same stored copy; otherwise it says "working copy". A comparison's
 address restores the two versions, the language and the selected change; a dossier with a release also has that
 comparison under the release (`/r/<number>/d/<code>/compare/`), computed from the frozen texts. A mistyped
-parameter is refused instead of silently showing another view. The JSON interface has six paged lists (dossiers
-and members of a legislature; documents, text versions, amendments and roll calls with ballots of a dossier), and `/downloads/`
+parameter is refused instead of silently showing another view. The JSON interface has nine paged lists (dossiers,
+members and votes of a legislature; documents, text versions, amendments, roll calls with ballots and votes of a dossier; the ballots of one vote), and `/downloads/`
 offers a CSV file per table with a data dictionary and the terms of reuse. The site's own compilation of the data
 is offered under CC BY 4.0 (the owner's choice of 25 December 2026; `LICENSE-DATA.md` says what that covers and what
 it does not; another deployment names its own licence with `DATA_LICENCE_NAME`). The code has no licence file yet.
@@ -97,9 +108,9 @@ None of this has been executed yet: Docker and PostgreSQL are not installed here
 ## Layout
 
 `sources/` manifest, bounded fetcher, snapshot archive, dossier-page parser, importer, the bulk page step and the re-parse of stored pages (`import_legislature`, `reparse_pages`), the scheduled refresh with its record of changes and of runs (`refresh.py`, command `refresh`) and its check-in client (`checkin.py`), commands ·
-`legislation/` document text, the amendment reader (`amendments.py`), the bulk text step (`import_texts`, with `--scope main` for the main document of every dossier; the refresh reads one document through its `read_document`), the bulk amendment step (`bulkamendments.py`, command `import_amendments`) and the search index (`searchindex.py`, `build_search_index`) · `proceedings/` plenary reports and votes · `reader/` pages, the stored paragraph counts and the overview of a legislature (`build_change_summary`, `coverage`, `sample_comparisons`), the search (`search.py`), the topic pages (`topics.py`) and the pages of recent changes (`recent.py`) ·
+`legislation/` document text, the amendment reader (`amendments.py`), the bulk text step (`import_texts`, with `--scope main` for the main document of every dossier; the refresh reads one document through its `read_document`), the bulk amendment step (`bulkamendments.py`, command `import_amendments`) and the search index (`searchindex.py`, `build_search_index`) · `proceedings/` plenary reports and votes: the reader of a case file's report (`report.py`), the reader of every vote of a report (`votereader.py`), the Chamber's list of sittings (`sittinglist.py`) and the bulk vote step (`bulkvotes.py`, command `import_votes`) · `reader/` pages, the stored paragraph counts and the overview of a legislature (`build_change_summary`, `coverage`, `sample_comparisons`), the search (`search.py`), the topic pages (`topics.py`) and the pages of recent changes (`recent.py`) ·
 `manifests/` curated cases (TOML) · `tests/` · `docs/` (`docs/deploy/` holds the systemd unit and timer of the nightly refresh) · `openspec/` specifications and change history.
-`crosscheck/` each extraction step done a second and third way by program (`bounds.py`, `pdfwords.py`, `facts.py`, `counts.py`, `sheets.py`), the comparison of the answers (`runner.py`, command `cross_check`) and the text the page shows about each method (`about.py`); the page itself is `reader/checks.py` ·
+`crosscheck/` each extraction step done a second and third way by program (`bounds.py`, `pdfwords.py`, `facts.py`, `counts.py`, `sheets.py`; for the votes of a sitting `votes.py` and `sittings.py`), the comparison of the answers (`runner.py`, command `cross_check`) and the text the page shows about each method (`about.py`); the page itself is `reader/checks.py` ·
 `releases/` numbered releases, the JSON interface with its paged lists (`lists.py`) and the CSV downloads (`datasets.py`, `downloads.py`); references are built in `reader/citation.py`.
 `LICENSE-DATA.md` the licence of the site's own compilation of the data (CC BY 4.0) and what it does not cover.
 
@@ -1029,3 +1040,69 @@ does not mention the command yet; the dossier page has no second reading (its Fr
 1,961 requests); the tolerances come from this one run on legislature 56, and whether a last paragraph that differs
 by a few blocks should be a disagreement or a class of its own is for the owner to say; PostgreSQL, a browser and
 the containers were not used; the 20 amendment sheets are those of the trial, the only ones read so far.
+
+2026-12-26, work item 25 (votes of a whole legislature, `manage.py import_votes`), on branch `feature/bulk-votes`:
+818 tests run on SQLite in memory (789 pass, 29 skipped as before), 64 of them new, all on reports and lists built in
+the tests (`tests/vote_fixtures.py`): both layouts of legislature 56, an electronic count, a result applied to further
+questions, counts per language group, a report without an annex, names that do not add up, a file that is no report.
+
+**A trial, not the legislature.** 17 requests were made to the Chamber's site through the bounded fetcher (one per 5
+seconds): the list of sittings twice and the reports of 15 sittings of legislature 56, chosen by hand to be spread
+from July 2024 to December 2026 (sittings 1, 4, 19, 30, 45, 52, 62, 80, 81, 88, 100, 123, 139, 151, 155). They are
+not a random sample, so the rate below says what the reader does on these 15 and is no estimate for the other 143.
+**The full fetch (about 159 requests, 18 to 19 minutes) was not run.**
+
+What the first reader (built on two reports of legislature 55) did on the 15: it stopped on 7 (the names of the last
+vote run on into a script the site appends to the file, sitting 19; an electronic count without names, sittings 62 and
+80; a question that names the earlier vote by its number, sitting 123; no date found where the report starts with a
+table of contents, sittings 139, 151 and 155), and on sitting 88 it returned 54 marked votes and no list of names
+without saying so, because the heading of the lists is printed with its two languages the other way round. It read
+the names of 52 of the 340 votes.
+
+What `import_votes 56 --archive-only` stored from the same 15 files on a copy of the local database (5 seconds, no
+request):
+
+| | |
+|---|---|
+| Sittings the Chamber lists for legislature 56 | 159 (151 "definitieve versie", 7 provisional, 1 not available yet) |
+| Sittings read | 15 (3 of them number no vote) |
+| Votes found | 340 |
+| Votes read: names add up to the printed counts at the vote and with the list | 338 (335 by name, 3 electronic counts, which print no names; one vote prints counts per language group) |
+| Votes not read | 2, both of sitting 81, whose report prints the votes with counts and has no annex of names |
+| Ballots (one per printed name) | 46,043 |
+| Questions put to those votes | 489 (149 of them settled by applying the result of an earlier vote) |
+| Questions that print the number of exactly one stored dossier | 457 (317 in the question, 140 in the agenda heading), on 102 dossiers |
+| of more than one stored dossier / of a dossier that is not stored | 0 / 0 |
+| Questions that print no document number (27 motions, 5 others) | 32 |
+| What was voted on, by the printed words | amendment 311, whole text 36, motion 27, point 6, not stated 109 |
+| Printed remarks about a member's vote, stored and never applied | 32, on 30 votes |
+
+The same reader on the two stored reports of legislature 55 (sittings 272 and 304) gave, when both were run on 2026-12-26, the 88 votes of the first
+reader with the same names and counts; the three roll calls of the case files are untouched.
+
+Cross-check (`cross_check 56 --check vote-numbers --check vote-totals`, 3 seconds for both, a second run computes
+nothing): a second program method that reads the file as plain text finds the same vote numbers as the reader in 14
+of the 15 sittings and disagrees on sitting 81 (two votes marked, no list); for the 11 sittings with a vote that was
+read, the stored ballots, the counts printed at the vote and the counts and names in the annex give the same figures
+for all 338 votes; 4 sittings have no vote read and are not comparable. This is agreement of two programs that share
+the file: a misprinted name, or a member the Chamber lists under the wrong answer, cannot be found this way, and no
+person has compared a vote with the report.
+
+Pages and files on that copy, through Django's test client, best of three: list of sittings 0.06 s; the sitting
+with the most votes (68 votes, 371 kB) 0.13 s; Votes page of 56K1405 (76 questions settled by 46 votes, 305 kB)
+0.09 s; `/downloads/votes.csv` 489 rows, 0.4 MB, 0.1 s; `/downloads/ballots.csv` 46,417 rows, 9.3 MB, 1.0 s (it took
+4.5 s before the file was made from plain values instead of one object per row; the bytes are the same);
+`/api/v1/legislatures/56/votes/?page_size=200` 0.06 s. `import_votes 56 --dry-run` then prints: 159 listed, 15 up to
+date, 1 not available, "to ask of the site: 1 list and 143 report(s), about 16 min 46 s at one request per 5 s".
+
+Not done and not checked: the full fetch, so every figure above is of 15 sittings; a database without these 15 copies
+asks for 158 reports. The reader was written while looking at the trial files and its fixtures were built afterwards,
+so the tests pin what was found, not what the other 143 reports may print. The Chamber's `robots.txt` was not read
+again for this item. A printed number is read as a dossier of the sitting's legislature; a report that cites a
+document of an earlier legislature would be shown under the wrong dossier (none seen). Remarks are stored only when
+printed in brackets right after a vote. No change event "vote stored" is recorded (the event table belongs to a
+dossier and a refresh run), so feeds and "recent changes" do not show votes. The checks of sittings are on the
+sitting pages and the checks page and not in `/downloads/cross_checks.csv`. Committee votes are not read. No name is
+joined to a person or a political group. `docs/DEPLOYMENT.md` does not mention `import_votes` yet (the file is being
+changed on another branch). PostgreSQL, a browser and the containers were not used; the ballots file of a whole
+legislature (about ten times the trial) was not measured.

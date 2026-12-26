@@ -5,7 +5,7 @@
   <p class="code">Belgian Chamber of Representatives · dossier {{ dossier.code }}</p>
   <h1>Decisions in plenary</h1>
   {% include "reader/_tabs.html" with current="votes" %}
-  <p class="note">Each decision is shown with the report's own sentences. Counts and names come from the annex of the report; the count printed at the moment of the vote is compared with it. Which amendment a vote decided is a link made by an editor and is marked as such. A vote shows how a member voted on that question, not why.</p>
+  {% if cards or not bulk.cards and not bulk.not_read %}<p class="note">Each decision is shown with the report's own sentences. Counts and names come from the annex of the report; the count printed at the moment of the vote is compared with it. Which amendment a vote decided is a link made by an editor and is marked as such. A vote shows how a member voted on that question, not why.</p>{% endif %}
   {% if open_reviews %}<p class="gap">{{ open_reviews }} point{{ open_reviews|pluralize }} on this page wait{{ open_reviews|pluralize:"s," }} for an editor.</p>{% endif %}
   {% for c in cards %}
   <article class="panel" id="s{{ c.sitting.number }}-p{{ c.d.index }}">
@@ -52,7 +52,28 @@
     {% endif %}
   </article>
   {% empty %}
-  {% if report_changed %}<p class="gap">{{ report_changed.message }}</p>{% else %}<p>No plenary votes are stored for this dossier.</p>{% endif %}
+  {% if report_changed %}<p class="gap">{{ report_changed.message }}</p>{% elif not bulk.cards and not bulk.not_read %}<p>No plenary votes are stored for this dossier.</p>
+  {% if bulk.sittings_listed %}<p class="small">Votes are read from the integral reports of the plenary sittings: {{ bulk.sittings_read }} of the {{ bulk.sittings_listed }} sittings the Chamber lists for legislature {{ dossier.legislature }} have been read (<a href="{% url 'sittings' dossier.legislature %}">the sittings</a>). A vote is shown here only when a report that was read prints this dossier's number for it; a vote at a sitting that was not read is not shown.</p>{% endif %}{% endif %}
   {% endfor %}
+  {% if bulk.cards or bulk.not_read %}
+  <h2 id="bulk">Votes read from the plenary reports by software</h2>
+  <p class="gap">These votes were read by software ({{ bulk.reader_versions|join:", " }}) from the integral reports of the plenary sittings, and not checked by an editor. A vote is listed here because the report prints this dossier's number ({{ dossier.number }}) in the question put to the vote or, when no question is printed, in the agenda heading above it; the printed reference is shown with each vote, and nothing else ties a vote to this dossier: no date and no title. The number is read as a dossier of legislature {{ dossier.legislature }}. A vote is stored as read only when the names printed add up to the counts printed; one that does not is listed below as not read, without names. The official report is the authority.</p>
+  <p>{{ bulk.cards|length }} question{{ bulk.cards|length|pluralize }} settled by {{ bulk.rolls }} vote{{ bulk.rolls|pluralize }}{% if bulk.not_read %}; {{ bulk.not_read|length }} more could not be read (<a href="#votes-not-read">listed below</a>){% endif %}. {{ bulk.sittings_read }} of the {{ bulk.sittings_listed }} sittings the Chamber lists for legislature {{ dossier.legislature }} have been read (<a href="{% url 'sittings' dossier.legislature %}">the sittings</a>); a vote at a sitting that was not read is not shown.</p>
+  {% for c in bulk.cards %}
+  <article class="panel" id="b{{ c.id }}">
+    <h3>{% if c.q.carried_over %}Result of vote {{ c.roll.number }} applied to a further question{% elif c.roll.form == "count" %}Electronic count {{ c.roll.number }}{% else %}Vote {{ c.roll.number }}{% endif %}
+      <span class="small">· <time datetime="{{ c.sitting.held_on|date:'Y-m-d' }}">{{ c.sitting.held_on|date:"j F Y" }}</time>, <a href="{% url 'sitting' c.sitting.legislature c.sitting.number %}#v{{ c.roll.number }}">plenary sitting {{ c.sitting.number }}</a></span> <span class="tag">read by software, not checked by an editor</span></h3>
+    {% include "reader/_vote_question.html" %}
+    {% include "reader/_vote_counts.html" with roll=c.roll %}
+    {% if c.groups %}{% include "reader/_vote_names.html" with roll=c.roll groups=c.groups %}{% elif c.roll.form == "named" %}<p class="small">The names of vote {{ c.roll.number }} are listed <a href="#b{{ c.names_at }}">with the first question of that vote above</a>.</p>{% endif %}
+  </article>
+  {% endfor %}
+  {% if bulk.not_read %}<h3 id="votes-not-read">Not read</h3>
+  <p class="small">Each of these votes prints this dossier's number and could not be read by the software. Nothing is shown as read for them: no count taken from the names, no ballot. The reason is the software's; open the official report to read the vote.</p>
+  <ul>
+    {% for c in bulk.not_read %}<li id="b{{ c.id }}">Vote {{ c.roll.number }} of <a href="{% url 'sitting' c.sitting.legislature c.sitting.number %}#v{{ c.roll.number }}">plenary sitting {{ c.sitting.number }}</a> (<time datetime="{{ c.sitting.held_on|date:'Y-m-d' }}">{{ c.sitting.held_on|date:"j F Y" }}</time>){% if c.report_href %}, <a href="{{ c.report_href }}">official report</a>{% endif %}. Printed for it: {% if c.q.question_nl or c.q.question_fr %}<span lang="nl">{{ c.q.question_nl }}</span>{% if c.q.question_fr %} / <span lang="fr">{{ c.q.question_fr }}</span>{% endif %}{% else %}{% for line in c.heading %}<span{% if line.language %} lang="{{ line.language }}"{% endif %}>{{ line.text }}</span>{% if not forloop.last %} / {% endif %}{% endfor %}{% endif %}. Not read: {{ c.roll.not_read }}.</li>
+    {% endfor %}
+  </ul>{% endif %}
+  {% endif %}
 {% endblock %}
 {% block scripts %}<script src="{% static 'reader/cite.js' %}" defer></script>{% endblock %}

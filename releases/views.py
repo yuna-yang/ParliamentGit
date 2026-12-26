@@ -47,7 +47,11 @@ def api_index(request):
                       "text versions of a dossier, paged": "/api/v1/dossiers/<code>/text-versions/",
                       "amendments of a dossier as read from its amendment sheets, paged": "/api/v1/dossiers/<code>/amendments/",
                       "roll calls of a dossier with ballots, paged": "/api/v1/dossiers/<code>/roll-calls/",
-                      "members of a legislature as printed, paged": "/api/v1/legislatures/<number>/members/"},
+                      "members of a legislature as printed, paged": "/api/v1/legislatures/<number>/members/",
+                      # Votes read in bulk from the plenary reports (work item 25).
+                      "votes of a legislature read from the plenary reports, paged": "/api/v1/legislatures/<number>/votes/",
+                      "ballots of one vote, paged": "/api/v1/legislatures/<number>/votes/<sitting>/<vote>/ballots/",
+                      "votes that print a dossier's number, paged": "/api/v1/dossiers/<code>/votes/"},
     })
 
 

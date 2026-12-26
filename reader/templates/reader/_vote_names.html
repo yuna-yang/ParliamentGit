@@ -1,0 +1,4 @@
+{% if groups %}<details><summary>All {{ roll.total }} names as printed in the list of this vote</summary>
+  {% for g in groups %}<h4>{{ g.label }} ({{ g.count }})</h4><p>{{ g.names|join:", " }}{% if not g.names %}–{% endif %}</p>{% endfor %}
+  <p class="small">Names are shown as the report prints them, family name first. No name is joined to a person's record or to a political group, and nothing is counted per person or per group. A ballot says how a member voted on this question, not why.</p>
+</details>{% endif %}

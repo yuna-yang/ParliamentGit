@@ -15,7 +15,7 @@ from django.db.models.functions import Cast
 from django.http import Http404, JsonResponse
 from django.views.decorators.http import require_GET
 
-from proceedings.models import RollCall
+from proceedings.models import Ballot, RollCall, Sitting, VoteQuestion
 from reader.members import PROFILE_URL, signed, summaries
 from reader.views import BadQuery, get_dossier, read_query
 from sources.models import Dossier
@@ -87,7 +87,7 @@ def paged(request, rows, entry, order: str, after_slice=None) -> JsonResponse:
 def _links(code: str) -> dict:
     base = f"/api/v1/dossiers/{code}/"
     return {"working_copy": base, "documents": base + "documents/", "text_versions": base + "text-versions/", "amendments": base + "amendments/",
-            "roll_calls": base + "roll-calls/",
+            "roll_calls": base + "roll-calls/", "votes": base + "votes/",
             "page": f"/d/{code}/"}
 
 
@@ -171,3 +171,78 @@ def legislature_members(request, legislature: str):
         "key": m["key"], "name": m["name"], "other_names": m["other_names"], "parties_printed": m["parties"], "page": f"/m/{m['key']}/",
         "chamber_profile": PROFILE_URL.format(key=m["key"]),
     }, "the Chamber's member key, ascending")
+
+
+# ---------------------------------------------------------------- votes read in bulk
+
+
+def _question_entry(q, known: dict) -> dict:
+    return {
+        "paragraph": q.index, "carried_over": q.carried_over, "question": {"nl": q.question_nl, "fr": q.question_fr},
+        "heading": q.heading, "kind": q.kind or None, "kind_evidence": q.kind_evidence,
+        "references": [{"printed": r.printed, "dossier_number": r.dossier_number, "documents": r.documents_printed, "source": r.source,
+                        "dossier": known[r.dossier_number].code if r.dossier_number in known else None} for r in q.references.all()],
+        "outcome": {"nl": q.outcome_nl, "fr": q.outcome_fr}, "report_anchor": q.anchor,
+    }
+
+
+def _vote_entry(rc) -> dict:
+    sitting = rc.sitting
+    return {
+        "legislature": sitting.legislature, "sitting": sitting.number, "held_on": _d(sitting.held_on), "vote": rc.number, "form": rc.form,
+        "read": not rc.not_read, "not_read": rc.not_read, "yes": rc.yes, "no": rc.no, "abstain": rc.abstain,
+        "at_vote": {"yes": rc.body_yes, "no": rc.body_no, "abstain": rc.body_abstain, "total": rc.body_total},
+        "language_group_counts": rc.group_totals or None, "remarks_printed": [remark["text"] for remark in rc.remarks],
+        "origin": rc.origin, "reader": rc.reader_version,
+        "ballots": f"/api/v1/legislatures/{sitting.legislature}/votes/{sitting.number}/{rc.number}/ballots/",
+        "page": f"/sittings/{sitting.legislature}/{sitting.number}/#v{rc.number}", "source": _source(sitting.snapshot),
+    }
+
+
+def _known(legislature: int, questions) -> dict:
+    numbers = {r.dossier_number for q in questions for r in q.references.all()}
+    return {d.number: d for d in Dossier.objects.filter(jurisdiction="BE", chamber="K", legislature=legislature, number__in=numbers)}
+
+
+@require_GET
+@json_not_found
+def legislature_votes(request, legislature: str):
+    """Every vote read in bulk from the plenary reports of a legislature, read or not, each with the questions it
+    settled as printed. The roll calls of case files are under a dossier's roll-calls."""
+    legislature = int(legislature)
+    if not Sitting.objects.filter(legislature=legislature).exists():
+        raise Http404(f"No plenary sitting of legislature {legislature} is stored.")
+    rows = (RollCall.objects.filter(sitting__legislature=legislature, origin="software").select_related("sitting__snapshot")
+            .prefetch_related("questions__references").order_by("sitting__number", "number", "id"))
+
+    def entry(rc, known) -> dict:
+        return {**_vote_entry(rc), "questions": [_question_entry(q, known) for q in rc.questions.all()]}
+
+    return paged(request, rows, entry, "sitting number, then vote number, ascending",
+                 after_slice=lambda rolls: _known(legislature, [q for rc in rolls for q in rc.questions.all()]))
+
+
+@require_GET
+@json_not_found
+def vote_ballots(request, legislature: str, sitting: str, vote: str):
+    """The names printed under one vote, each with the answer it is printed under. Empty for an electronic count and
+    for a vote that was not read."""
+    rc = RollCall.objects.filter(sitting__jurisdiction="BE", sitting__chamber="K", sitting__legislature=int(legislature), sitting__number=int(sitting),
+                                 number=int(vote)).first()
+    if rc is None:
+        raise Http404(f"No vote {int(vote)} of plenary sitting {int(sitting)} of legislature {int(legislature)} is stored.")
+    rows = Ballot.objects.filter(roll_call=rc).select_related("member").order_by("member__name_printed", "id")
+    return paged(request, rows, lambda b: {"name_printed": b.member.name_printed, "choice": b.choice}, "name as printed, ascending")
+
+
+@require_GET
+@json_not_found
+def dossier_votes(request, code: str):
+    """The questions put to a vote read in bulk for which the report prints this dossier's number, each with its vote."""
+    from reader.sittings import dossier_questions
+
+    dossier = get_dossier(code)
+    rows = dossier_questions(dossier)
+    return paged(request, rows, lambda q, known: {**_question_entry(q, known), "vote": _vote_entry(q.roll_call)},
+                 "date of the sitting, sitting number, then position in the report, ascending",
+                 after_slice=lambda questions: _known(dossier.legislature, questions))
