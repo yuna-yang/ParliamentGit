@@ -6,7 +6,7 @@
 ## 2. Implementation
 
 - [x] 2.1 `crosscheck/facts.py`: COVER pdf-cover-0.2 with the replacement marker; PAGE_SEARCH page-search-0.1 `page_dates`; the window
-- [x] 2.2 `crosscheck/rules/facts.py` (facts-rules-0.2): verdict, detail, printed values, inputs
+- [x] 2.2 `crosscheck/rules/facts.py` (facts-rules-0.3): verdict, detail, printed values, inputs
 - [x] 2.3 `crosscheck/about.py`: the document-facts entry; `reader/checks.py`: the distribution date and the replacement mark in the answer of a method
 
 ## 3. Verification and docs

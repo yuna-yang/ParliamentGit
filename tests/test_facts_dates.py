@@ -116,7 +116,7 @@ class FactsDatesTests(Base):
              "read_by": ["dossier page parser", "text search of the stored page"]},
             {"source": "cover of the PDF", "value": "2025-03-13", "place": "page 1, the date under the name of the house, in Dutch and in French",
              "read_by": ["first page, Dutch", "first page, French"]}])
-        self.assertEqual(row.detail["page_search"], {"filed": "2025-04-04", "distributed": "2025-04-05"})
+        self.assertEqual(row.detail["page_search"], {"version": "page-search-0.1", "filed": "2025-04-04", "distributed": "2025-04-05"})
         self.assertEqual(row.detail["window"], ["2025-03-14", "2025-04-05"])
         self.assertIn("22 days before the filing date", row.summary)
         self.assertIn("nothing is corrected", row.summary)
@@ -153,7 +153,7 @@ class FactsDatesTests(Base):
         row = self.facts_row("004")
         self.assertEqual(row.verdict, DISAGREE, row.summary)
         self.assertIn("the text search of the stored dossier page finds filing date 2025-04-04, distribution date 2025-04-05", row.summary)
-        self.assertEqual(row.detail["page_search"], {"filed": "2025-04-04", "distributed": "2025-04-05"})
+        self.assertEqual(row.detail["page_search"], {"version": "page-search-0.1", "filed": "2025-04-04", "distributed": "2025-04-05"})
 
     def test_a_replacement_cover_is_compared_with_the_latest_page_date(self):
         self.load(**{"56K0007004": adopted_text(cover_lines=REPLACED)})

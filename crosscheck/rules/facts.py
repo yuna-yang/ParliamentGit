@@ -20,7 +20,7 @@ from .. import facts, outcome
 from ..models import AGREE, CONFLICT, DISAGREE
 from ..outcome import SHARES_BLOCKS, Outcome, Unit, method, unanswered
 
-RULES = "facts-rules-0.2"
+RULES = "facts-rules-0.3"  # 0.2 was this change before review, never merged; 0.3 stores the text search with its version
 REASONS = {
     "nothing-to-compare": "neither the first page nor the properties of the PDF give a number or a date to compare with the dossier page",
 }
@@ -123,7 +123,7 @@ def verdict(text) -> Outcome:
                                           f"said to differ.{replaced}", 1, detail)
     found = facts.page_dates(outcome.load_copy(doc.snapshot.sha256, f"the dossier page of {doc.code_raw[:-3]}").decode("latin-1"), doc.code_raw)
     if found is not None:
-        detail["page_search"] = {key: _iso(value) for key, value in found.items()}
+        detail["page_search"] = {"version": facts.PAGE_SEARCH, **{key: _iso(value) for key, value in found.items()}}
     if found is None or (found["filed"], found["distributed"]) != (doc.filed_on, doc.distributed_on):
         seen = "does not find the document's code" if found is None else f"finds {_page_value(found)}"
         return Outcome(methods, DISAGREE, f"{outside} The dossier page's dates are not confirmed: the text search of the stored dossier page {seen}.{replaced}",

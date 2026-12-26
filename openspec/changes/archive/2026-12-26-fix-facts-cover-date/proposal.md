@@ -22,7 +22,7 @@ fct:F3; a cover dated by the event a report covers or by a reissue, fct:F4).
 - The cover reader (`facts.COVER` pdf-cover-0.2) also reads the marker "TER VERVANGING VAN HET VROEGER RONDGEDEELDE
   STUK" / "EN REMPLACEMENT DU DOCUMENT DISTRIBUÉ PRÉCÉDEMMENT"; a replacement is compared with the latest date the page
   prints for it, and the row says it is a replacement.
-- New method version `facts.PAGE_SEARCH` page-search-0.1; rules `facts-rules-0.2`; the distribution date joins the
+- New method version `facts.PAGE_SEARCH` page-search-0.1; rules `facts-rules-0.3`; the distribution date joins the
   unit's inputs.
 - `crosscheck/about.py` (the document-facts entry only), the spec, README, DEVELOPMENT-PLAN 7.1 follow.
 

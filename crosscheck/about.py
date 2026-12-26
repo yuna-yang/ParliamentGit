@@ -73,8 +73,8 @@ ABOUT = {
         ],
         "shares": "The first page is read from the stored blocks (the same PDF reader as every stored text); the properties are read with PDFium. Neither uses "
                   "the dossier page. The text search and the parser of the dossier page read the same stored page.",
-        "agreement": "The numbers must be the same. The cover prints the document's own date (the day it was dated, signed or printed), a different fact from "
-                     "the day the Chamber filed it: it agrees when it lies from "
+        "agreement": "The numbers must be the same. The date on the cover is taken, by this site's definition, as the document's own date (the day it was dated, "
+                     "signed or printed), a different fact from the day the Chamber filed it; no published rule of the Chamber saying which it is was found. It agrees when it lies from "
                      f"{facts.COVER_BEFORE_FILING} days before the filing date up to the later of the filing and distribution dates, and the row says which date "
                      "it matches (on legislature 56, December 2026, the covers dated before filing lie at most 18 days before it, the next 89 days). A replacement is compared "
                      "with the latest date the page prints for it. Outside that window the sources differ, when the Dutch and French covers print the same "
