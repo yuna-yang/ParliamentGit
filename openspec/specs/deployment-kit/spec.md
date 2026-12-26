@@ -6,7 +6,11 @@ Everything needed to put the site on one small server and keep it running there:
 ## Requirements
 
 ### Requirement: A production stack for one server
-The repository SHALL define a production stack with the web application, PostgreSQL 16, a one-shot migration step, the tool container for commands that write, and a reverse proxy that obtains and renews the TLS certificate for the host of `SITE_URL` without an operator. In that stack only the proxy SHALL publish ports; the database and the web process SHALL be reachable from the other containers alone. The database files, the source archive, the run logs and the proxy's certificates SHALL each be on a named volume. Every long-running service SHALL have a health check and SHALL be restarted after a failure or a reboot. The database password and the site address SHALL come from the environment file only, and the stack SHALL refuse to start, naming the variable, when either is missing or empty. The web process SHALL have read-only access to the source archive.
+The repository SHALL define a production stack with the web application, PostgreSQL 16, a one-shot migration step, the tool container for commands that write, and a reverse proxy that obtains and renews the TLS certificate for the host of `SITE_URL` without an operator. In that stack only the proxy SHALL publish ports; the database and the web process SHALL be reachable from the other containers alone. The database files, the source archive, the run logs and the proxy's certificates SHALL each be on a named volume. Every long-running service SHALL have a health check and SHALL be restarted after a failure or a reboot. The database password and the site address SHALL come from the environment file only, and the stack SHALL refuse to start, naming the variable, when either is missing or empty. The web process SHALL have read-only access to the source archive. The web process, the migration step and the tool container SHALL run one image, built by a service that every start of the stack runs, so that starting the stack with a rebuild renews the code of all three; that image SHALL NOT be requested from a registry.
+
+#### Scenario: After an update
+- **WHEN** the checkout changes and the stack is started again with a rebuild
+- **THEN** a command run in the tool container runs the new code, as the web process does
 
 #### Scenario: Password left out
 - **WHEN** the production stack is started and `POSTGRES_PASSWORD` is not set
@@ -47,7 +51,7 @@ A backup run SHALL store a dump of the database and then the files of the source
 - **THEN** the repository holds the copies of the last 30 days and the newest copy of each earlier month, for the database and for the archive
 
 ### Requirement: A restore that is tried, and guards on everything that deletes
-A restore drill SHALL fetch the newest copies into a scratch folder, load the dump into a scratch database, verify that each restored archive file has the SHA-256 digest it is named after and that every snapshot row of the restored database has its file, print the counts, and remove the scratch folder and the scratch database. The drill SHALL NOT read from or write to the live database's tables or the live archive. Replacing the live database from a backup SHALL require an explicit flag and SHALL stop the web process first. Restoring the archive SHALL only add files that are missing and SHALL never delete or overwrite one. Before a script deletes or writes into a folder named by a setting, it SHALL resolve the path, links and `..` included, and accept it only when it lies strictly below the allowed root; an empty setting, the root itself and a path outside it SHALL be refused with a message naming the value.
+A restore drill SHALL fetch the newest copies into a scratch folder, load the dump into a scratch database, verify that each restored archive file has the SHA-256 digest it is named after and that every snapshot row of the restored database has its file, print the counts, and remove the scratch folder and the scratch database. The drill SHALL NOT read from or write to the live database's tables or the live archive. Replacing the live database from a backup SHALL require an explicit flag. The step SHALL load the dump into a new database beside the live one before anything live is touched, and only after a complete load SHALL it stop the web process and exchange the two names in one transaction, keeping the database as it was under a dated name. When the load or the exchange fails, the live database SHALL be unchanged, the incomplete copy SHALL be removed, a web process the step stopped SHALL be started again or the command that starts it printed, and the step SHALL end with an error that says in which state things are. Restoring the archive SHALL only add files that are missing and SHALL never delete or overwrite one. Before a script deletes or writes into a folder named by a setting, it SHALL resolve the path, links and `..` included, and accept it only when it lies strictly below the allowed root; an empty setting, the root itself and a path outside it SHALL be refused with a message naming the value. Every step SHALL take the allowed root from the settings file when the file names one. A refusal SHALL end the script whichever shell runs it (`sh`, or bash started under its own name). The default root SHALL NOT lie below a folder the system clears by age.
 
 #### Scenario: Scratch folder outside the allowed root
 - **WHEN** the scratch folder is set to a path that resolves outside the allowed root, through `..` or a link
@@ -56,6 +60,18 @@ A restore drill SHALL fetch the newest copies into a scratch folder, load the du
 #### Scenario: Empty setting
 - **WHEN** the scratch folder or the allowed root is set to nothing
 - **THEN** the script stops and names the setting
+
+#### Scenario: Root named in the settings file
+- **WHEN** the settings file names the allowed root and the environment does not
+- **THEN** the drill, the fetch, the database step, the archive step and the clean-up all accept folders below that root and no other
+
+#### Scenario: Started with bash and a root that does not exist
+- **WHEN** the script is started with bash under its own name, the allowed root does not exist, and a folder is named for deletion
+- **THEN** the script ends with an error and the folder is not deleted
+
+#### Scenario: The load fails
+- **WHEN** the database step cannot load the dump completely
+- **THEN** the web process was not stopped, the live database is unchanged, the incomplete copy is removed and the step ends with an error
 
 #### Scenario: Live database without the flag
 - **WHEN** the database step is started without the flag that says the live database may be replaced
@@ -66,7 +82,23 @@ A restore drill SHALL fetch the newest copies into a scratch folder, load the du
 - **THEN** the drill ends with an error and names the file
 
 ### Requirement: The site is called ready only when it is
-A command SHALL run the framework's deployment checks and the site's own readiness checks against the database, and SHALL end with an error when any of them fails. It SHALL fail when public mode is off; when the database is not PostgreSQL; when a migration is not applied; when no dossier is stored; when the newest or the oldest stored snapshots have no file with their digest in the archive; when a stored text is not in the search index; when a comparison waits for its paragraph count; when no refresh run has completed within the configured number of days (2 unless set); and when no check-in address is set for the refresh. Each failure SHALL be reported with what is missing and the command that provides it. Choices the owner has not made and that the application works without (the contact address sent to the source site, the contact shown on the report form) SHALL be printed as notes and SHALL NOT fail the command. The framework's deployment check run without a database SHALL behave as before this change.
+A command SHALL run the framework's deployment checks and the site's own readiness checks against the database, and SHALL end with an error when any of them fails or when the framework's checks give a warning. It SHALL fail when public mode is off; when the host of `SITE_URL` is not among the allowed hosts; when the database is not PostgreSQL; when a migration is not applied; when no dossier is stored; when any stored snapshot has no file in the archive; when the content of one of the newest or the oldest stored snapshots does not match its digest; when a stored text is not in the search index; when a comparison waits for its paragraph count; when no refresh run has completed within the configured number of days (2 unless set); and when no check-in address is set for the refresh. Each failure SHALL be reported with what is missing and the command that provides it. While a migration is not applied, the checks that read the site's tables SHALL NOT run, and the failure SHALL say that they were left out. The line printed on success SHALL say what was looked at and no more: that every stored snapshot has its file, of how many the content was compared, and which command reads every file. Choices the owner has not made and that the application works without (the contact address sent to the source site, the contact shown on the report form) SHALL be printed as notes and SHALL NOT fail the command. The framework's deployment check run without a database SHALL behave as before this change.
+
+#### Scenario: Site name not among the allowed hosts
+- **WHEN** the host of `SITE_URL` is not in the list of allowed hosts
+- **THEN** the command fails and names the host and the setting to change
+
+#### Scenario: A warning of the framework
+- **WHEN** the framework's deployment checks give a warning and the site's own checks find nothing
+- **THEN** the command fails and prints the warning
+
+#### Scenario: A database without tables
+- **WHEN** the command runs on a database to which no migration was applied
+- **THEN** it fails with the unapplied migrations and the command that applies them, and without an error of the database
+
+#### Scenario: A file missing among many
+- **WHEN** one stored snapshot that is neither among the oldest nor among the newest has no file in the archive
+- **THEN** the command fails, says how many files are missing and names a digest
 
 #### Scenario: Search index not built
 - **WHEN** the database holds stored texts that are not in the search index
@@ -85,7 +117,7 @@ A command SHALL run the framework's deployment checks and the site's own readine
 - **THEN** the command succeeds and prints a note that requests are sent without a contact address
 
 ### Requirement: A smoke test of the running site
-A script SHALL request the health endpoint, the start page, the search, topic, change, download, member and correction pages, the JSON interface, the login page of the review desk and one static file named by the start page, and SHALL fail, naming the address, when an answer does not have the expected status or does not contain the expected text. When the address is `https` it SHALL also fail when a security header the application sets in public mode is missing or sent twice. It SHALL make only GET requests to the address it is given.
+A script SHALL request the health endpoint, the start page, the search, topic, change, download, member and correction pages, the JSON interface, the login page of the review desk and one static file named by the start page, and SHALL fail, naming the address, when an answer does not have the expected status or does not contain the expected text. When the address is `https` it SHALL also fail when a security header the application sets in public mode is missing or sent twice. An address that gives no answer SHALL be reported in those words for each check. It SHALL make only GET requests to the address it is given.
 
 #### Scenario: A page answers with an error
 - **WHEN** the start page answers with status 500
@@ -94,6 +126,10 @@ A script SHALL request the health endpoint, the start page, the search, topic, c
 #### Scenario: Static files not served
 - **WHEN** the style sheet named by the start page answers "not found"
 - **THEN** the script ends with an error that names the file
+
+#### Scenario: Nothing answers
+- **WHEN** nothing listens at the address
+- **THEN** every check fails with the words "no answer" and no other message is printed
 
 #### Scenario: All well
 - **WHEN** every address answers as expected

@@ -4,7 +4,10 @@ The checks are ordinary Django system checks (reader/readiness.py). Most tests c
 as the command does; the tests of a deployment in which everything is present need PostgreSQL (production's
 database) and run in CI.
 """
+import os
 import shutil
+import subprocess
+import sys
 import tempfile
 from datetime import timedelta
 from io import StringIO
@@ -20,6 +23,7 @@ from django.test import SimpleTestCase, TestCase, override_settings
 from django.utils import timezone
 
 from reader import readiness
+from reader.management.commands import deploy_check
 from sources import archive
 from sources.models import Dossier, RefreshRun, SourceSnapshot
 
@@ -134,6 +138,33 @@ class MigrationTests(TestCase):
         self.assertEqual(ids(found), ["readiness.E003"])
         self.assertIn(f"{app}.{name}", found[0].msg)
         self.assertIn("migrate", found[0].hint)
+        self.assertIn("were not looked at", found[0].hint, "the owner must know that the list of reasons is not complete yet")
+
+
+class BeforeTheMigrationsTests(SimpleTestCase):
+    """While a migration waits, the checks that read the tables report nothing and ask the database nothing: the
+    table or column they need may not exist yet, and E003 is the reason to give (a SimpleTestCase fails on any
+    query)."""
+
+    def test_the_later_checks_wait_for_the_migrations(self):
+        with mock.patch.object(readiness, "waiting_migrations", return_value=["sources.0001_initial"]):
+            for check in (readiness.check_data, readiness.check_derived, readiness.check_refresh):
+                with self.subTest(check=check.__name__):
+                    self.assertEqual(check(app_configs=None, databases=DB), [])
+
+    def test_a_database_without_any_table_is_refused_with_the_reason_and_no_traceback(self):
+        # The command as it is run, on a database no migration was applied to (found in review, 2026-12-26: it
+        # ended with "no such table: sources_dossier" before it printed a finding).
+        tmp = Path(tempfile.mkdtemp(prefix="emptydb-"))
+        self.addCleanup(shutil.rmtree, tmp, ignore_errors=True)
+        env = {**os.environ, "DATABASE_URL": f"sqlite:///{(tmp / 'empty.sqlite3').as_posix()}", "SOURCE_ARCHIVE_DIR": str(tmp)}
+        done = subprocess.run([sys.executable, "manage.py", "deploy_check"], cwd=Path(__file__).resolve().parent.parent, env=env,
+                              capture_output=True, text=True, encoding="utf8", errors="replace", timeout=300)
+        self.assertEqual(done.returncode, 1, done.stdout + done.stderr)
+        self.assertNotIn("Traceback", done.stderr)
+        self.assertIn("readiness.E003", done.stderr)
+        self.assertIn("import migrate", done.stderr)
+        self.assertNotIn("Ready", done.stdout)
 
 
 class DataTests(ArchiveMixin, TestCase):
@@ -163,14 +194,29 @@ class DataTests(ArchiveMixin, TestCase):
         self.assertEqual(ids(found), ["readiness.E005"])
         self.assertIn("does not match its digest", found[0].msg)
 
-    def test_the_newest_and_the_oldest_snapshots_are_looked_at_not_all(self):
+    def many_stored(self) -> list[SourceSnapshot]:
         first = self.stored(b"oldest", url="https://www.dekamer.be/a")
         Dossier.objects.create(jurisdiction="BE", chamber="K", legislature=56, number="1", title="x", latest_snapshot=first)
-        for n in range(readiness.ARCHIVE_SAMPLE * 2 + 3):
-            self.stored(f"copy {n}".encode(), url=f"https://www.dekamer.be/{n}")
+        return [first] + [self.stored(f"copy {n}".encode(), url=f"https://www.dekamer.be/{n}") for n in range(readiness.ARCHIVE_SAMPLE * 2 + 3)]
+
+    def test_the_content_of_the_newest_and_the_oldest_is_read_not_of_all(self):
+        self.many_stored()
         with mock.patch.object(readiness.archive, "load", wraps=archive.load) as load:
             self.assertEqual(readiness.check_data(app_configs=None, databases=DB), [])
         self.assertEqual(load.call_count, readiness.ARCHIVE_SAMPLE * 2)
+
+    def test_a_file_missing_anywhere_is_found_and_counted(self):
+        # A partly copied archive: the rows in the middle are the ones a sample of both ends does not reach.
+        rows = self.many_stored()
+        middle = rows[len(rows) // 2]
+        path = archive.archive_path(middle.sha256)
+        path.chmod(0o644)
+        path.unlink()
+        found = readiness.check_data(app_configs=None, databases=DB)
+        self.assertEqual(ids(found), ["readiness.E005"])
+        self.assertIn(f"1 of {len(rows)} stored copies", found[0].msg)
+        self.assertIn(middle.sha256, found[0].msg)
+        self.assertIn("Bringing the data over", found[0].hint)
 
 
 class DerivedDataTests(TestCase):
@@ -247,6 +293,15 @@ class RefreshTests(TestCase):
         self.assertIn("--clear-stale-lock", found[0].hint)
 
 
+class ReadyLineTests(SimpleTestCase):
+    def test_it_says_what_was_looked_at_and_names_the_full_check(self):
+        # The content of ten files is compared, not of all: the line the owner reads every week must not say more.
+        self.assertTrue(deploy_check.READY.startswith("Ready: "))
+        self.assertIn("every stored copy has its file", deploy_check.READY)
+        self.assertIn(f"the {readiness.ARCHIVE_SAMPLE} oldest and the {readiness.ARCHIVE_SAMPLE} newest", deploy_check.READY)
+        self.assertIn("restore.sh verify-archive", deploy_check.READY)
+
+
 class CommandTests(ArchiveMixin, TestCase):
     def run_command(self) -> tuple[str, str]:
         out, err = StringIO(), StringIO()
@@ -271,9 +326,21 @@ class CommandTests(ArchiveMixin, TestCase):
                   "SECRET_KEY": "0123456789-0123456789-0123456789-0123456789-0123456789-abcdefghijklmnopqrstuvwxyz"}
         with override_settings(**public):
             out, err = self.run_command()
-        self.assertIn("Ready", out)
+        self.assertIn(deploy_check.READY, out)
         self.assertIn("readiness.I001", err)
         self.assertNotIn("readiness.E", err)
+
+    @needs_postgres
+    def test_a_warning_of_the_framework_refuses_when_nothing_else_does(self):
+        page = self.stored(b"<html>page one</html>")
+        Dossier.objects.create(jurisdiction="BE", chamber="K", legislature=56, number="1", title="x", latest_snapshot=page)
+        completed_run(0.5)
+        public = {**PUBLIC, "DEBUG": False, "SECURE_SSL_REDIRECT": True, "SECURE_HSTS_SECONDS": 0, "SESSION_COOKIE_SECURE": True,
+                  "CSRF_COOKIE_SECURE": True, "SECRET_KEY": "0123456789-0123456789-0123456789-0123456789-0123456789-abcdefghijklmnopqrstuvwxyz"}
+        with override_settings(**public), self.assertRaises(SystemCheckError) as caught:
+            self.run_command()
+        self.assertIn("security.W004", str(caught.exception))
+        self.assertNotIn("readiness.E", str(caught.exception))
 
     @needs_postgres
     def test_one_missing_piece_is_enough_to_refuse(self):

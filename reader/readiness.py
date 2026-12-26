@@ -9,6 +9,7 @@ that the application works without; it is printed and refuses nothing.
 """
 from __future__ import annotations
 
+import os
 from datetime import timedelta
 from urllib.parse import urlsplit
 
@@ -27,8 +28,10 @@ from sources.models import Dossier, RefreshRun, SourceSnapshot
 from .changes import coverage
 
 TAG = "readiness"
-# How many of the newest and of the oldest snapshot rows must have their file: enough to tell an archive that was
-# not copied, or is another one, from the right one, without reading a gigabyte at every check.
+# Every snapshot row must have its file; of this many of the oldest and of the newest rows the content is read and
+# compared with its digest. That tells an archive that was not copied, was copied in part or is another one from
+# the right one without reading a gigabyte at every check. An altered file elsewhere is found by
+# `restore.sh verify-archive`, which reads every file.
 ARCHIVE_SAMPLE = 5
 
 
@@ -72,39 +75,67 @@ def check_database(app_configs, databases=None, **kwargs):
     return []
 
 
+def waiting_migrations() -> list[str]:
+    """The migrations of the running code that this database has not applied, as app.name."""
+    executor = MigrationExecutor(connections[DEFAULT_DB_ALIAS])
+    return [f"{migration.app_label}.{migration.name}" for migration, _ in executor.migration_plan(executor.loader.graph.leaf_nodes())]
+
+
 def check_migrations(app_configs, databases=None, **kwargs):
     if not _asked(databases):
         return []
-    executor = MigrationExecutor(connections[DEFAULT_DB_ALIAS])
-    waiting = [f"{migration.app_label}.{migration.name}" for migration, _ in executor.migration_plan(executor.loader.graph.leaf_nodes())]
+    waiting = waiting_migrations()
     if waiting:
         more = f" and {len(waiting) - 5} more" if len(waiting) > 5 else ""
         return [Error(f"{len(waiting)} migration(s) are not applied: {', '.join(waiting[:5])}{more}.",
-                      hint="Run: docker compose run --rm import migrate", id="readiness.E003")]
+                      hint="Run: docker compose run --rm import migrate (docker compose up -d --wait runs it too). The data, the "
+                           "search index, the paragraph counts and the refresh were not looked at: those checks read tables "
+                           "and columns that a migration may still have to make. Run this command again afterwards.",
+                      id="readiness.E003")]
     return []
 
 
+def _tables_ready(databases) -> bool:
+    """Whether a check that reads the site's tables may run: a database was named and no migration waits. While
+    one waits the table or column may not exist; check_migrations reports it (E003) and says the rest waits."""
+    return _asked(databases) and not waiting_migrations()
+
+
+ARCHIVE_HINT = ("Copy the archive that belongs to this database into the archive volume (docs/DEPLOYMENT.md, "
+                "\"Bringing the data over\"), or bring both back from a backup (\"Restoring for real\").")
+
+
 def check_data(app_configs, databases=None, **kwargs):
-    if not _asked(databases):
+    if not _tables_ready(databases):
         return []
     if not Dossier.objects.exists():
         return [Error("The database holds no dossier: the site would be empty.",
-                      hint="Bring the data in (docs/DEPLOYMENT.md, \"Bringing the stored data in\").", id="readiness.E004")]
+                      hint="Bring the data in (docs/DEPLOYMENT.md, \"Bringing the data over\").", id="readiness.E004")]
+    # Every row has its file: one look at the file system per row, no file is read.
+    root = str(settings.SOURCE_ARCHIVE_DIR)
+    total, missing = 0, []
+    for digest in SourceSnapshot.objects.order_by().values_list("sha256", flat=True).distinct().iterator():
+        total += 1
+        if not os.path.isfile(os.path.join(root, digest[:2], digest)):
+            missing.append(digest)
+    if missing:
+        return [Error(f"{len(missing)} of {total} stored copies have no file in the archive in {root}; the first is {missing[0]}.",
+                      hint=ARCHIVE_HINT, id="readiness.E005")]
+    # The content of the oldest and the newest, compared with the digest.
     rows = SourceSnapshot.objects.order_by("id")
     sample = {row.pk: row for row in [*rows[:ARCHIVE_SAMPLE], *rows.reverse()[:ARCHIVE_SAMPLE]]}
     for row in sample.values():
         try:
             archive.load(row.sha256)
         except archive.ArchiveError as exc:
-            return [Error(f"The archive in {settings.SOURCE_ARCHIVE_DIR} does not hold the stored copy {row.sha256} of {row.url}: {exc}.",
-                          hint="Copy the archive that belongs to this database into the archive volume "
-                               "(docs/DEPLOYMENT.md, \"Bringing the stored data in\").", id="readiness.E005")]
+            return [Error(f"The archive in {root} does not hold the stored copy {row.sha256} of {row.url}: {exc}.",
+                          hint=ARCHIVE_HINT, id="readiness.E005")]
     return []
 
 
 def check_derived(app_configs, databases=None, **kwargs):
     """What a command derives from the stored texts: the search index and the paragraph counts."""
-    if not _asked(databases):
+    if not _tables_ready(databases):
         return []
     found = []
     if connections[DEFAULT_DB_ALIAS].vendor == "postgresql":  # elsewhere there is no index, and E002 says so
@@ -122,7 +153,7 @@ def check_derived(app_configs, databases=None, **kwargs):
 
 
 def check_refresh(app_configs, databases=None, **kwargs):
-    if not _asked(databases):
+    if not _tables_ready(databases):
         return []
     days = settings.DEPLOY_CHECK_REFRESH_DAYS
     last = RefreshRun.objects.filter(completed=True, ended_at__isnull=False).order_by("-ended_at").first()

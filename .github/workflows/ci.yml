@@ -120,5 +120,13 @@ jobs:
           fi
           cat readiness.txt
           grep -q "readiness.E004" readiness.txt
+      # An update is: the checkout changes and the stack is started again with --build. The tool container ran in
+      # the step above, so an image of its own would be the one from before the change. It must hold the new file.
+      - name: After an update the tool container runs the new image
+        run: |
+          echo "added after the first build" > update-marker.txt
+          docker compose up -d --build --wait
+          test "$(docker compose run --rm -T --no-deps --entrypoint cat import update-marker.txt)" = "added after the first build"
+          test "$(docker compose --profile tools config --images | grep -c -x parliamentgit-app)" = 3
       - if: always()
         run: docker compose logs --no-color | tail -n 150

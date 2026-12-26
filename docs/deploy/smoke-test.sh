@@ -46,8 +46,11 @@ headers=$work/headers
 checks=0
 failed=0
 
-# fetch PATH: the status into $status ("000" when nothing answered), the body and the headers into their files.
+# fetch PATH: the status into $status ("000" when no complete answer came), the body and the headers into their
+# files, which are emptied first: what is read after a failed request is never the answer to an earlier one.
 fetch() {
+    : >"$body"
+    : >"$headers"
     # shellcheck disable=SC2086  # $insecure is one flag or nothing
     status=$(curl --silent --max-time 60 $insecure --output "$body" --dump-header "$headers" --write-out '%{http_code}' "$base$1") || status=000
 }
@@ -58,7 +61,9 @@ fail() { checks=$((checks + 1)); failed=$((failed + 1)); echo "FAIL $1  $2"; }
 # page PATH STATUS [TEXT]: the answer has that status and, when a text is given, contains it.
 page() {
     fetch "$1"
-    if [ "$status" != "$2" ]; then
+    if [ "$status" = 000 ]; then
+        fail "$1" "no answer (no connection, a certificate that is not accepted, or nothing complete within 60 s)"
+    elif [ "$status" != "$2" ]; then
         fail "$1" "status $status (expected $2)"
     elif [ -n "${3-}" ] && ! grep -q -F -- "$3" "$body"; then
         fail "$1" "the answer does not contain \"$3\""
@@ -74,6 +79,8 @@ page / 200 "<h1>Dossiers</h1>"
 sheet=$(grep -o '/static/[^"]*\.css' "$body" | head -n 1 || true)
 if [ -n "$sheet" ]; then
     page "$sheet" 200
+elif [ "$status" = 000 ]; then
+    fail "/static/" "no answer from the start page, which names the style sheet"
 else
     fail "/static/" "the start page names no style sheet"
 fi

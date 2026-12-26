@@ -14,8 +14,14 @@ x-logging: &logging
   options:
     tag: "{{.Name}}"
 
+# One image for the three services that run the application. The migrate service builds it; web and the tool
+# container (import) use it by its name and build none of their own. "docker compose up --build" builds what it
+# starts, and it always starts migrate, so one update renews the image for all three: with an image per service
+# the tool container, which "up" does not start, stayed on the code of the day it was first built.
+# pull_policy never: the name is asked of no registry; the image exists on this machine or is built here.
 x-app: &app
-  build: .
+  image: parliamentgit-app
+  pull_policy: never
   env_file: .env
   environment:
     # Built here from the one password, so it is written in one place. Generate it as hex (openssl rand -hex 24):
@@ -43,6 +49,7 @@ services:
 
   migrate:
     <<: *app
+    build: .
     command: python manage.py migrate --noinput
     depends_on:
       db:

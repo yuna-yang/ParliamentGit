@@ -2,13 +2,23 @@
 # Read by backup.sh and restore.sh (not run by itself): loads the settings of the backups and refuses to go on
 # when one is missing or empty. The file is /etc/parliamentgit/backup.env unless BACKUP_ENV_FILE names another;
 # docs/deploy/backup.env.example explains each line.
+# No function here is to be called inside $( ... ): there a refusal ends only the substitution, and bash started
+# under its own name goes on after it. Called plainly, "die" ends the script in every shell.
 
-load_backup_settings() {
+# read_backup_settings: the lines of the settings file become variables of the script that called.
+read_backup_settings() {
     env_file=${BACKUP_ENV_FILE:-/etc/parliamentgit/backup.env}
     [ -f "$env_file" ] || die "the settings file $env_file does not exist (copy docs/deploy/backup.env.example there, readable by root only)"
-    set -a
+    [ -r "$env_file" ] || die "the settings file $env_file cannot be read (run as root)"
     # shellcheck disable=SC1090  # the file is named at run time
     . "$env_file"
+}
+
+# load_backup_settings: the same, handed on to the programs the script starts (restic reads its settings from the
+# environment), and nothing goes on while a required one is missing or empty.
+load_backup_settings() {
+    set -a
+    read_backup_settings
     set +a
     for name in RESTIC_REPOSITORY RESTIC_PASSWORD_FILE AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY BACKUP_HOST COMPOSE_DIR; do
         eval "value=\${$name-}"

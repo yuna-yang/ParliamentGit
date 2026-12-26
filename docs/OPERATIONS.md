@@ -42,7 +42,9 @@ Nothing watches whether the site answers readers unless you pointed an outside u
 
 Once a month: the server's own updates (`sudo apt update && sudo apt upgrade`; restart when it asks to), and the
 restore drill (`sudo docs/deploy/restore.sh drill`, see "Getting the data back"). The decision in the plan is one
-drill before the site is announced and two a year at the least; a month is the better habit.
+drill before the site is announced and two a year at the least; a month is the better habit. Once a month too:
+`sudo docs/deploy/restore.sh verify-archive`, which reads every file of the archive and compares it with the digest
+it is named after (the weekly `deploy_check` makes sure that every file is there, and reads ten of them).
 
 ## When an alarm comes
 
@@ -79,18 +81,22 @@ sh docs/deploy/smoke-test.sh https://wetten.example
 ```
 
 A service that is not `running (healthy)` is started with `docker compose up -d --wait`. If the server itself was
-restarted, everything comes back without you: wait two minutes first. The smoke test says which pages fail.
+restarted, everything comes back without you: wait two minutes first. The smoke test says which pages fail; `no
+answer` on every line means that nothing answers at that address at all (the proxy is down, or the name or the
+certificate is wrong).
 
 **The disk is filling (`df -h /` above 80%).**
 
 ```
 sudo du -sh /var/lib/docker/volumes/parliamentgit_*      # what the site keeps
 docker system df                                         # what Docker keeps beside it
-ls /var/tmp/parliamentgit-restore                        # a restore drill that failed leaves its folder here
+ls /var/lib/parliamentgit-restore                        # a restore drill that failed leaves its folder here
 ```
 
 Old images from earlier updates are the usual cause: `docker image prune` removes the ones no container uses. A
-left-over drill folder is removed with `sudo docs/deploy/restore.sh clean /var/tmp/parliamentgit-restore/<name>`.
+left-over drill folder is removed with `sudo docs/deploy/restore.sh clean /var/lib/parliamentgit-restore/<name>`
+(if `RESTORE_ROOT` in `/etc/parliamentgit/backup.env` names another folder, the drill writes there and `clean`
+accepts folders below that one).
 The archive and the database only grow (see "Disk"): when they are what fills the disk, the disk has to grow.
 
 **`deploy_check` no longer says "Ready".** It prints one line per reason and, under it, what to do. The reasons:
@@ -98,12 +104,13 @@ The archive and the database only grow (see "Disk"): when they are what fills th
 | Code | It means |
 |---|---|
 | E001, E010 | public mode is off, or the site's name is not among the allowed hosts: `.env` was changed |
-| E002, E003 | the database is not PostgreSQL, or a migration is not applied: run `docker compose up -d --wait` |
-| E004, E005 | no dossier is stored, or a stored copy is missing from the archive or was altered: the data is damaged, see "Getting the data back" |
+| E002, E003 | the database is not PostgreSQL, or a migration is not applied: run `docker compose up -d --wait`, then the check again. While E003 shows, the data, the search index, the counts and the refresh were not looked at |
+| E004, E005 | no dossier is stored, or a stored copy has no file in the archive (the line says how many), or one of the ten files whose content the check reads (the five oldest and the five newest) was altered: the data is damaged, see "Getting the data back". A file altered elsewhere in the archive is not noticed by this check: `sudo docs/deploy/restore.sh verify-archive` reads them all |
 | E006, E007 | texts are not in the search index, or counts are waiting: run the command the line names; it makes no request |
 | E008 | no refresh completed in the last two days: see the refresh alarm above |
 | E009 | no check-in address is set: a failure would tell nobody |
 | I001, I002 | notes, not errors: no contact address is sent to the Chamber; the report form is closed |
+| `security.W…` and other codes that do not start with `readiness` | a warning of Django's own deployment checks about a setting in `.env`; it refuses too, and its line says which setting |
 
 ## Stopping the refresh
 
@@ -129,14 +136,18 @@ Tell the monitor that the check is paused, or it will raise the alarm every day.
 
 All of it is in `docs/DEPLOYMENT.md`, "Backups and restore". In short:
 
-- **To prove the backup works** (before the site is announced, then monthly; the site stays up, it took three to
-  four minutes on a laptop): `sudo docs/deploy/restore.sh drill`. It must end with `the drill passed`. Write the
+- **To prove the backup works** (before the site is announced, then monthly; the site stays up, it took between
+  two and four minutes on a laptop): `sudo docs/deploy/restore.sh drill`. It must end with `the drill passed`. Write the
   date here: last drill on the server ____ (none yet: there is no server).
 - **The server is gone:** a new server, the steps of "Restoring for real". You need two things that are not on
   the server: the keys of the storage and the password of the backups.
-- **The data is wrong but the server is fine** (a bad update, a mistake at the review desk): the same two
-  commands, `restore.sh fetch` and `restore.sh database … --replace-live-database`. The database as it was is kept
-  under another name until you remove it.
+- **The data is wrong but the server is fine** (a bad update, a mistake at the review desk): stop the refresh,
+  then the same two commands, `restore.sh fetch` and `restore.sh database … --replace-live-database`. The backup
+  is loaded beside the live database while the site stays up, and only a complete load takes its place; the
+  database as it was is kept under another name until you remove it.
+- **The `database` command ended with `FAILED`:** the live database is as it was. Read its last lines. They say
+  whether the site kept running (the load failed: most often the disk is full, see "The disk is filling"), was
+  started again, or is stopped; in that last case they give the command to start it.
 
 What a restore cannot bring back: releases published after the last backup. Everything else that is newer than
 the backup is fetched again by the next refresh.
@@ -154,7 +165,10 @@ sudo systemctl start parliamentgit-backup.service            # a backup of now
 ```
 
 The update (the site is away for under a minute while the web service restarts; the proxy holds requests for 15
-seconds and then answers "try again in a minute"):
+seconds and then answers "try again in a minute"). `up -d --build` builds the one image, `parliamentgit-app`, that
+the site, the migrations and the tool container (`docker compose run --rm import …`, which the nightly refresh and
+`deploy_check` use) all run, so after it they are all on the new version. Always update with these commands, in
+this order:
 
 ```
 git merge --ff-only origin/main
@@ -176,6 +190,10 @@ sh docs/deploy/smoke-test.sh https://wetten.example --legislature 56
   before the update: `sudo docs/deploy/restore.sh fetch <folder>` and `sudo docs/deploy/restore.sh database
   <folder> --replace-live-database` (see "Restoring for real"), then start the stack again.
 - Afterwards return to the main line when the fault is repaired: `git checkout main`.
+
+Not tried on a server: no update has been made anywhere. That the tool container follows the update is checked
+by the automatic checks on GitHub (they add a file, update, and ask the tool container for it), written on 26
+December 2026 and not run yet.
 
 Do not update while the refresh runs (between 02:30 and about 04:15).
 
