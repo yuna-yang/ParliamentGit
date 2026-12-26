@@ -76,6 +76,12 @@ def answer_cells(check: CrossCheck) -> list[dict]:
         elif check.kind == "document-parts":
             names = (("preliminary-draft", "preliminary draft"), ("opinion", "opinion of the Council of State"), ("bill", "bill"))
             text = "; ".join(f"{label} on page {', '.join(map(str, answer[key]))}" for key, label in names if answer.get(key)) or "none of the three parts found"
+        elif check.kind == "sheet-signatories":
+            people = answer["persons"]
+            text = (f"{len(people)} person{'s' if len(people) != 1 else ''}" + (": " + ", ".join(p["name"] for p in people[:20]) + (" …" if len(people) > 20 else "") if people else "")
+                    + ("; and the government" if answer["government"] else ""))
+            if answer.get("without_signature"):
+                text += f" ({answer['without_signature']} of {answer['amendments']} amendments have no signature line read)"
         cells.append({"name": m["name"], "version": m["version"], "text": text, "links": links, "reason": m["reason"], "shares": m["shares"], "answered": answer is not None})
     return cells
 
@@ -90,7 +96,7 @@ def row_links(check: CrossCheck) -> list[tuple[str, str]]:
         links.append(("comparison of the versions", reverse("compare", args=[code])))
     elif check.kind == "change-counts" and check.detail.get("from"):
         links.append(("the comparison counted", f"{reverse('compare', args=[code])}?from={check.detail['from']}&to={check.detail['to']}&lang={check.key}"))
-    elif check.kind == "amendment-numbers":
+    elif check.kind in ("amendment-numbers", "sheet-signatories"):
         links.append(("amendments of the dossier", reverse("amendments", args=[code])))
     elif check.kind == "document-parts" and settings.DISCUSSION_SHOWN:
         links.append(("discussion of the articles of the dossier", reverse("discussion", args=[code])))

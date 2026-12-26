@@ -114,6 +114,22 @@ ABOUT = {
         "agreement": "Agree: for each of the three parts both ways give the same page or pages, and a part one way does not find the other does not find either. "
                      "There is no tolerance: a part starts on the page its file starts on.",
     },
+    "sheet-signatories": {
+        "question": "Which persons put an amendment sheet forward?",
+        "unit": "one amendment sheet whose amendments are stored",
+        "methods": [
+            ("signature lines of the sheet", "The names printed under the amendments of the sheet, each joined to a person of the legislature by name: only "
+             "when exactly one person fits. A line printed with a title of the government counts as the government and is joined to no member."),
+            ("authors on the dossier page", "The authors the Chamber's dossier page lists for the sheet as a document: the member key on the line gives the "
+             "person; a line without a key is joined by name in the same way; the line “Gouvernement/Regering” counts as the government."),
+        ],
+        "shares": "The two are printed apart, one in the PDF and one on the dossier page. Both rest on the roster of the legislature, and a line of the dossier "
+                  "page without a member key is joined by the same rules as a signature. The names in the headings of the amendments are not used: a heading "
+                  "prints the first names only and “c.s.” for the others. A side with a name that could not be joined to one person gives no answer.",
+        "agreement": "Agree: the same set of persons, and the government named by both or by neither. There is no tolerance. Not compared when a side gives no "
+                     "answer, and also when the dossier page lists persons no signature line names while an amendment of the sheet has no signature line "
+                     "read: the signatures are then incomplete. Nothing here says who signed which amendment.",
+    },
 }
 
 # The checks of the votes read in bulk have one unit per plenary sitting (crosscheck.sittings), not per dossier.

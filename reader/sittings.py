@@ -3,7 +3,9 @@ one sitting, the cards the Votes page of a dossier shows, and the coverage figur
 
 Everything shown is what a report prints: the question, the agenda heading, the result, the counts and the names. A
 vote is tied to a dossier only by a document number the report prints for it; the page shows that printed reference.
-No name is joined to a person or to a political group, and nothing is counted per person or per group.
+No name is joined to a political group, and nothing is counted per person or per group. A name under a vote links to
+a person's page only where `match_names` joined the printed text to exactly one person (people.roster), and is shown
+with that origin.
 """
 from __future__ import annotations
 
@@ -38,12 +40,22 @@ def report_href(sitting: Sitting, anchor: str = "") -> str:
 
 
 def names_by_roll(roll_ids) -> dict:
-    """{roll call id: [{label, count, names}]} for the roll calls named, in one query."""
+    """{roll call id: [{label, count, names}]} for the roll calls named; each name is {text, match}, where match is
+    what `match_names` stored for the printed text (people.models.PrintedName) or None. One query for the ballots
+    and one per legislature for the stored outcomes."""
+    from people.roster import lookup
+
     found: dict = defaultdict(lambda: defaultdict(list))
-    rows = Ballot.objects.filter(roll_call__in=roll_ids).values_list("roll_call_id", "choice", "member__name_printed").order_by("member__name_printed")
-    for roll, choice, name in rows:
-        found[roll][choice].append(name)
-    return {roll: [{"label": label, "count": len(by[key]), "names": by[key]} for key, label in ANSWERS] for roll, by in found.items()}
+    rows = (Ballot.objects.filter(roll_call__in=roll_ids).values_list("roll_call_id", "choice", "member__name_printed", "member__legislature")
+            .order_by("member__name_printed"))
+    texts: dict = defaultdict(set)
+    for roll, choice, name, legislature in rows:
+        found[roll][choice].append((name, legislature))
+        texts[legislature].add(name)
+    stored = {legislature: lookup(legislature, names) for legislature, names in texts.items()}
+    return {roll: [{"label": label, "count": len(by[key]), "names": [{"text": name, "match": stored[legislature].get(name)} for name, legislature in by[key]],
+                    "matched": any(stored[legislature].get(name) for name, legislature in by[key])}
+                   for key, label in ANSWERS] for roll, by in found.items()}
 
 
 def stored_dossiers(legislature: int, numbers) -> dict:

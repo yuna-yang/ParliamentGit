@@ -335,6 +335,17 @@ class ReadyLineTests(SimpleTestCase):
         from django.core.management import get_commands
         self.assertTrue({"import_reports", "read_discussion"} <= set(get_commands()))
 
+    def test_the_person_lookup_is_named_as_a_step_it_does_not_look_at(self):
+        # Work item 26: read_register asks the data service, match_names asks nothing.
+        line = deploy_check.NOT_LOOKED_AT
+        about = line[line.index("Nor whether the person lookup"):]
+        self.assertIn("read_register <legislature> asks the Chamber's data service", about)
+        self.assertIn("one request per 5 seconds", about)
+        self.assertIn("match_names <legislature> asks nothing", about)
+        self.assertNotIn("person", deploy_check.READY)
+        from django.core.management import get_commands
+        self.assertTrue({"read_register", "match_names"} <= set(get_commands()))
+
 
 class CommandTests(ArchiveMixin, TestCase):
     def run_command(self) -> tuple[str, str]:

@@ -26,9 +26,10 @@ class FetchTooLarge(FetchError):
 
 
 def site_key(host: str) -> str:
-    """dekamer.be and lachambre.be (with or without www) are one server: space requests across all of them."""
+    """dekamer.be and lachambre.be (with or without www) are one server: space requests across all of them. The
+    Chamber's data service, data.dekamer.be, is paced with them: one operator, one pause."""
     host = host.lower().removeprefix("www.")
-    return "dekamer.be" if host in ("dekamer.be", "lachambre.be") else host
+    return "dekamer.be" if host in ("dekamer.be", "lachambre.be", "data.dekamer.be") else host
 
 
 @dataclass

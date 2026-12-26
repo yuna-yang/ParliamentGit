@@ -7,7 +7,7 @@ Scope (Belgian federal parliament only) and the work-item table: `docs/DEVELOPME
 ## Status
 
 Built so far (see the table in the plan): the evidence foundation, its hardening, document text,
-amendments with an editor's review desk, plenary votes, an XML form of each document rendered by XSLT, a comparison of text versions, numbered releases with a read-only JSON interface, a timeline, a second case, the dossier pages of the whole current legislature (`manage.py import_legislature 56`), the text of the bill and of each adopted text for the dossiers of that legislature that have one (`manage.py import_texts 56`), and for those dossiers a comparison of versions that software locates in the texts and marks as not checked by an editor (`manage.py find_versions 56`). For every dossier with two or more versions the paragraphs unchanged, reworded, removed and added between the earliest and the latest version are counted and stored (`manage.py build_change_summary 56`; a dossier in which a version is found to run on into an annex is not counted and is named with that reason), shown on the dossier and on its comparison page as "text changed in the Chamber", and listed for the whole legislature at `/overview/56/`, which opens with what is covered, says that no editor has checked the comparisons found by software, and counts the dossiers by the status the Chamber prints ("where bills stop"); `manage.py coverage 56` prints the same coverage figures. Since work item 19b the comparison (`diff-0.3`) reads two things from the printed line ends of the stored text, for comparing only: a word broken at the end of a line is compared as the other version prints it, and a line that holds only the number of an article, chapter, title, section or book inside a stored block is taken as a heading of its own. Both versions are still shown as printed, and how often either was done is stated on the comparison, beside the counts and in the coverage. After a change to the dossier-page parser, `manage.py reparse_pages 56` reads the stored pages again without asking the site and corrects the dossiers whose records differ. To follow the legislature while it runs, `manage.py refresh 56` (work item 22; `docs/DEPLOYMENT.md`, "Nightly refresh") asks the site for new dossier numbers and for the dossiers that are not final, within a fixed number of requests a night, writes what changed and records each change with the value before and after; `/changes/` and `/changes/latest/` show them. A bill that lists no adopted text has its main document read by the same run when it holds no text (work item 19b), so a new bill gets its text without the bulk text step. It has run once, by hand, for 20 requests; the timer that would start it every night is written and not installed, because there is no server yet. Amendment sheets of the dossiers read in bulk are read by `manage.py import_amendments 56` (work item 24): each amendment as printed, marked as read by software and not checked by an editor, and what the reader cannot place is stored as not read with its reason and is never shown as read. Its sponsors are the heading and the signature lines as the sheet prints them: software joins no name to a person or to a political group. The comparison then shows, under a changed paragraph, which read amendment proposed matching wording, as a match made by software on wording and never as the cause of the change. It was run in full for legislature 56 on 25 December 2026 (see "Verified"): 804 of the 807 listed sheets were asked for, 5,397 amendments were read and 566 found on the sheets were not read (9.5% of 5,963; the 20 sheets of the trial had given 1.8%). Each step of that reading is answered again by one to three other program methods written apart from the first (`manage.py cross_check 56`, work item 29): where a version of the text starts and ends, the text read from the PDF, the number and date of a document, the counts of changed paragraphs and the amendments on a sheet; the answers are stored side by side, the disagreements are listed first at `/checks/56/`, and the dossier and comparison pages say per version whether the program methods agree. The dossier page is also tested against five rules it must satisfy on its own; that is one source and no second method, and is counted apart as "no rule is broken" or "a rule is broken". Agreement of methods is evidence, not proof: nothing is "verified" by it, and methods that share an input share its errors (the page says what each shares). Where the Chamber's page prints the submission date without its label (208 dossiers of legislature 56), the overview, the timeline and the JSON say so. The editor's review desk is at `/review/` (create a login with `manage.py createsuperuser`). The
+amendments with an editor's review desk, plenary votes, an XML form of each document rendered by XSLT, a comparison of text versions, numbered releases with a read-only JSON interface, a timeline, a second case, the dossier pages of the whole current legislature (`manage.py import_legislature 56`), the text of the bill and of each adopted text for the dossiers of that legislature that have one (`manage.py import_texts 56`), and for those dossiers a comparison of versions that software locates in the texts and marks as not checked by an editor (`manage.py find_versions 56`). For every dossier with two or more versions the paragraphs unchanged, reworded, removed and added between the earliest and the latest version are counted and stored (`manage.py build_change_summary 56`; a dossier in which a version is found to run on into an annex is not counted and is named with that reason), shown on the dossier and on its comparison page as "text changed in the Chamber", and listed for the whole legislature at `/overview/56/`, which opens with what is covered, says that no editor has checked the comparisons found by software, and counts the dossiers by the status the Chamber prints ("where bills stop"); `manage.py coverage 56` prints the same coverage figures. Since work item 19b the comparison (`diff-0.3`) reads two things from the printed line ends of the stored text, for comparing only: a word broken at the end of a line is compared as the other version prints it, and a line that holds only the number of an article, chapter, title, section or book inside a stored block is taken as a heading of its own. Both versions are still shown as printed, and how often either was done is stated on the comparison, beside the counts and in the coverage. After a change to the dossier-page parser, `manage.py reparse_pages 56` reads the stored pages again without asking the site and corrects the dossiers whose records differ. To follow the legislature while it runs, `manage.py refresh 56` (work item 22; `docs/DEPLOYMENT.md`, "Nightly refresh") asks the site for new dossier numbers and for the dossiers that are not final, within a fixed number of requests a night, writes what changed and records each change with the value before and after; `/changes/` and `/changes/latest/` show them. A bill that lists no adopted text has its main document read by the same run when it holds no text (work item 19b), so a new bill gets its text without the bulk text step. It has run once, by hand, for 20 requests; the timer that would start it every night is written and not installed, because there is no server yet. Amendment sheets of the dossiers read in bulk are read by `manage.py import_amendments 56` (work item 24): each amendment as printed, marked as read by software and not checked by an editor, and what the reader cannot place is stored as not read with its reason and is never shown as read. Its sponsors are the heading and the signature lines as the sheet prints them, joined to no political group; since work item 26 a printed name is joined to a person only by the person lookup below. The comparison then shows, under a changed paragraph, which read amendment proposed matching wording, as a match made by software on wording and never as the cause of the change. It was run in full for legislature 56 on 25 December 2026 (see "Verified"): 804 of the 807 listed sheets were asked for, 5,397 amendments were read and 566 found on the sheets were not read (9.5% of 5,963; the 20 sheets of the trial had given 1.8%). Each step of that reading is answered again by one to three other program methods written apart from the first (`manage.py cross_check 56`, work item 29): where a version of the text starts and ends, the text read from the PDF, the number and date of a document, the counts of changed paragraphs and the amendments on a sheet; the answers are stored side by side, the disagreements are listed first at `/checks/56/`, and the dossier and comparison pages say per version whether the program methods agree. The dossier page is also tested against five rules it must satisfy on its own; that is one source and no second method, and is counted apart as "no rule is broken" or "a rule is broken". Agreement of methods is evidence, not proof: nothing is "verified" by it, and methods that share an input share its errors (the page says what each shares). Where the Chamber's page prints the submission date without its label (208 dossiers of legislature 56), the overview, the timeline and the JSON say so. The editor's review desk is at `/review/` (create a login with `manage.py createsuperuser`). The
 application imports a Chamber dossier page and the PDFs of its documents into immutable snapshots and records (for a dossier read in bulk, only the PDFs of the main document, the adopted texts and, with `import_amendments`, the amendment sheets),
 reads the PDF text into language columns with citable anchors, checks a case against expectations declared by
 an editor, reads each amendment on an amendment sheet into its own record, and serves an overview page per
@@ -55,6 +55,33 @@ bookmarks of the PDF (`cross_check 56 --check document-parts`). Offered as `/dow
 `DISCUSSION_SHOWN=1`** (off by default): the plan has about 30 committee reports read by hand before anything is
 shown, and that reading has not been made. **Only 20 of the 504 committee reports listed for compared dossiers have
 been fetched; the full fetch has not been run** (see "Verified").
+
+Person lookup (work item 26): one person behind each printed name, only where the evidence allows it.
+`manage.py read_register 56` asks the Chamber's data service (`data.dekamer.be`; 18 requests for legislature 56)
+for the persons it lists in the plenary assembly and in each political group, with the dates it prints, and stores
+every answer as a snapshot. The service says of its own data that they are test data, not necessarily complete or up
+to date: it is used only to say who sat in the legislature, how the register prints each name, and which seat and
+group lines it prints with which dates, each shown as printed with the day it was read and never as a person's group
+today. `manage.py match_names 56` makes the roster of the legislature from those lines and from the member keys of
+the stored author lines (a key and a register number are one person only when exactly one person on each side has
+the same full name; a number never joins anything), then joins every name the stored amendments and votes print
+(signature lines, names in headings, names under votes) to a person of the roster **only when exactly one person
+fits**, setting aside case, accents, spacing, the order of the names and printed initials and never correcting a
+spelling. A name several persons fit, a name printed with a title of the government (a minister is never joined to a
+member of the same name), text that is not a name and a name nobody has are joined to nobody and stored with the
+reason; every join is stored as matched by software, not checked by an editor. `cross_check 56` compares, per
+amendment sheet, the persons its signature lines were joined to with the authors the dossier page lists for it
+("program methods agree", never "verified"). The amendments page links a matched name to the person's page and
+gives the reason for every other; a member page lists the documents listed with the person as author, the amendments
+signed and the ballots as read by software, with how complete that reading is; the members page publishes the rates;
+the amendments and ballots files and JSON lists give the key and the outcome of each printed name, and
+`/downloads/roster.csv` and `/downloads/register_lines.csv` the roster and the register's lines. There are no scores,
+rankings, attendance or loyalty figures, comparisons, charts or party totals. **Privacy:** about a person the site's
+tables keep only the names as printed, the Chamber's two keys and the seats and groups the register prints, with
+their dates; no date of birth, address, telephone, e-mail, photograph or language group is read into them or shown.
+The register's answers are kept whole as stored copies, which do carry a language code and other fields per seat or
+group line that the site never reads; they hold no date of birth, address, e-mail or photograph (`LICENSE-DATA.md`). Run on the local database copy only, with the ballots of the 15 trial sittings measured apart
+(see "Verified").
 
 For reuse (work item 20, described in `docs/API.md`): every paragraph of a document text, every change in a
 comparison and every roll-call vote has a "cite" control that gives a reference in English, Dutch and French, as
@@ -158,7 +185,8 @@ describes.
 `legislation/` document text, the comparison of two versions (`diffing.py`; since work item 19b it takes the stored line ends of each paragraph as evidence), the amendment reader (`amendments.py`), the bulk text step (`import_texts`, with `--scope main` for the main document of every dossier; the refresh reads one document through its `read_document`), the bulk amendment step (`bulkamendments.py`, command `import_amendments`), the search index (`searchindex.py`, `build_search_index`), and the readers of the discussion of the articles (`sections.py` the printed parts of a main document, `passages.py` article headings and passages, `reports.py` committee reports, `discussion.py` what is stored and whose numbering it follows, `bulkreports.py` with the command `import_reports`) · `proceedings/` plenary reports and votes: the reader of a case file's report (`report.py`), the reader of every vote of a report (`votereader.py`), the Chamber's list of sittings (`sittinglist.py`) and the bulk vote step (`bulkvotes.py`, command `import_votes`) · `reader/` pages, the stored paragraph counts and the overview of a legislature (`build_change_summary`, `coverage`, `sample_comparisons`), the search (`search.py`), the topic pages (`topics.py`), the pages of recent changes (`recent.py`) and the Discussion pages with the line under a changed paragraph (`discussion.py`, command `read_discussion`) ·
 `manifests/` curated cases (TOML) · `tests/` · `docs/` (`DEPLOYMENT.md` with the runbook of a first deployment, `OPERATIONS.md` for running the site; `docs/deploy/` holds the proxy's settings, the backup, restore and smoke-test scripts, the 14-day rule of the journal, and the systemd units and timers of the nightly refresh, the backup and the report purge) · `openspec/` specifications and change history.
 `docker-compose.yml` the local stack, `docker-compose.prod.yml` the stack for a server · `reader/readiness.py` the readiness checks behind `manage.py deploy_check` · `parliamentgit/healthcheck.py` the container's health check.
-`crosscheck/` each extraction step done a second and third way by program (`bounds.py`, `pdfwords.py`, `facts.py`, `counts.py`, `sheets.py`; for the votes of a sitting `votes.py` and `sittings.py`), the comparison of the answers (`runner.py`, command `cross_check`) and the text the page shows about each method (`about.py`); the page itself is `reader/checks.py` ·
+`crosscheck/` each extraction step done a second and third way by program (`bounds.py`, `pdfwords.py`, `facts.py`, `counts.py`, `sheets.py`, `signatories.py`; for the votes of a sitting `votes.py` and `sittings.py`), the comparison of the answers (`runner.py`, command `cross_check`) and the text the page shows about each method (`about.py`); the page itself is `reader/checks.py` ·
+`people/` the person lookup: the reader of the member register (`register.py`, command `read_register`), the rules that join a printed name to one person (`names.py`) and the roster with the stored outcome of every printed name (`roster.py`, command `match_names`) ·
 `releases/` numbered releases, the JSON interface with its paged lists (`lists.py`) and the CSV downloads (`datasets.py`, `downloads.py`); references are built in `reader/citation.py`.
 `LICENSE-DATA.md` the licence of the site's own compilation of the data (CC BY 4.0) and what it does not cover.
 
@@ -1560,8 +1588,8 @@ no request before 11:05: the first request may have gone out a few seconds befor
 that is not established, 485 vote sentences) and 3 print no article heading (one of them a report on a resolution);
 none was refused or read in part. This is the read rate of a trial chosen by hand, not of the legislature.
 
-On a copy of the local database (`var/wt/dev2.sqlite3`, SQLite, a laptop): `migrate` applied `crosscheck.0003` after
-the main line's migrations. `read_discussion 56` read the 1,698 stored main documents of bills in 3 min 45 s: 597
+On a copy of the local database (`var/wt/dev2.sqlite3`, SQLite, a laptop): `migrate` applied `crosscheck.0003` (since the
+merge with work item 26 `crosscheck.0004_document_parts`) after the main line's migrations. `read_discussion 56` read the 1,698 stored main documents of bills in 3 min 45 s: 597
 read, 107 read in part (article headings in the memorandum outside a commentary, which sections-0.2 counts as not
 read), 989 without an article heading in a part that is read (mostly members' bills and resolutions), 5 refused;
 16,817 passages, 3,799 of them in a numbering that is not established. Parts with passages: 581 commentaries shown
@@ -1623,3 +1651,92 @@ up to date, "to ask of the site: 481 request(s), about 90 min 35 s", 3 larger th
 trial reports at most 501. The comparison page (Dutch, two runs each, switch off then on): 56K909 2.48/2.32 s and
 2.51/2.30 s (432 lines), 56K1405 1.13/1.07 and 1.07/1.14 s (no line), 56K743 1.15/1.11 and 1.14/1.18 s (58 lines).
 No request was made to any site for this review.
+
+2026-12-26, work item 26 (person lookup), on the copy of the local database `var/wt/dev.sqlite3` (SQLite), never on
+`var/dev.sqlite3`. Requests: 25 to `data.dekamer.be` through the project's fetcher, none to any other host: 7 by hand
+while the reader was written, 08:32–08:35 UTC (the service's description of its interface, a search by name and the
+record of one person, looked at once to see what the service holds, plus two lists and two bodies; none of these
+answers was stored in the database, and the code never asks for the record of a person), and 18 by `read_register 56`
+at 08:50 UTC (two lists, the plenary assembly and 15 political groups; every answer stored as a snapshot). It read 177
+lines of seats and 190 of group membership; 10 lines named nobody (the service's placeholder ". , N") and were listed
+as not read. Every answer carried the notice "De beschikbare gegevens zijn niet noodzakelijk up-to-date en compleet.
+De gegevens die in de huidige fase op deze site gepubliceerd worden, zijn test-gegevens."
+
+`migrate` applied `crosscheck.0003` (`people.0001` was applied earlier on the same copy). `match_names 56` ran in 4.3
+seconds: a roster of 177 persons, of whom 150 have a member key of the dossier pages and a number of the register,
+joined by the full name (the two numbers are equal for 129 and differ for 21), none a member key only and 27 a number
+of the register only (persons who left the Chamber or became ministers, whom no stored dossier page links); four
+persons the register lists only under a group named "ZZZ" are not on the roster. 443 distinct printed texts in 5,958
+amendments of the 804 sheets read:
+
+| Where printed | Printed (distinct) | matched | ambiguous | government | not a name | none |
+|---|---|---|---|---|---|---|
+| Signature lines | 14,461 (244) | 14,302 (210), 98.9% | 0 | 52 (8), 0.4% | 8 (5), 0.1% | 99 (21), 0.7% |
+| Names in headings | 8,484 (199) | 8,400 (157), 99.0% | 34 (2), 0.4% | 0 | 42 (37), 0.5% | 8 (3), 0.1% |
+
+The 21 signature texts nobody has: 10 (59 lines) print a family name of the roster with another given name, the
+spelling of the sheet ("Sofie De Wit", 21 lines, beside "Sophie De Wit"; "Christophe D’Haese", 12; "Piette Jadoul",
+5); 1 (5 lines) is part of a longer name ("Claire Hugon" beside "Claire Hugon Lecharlier"); 10 (35 lines) come near
+nobody: misspelt family names ("Oskar Seuntjes", 16; "Achraf El Yaklhoufi", 9) and six texts of the sheets that the
+amendment reader took for signatures ("Comité CONEGO (militairen);"). The eight government texts are the signatures of
+three members of the government in Dutch and French (the prime minister among them), joined to no member; two of the
+three are on the roster, because the register lists them in the plenary assembly of legislature 56 before they joined
+the government. The two ambiguous heading names are "Prévot" (32 times: two persons of that family name sat) and
+"Vandenbroucke" (2). Matched texts: 211 by the full name, 156 by the family name alone (all of them heading names).
+Nobody has read the matches; a sample was looked at in the output of the command, not checked against the PDFs.
+
+The ballots: this copy holds no vote of legislature 56 (the 15 trial sittings of work item 25 were read into the copy
+`var/wt/dev3.sqlite3`). That copy was opened read-only (SQLite `mode=ro`) and its 168 distinct names under the votes
+of legislature 56 (46,043 ballots of 335 votes by name in 11 of the 15 sittings) were matched by `match_printed_name`
+against the roster above: all 168 matched, by the full name, each to another person; 9 persons of the roster are under
+no stored vote. Nothing was written to that copy, and the ballot pages were exercised by the tests only.
+
+`cross_check 56 --check sheet-signatories` (the whole command 7.7 seconds; the other checks were current): 804 sheets
+compared; the signatories of 706 agree with the authors of the dossier page, 13 disagree, 85 were not compared (31
+sheets with no signature line read, 29 with a signature line not joined to one person, 22 where the page lists more
+persons and an amendment has no signature line read, 2 with a page line without a key not joined, 1 page that lists
+no author). The 13 disagreements were listed; three were opened and are differences of the two sources themselves
+(56K1181003: every amendment is signed by Leentje Grillaert, the page lists Tine Gielis; 56K0300011: an amendment is
+signed by Sofie Merckx, whom the page does not list; 56K0261002: the page lists four authors who sign no amendment).
+
+Through Django's test client: `/d/56K1181/amendments/` (88 links to member pages, 0.36 s), `/m/07950/` (204 signature
+lines joined, the register's lines with the notice, 0.13 s), `/members/` (the table above), `/checks/56/?check=sheet-
+signatories&verdict=disagree`, and the files `amendments.csv` (5,966 rows, 17.3 MB, 4.5 s; 5,350 amendments with at
+least one person key), `roster.csv` (327 rows), `register_lines.csv` (367) and `ballots.csv` (374, all of legislature
+55, which has no roster: their outcome columns are empty); the JSON list of amendments gives `signatories`. 1,054 tests
+run on SQLite in memory and pass (38 skipped), 10 of them added after the earlier part of this item;
+`makemigrations --check --dry-run` finds no change; `openspec validate add-person-lookup` passed before the change was archived (with warnings that
+requirement texts are long), and `openspec validate --all` passes after (30).
+
+After an independent review, the same day: a join of a member key and a register number is now undone when a later
+run finds that the names no longer make it (a test renames the register's person, and gives a second person the same
+name; the run then ends with an error, after matching, so that a person looks); the privacy statements now say that the register's answers are stored whole and carry fields the site never
+reads (walked over the 18 stored answers: on each of 377 lines a language code, N 204, F 144, empty 29, and a
+`prestationDate`; no date of birth, address, telephone, e-mail or photograph; no route, release or export of the site hands out a stored copy, by a search of the code for every reader
+of the archive and every route); a code block of `docs/API.md` that did
+not close was closed, and a test now checks every code block of the Markdown documents. `match_names 56` ran again
+on the copy (4.8 seconds; again after the last change, exit 0) and gave the same figures as above, with no join
+undone. 1,059 tests pass on SQLite in
+memory (38 skipped); `makemigrations --check --dry-run` finds no change; `openspec validate --all` passes (30).
+
+Not done: no request to `www.dekamer.be`; the register of another legislature was not read; legislature 55 has no
+roster; the group on the day of a signature or vote is not shown (`groups_on` is built and tested, no page uses it);
+no editor can confirm or correct a match yet; a person holds one join for all legislatures, so two legislatures whose
+names disagree about a join would undo and redo it in turn (only legislature 56 has a register now); nothing ran in a container, on PostgreSQL or on a server. After the merge,
+on the main database: `read_register 56` (18 requests, about 90 seconds; the snapshot rows made on this copy are not
+in the main database), then `match_names 56` after the full fetch of the votes, then `cross_check 56 --check
+sheet-signatories`.
+
+2026-12-26, work item 28 merged with the main line after work item 26, on branch `feature/why-it-changed`. The
+cross-check migration of this item is now `crosscheck.0004_document_parts`, after the main line's
+`0003_sheet_signatories`; on the copy `var/wt/dev2.sqlite3` its recorded row was renamed and the main line's `0003`,
+which changes nothing in the database (`sqlmigrate` prints no-op), was recorded as applied, then `migrate` applied
+`people.0001`. `deploy_check` now also names the person lookup in its line `Not looked at:`. 1,121 tests run on SQLite
+in memory and pass (38 skipped); `makemigrations --check --dry-run` finds no change; `openspec validate --all` passes 31
+of 31. On that copy, with no request to any site: `match_names 56` (5 s) made a roster of 150 persons from the member
+keys alone, because the register was never read into this copy, and matched 14,103 of 14,461 signature lines (97.5%);
+`cross_check 56 --check document-parts --check sheet-signatories`: document-parts 226 compared, 207 agree, 16 disagree,
+3 not comparable (as before the merge); sheet-signatories 804 compared, 669 agree, 13 disagree, 122 not comparable.
+Through Django's test client `/d/56K1845/compare/`, `/d/56K1181/amendments/` (88 links to member pages), `/m/07950/`,
+`/overview/56/`, `/checks/56/` and `/downloads/` answer 200 with `DISCUSSION_SHOWN` off and on; `/d/56K1845/discussion/`
+answers 404 off and 200 on, and the compare page shows 74 lines "Printed under this article number" only when it is on.

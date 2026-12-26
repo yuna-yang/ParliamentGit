@@ -45,6 +45,7 @@ INSTALLED_APPS = [
     "sources",
     "proceedings",
     "legislation",
+    "people",
     "crosscheck",
     "reader",
     "releases",
@@ -120,7 +121,9 @@ if HTTPS:
 SOURCE_ARCHIVE_DIR = Path(os.environ.get("SOURCE_ARCHIVE_DIR", BASE_DIR / "var" / "archive")).resolve()
 
 # Hosts we may FETCH from (HTTPS only). Hosts the interface may LINK to are listed in sources.hosts.
-SOURCE_FETCH_HOSTS = ("www.dekamer.be", "dekamer.be", "www.lachambre.be", "lachambre.be")
+# data.dekamer.be is the Chamber's data service (members and bodies as JSON; it calls its own data test data): since
+# work item 26 the member register is read from it, and nothing else.
+SOURCE_FETCH_HOSTS = ("www.dekamer.be", "dekamer.be", "www.lachambre.be", "lachambre.be", "data.dekamer.be")
 SOURCE_FETCH_MAX_BYTES = 8 * 1024 * 1024  # plenary reports reach 1.8 MB (55 PLEN 304)
 SOURCE_FETCH_TIMEOUT = 30
 SOURCE_FETCH_MIN_INTERVAL = 5.0  # Crawl-delay in dekamer.be/robots.txt, read 2026-12-24; re-read it before bulk work

@@ -4,6 +4,12 @@ A member is identified by the key in the link the Chamber's page puts on the nam
 people who are a member when the page is read: an author printed without it (someone who has left the Chamber or has
 become a minister, the government, a committee, the Senate) gets no page, and nothing here guesses that two printed
 names are the same person. Names and parties are shown as printed. Every figure counts documents.
+
+Since the person lookup (app `people`) a member page also lists the amendments under which software read the person's
+name as a signature, the ballots whose printed name software joined to the person, and the lines the Chamber's member
+register prints about the person. Both are shown as what a
+stored source prints and when it was read, never as a fact about the person today. A person the register lists and
+no dossier page links (a member who became a minister, for example) has a page under the key `actr_<number>`.
 """
 from __future__ import annotations
 
@@ -12,8 +18,12 @@ from urllib.parse import quote
 from django.core.paginator import Paginator
 from django.db.models import Count, F, Q
 from django.http import Http404
-from django.shortcuts import render
+from django.shortcuts import redirect, render
 
+from people.models import NameUse, Person, PrintedName, RegisterLine, RosterName
+from people.names import MATCHED, METHOD_VERSION, ORIGIN_WORDS
+from proceedings.models import Ballot
+from people.roster import rates, stored_counts
 from sources.models import Document, DocumentAuthor
 
 PER_PAGE = 50
@@ -102,15 +112,64 @@ def members(request):
     lines = DocumentAuthor.objects.count()
     listed = matching(query) if query else summaries(signed())
     return render(request, "reader/members.html", {"members": listed, "query": query, "total": everyone, "lines": lines,
-                                                   "unlinked": lines - signed().count()})
+                                                   "unlinked": lines - signed().count(), "rates": rates(), "origin_words": ORIGIN_WORDS})
+
+
+def last_printed(rows) -> dict:
+    """{party text: (dossier code, day the stored copy of its page was made)} for the most recent stored copy that
+    prints the text next to the name: where and when, so that no party text stands as a fact about today."""
+    found: dict[str, tuple] = {}
+    lines = rows.exclude(party_raw="").order_by("-document__snapshot__retrieved_at", "-document_id").values_list(
+        "party_raw", "document__dossier__legislature", "document__dossier__chamber", "document__dossier__number", "document__snapshot__retrieved_at")
+    for party, legislature, chamber, number, read_at in lines:
+        found.setdefault(party, (f"{legislature}{chamber}{number}", read_at))
+    return found
+
+
+def person_parts(request, person: Person) -> dict:
+    """What the person lookup adds to a member page: the signature lines and the ballots joined to the person, how
+    complete that joining is in each legislature the person is on the roster of, and the lines of the member register.
+    No figure is made from the ballots: they are listed, never counted per answer."""
+    uses = (NameUse.objects.filter(place="signature", printed_name__person=person)
+            .select_related("printed_name", "amendment__document__dossier")
+            .order_by(F("amendment__document__filed_on").desc(nulls_last=True), "-amendment__document__code_raw", "amendment__number", "position"))
+    signed_page = Paginator(uses, PER_PAGE).get_page(request.GET.get("signed"))
+    # A ballot is linked through the name printed under the vote: the texts joined to this person that a vote prints.
+    printed = [(legislature, text) for legislature, text, places in
+               PrintedName.objects.filter(person=person, status=MATCHED).values_list("legislature", "printed", "uses") if places.get("ballot")]
+    ballots = Ballot.objects.none()
+    if printed:
+        names = Q()
+        for legislature, text in printed:
+            names |= Q(member__legislature=legislature, member__name_printed=text)
+        ballots = (Ballot.objects.filter(names, member__jurisdiction="BE", member__chamber="K").select_related("member", "roll_call__sitting")
+                   .order_by("-roll_call__sitting__held_on", "-roll_call__sitting__number", "roll_call__number", "id"))
+    ballot_page = Paginator(ballots, PER_PAGE).get_page(request.GET.get("ballots"))
+    reading = []
+    for legislature in RosterName.objects.filter(person=person).order_by("legislature").values_list("legislature", flat=True).distinct():
+        counts = stored_counts(legislature)
+        lines, voted = sum(counts["signature"].values()), sum(counts["ballot"].values())
+        reading.append({"legislature": legislature, "lines": lines, "matched": counts["signature"][MATCHED], "open": lines - counts["signature"][MATCHED],
+                        "ballots": voted, "ballots_matched": counts["ballot"][MATCHED], "ballots_open": voted - counts["ballot"][MATCHED]})
+    register = list(RegisterLine.objects.filter(register_id=person.register_id).select_related("snapshot").order_by("legislature", "-kind", "begin", "role_id")
+                    ) if person.register_id is not None else []
+    return {"person": person, "signed_page": signed_page, "ballot_page": ballot_page, "reading": reading, "register": register,
+            "register_read": max((line.snapshot.retrieved_at for line in register), default=None), "method": METHOD_VERSION, "origin_words": ORIGIN_WORDS}
 
 
 def member(request, key: str):
     rows = signed().filter(member_key=key)
     found = summaries(rows)
-    if not found:
-        raise Http404("No document in this collection is printed with that member key.")
-    (who,) = found
+    person = Person.objects.filter(key=key).first()
+    if not found and person is None:
+        # A person of the register gets the key of the dossier pages once a page prints one: the earlier address leads there.
+        if key.startswith("actr_") and key[5:].isascii() and key[5:].isdigit():
+            moved = Person.objects.filter(register_id=int(key[5:])).first()
+            if moved is not None:
+                return redirect("member", moved.key)
+        raise Http404("No document in this collection is printed with that member key, and no stored roster holds that person.")
+    who = found[0] if found else {"key": key, "name": person.name, "other_names": [], "parties": [], "party_lines": {}, "documents": 0, "bills": 0}
+    seen = last_printed(rows) if who["parties"] else {}
     tally = rows.aggregate(**{name: Count("document", filter=on_author(q), distinct=True) for name, _, q in KINDS})
     kinds = [{"key": name, "label": label, "count": tally[name]} for name, label, _ in KINDS]
     kind = request.GET.get("kind", "")
@@ -126,7 +185,8 @@ def member(request, key: str):
     entries = [{"doc": d, "places": [line.position + 1 for line in places[d.pk]],
                 "roles": sorted({line.role_raw for line in places[d.pk] if line.role_raw and line.role_raw != "AUTEUR"})} for d in page.object_list]
     return render(request, "reader/member.html", {
-        "who": who, "parties": [{"party": p, "lines": who["party_lines"][p]} for p in who["parties"]], "kinds": kinds, "kind": kind,
+        "who": who, "parties": [{"party": p, "lines": who["party_lines"][p], "dossier": seen[p][0], "read_at": seen[p][1]} for p in who["parties"]],
+        "kinds": kinds, "kind": kind, **(person_parts(request, person) if person is not None else {}),
         "kind_label": next(k["label"] for k in kinds if k["key"] == kind), "page": page, "entries": entries, "keep": f"kind={quote(kind)}",
-        "profile": PROFILE_URL.format(key=quote(key, safe="")), "total": who["documents"],
+        "profile": PROFILE_URL.format(key=quote(key, safe="")) if found else "", "total": who["documents"],
     })

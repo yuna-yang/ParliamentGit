@@ -344,8 +344,8 @@ archive: `sudo docs/deploy/restore.sh verify-archive` does (step 5), and the res
 While a migration is not applied it says so (`readiness.E003`) and leaves the data, the index, the counts and the
 refresh for the next run, because their tables may not exist yet. After the line that starts with `Ready:` it
 prints one that starts with `Not looked at:` and names the optional steps it does not ask about: `cross_check`,
-`import_votes` for the votes of the plenary, and `read_discussion` with `import_reports` for the discussion of the
-articles.
+`import_votes` for the votes of the plenary, `read_discussion` with `import_reports` for the discussion of the
+articles, and `read_register` with `match_names` for the person lookup.
 
 | Check | Answer |
 |---|---|
@@ -575,7 +575,8 @@ part, when lines before its first heading read like an amendment, when it does n
 last amendment of the sheet listed before it (as far as that sheet was read; the note follows when that sheet is
 read later), or when the first sheet of a dossier does not start at 1. All of it is shown on the dossier's
 amendments page with a link to the official PDF. The sponsors of an amendment read by software are its heading and
-its signature lines as printed: no name is joined to a listed author, a person or a political group. One line per sheet
+its signature lines as printed: no name is joined to a listed author or a political group, and to a person only by
+`match_names` ("The person lookup" below). One line per sheet
 goes to the `bulk` volume (`56K-amendments-*.jsonl`) with the outcome, the amendments read and not read, and each
 reason. **The command ends with an error when any request failed, any file could not be read, or anything on a sheet
 was not read**, so expect an error from a full run and read the log: on the trial of 20 sheets, 4 of 220 amendments
@@ -671,6 +672,31 @@ in `.env`** (then restart `web`): the line under a changed paragraph, the Discus
 and the two JSON lists answer "not found" or are left out until then, while both commands read and count as above
 (`coverage 56` prints the figures). The plan has about 30 committee reports read by hand first; switching it on is the
 owner's choice.
+
+### The person lookup
+
+```
+docker compose run --rm import read_register 56
+docker compose run --rm import match_names 56
+docker compose run --rm import cross_check 56 --check sheet-signatories
+```
+
+Work item 26; optional. `read_register` is the only step that asks the Chamber's data service (`data.dekamer.be`,
+on the fetcher's allowlist and paced with the Chamber's site, so **one request per 5 seconds** across both): two
+lists and one request per body, 18 requests for legislature 56 on 26 December 2026 (`--max-requests`, default 30,
+is checked before the bodies are asked for). It stores every answer as a snapshot and replaces the stored seat and
+group lines only when every body was read; the service calls its data test data, and the command prints its notice.
+`match_names` makes no request: it makes the roster and joins every printed name of the stored amendments and votes
+to a person when exactly one fits, in one transaction, in about 4 seconds for legislature 56; run it again after
+`import_amendments`, `import_votes`, a refresh that read new dossier pages, or `read_register`, because a name read
+since its last run is shown as printed with no outcome. It ends with an error when an author line prints a member key
+with a name that cannot be read or a key was joined differently before; the names are matched all the same. A join
+of a member key and a register number that the names printed now no longer make is undone, and the run ends with
+that error too, after matching; the next run no longer reports it. The
+cross-check after it takes about 8 seconds and makes no request. The nightly refresh runs none of the three, and
+`deploy_check` does not ask whether they ran (it names them in its line `Not looked at:`). Nothing about a person but names, keys and the register's labels and
+dates is read into the tables; the register's answers are stored whole and also carry a language code and other
+fields per line that nothing reads (`LICENSE-DATA.md`). A backup of the archive holds them too.
 
 ### The search index
 

@@ -20,6 +20,7 @@ from django.db.models.functions import Cast
 
 from crosscheck.models import CrossCheck
 from legislation.models import Amendment, DocumentText, Passage, TextStage, VoteSentence
+from people.models import Person, PrintedName, RegisterLine, RosterName
 from proceedings.models import Ballot, Decision, Intervention, RollCall, VoteQuestion
 from sources.bulk import PAGE_KIND
 from sources.models import Document, Dossier, ImportRun
@@ -131,11 +132,29 @@ def _text_versions() -> Iterable:
             .iterator(chunk_size=CHUNK))
 
 
+Outcome = namedtuple("Outcome", "status key reason method")
+
+
+def name_outcomes() -> dict:
+    """{(legislature, printed text): Outcome} for every printed name `match_names` stored: one query for a whole file,
+    never one per row. A text without a stored outcome is not in it (the names were not matched yet)."""
+    rows = PrintedName.objects.values_list("legislature", "printed", "status", "person__key", "reason", "method_version")
+    return {(legislature, printed): Outcome(status, key or "", reason, method) for legislature, printed, status, key, reason, method in rows.iterator(chunk_size=CHUNK)}
+
+
 def _amendments() -> Iterable:
-    return (Amendment.objects.select_related("document__dossier", "document__text__snapshot").prefetch_related("parts")
+    outcomes = name_outcomes()
+    rows = (Amendment.objects.select_related("document__dossier", "document__text__snapshot").prefetch_related("parts")
             .annotate(n=Cast("document__dossier__number", IntegerField()))
-            .order_by("document__dossier__legislature", "document__dossier__chamber", "n", "document__number", "number", "id")
-            .iterator(chunk_size=CHUNK))
+            .order_by("document__dossier__legislature", "document__dossier__chamber", "n", "document__number", "number", "id"))
+    for am in rows.iterator(chunk_size=CHUNK):
+        am.signed_outcomes = [outcomes.get((am.document.dossier.legislature, line["text"])) for line in am.signatures]
+        yield am
+
+
+def _signed(attribute: str, separator: str = "; ") -> Callable:
+    """One value per signature line, in printed order, joined like signed_printed; empty for a line without a stored outcome."""
+    return lambda am: separator.join(getattr(o, attribute) if o else "" for o in am.signed_outcomes)
 
 
 _READING = "section__reading__doc_text__document"
@@ -196,12 +215,27 @@ BallotRow = namedtuple("BallotRow", "legislature sitting held_on vote name_print
 
 def _ballots() -> Iterable:
     """Plain values, not model objects: with the votes of a whole legislature this file has several hundred thousand
-    rows, and building four objects per row made it five times slower (measured on 46,417 rows: 4.5 s against 0.9 s)."""
+    rows, and building four objects per row made it five times slower (measured on 46,417 rows: 4.5 s against 0.9 s).
+    The outcome of the printed name is looked up in one dictionary made for the whole file."""
+    outcomes = name_outcomes()
     rows = (Ballot.objects.order_by("roll_call__sitting__held_on", "roll_call__sitting__number", "roll_call__number", "member__name_printed", "id")
             .values_list("roll_call__sitting__legislature", "roll_call__sitting__number", "roll_call__sitting__held_on", "roll_call__number",
                          "member__name_printed", "choice", "roll_call__sitting__snapshot__url", "roll_call__sitting__snapshot__sha256",
                          "roll_call__sitting__snapshot__retrieved_at"))
-    return (BallotRow._make(row) for row in rows.iterator(chunk_size=CHUNK))
+    for row in rows.iterator(chunk_size=CHUNK):
+        yield BallotRow._make(row), outcomes.get((row[0], row[4]))
+
+
+def _roster() -> Iterable:
+    return (RosterName.objects.select_related("person", "snapshot").order_by("legislature", "person__family_name", "person__given_name", "person__key", "source", "printed", "id")
+            .iterator(chunk_size=CHUNK))
+
+
+def _register_lines() -> Iterable:
+    keys = dict(Person.objects.exclude(register_id=None).values_list("register_id", "key"))
+    for line in RegisterLine.objects.select_related("snapshot").order_by("legislature", "register_id", "begin", "role_id").iterator(chunk_size=CHUNK):
+        line.person_key = keys.get(line.register_id, "")
+        yield line
 
 
 def _votes() -> Iterable:
@@ -326,8 +360,16 @@ TABLES = (
             Column("heading_fr", "The sponsors as printed in the French heading (“N° 3 de …”).", lambda am: am.sponsor_printed_fr),
             Column("withdrawn_printed_nl", "The marker printed under the Dutch heading when the sheet marks the amendment as withdrawn; empty otherwise.", lambda am: am.withdrawn_printed_nl),
             Column("withdrawn_printed_fr", "The same marker, French.", lambda am: am.withdrawn_printed_fr),
-            Column("signed_printed", "The signature lines printed under the amendment, as printed, separated by “; ”. No person is identified beyond the printed name.",
+            Column("signed_printed", "The signature lines printed under the amendment, as printed, separated by “; ”.",
                    lambda am: "; ".join(s["text"] for s in am.signatures)),
+            Column("signed_person_keys", "For each signature line, in the same order and separated the same way: the key of the person software joined the printed "
+                   "name to (the address of the person's page, /m/<key>/), or nothing when it joined none. Matched by software, not checked by an editor: "
+                   "a name is joined only when exactly one person of the legislature's roster has it.", _signed("key")),
+            Column("signed_name_match", "For each signature line, in the same order: matched, ambiguous (several persons fit), government (printed with a title "
+                   "of the government: joined to no member), not-a-name, none (nobody has this name); nothing when the names were not matched yet.", _signed("status")),
+            Column("signed_name_match_reasons", "For each signature line, in the same order, the reason in words, separated by “ | ”.", _signed("reason", " | ")),
+            Column("name_match_method", "Version of the rules that joined the names; empty when no name of the amendment was matched.",
+                   lambda am: next((o.method for o in am.signed_outcomes if o), "")),
             *_part_columns(),
             Column("first_anchor", "Anchor of the block the amendment's heading stands in, in the stored text of the sheet.",
                    lambda am: next((p.anchor for p in am.parts.all() if p.role == "heading"), "")),
@@ -431,27 +473,80 @@ TABLES = (
         "or to the votes file.",
         rows=_ballots, count=Ballot.objects.count,
         columns=(
-            Column("legislature", "Number of the legislature.", lambda b: b.legislature),
-            Column("sitting", "Number of the plenary sitting.", lambda b: b.sitting),
+            Column("legislature", "Number of the legislature.", lambda r: r[0].legislature),
+            Column("sitting", "Number of the plenary sitting.", lambda r: r[0].sitting),
             Column("held_on", "Date of the sitting (ISO date): printed at the top of the report; for a sitting read in bulk, the date in the Chamber's list of "
-                   "sittings, which a report that prints a date must match to be read.", lambda b: b.held_on),
-            Column("vote", "Number of the roll call within the sitting.", lambda b: b.vote),
-            Column("name_printed", "The name as printed in the annex (family name first). No person is identified beyond this printed name.", lambda b: b.name_printed),
-            Column("choice", "“yes”, “no” or “abstain”, by the list the name is printed in.", lambda b: b.choice),
+                   "sittings, which a report that prints a date must match to be read.", lambda r: r[0].held_on),
+            Column("vote", "Number of the roll call within the sitting.", lambda r: r[0].vote),
+            Column("name_printed", "The name as printed in the annex (family name first).", lambda r: r[0].name_printed),
+            Column("choice", "“yes”, “no” or “abstain”, by the list the name is printed in.", lambda r: r[0].choice),
+            Column("person_key", "Key of the person software joined the printed name to (the address of the person's page, /m/<key>/); empty when it joined "
+                   "none. Matched by software, not checked by an editor: only when exactly one person of the legislature's roster has the name.",
+                   lambda r: r[1].key if r[1] else ""),
+            Column("name_match", "matched, ambiguous (several persons fit) or none (nobody has this name); empty when the names were not matched yet.",
+                   lambda r: r[1].status if r[1] else ""),
+            Column("name_match_reason", "The reason in words.", lambda r: r[1].reason if r[1] else ""),
             ORIGIN_SOFTWARE,
-            *_source("", "the integral report of the sitting", lambda b: b),
+            *_source("", "the integral report of the sitting", lambda r: r[0]),
+        ),
+    ),
+    Table(
+        name="roster", title="Roster of a legislature: the name forms of each person",
+        row_is="One row per form of a person's name that a stored source prints in one legislature: the Chamber's member register (its data service, "
+               "data.dekamer.be, which calls its data test data) or the author lines of dossier pages that carry the person's member key. The persons of a "
+               "legislature are those its rows name; a printed name is matched against these forms. Names and keys only: no other data about a person is stored.",
+        rows=_roster, count=RosterName.objects.count,
+        columns=(
+            Column("legislature", "Number of the legislature.", lambda n: n.legislature),
+            Column("person_key", "Key of the person on this site: the member key the dossier pages print, or actr_<number> for a person only the register lists.",
+                   lambda n: n.person.key),
+            Column("member_key", "Key in the profile link of the Chamber's dossier pages; empty when no stored page prints one.", lambda n: n.person.member_key),
+            Column("register_number", "Number of the person in the Chamber's data service; empty when not found there. Joined to the member key by the full "
+                   "name, never by the number.", lambda n: n.person.register_id),
+            Column("source", "register (the Chamber's data service) or dossier-page (author lines with the member key).", lambda n: n.source),
+            Column("name_printed", "The name as the source prints it: “Family, Given” in the register, “Given, Family” on a dossier page.", lambda n: n.printed),
+            Column("family_name", "The family name read from it.", lambda n: n.family_name),
+            Column("given_name", "The given name read from it.", lambda n: n.given_name),
+            Column("lines", "How many stored lines of the source print this form.", lambda n: n.lines),
+            ORIGIN_SOFTWARE,
+            *_source("", "the newest stored answer or page that prints the form", lambda n: n.snapshot),
+        ),
+    ),
+    Table(
+        name="register_lines", title="Seats and political groups as the member register prints them",
+        row_is="One row per dated line of the Chamber's data service (data.dekamer.be) about a person in a legislature: a seat in the plenary assembly, or "
+               "the membership of a political group, with the begin and end it prints. The service says of its data that they are test data, not necessarily "
+               "complete or up to date: a row says what the service printed when it was read, not which group a person belongs to.",
+        rows=_register_lines, count=RegisterLine.objects.count,
+        columns=(
+            Column("legislature", "Number of the legislature.", lambda r: r.legislature),
+            Column("person_key", "Key of the person on this site; empty when the line is about a person on no roster (listed in a group and not in the plenary assembly).",
+                   lambda r: r.person_key),
+            Column("register_number", "Number of the person in the data service.", lambda r: r.register_id),
+            Column("line_number", "Number of this line in the data service.", lambda r: r.role_id),
+            Column("kind", "seat (the plenary assembly) or group (a political group).", lambda r: r.kind),
+            Column("name_printed", "The name as printed, “Family, Given”.", lambda r: r.name_printed),
+            Column("label_nl", "The name of the body as printed, Dutch: the group label (“PS”, “Anders.”) or PLENUMVERGADERING.", lambda r: r.label_nl),
+            Column("label_fr", "The same, French.", lambda r: r.label_fr),
+            Column("body_path", "The full name of the body as printed, Dutch.", lambda r: r.body_path),
+            Column("function", "The function as printed, Dutch.", lambda r: r.function),
+            Column("begin", "Begin as printed (ISO date).", lambda r: r.begin),
+            Column("end", "End as printed (ISO date); empty when none is printed.", lambda r: r.end),
+            Column("status_printed", "active or passive, as printed.", lambda r: r.status_printed),
+            ORIGIN_SOFTWARE,
+            *_source("", "the answer of the data service the line was read from", lambda r: r.snapshot),
         ),
     ),
     Table(
         name="cross_checks", title="Cross-checks of the extraction steps",
         row_is="One row per question that several program methods, written apart, answered about one dossier or document: where a version of the text starts and "
-               "ends, the text read from a PDF, the number and date of a document, the counts of changed paragraphs, the amendments on a sheet; and one row per "
+               "ends, the text read from a PDF, the number and date of a document, the counts of changed paragraphs, the amendments on a sheet, the persons who put a sheet forward; and one row per "
                "dossier page tested against rules it must satisfy on its own (one source, no second method). Agreement of the methods is evidence, not proof: "
                "methods that share an input share its errors, and no person has looked.",
         rows=_cross_checks, count=CrossCheck.objects.count,
         columns=(
             Column("dossier", "Code of the dossier.", lambda c: c.dossier.code),
-            Column("check", "Which question: version-bounds, pdf-text, document-facts, page-rules, change-counts, amendment-numbers or document-parts. The page /checks/<legislature>/ "
+            Column("check", "Which question: version-bounds, pdf-text, document-facts, page-rules, change-counts, amendment-numbers, sheet-signatories or document-parts. The page /checks/<legislature>/ "
                    "describes the methods of each and what they share.", lambda c: c.kind),
             Column("document", "Code of the document the row is about; empty for a row about the dossier as a whole.", lambda c: c.document.code_raw if c.document_id else ""),
             Column("language", "nl or fr for a count of changed paragraphs; empty otherwise.", lambda c: c.key if c.kind == "change-counts" else ""),
@@ -465,7 +560,8 @@ TABLES = (
                    lambda c: c.answered),
             Column("summary", "In words: what differs, or why nothing was compared.", lambda c: c.summary),
             Column("difference", "Size of the difference in the unit of the check: blocks of text (version-bounds), characters plus lines (pdf-text), facts "
-                   "(document-facts), rules broken (page-rules), paragraphs (change-counts), amendment numbers (amendment-numbers), parts of a document (document-parts). 0 when the methods agree.",
+                   "(document-facts), rules broken (page-rules), paragraphs (change-counts), amendment numbers (amendment-numbers), persons named by one side only "
+                   "(sheet-signatories), parts of a document (document-parts). 0 when the methods agree.",
                    lambda c: c.measure),
             Column("answers", "What each method answered, as JSON: a list of {name, version, answer, reason, shares} in a fixed order; answer is null when the method "
                    "could not answer (for page-rules: when the rule could not be tested) and reason says why; shares names the input the method has in common "

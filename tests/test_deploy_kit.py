@@ -277,6 +277,17 @@ class DocumentTests(SimpleTestCase):
         from django.core.management import get_commands
         self.assertIn("cross_check", get_commands(), "the runbook names a command that does not exist")
 
+    def test_the_person_lookup_is_an_optional_step_with_its_requests_and_its_order(self):
+        # Work item 26.
+        section = self.runbook.split("### The person lookup", 1)[1].split("\n### ", 1)[0]
+        order = [section.index(f"docker compose run --rm import {c}") for c in ("read_register 56", "match_names 56", "cross_check 56 --check sheet-signatories")]
+        self.assertEqual(order, sorted(order))
+        for wanted in ("data.dekamer.be", "one request per 5 seconds", "18 requests", "test data", "makes no request", "run it again after"):
+            self.assertIn(wanted, section)
+        from django.core.management import get_commands
+        for command in ("read_register", "match_names"):
+            self.assertIn(command, get_commands(), "the runbook names a command that does not exist")
+
     def test_the_votes_are_a_bulk_step_with_its_pace_its_dry_run_and_its_time(self):
         # Work item 25, added when the deployment kit and the votes met on one branch.
         section = self.runbook.split("### Reading the votes of the plenary", 1)[1].split("\n### ", 1)[0]
