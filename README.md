@@ -1843,8 +1843,9 @@ pdfplumber's `dedupe_chars(tolerance=1)`, as the plan said, lost 11 letters of a
 that PDFium gives: that function clusters positions transitively; letters are now measured against the letters kept
 (`_once`), and 56K1243001 has no letter only in PDFium; (2) after review that distance is also at most half the
 letter's width (the two "l" of "ll" in 4 pt type stand 0.9 pt apart; 56K1468001 went from 254 to 221 letters only in
-PDFium), and render mode 7 is no longer left out (it is how gradient headings are drawn). No letter in render mode 3
-or 7 was found in the 46 texts, in 56K1923001 or in a random sample of 30 stored texts (405 pages): the rule for mode 3
+PDFium), and render mode 7 is no longer left out (by the PDF standard its letters become the clipping path and what is
+painted next shows through them; the gradient slide headings of 56K1225001 are not drawn in mode 7 but twice and
+clipped, and the clip and repeat rules take them). No letter in render mode 3 or 7 was found in the 46 texts, in 56K1923001 or in a random sample of 30 stored texts (405 pages): the rule for mode 3
 has no case on real data. A read-only probe of the seven tolerance documents of the diagnosis (56K0230001, 0846001,
 0258001, 0832001, 0892001, 0188001, 0279001) gives agree for all seven with the new extractor (2 to 7 doubled header
 letters before). Not in the diagnosis: in 56K1923001 an annex (the RIA form, from p. 85) is drawn twice at the same
@@ -1853,3 +1854,20 @@ would go from 4 and 4 letters to 4 and 21,039, and from 396 to 12 lines not one 
 --dry-run` finds no change; `openspec validate --all` passes. Not run: the full rebuild of the legislature (checkpoint
 CP-1, after PDF-8), PostgreSQL, a browser. On the copy the parts of the main documents of 56K0289, 56K1243, 56K1508,
 56K1550 and 56K1619 are gone until `read_discussion 56` runs (a text stored again drops its readings).
+
+2026-12-26, PDF-1 after a second review, same branch and copy. Two rules were corrected in `legislation/pdftext.py`,
+each with a test written first that failed before the change: (1) the page box was taken from pdfplumber's
+`page.cropbox`, which on a page with /Rotate swaps the axes without turning the box, so with a CropBox off the centre
+of the MediaBox visible letters were dropped and cut-off letters kept (at 90 and 180 degrees for a crop on the width,
+at 180 and 270 for one on the height; synthetic pages only); the box is now turned by the same matrix as the letters
+(and a CropBox that does not overlap the MediaBox shows nothing);
+(2) a line stroked in a colour other than white now counts as ground for white letters, segment by segment with half
+the line width (a white heading on a 20 pt black bar drawn with `S` was lost), while the inside of a stroked frame
+stays white page. The wording on render mode 7 was corrected: it is kept because the PDF standard makes its letters the
+clipping path, not because of these documents (no mode-7 letter was found). A read-only probe
+(`var/probe/pdf1_review.py`, git-ignored) read all 46 regression texts and 56K1923001 from the archive with the
+committed and the corrected extractor: 47 of 47 give the same blocks; the only change in the letters left out is two
+white spaces on p. 227 and 347 of 56K1243004 that lie on a 0.5 pt black column line and are now kept, which changes no
+word. The figures above therefore stand and no dossier was rebuilt again. None of the 3,378 pages of those
+47 texts has a /Rotate or a CropBox other than its MediaBox (`var/probe/pdf1_rotate.py`). 1,179 tests run on SQLite in memory and pass (38 skipped); `makemigrations --check --dry-run` finds no
+change; `openspec validate --all` passes.

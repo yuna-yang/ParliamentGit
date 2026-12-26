@@ -24,6 +24,17 @@ def dropped(raw, page=0):
     return dict(counts)
 
 
+def painted_text(raw, page=0):
+    """The letters kept on a page, in drawing order, and the count of those left out by reason."""
+    import io
+
+    import pdfplumber
+
+    with pdfplumber.open(io.BytesIO(raw)) as doc:
+        seen, counts = painted_page(doc, doc.pages[page])
+        return "".join(c["text"] for c in seen.chars), dict(counts)
+
+
 class OnceTests(SimpleTestCase):
     def test_version(self):
         self.assertEqual(EXTRACTOR_VERSION, "pdftext-0.3")
@@ -83,6 +94,28 @@ class OnThePageTests(SimpleTestCase):
         stored = "\n".join(texts(raw))
         self.assertNotIn("zichtbare", stored)  # y from the top 760 is below the crop box (842 - 100 = 742)
         self.assertIn("Rand", stored)  # its first letter starts 5 pt left of the box, its centre lies within 2 pt of it
+
+    def test_the_crop_box_of_a_rotated_page_is_where_its_letters_are(self):
+        """pdfminer turns a page by its /Rotate before the letters are placed; the CropBox must be turned the same way,
+        not swapped or mirrored. One word lies inside each crop and one outside, at every rotation."""
+        cases = {  # crop box in PDF units -> (a place inside it, a place outside it), y from the top of the MediaBox
+            (0, 0, 500, 842): ((50, 300), (540, 300)),
+            (95, 0, 595, 842): ((150, 300), (20, 300)),
+            (0, 0, 595, 700): ((50, 300), (50, 100)),
+            (0, 142, 595, 842): ((50, 300), (50, 760)),
+        }
+        for crop, (inside, outside) in cases.items():
+            for rotate in (0, 90, 180, 270):
+                with self.subTest(crop=crop, rotate=rotate):
+                    kept, counts = painted_text(pdf([[(*inside, "Binnen"), (*outside, "Buiten")]], cropbox=crop, rotate=rotate))
+                    self.assertEqual(kept, "Binnen")
+                    self.assertEqual(counts["off-page"], len("Buiten"))
+
+    def test_a_crop_box_outside_the_media_box_shows_nothing(self):
+        """The page shows only where the two boxes overlap; here they do not, not even between them (x 595 to 700)."""
+        kept, counts = painted_text(pdf([[(50, 300, "Nergens"), (630, 300, "Ertussen")]], cropbox=(700, 0, 900, 842)))
+        self.assertEqual(kept, "")
+        self.assertEqual(counts["off-page"], len("Nergens") + len("Ertussen"))
 
 
 class PaintedTests(SimpleTestCase):
@@ -145,6 +178,23 @@ class PaintedTests(SimpleTestCase):
     def test_white_text_with_a_stroke_is_painted(self):
         raw = pdf([BODY + [b"1 g 0 G 2 Tr\n", (50, 520, "Omlijnde letters"), b"0 Tr 0 g\n"]])
         self.assertIn("Omlijnde letters", "\n".join(texts(raw)))
+
+    def test_white_text_on_a_dark_stroked_bar_is_stored(self):
+        """A thick line drawn with S paints a bar as a filled box does; the white heading on it is seen."""
+        for bar in (b"0 G 20 w 40 322 m 400 322 l S\n", b"q 2 0 0 2 0 0 cm 0 G 10 w 20 161 m 200 161 l S Q\n"):
+            with self.subTest(bar=bar):
+                kept, counts = painted_text(pdf([[bar, b"1 g\n", (50, 524, "Witte kop op de balk"), b"0 g\n"]]))
+                self.assertEqual(kept, "Witte kop op de balk")
+                self.assertEqual(counts.get("same-as-background", 0), 0)
+
+    def test_white_text_inside_a_thin_frame_is_not_stored(self):
+        """A stroke paints its line, not what it encloses: white letters inside a black frame lie on the white page."""
+        for frame in (b"0 G 0.5 w 40 300 300 40 re S\n", b"0 G 0.5 w 40 300 m 340 300 l 340 340 l 40 340 l h S\n",
+                      b"1 G 20 w 40 322 m 400 322 l S\n"):
+            with self.subTest(frame=frame):
+                kept, counts = painted_text(pdf([[frame, b"1 g\n", (50, 520, "Verborgen in het vak"), b"0 g\n"]]))
+                self.assertEqual(kept, "")
+                self.assertEqual(counts["same-as-background"], len("Verborgen in het vak"))
 
     def test_text_on_a_shading_is_stored(self):
         """A shading paints the area it is clipped to: what lies on it is no longer on the white page."""

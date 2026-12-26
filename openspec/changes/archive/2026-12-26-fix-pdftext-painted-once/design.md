@@ -12,12 +12,15 @@ therefore act while the page is drawn, in two pdfminer subclasses built on first
   `sh` records the clip as painted ground; before each text-showing operator it hands the clip to the device.
 - `Device` (of pdfplumber's `PDFPageAggregatorWithMarkedContent`, so marked-content tags stay) lets pdfminer place
   every letter of a string, then removes the letters that are not painted. Their advance has already moved the text
-  position, so the letters after them stay in place. Filled shapes of a colour other than white, and images, are
-  recorded as ground in drawing order.
+  position, so the letters after them stay in place. Filled shapes of a colour other than white, the segments of lines
+  stroked in such a colour, and images, are recorded as ground in drawing order. The device also drops a letter whose
+  centre lies outside the page's CropBox (within the MediaBox, with a 2 pt margin), the box mapped by the same matrix
+  pdfminer places the letters with, /Rotate included (review follow-up: pdfplumber's `page.cropbox` swaps the axes of
+  a page turned by 90 or 270 degrees without turning the box, and mirrors it at 90 and 180 against the letters).
 
 `painted_page(pdf, page)` runs these on a page, gives pdfplumber the resulting layout (pdfplumber reads a page's chars
-from its cached `_layout`; the version is pinned in `uv.lock` and the tests fail if that changes), then filters the
-chars by the CropBox with a 2 pt margin and keeps each letter once (`_once`). It also returns how many letters each
+from its cached `_layout`; the version is pinned in `uv.lock` and the tests fail if that changes), then keeps each
+letter once (`_once`). It also returns how many letters each
 rule left out, for probes; nothing of it is stored.
 
 ## Order
@@ -47,11 +50,12 @@ box: a letter inside the box of a curved clip but outside the curve is kept (the
 
 ## Render modes
 
-Only mode 3 counts as not painted. Mode 7 adds the letters' shapes to the clipping path and paints nothing itself, but
-a heading in a colour gradient or filled with a picture is exported exactly so: the letters in mode 7, then the shading
-or the picture, which shows through them. Such a letter is kept. No letter in mode 3 or 7 was found in the 46 texts of
-the regression dossiers, in 56K1923001 or in a random sample of 30 stored texts (405 pages): the mode-3 rule has no
-case on real data yet. A scanned page with an OCR layer (letters in mode 3 over the picture) would lose that layer; none
+Only mode 3 counts as not painted. By the PDF standard a letter in mode 7 paints nothing itself but becomes the
+clipping path, so what is painted next (a shading, a picture) shows through its shape and the reader sees it. Such a
+letter is kept. That is the reason from the standard, not from these documents: no letter in mode 3 or 7 was found in
+the 46 texts of the regression dossiers, in 56K1923001 or in a random sample of 30 stored texts (405 pages), so
+neither rule has a case on real data yet. The gradient slide headings of 56K1225001 are not drawn in mode 7: they are
+drawn twice and clipped, and the clip and repeat rules take them (p. 29: 520 letters clipped, 65 repeated). A scanned page with an OCR layer (letters in mode 3 over the picture) would lose that layer; none
 is known in legislature 56, and keeping such letters is a choice left to the owner.
 
 ## White
@@ -59,7 +63,10 @@ is known in legislature 56, and keeping such letters is a choice left to the own
 "A fill equal to the background" is judged against what was painted under the letter's centre before it: the page is
 white until a filled shape of another colour, an image or a shading covers the spot. White is gray 1, RGB (1, 1, 1),
 CMYK (0, 0, 0, 0) or the same in an ICC space; any other colour space counts as ink. The footer of every Chamber page
-prints white figures on a black box, which stay. A letter covered by a shape painted after it is kept (that is the
+prints white figures on a black box, which stay. A line stroked in another colour counts as well (review follow-up):
+each segment of the path as a box widened by half the line width under the current matrix, so a thick bar drawn with
+`S` carries its white heading, while the inside of a thin stroked frame stays white page (white letters there are
+still left out). The box of a diagonal segment is larger than the line: the same bounding-box limit as clipping. A letter covered by a shape painted after it is kept (that is the
 overlapping-layers pattern pdf:T7, out of scope).
 
 ## Measured on the archive

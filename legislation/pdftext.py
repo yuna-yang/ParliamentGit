@@ -16,21 +16,24 @@ Before step 1 only the letters a reader of the printed page sees are kept, each 
 * a letter that is never painted is dropped: text render mode 3 (invisible), outside the clipping area in force
   (the bounding box of each clipping path, and the box of each form XObject, intersected through q/Q and into forms),
   or filled in white with no stroke where nothing but the white page lies under it (no filled shape of another
-  colour, no image, no shading painted there before);
-* a letter whose centre lies outside the page's CropBox (with a margin of PAGE_MARGIN) is dropped;
+  colour, no line stroked in another colour, no image, no shading painted there before);
+* a letter whose centre lies outside the page's CropBox (with a margin of PAGE_MARGIN) is dropped; the box is turned
+  by the page's /Rotate exactly as the letters are;
 * a letter drawn again at the same place (a bold effect, a page number printed twice) is kept once: same text,
   font, size and direction within REPEAT_TOLERANCE and half its width of a letter already kept, in both directions
   (_once).
 
 Pure: bytes in, records out. Known limits (kept visible, not hidden): words hyphenated at a line end stay
 hyphenated; drop capitals on cover pages come out as separate fragments; scanned PDFs have no text and are refused;
-a clipping path counts by its bounding box, so a letter inside the box of a curved clip but outside the curve is kept;
+a clipping path counts by its bounding box, so a letter inside the box of a curved clip but outside the curve is kept
+(a filled shape counts by its box too, and a stroked line by the box of each segment, widened by half the line width);
 a letter covered by a shape painted after it is kept; an OCR layer over a scan (render mode 3) would be dropped (none
 is known in legislature 56).
 """
 from __future__ import annotations
 
 import io
+import math
 import re
 import statistics
 from collections import Counter
@@ -264,8 +267,9 @@ def _page_blocks(page_no, words, height) -> list[BlockRec]:
     return blocks
 
 
-_INVISIBLE = (3,)  # the text render mode that paints nothing. Mode 7 is kept: it adds the letters to the clipping path,
-# and a gradient or picture painted next shows through them (a heading in a colour gradient)
+_INVISIBLE = (3,)  # the text render mode that paints nothing. Mode 7 is kept: by the PDF standard its letters become the
+# clipping path, and what is painted next shows through them. No mode-7 letter was found in the regression texts; the
+# gradient headings of 56K1225001 are drawn twice and clipped, not in mode 7, and the clip and repeat rules take them
 _FILL_ONLY = (0, 4)  # text render modes that fill the letters and do not stroke them
 _WHITE = {"DeviceGray": 1, "CalGray": 1, "DeviceRGB": 3, "CalRGB": 3, "DeviceCMYK": 4, "ICCBased": None}
 
@@ -307,6 +311,25 @@ def _path_points(path):
     """The points of a pdfminer path (("m", x, y), ("l", x, y), ("c", x1, y1, x2, y2, x3, y3), ("h",), ...), control
     points included: their box contains the curve."""
     return [(seg[i], seg[i + 1]) for seg in path for i in range(1, len(seg) - 1, 2)]
+
+
+def _segments(path):
+    """The segments of a pdfminer path, each as its points (where it starts, its control points and where it ends);
+    "h" closes back to the start of the subpath."""
+    out, here, start = [], None, None
+    for seg in path:
+        points = [(seg[i], seg[i + 1]) for i in range(1, len(seg) - 1, 2)]
+        if seg[0] == "m":
+            here = start = points[-1]
+        elif seg[0] == "h":
+            if here is not None and start is not None:
+                out.append([here, start])
+            here = start
+        elif points:
+            if here is not None:
+                out.append([here, *points])
+            here = points[-1]
+    return out
 
 
 _PAINTING = None
@@ -384,14 +407,34 @@ def _painting():
         def __init__(self, *args, **kwargs):
             super().__init__(*args, **kwargs)
             self.clip = None
+            self.visible = None  # set by begin_page
             self.ground: list[tuple] = []  # boxes painted with something other than white, in drawing order
             self.dropped: Counter = Counter()
+
+        def begin_page(self, page, ctm):
+            super().begin_page(page, ctm)
+            # The visible part of the page in the device space the letters are placed in: the CropBox within the
+            # MediaBox, turned by the same matrix (pdfminer applies /Rotate there), with a margin of PAGE_MARGIN.
+            (ax0, ay0, ax1, ay1), (bx0, by0, bx1, by1) = page.mediabox, page.cropbox
+            x0, y0 = max(min(ax0, ax1), min(bx0, bx1)), max(min(ay0, ay1), min(by0, by1))
+            x1, y1 = min(max(ax0, ax1), max(bx0, bx1)), min(max(ay0, ay1), max(by0, by1))
+            if x0 > x1 or y0 > y1:  # the two boxes do not overlap: nothing of the page is shown
+                self.visible = (0.0, 0.0, -1.0, -1.0)
+                return
+            vx0, vy0, vx1, vy1 = _box([(x0, y0), (x1, y0), (x0, y1), (x1, y1)], ctm)
+            self.visible = (vx0 - PAGE_MARGIN, vy0 - PAGE_MARGIN, vx1 + PAGE_MARGIN, vy1 + PAGE_MARGIN)
 
         def paint_path(self, gstate, stroke, fill, evenodd, path):
             super().paint_path(gstate, stroke, fill, evenodd, path)
             points = _path_points(path)
             if fill and points and not _white(gstate.ncolor, gstate.ncs):
                 self.ground.append(_box(points, self.ctm))
+            if stroke and not _white(gstate.scolor, gstate.scs):
+                # A stroke paints its lines, not what they enclose: one box per segment, widened by half the line width
+                a, b, c, d, _, _ = self.ctm
+                half = gstate.linewidth * max(math.hypot(a, b), math.hypot(c, d)) / 2
+                for x0, y0, x1, y1 in (_box(seg, self.ctm) for seg in _segments(path)):
+                    self.ground.append((x0 - half, y0 - half, x1 + half, y1 + half))
 
         def render_image(self, name, stream):
             super().render_image(name, stream)
@@ -408,7 +451,8 @@ def _painting():
                 if isinstance(obj, LTChar):
                     x, y = (obj.x0 + obj.x1) / 2, (obj.y0 + obj.y1) / 2
                     reason = ("not-painted" if mode in _INVISIBLE else "clipped" if not _inside(self.clip, x, y)
-                              else "same-as-background" if white and not any(_inside(g, x, y) for g in self.ground) else "")
+                              else "same-as-background" if white and not any(_inside(g, x, y) for g in self.ground)
+                              else "off-page" if not _inside(self.visible, x, y) else "")
                     if reason:
                         self.dropped[reason] += 1
                         continue
@@ -430,17 +474,9 @@ def painted_page(pdf, page):
     # 0.11.11 is pinned in uv.lock and the tests of PDF-1 fail if that changes).
     page._layout = device.get_result()
     dropped = device.dropped
-    (mx0, mtop, mx1, mbottom), (cx0, ctop, cx1, cbottom) = page.mediabox, page.cropbox
-    x0, top, x1, bottom = (max(mx0, cx0) - PAGE_MARGIN, max(mtop, ctop) - PAGE_MARGIN,
-                           min(mx1, cx1) + PAGE_MARGIN, min(mbottom, cbottom) + PAGE_MARGIN)
-
-    def on_page(obj) -> bool:
-        return obj["object_type"] != "char" or (x0 <= (obj["x0"] + obj["x1"]) / 2 <= x1 and top <= (obj["top"] + obj["bottom"]) / 2 <= bottom)
-
-    on = [c for c in page.chars if on_page(c)]
-    once = _once(on)
-    dropped["off-page"] = len(page.chars) - len(on)
-    dropped["repeated"] = len(on) - len(once)
+    dropped.setdefault("off-page", 0)  # always reported, as "repeated" is
+    once = _once(page.chars)
+    dropped["repeated"] = len(page.chars) - len(once)
     keep = {id(c) for c in once}
     return page.filter(lambda obj: obj["object_type"] != "char" or id(obj) in keep), dropped
 
