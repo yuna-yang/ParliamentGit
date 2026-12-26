@@ -1,21 +1,31 @@
 # Deployment notes
 
-Status on 24 December 2026: on the authoring machine the application has run only with SQLite and Django's
-development server. The automatic checks on GitHub ran once and passed: migrations and all tests on PostgreSQL 16
-(including the trigger that protects source snapshots), the deployment checks in public mode, the build of the
-front-end file, and the container image built and started with compose until `/healthz` answered. **Not yet done
-by anyone: importing a case inside the containers, the public profile with TLS, and a real deployment.** Record
-what you verify in `README.md` under "Verified".
+Status on 26 December 2026: **the site has never been deployed.** On the authoring machine the application has run
+with SQLite and Django's development server, and for work item 21 also in public mode behind the proxy (Caddy, TLS
+with its own certificate) and on a scratch PostgreSQL 16.2. No container has been started there: the machine has no
+Docker. The automatic checks on GitHub ran and passed on 24 December 2026: migrations and all tests on PostgreSQL
+16 (including the trigger that protects source snapshots), the deployment checks in public mode, the build of the
+front-end file, and the container image built and started with compose until `/healthz` answered. Work item 21
+added the production stack, the backup and restore scripts, the readiness check and a smoke test, and extended
+those automatic checks to start the production stack; **that extension has not run yet.** Everything a first
+deployment needs except the owner's choices is in "First deployment on a server"; day-to-day running is in
+`docs/OPERATIONS.md`. Record what you verify in `README.md` under "Verified".
 
 ## What runs
 
 | Part | What it is |
 |---|---|
-| `web` | Django under gunicorn (2 worker processes of 4 threads each), port 8000, reads the evidence archive read-only |
+| `web` | Django under gunicorn (2 worker processes of 4 threads each), port 8000, reads the evidence archive read-only; serves the static files itself (WhiteNoise) |
 | `db` | PostgreSQL 16 |
 | `migrate` | one-shot: applies migrations, then exits |
 | `import` (profile `tools`) | one-shot commands that write: import a case, check it, publish a release, read a legislature's pages and texts |
-| `proxy` (profile `public`) | Caddy; terminates TLS and forwards to `web` |
+| `proxy` (`docker-compose.prod.yml` only) | Caddy; obtains and renews the certificate, terminates TLS, forwards to `web` |
+
+Two stack files: `docker-compose.yml` is the local one (a trial on one machine, port 8000 on the machine itself, a
+fixed database password, no proxy); `docker-compose.prod.yml` is the one for a server (the proxy on ports 80 and
+443 and nothing else published, the database password from `.env`, restart after a failure or a reboot, logs to
+the server's journal). A server selects the second with `COMPOSE_FILE=docker-compose.prod.yml` in `.env`, so the
+commands in this document are the same for both.
 
 The public site has no write path. The only login is the editor's review desk at `/review/`.
 
@@ -55,14 +65,329 @@ docker compose run --rm import createsuperuser
 
 Then open `/review/`. Review items can be resolved or dismissed with a note; everything else there is read-only.
 
-## Public deployment
+## First deployment on a server
 
-1. In `.env`: `DJANGO_HTTPS=1`, a real `DJANGO_SECRET_KEY` (a placeholder is refused), `DJANGO_ALLOWED_HOSTS` and
-   `DJANGO_CSRF_TRUSTED_ORIGINS` for your host, `SITE_ADDRESS=your.host`, `SITE_URL=https://your.host` (required:
-   the application does not start in public mode without it; see "Feeds"), and a database password of your own in
-   both `DATABASE_URL` and the `db` service.
-2. `docker compose --profile public up -d --build --wait`
-3. `docker compose run --rm import check --deploy --fail-level WARNING`
+**Nobody has done this yet.** No server, domain name or storage for backups has been chosen (work item 21 prepared
+everything else). The steps below were written from the official documentation of Docker, Caddy, restic and
+systemd, read on 25 December 2026, and each part was run as far as a laptop without Docker allows; "What was run
+and what was not" at the end of this section says exactly how far. Where a step shows an expected answer, "seen"
+means the answer was produced by the same command on the authoring machine and "expected" means it is what the
+documentation says. Correct this section when you do it for real, and record the day in `README.md` under
+"Verified".
+
+The reference system is Debian 13 ("trixie"): Docker supports it and its packages hold restic 0.18. The backup
+script needs restic 0.17 or later and refuses to run with an older one. `wetten.example` stands for the domain
+name, `deploy` for the account, `/opt/parliamentgit` for the folder.
+
+### 0. What the owner brings
+
+| What | Used for | Where it goes |
+|---|---|---|
+| A server with a public address (Debian 13, 40 GB of disk is enough for years, see `docs/OPERATIONS.md`, "Disk") | everything | steps 1 to 4 |
+| A domain name whose A record (and AAAA record, if the server has an IPv6 address) points at the server | the address of the site and its certificate | `SITE_URL` |
+| A bucket at an S3-compatible storage service, **not with the same provider as the server**, and a key that may read and write that bucket only | the backups | `/etc/parliamentgit/backup.env` |
+| An address the Chamber's operators can write to | sent with every request to the Chamber's site | `SOURCE_CONTACT` |
+| An account at a check-in monitor (a service that warns when an expected signal does not come) with two checks, one a day each | being told that the refresh or the backup failed or stopped | `REFRESH_CHECKIN_URL`, `BACKUP_CHECKIN_URL` |
+
+### 1. An account, and Docker
+
+As root on the new server:
+
+```
+adduser deploy
+usermod -aG sudo deploy
+```
+
+Install Docker Engine and the Compose plugin from Docker's own package repository, as
+<https://docs.docker.com/engine/install/debian/> describes under "Install using the apt repository" (the packages
+are `docker-ce docker-ce-cli containerd.io docker-buildx-plugin docker-compose-plugin`). Then:
+
+```
+sudo usermod -aG docker deploy        # then log out and in again as deploy
+```
+
+An account in the `docker` group can do on the server whatever root can. Use it for this site only.
+
+| Check | Answer |
+|---|---|
+| `id deploy` | expected: a line that lists the groups `sudo` and `docker` |
+| `docker --version` and `docker compose version` | expected: two version lines; `docker compose` must exist (the older `docker-compose` with a hyphen does not do) |
+| `docker run --rm hello-world` | expected: a text that starts with `Hello from Docker!` |
+
+### 2. Logs are kept for 14 days
+
+The containers write their logs to the server's journal, and the journal is told to delete what is older than 14
+days (the period decided in `docs/DEVELOPMENT-PLAN.md`, section 7.3). Do this before the first start:
+
+```
+sudo install -D -m 0644 docs/deploy/journald-parliamentgit.conf /etc/systemd/journald.conf.d/parliamentgit.conf
+sudo systemctl restart systemd-journald
+```
+
+(run it from the checkout of step 3, or copy the file by hand first).
+
+| Check | Answer |
+|---|---|
+| `systemd-analyze cat-config systemd/journald.conf \| grep -E 'MaxRetentionSec\|MaxFileSec'` | expected: `MaxRetentionSec=14day` and `MaxFileSec=1day` |
+
+The journal deletes whole files, so a line can live up to one day longer than 14 days. The proxy writes no access
+log, and the lines it does write are stripped of the reader's address and headers. Seen on the laptop on 26
+December 2026: with the application stopped the proxy answered `502` with its own short text and wrote no line
+about the request; with Caddy's debug level switched on for the trial, the 62 lines it wrote about that one request
+held the method, host and path and neither an address, the name of the client nor a cookie, where the same trial
+without the rule held the address in every one of them. Leave the debug level off on a server: one of its lines
+(the event of a TLS handshake) carries the address in a place the rule does not reach. The application's own
+access log holds time, request and status.
+
+### 3. The code and the settings
+
+```
+sudo mkdir /opt/parliamentgit && sudo chown deploy: /opt/parliamentgit
+git clone <address of this repository> /opt/parliamentgit
+cd /opt/parliamentgit
+cp .env.example .env && chmod 600 .env
+mkdir -p var/inbox                   # files are handed to the import container here (step 5)
+```
+
+Make `var/inbox` now, as `deploy`: if it is missing when the `import` container first runs, Docker creates it as
+root and the copy of step 5 is refused (expected from Docker's documentation of bind mounts; not tried).
+
+Then edit `.env`. Every setting is explained in `.env.example`; a server changes these:
+
+| Setting | Value on the server |
+|---|---|
+| `COMPOSE_FILE` | `docker-compose.prod.yml`: every `docker compose` command in this folder then uses the production stack |
+| `POSTGRES_PASSWORD` | the output of `openssl rand -hex 24`; written here and nowhere else |
+| `DJANGO_SECRET_KEY` | the output of `openssl rand -hex 32` |
+| `DJANGO_HTTPS` | `1` |
+| `DJANGO_DEBUG` | `0` |
+| `SITE_URL` | `https://wetten.example`: the address readers use, with nothing after the host |
+| `DJANGO_ALLOWED_HOSTS` | `wetten.example` |
+| `DJANGO_CSRF_TRUSTED_ORIGINS` | `https://wetten.example` |
+| `DJANGO_HSTS_SECONDS` | leave it out at first (one hour); `31536000` once the site has run for some weeks under its final name |
+| `SOURCE_CONTACT` | **the owner's choice, not made yet.** An address the Chamber's operators can write to. While it is empty the site fetches without a contact address, as it does today, and `deploy_check` prints a note |
+| `REFRESH_CHECKIN_URL` | the address the monitor gave for the refresh (step 9); empty until then |
+| `SITE_CONTACT` | name and address of the person who answers for the site; empty keeps the report form closed |
+| `DATA_LICENCE_NAME`, `DATA_LICENCE_URL` | leave as they are (CC BY 4.0) unless another licence was chosen |
+| `DATABASE_URL` | ignored by the production stack (it builds the address from `POSTGRES_PASSWORD`); leave the line |
+| `REFRESH_MAX_REQUESTS`, `DEPLOY_CHECK_REFRESH_DAYS`, `REPORTS_PER_HOUR`, `REPORT_CONTACT_DAYS`, `REPORT_KEEP_DAYS`, `HTTP_PORT`, `HTTPS_PORT`, `LOG_DRIVER` | leave out: the defaults are the decided values |
+
+| Check | Answer |
+|---|---|
+| `docker compose config --quiet` | seen: no output and exit status 0 with the settings above. Seen without `POSTGRES_PASSWORD`: `required variable POSTGRES_PASSWORD is missing a value: set POSTGRES_PASSWORD in .env`; the same for `SITE_URL` |
+| `docker compose config --services` | seen: `db migrate web proxy` |
+
+### 4. First start
+
+The domain name must already point at the server: the proxy asks Let's Encrypt for a certificate as soon as it
+starts, and Let's Encrypt checks the name by calling the server on ports 80 and 443.
+
+```
+docker compose up -d --build --wait
+```
+
+This builds the image, starts the database, applies the migrations, starts the application and the proxy, and
+returns when all three report healthy. The first build downloads the base images and takes some minutes (not
+measured).
+
+| Check | Answer |
+|---|---|
+| `docker compose ps` | expected: `db`, `web` and `proxy` with the state `running (healthy)` |
+| `sh docs/deploy/smoke-test.sh https://wetten.example` | seen (on the laptop, through the same proxy settings): one line `ok   <path>` per check, then `All 20 checks passed at https://wetten.example` |
+| `sudo ss -tlnp \| grep -E ':(80\|443\|5432\|8000) '` | expected: lines for ports 80 and 443 only. The database and the application are reachable from inside the stack alone |
+| `curl -sI http://wetten.example/search/ \| head -n 3` | seen (local ports): `308 Permanent Redirect` with `Location: https://…/search/` |
+
+If the smoke test fails on every line with `no answer`, the certificate is not there yet: `docker compose logs
+proxy | tail -n 30` shows why (most often the name does not point at the server yet; the proxy keeps trying by
+itself).
+
+Create the editor's account for the review desk (it is not moved from the laptop):
+
+```
+docker compose run --rm import createsuperuser
+```
+
+### 5. Bringing the data over
+
+The laptop holds what was fetched from the Chamber over many hours. Two routes were tried on 25 December 2026 on
+the local copy (1,963 dossiers, 5,304 documents listed, 3,240 stored copies, 1,270 texts with 1,170,291 paragraphs)
+and a scratch PostgreSQL 16.2 on the same laptop. In both, the stored copies are not fetched again: the archive
+folder is copied.
+
+| | Route A: move the whole database | Route B: move it without the paragraphs, read the texts again |
+|---|---|---|
+| What travels | one file of 167 MB with all 1,208,606 rows of 29 tables, and the archive folder | one file of 99 MB with 37,045 rows (everything except the texts, their paragraphs and the search index), and the archive folder |
+| Writing the file (laptop) | 233 s | 65 s |
+| Loading it into PostgreSQL | 1,951 s (33 minutes; the laptop was doing other work at the time) | 95 s |
+| After it | search index: 132 s | reading the texts again from the archived PDFs: 654 s for a slice of 40 adopted dossiers (127 documents, 132,710 paragraphs) while the load of route A was running; at that pace about 1.8 hours for the 1,270 texts. **Not run in full.** The command ended with its usual error for one document of 645 pages, over the reader's limit of 600. Then the search index |
+| Result compared with the local copy | every table has the same number of rows (29 tables, 1,208,606 rows) | the 127 documents of the slice have the same paragraphs in the same order (number, anchor, page, language, role and text). Tables that point at paragraphs by number were not compared |
+| Requests to the Chamber | none | none in the trial (every outside connection was refused and nothing failed); on a server a PDF missing from the archive is asked for |
+| Steps on the server | 2 commands | a command per kind of text (main documents and adopted texts, then the amendment sheets), then the versions and counts again |
+
+**Use route A.** It is an exact copy, it was run in full, and it needs no judgement on the server. Route B saves
+half an hour of loading and costs two hours of reading and a comparison nobody has made. Fetching everything again
+from the Chamber is a third route and the worst one: 5,274 listed PDFs at one request per five seconds are more
+than seven hours of requests the Chamber's site need not answer twice.
+
+Route A, on the laptop (Git Bash; `PYTHONUTF8=1` is needed on Windows, without it the command stops after some
+seconds with a `charmap` error):
+
+```
+mkdir -p var/move
+PYTHONUTF8=1 uv run python manage.py dumpdata --format jsonl \
+    --exclude contenttypes --exclude auth --exclude admin --exclude sessions -o var/move/data.jsonl.gz
+tar -cf var/move/archive.tar -C var/archive .
+scp var/move/data.jsonl.gz var/move/archive.tar deploy@wetten.example:/opt/parliamentgit/var/inbox/
+```
+
+Accounts and sessions are left out on purpose: no password travels, and no table of the site refers to an account.
+Do not run a fetch on the laptop between writing the file and copying the archive, so that the two belong together.
+
+On the server (`var/inbox`, made in step 3, is visible inside the `import` container, read-only):
+
+```
+docker compose run --rm import loaddata /app/var/inbox/data.jsonl.gz
+docker compose run --rm --entrypoint sh import -c 'tar -xf /app/var/inbox/archive.tar -C /app/var/archive --skip-old-files'
+sudo docs/deploy/restore.sh verify-archive
+docker compose run --rm import build_search_index
+docker compose run --rm import build_change_summary 56
+docker compose run --rm import coverage 56
+rm var/inbox/data.jsonl.gz var/inbox/archive.tar
+```
+
+| Check | Answer |
+|---|---|
+| `loaddata` | seen: `Installed 1208606 object(s) from 1 fixture(s)` (the number is that of the day; `dumpdata` does not print it) |
+| the `tar` line | not run in a container. It writes through the application's own account, so the files belong to it, and it never replaces a file that is already there |
+| `verify-archive` | seen (on a restored copy, 26 December): `5582 files in …, each with the SHA-256 digest it is named after`; a file that was altered is named and the command fails |
+| `build_search_index` | seen: `done: 1270 documents, 1086117 paragraphs indexed; not in the index: 0` |
+| `build_change_summary 56` | seen: `350 dossier(s) with two or more versions: 0 row(s) written, 700 already current, 0 not counted` (the counts came with the data) |
+| `coverage 56` | seen: 350 comparisons, 350 with counts in Dutch and in French, 0 waiting |
+
+Route B differs in the first command on the laptop (add `--exclude legislation.DocumentText --exclude
+legislation.TextBlock --exclude legislation.BlockSearch`) and on the server replaces `build_search_index` by
+`import_texts 56`, `import_texts 56 --scope main`, `import_amendments 56`, `find_versions 56`,
+`build_search_index` and `build_change_summary 56`, as "Reading a whole legislature" describes them.
+
+The amendment sheets need no step of their own after route A: the sheets read on the laptop travel in the file,
+their PDFs in the archive. Before the first refresh, ask what is still open; this prints a plan and requests
+nothing:
+
+```
+docker compose run --rm import import_amendments 56 --dry-run
+```
+
+| Check | Answer |
+|---|---|
+| the plan | seen (local copy, 26 December 2026, 7 seconds): `amendment sheets listed: 807`, `up to date: 20`, `to read from a copy in the archive, no request unless that copy is not a PDF: 0`, `to ask of the site: 784, about 91 min 28 s at one request per 5 s`, `dry run: nothing was requested and nothing was written` |
+
+A sheet whose PDF is in the copied archive is read from there without a request. The line `to ask of the site`
+is the number of requests to the Chamber the command would make without `--dry-run`: run that on the laptop
+before the move, or leave it to a quiet hour on the server ("Reading the amendment sheets"), never while a refresh
+runs.
+
+### 6. Is it ready?
+
+```
+docker compose run --rm import deploy_check
+```
+
+The command runs Django's own deployment checks and adds the site's: public mode, the database, the migrations,
+the data and a sample of the archive (the five oldest and the five newest stored copies are read and their digests
+compared), the search index, the counts of changed paragraphs, the last refresh and the check-in address. It ends
+with an error and one line per reason until all hold.
+
+| Check | Answer |
+|---|---|
+| after step 5 | seen (same data on the scratch PostgreSQL, public mode): two errors, `readiness.E008` (no refresh run has completed on this database) and `readiness.E009` (no check-in address), and the notes `I001` (no contact address is sent to the Chamber) and `I002` (the report form is closed) while those two settings are empty |
+| after steps 7 and 9 | seen (with a completed run recorded by hand in the scratch database): `Ready: public mode is on, the migrations are applied, the archive holds the stored copies, the search index and the paragraph counts are complete, and a refresh run completed in the last days.` |
+
+### 7. The timers: refresh and the daily clean-up
+
+Install the refresh as "Installing the timer" under "Nightly refresh" describes, running it once by hand first, and
+the daily job the report form promises:
+
+```
+sudo cp docs/deploy/parliamentgit-purge-reports.service docs/deploy/parliamentgit-purge-reports.timer /etc/systemd/system/
+sudo systemctl daemon-reload
+sudo systemctl enable --now parliamentgit-purge-reports.timer
+```
+
+| Check | Answer |
+|---|---|
+| `systemctl list-timers 'parliamentgit-*'` | expected: one line per timer with its next start (refresh between 02:30 and 03:15, clean-up 04:15, backup about 05:00 after step 8) |
+| `sudo systemctl start parliamentgit-purge-reports.service && systemctl status parliamentgit-purge-reports.service` | expected: `Active: inactive (dead)` with `status=0/SUCCESS` (a one-shot unit that succeeded) |
+
+### 8. Backups
+
+See "Backups and restore" below for what is copied and how it is restored. To set it up:
+
+```
+sudo apt install restic
+restic version                                                       # 0.17 or later; Debian 13 has 0.18.0
+sudo install -D -m 0600 docs/deploy/backup.env.example /etc/parliamentgit/backup.env
+sudo sh -c 'umask 077; openssl rand -base64 32 > /etc/parliamentgit/restic-password'
+sudoedit /etc/parliamentgit/backup.env                               # the bucket, its keys
+sudo mkdir -m 700 /var/tmp/parliamentgit-restore
+sudo sh -c 'set -a && . /etc/parliamentgit/backup.env && restic init'
+sudo docs/deploy/backup.sh                                           # the first copy, by hand
+sudo docs/deploy/restore.sh drill                                    # prove that it can be read back
+sudo cp docs/deploy/parliamentgit-backup.service docs/deploy/parliamentgit-backup.timer /etc/systemd/system/
+sudo systemctl daemon-reload
+sudo systemctl enable --now parliamentgit-backup.timer
+```
+
+**Copy the password in `/etc/parliamentgit/restic-password` to a place outside the server (a password manager)
+before the first backup.** The copies are encrypted with it before they leave the server; without it nobody can
+read them, and the only other copy of it is on the server the backup is meant to survive.
+
+| Check | Answer |
+|---|---|
+| `restic init` | seen (with a folder in place of the bucket): `created restic repository <id> at <address>` |
+| `backup.sh` | seen: the summary of three copies (`snapshot <id> saved` three times), the list of what is kept, `no errors were found`, then `backup.sh: done. The newest copy of each kind:` and a table with the tags `db`, `archive` and `settings` |
+| `restore.sh drill` | seen: `… files in …, each with the SHA-256 digest it is named after`, `… stored copies named by the restored database, each with its file in the restored archive`, the rows per table, then `restore.sh: the drill passed; the scratch database and … are removed.` |
+
+### 9. Being told when something stops
+
+At the check-in monitor create two checks that each expect one signal a day with a few hours of grace. Put the
+address of the first in `.env` as `REFRESH_CHECKIN_URL` (see "Check-in monitor") and the address of the second in
+`/etc/parliamentgit/backup.env` as `BACKUP_CHECKIN_URL`. The refresh and the backup then report their start, their
+success or their failure; a night without a signal raises the alarm at the monitor. Neither the checks of this
+repository nor these timers watch whether the site answers readers: for that, point an outside uptime check at
+`https://wetten.example/healthz` (it answers `ok`). No monitor has been chosen and no signal has been sent to a
+real one.
+
+### 10. The last look
+
+```
+sh docs/deploy/smoke-test.sh https://wetten.example --dossier 56K0714 --legislature 56
+docker compose run --rm import deploy_check
+```
+
+Seen for the first, on the laptop through the proxy with the data of the day: `All 24 checks passed`. The second
+must print the line that starts with `Ready:`. From here on `docs/OPERATIONS.md` is the page to keep open.
+
+### What was run and what was not
+
+Run on the authoring machine on 25 and 26 December 2026 (Windows, no Docker; the numbers are in `README.md`,
+"Verified"):
+
+- The two stack files were read by the standalone Compose program (v5.8.1, `config`), with and without the
+  required settings. **No container was started**: the image was not built and the stack did not run. The automatic
+  checks on GitHub build the image, start both stacks and run the smoke test against them; those steps were written
+  here and **have not run yet**.
+- The proxy settings were loaded by Caddy 2.11.9 itself, which served the site over TLS (its own certificate for
+  `localhost`, high ports) in front of the application in public mode with the local data. No certificate was
+  asked from Let's Encrypt.
+- The application in public mode, the readiness check and the smoke test ran on the local SQLite copy and on a
+  scratch PostgreSQL 16.2 that holds the same data. The whole test suite ran on both.
+- The backup, the retention rule, the restore drill and the two restore steps ran with restic 0.18.0 against a
+  repository in a folder, with the scratch PostgreSQL in the place of the database container and small stand-in
+  programs in the place of `docker`. **Not run: restic against an S3 bucket, the scripts as root on Linux with a
+  real Docker volume, and the systemd units.** The scripts pass shellcheck 0.12 and their tests pass under two
+  shells (bash in POSIX mode and dash).
+- systemd, journald, Docker's journal log driver and the 14-day limit were not run at all: this laptop has none of
+  them.
 
 ## Reading a whole legislature
 
@@ -294,7 +619,8 @@ appear at `/corrections/`. Before the form opens, set `SITE_CONTACT` to the name
 responsible for the site: the form shows it, and without it the form is closed and collects nothing. The notice on
 the form is a draft written without legal advice; read it before publishing.
 
-The form promises periods that a daily job must carry out. Schedule once a day (cron or a compose job):
+The form promises periods that a daily job must carry out. `docs/deploy/parliamentgit-purge-reports.service` and
+its timer run it every day at 04:15 ("First deployment on a server", step 7; never installed or run):
 
 ```
 docker compose exec -T web python manage.py purge_reports
@@ -304,21 +630,155 @@ It erases reply addresses older than `REPORT_CONTACT_DAYS` (90) and deletes repo
 (730); `--dry-run` only counts. It warns when reports have waited unread for longer than the first period.
 
 The form tells readers that no network address is stored. The application's access log therefore records time,
-request and status only. Anything placed in front of it (proxy, load balancer, host) must not keep client
-addresses either, or the notice on the form must be changed to say how long they are kept.
+request and status only. The proxy of the production stack writes no access log and removes the reader's address
+and headers from its error lines (`docs/deploy/caddy/Caddyfile`). Anything else placed in front of the site (a load
+balancer, the host's own proxy) must not keep client addresses either, or the notice on the form must be changed to
+say how long they are kept.
 
-## What to back up
+## Backups and restore
 
-| What | Where | Why |
-|---|---|---|
-| Database | volume `pgdata` (`pg_dump`) | releases live only here; they cannot be rebuilt bit for bit |
-| Evidence archive | volume `archive` | the saved official pages and PDFs, one file per digest |
-| Manifests | `manifests/` in the repository | the editor's links, text versions and expectations |
+What has to survive the loss of the server:
 
-Everything else for the cases (documents, amendments, votes, XML, comparison) is rebuilt by importing the cases again
-from the archive copies. After a restore, run `check_case` for every case. Dossiers read in bulk have no manifest:
-without the database their pages come back only by running `import_legislature` again (which asks the site), and
-their texts by running `import_texts` (which reads the archived PDFs and asks the site only for what is missing).
+| What | Where it lives | Why | In the nightly backup |
+|---|---|---|---|
+| Database | volume `parliamentgit_pgdata` | everything that was read and decided: dossiers, texts, versions, changes, releases, reports; releases cannot be rebuilt bit for bit | yes, as a dump (tag `db`) |
+| Evidence archive | volume `parliamentgit_archive` | the saved official pages and PDFs, one file per digest; which address each file came from is recorded in the database only | yes (tag `archive`) |
+| Settings | `.env` | the site's secret and the database password | yes (tag `settings`) |
+| Manifests | `manifests/` in the repository | the editor's links, text versions and expectations | no: they are in git |
+| Certificates | volume `parliamentgit_caddy_data` | the proxy obtains new ones by itself | no |
+| Logs of the bulk runs | volume `parliamentgit_bulk` | one file per run, for reading a failure | no |
+| The password of the backups | `/etc/parliamentgit/restic-password` | without it no copy can be read | **no: keep it outside the server yourself** |
+
+The database and the archive belong together: the archive alone is a heap of files without names, the database
+alone has lost its evidence. `docs/deploy/backup.sh` therefore dumps the database first and copies the archive
+after it. The archive only ever gains files, so the copy made second holds every file the dump names.
+
+### What one night does
+
+`parliamentgit-backup.timer` starts `docs/deploy/backup.sh` at 05:00 (plus up to 15 minutes), after the refresh.
+The script uses [restic](https://restic.net/): everything is encrypted on the server with the password before it
+is sent, a file that did not change is not sent again, and each night is a complete copy that can be restored by
+itself. In this order:
+
+1. A dump of the database (`pg_dump`, custom format, not compressed so that restic can recognise the parts that
+   did not change) goes from the database container straight into the repository. No file is written on the
+   server. If the dump fails half-way, restic stores nothing and the script ends with an error (seen).
+2. The files of the archive. A file that is still being written (its name starts with `tmp`) is left out.
+3. `.env`.
+4. Copies that are neither the newest of one of the last 30 days nor the newest of one of the last 12 months are
+   removed (`restic forget --keep-daily 30 --keep-monthly 12 --prune`, for each of the three kinds separately).
+5. The repository is checked (`restic check`: its structure, not every stored byte; the drill below reads the
+   bytes).
+
+The script deletes nothing on the server. It needs root, because the archive volume lies under Docker's own
+folder. When a step fails it says which, exits with an error (the unit then shows as failed) and, when
+`BACKUP_CHECKIN_URL` is set, reports the failure to the monitor.
+
+Measured on the authoring machine on 25 and 26 December 2026 (restic 0.18.0, a repository in a folder on the same
+disk, the day's data: a database of 841 MB with the search index and an archive that was still growing, 5,434
+files at the first backup and 5,582 at the second):
+
+| | |
+|---|---|
+| First backup (25 December) | 86 seconds. The dump is 980 MiB and takes 175 MiB in the repository; the archive is 1.19 GiB and takes 0.93 GiB (PDFs hardly compress). The repository: 1,130 MB |
+| A second backup into the same repository (26 December: 148 new archive files; the database had been replaced by its restored copy in between) | 20 seconds. The repository grew to 1,205 MB: 62 MiB for the dump, 13 MiB for the new files |
+| A second night in an earlier trial (130 new archive files, one changed row, the smaller database of route B) | 19 seconds; 14 MiB added |
+| 420 nights in a row (small stand-in data) | 1,260 copies made, 120 kept: for each kind the last 30 nights and the last night of each of the 10 months before them |
+| A dump that fails half-way | the script ends with `FAILED while dumping the database into the repository`; the number of stored copies is unchanged |
+
+Uploading to a bucket was not measured: the first night sends about 1.1 GB.
+
+### The restore drill
+
+A backup that was never restored is a hope. The plan's decision (section 7.3) is one drill before the site is
+announced and then two a year at least; once a month is better and costs three or four minutes. Also after every
+change to the backup:
+
+```
+sudo docs/deploy/restore.sh drill
+```
+
+It fetches the newest dump and the newest archive into a new folder below `/var/tmp/parliamentgit-restore`, loads
+the dump into a scratch database (`parliament_restore_drill`, beside the live one in the same database server),
+computes the digest of every restored archive file and compares it with the file's name, checks that every stored
+copy the restored database names is among those files, prints the number of rows per table and the time of the
+newest stored copy, and removes the scratch database and the folder. It does not touch the live database's tables
+or the live archive, and the site stays up. It needs free disk space for one copy of the archive, one dump and
+one more database: about 3.2 GB on the data of 26 December 2026 (an archive of 1.21 GiB, a dump of 980 MiB and
+a database of about 820 MB; the free space of the disk, read every five seconds, was 3.2 GB lower at its lowest
+and came back when the drill ended).
+
+Read three things in its output:
+
+1. `… files in …, each with the SHA-256 digest it is named after`: the files are intact.
+2. `… stored copies named by the restored database, each with its file in the restored archive`: the two halves
+   belong together.
+3. `newest stored copy (UTC)`: the date must be last night's. An old date means the backup is not the newest data.
+
+Seen on the authoring machine with the day's data, twice. On 25 December, after the first backup, in 228 seconds:
+`5434 files in …, each with the SHA-256 digest it is named after`, `3240 stored copies named by the restored
+database, each with its file in the restored archive`, then `dossiers 1963`, `documents 5304`, `stored copies
+3240`, `document texts 1270`, `paragraphs 1170291`, `releases 2`, `newest stored copy (UTC) 2026-12-25 14:17` and
+`restore.sh: the drill passed`; nothing was left below the restore root. On 26 December, after the second backup,
+in 175 seconds: `5582 files in …`, the same rows, passed, nothing left. (The archive holds more files than this
+database names: the folder is shared with other copies of the database on the same laptop, which were being filled
+at the time.)
+Seen when a stored copy was missing from the archive (a row added by hand for the trial): `1 of 3241 stored copies
+of the restored database have no file in the restored archive`, an error, and the scratch folder kept for
+inspection (`restore.sh clean <folder>` removes it). Seen when a file of the repository itself was damaged on
+purpose (the small stand-in repository): restic stopped at the first step with `Fatal: cannot dump file: …
+ciphertext verification failed` and the script went no further.
+
+### Restoring for real
+
+The server is lost, or the data on it is wrong. On a new server do steps 1 to 4 of "First deployment" (the `.env`
+comes out of the backup: see below), install restic, put back `/etc/parliamentgit/backup.env` and the password
+file from your own copy, then:
+
+```
+sudo mkdir -m 700 /var/tmp/parliamentgit-restore
+sudo docs/deploy/restore.sh fetch /var/tmp/parliamentgit-restore/now         # dump, archive and .env of the newest backup
+sudo cat /var/tmp/parliamentgit-restore/now/settings/.env                    # the old settings, to copy into .env
+docker compose up -d --build --wait                                          # an empty site
+sudo docs/deploy/restore.sh archive /var/tmp/parliamentgit-restore/now       # adds the files; never overwrites
+sudo docs/deploy/restore.sh database /var/tmp/parliamentgit-restore/now --replace-live-database
+docker compose up -d --wait
+docker compose run --rm import deploy_check
+sh docs/deploy/smoke-test.sh https://wetten.example --legislature 56
+sudo docs/deploy/restore.sh clean /var/tmp/parliamentgit-restore/now
+```
+
+- `fetch` takes the newest copies. For the database of an earlier night, list them (`sudo sh -c 'set -a &&
+  . /etc/parliamentgit/backup.env && restic snapshots --tag db'`) and name one: `sudo DB_SNAPSHOT=<id>
+  docs/deploy/restore.sh fetch <folder>`. The archive is always taken from the newest copy: it only gains files.
+- `database` stops the web service, renames the live database to `parliament_before_restore_<time>` and loads the
+  dump into a new one. Nothing is dropped: the command prints the line that removes the old database once the site
+  has been checked. It refuses without the words `--replace-live-database`, and it reads the dump through once
+  before it touches anything.
+- `archive` first verifies the fetched files, then copies those the live archive lacks, then verifies the live
+  archive.
+- The search index and the counts are in the dump: nothing has to be built again. A refresh that ran after the
+  backup is simply repeated by the next refresh.
+- Releases published after the backup are lost with the server. Nothing else is: every other record can be read
+  again from the Chamber.
+
+Every folder `restore.sh` writes into or deletes is resolved first (links and `..` included) and accepted only
+when it lies strictly below `RESTORE_ROOT` (default `/var/tmp/parliamentgit-restore`, which must exist): the root
+itself, a path that leaves it, a relative path and an empty value are refused, and so is an empty, relative or
+missing `RESTORE_ROOT`. The tests in `tests/test_deploy_kit.py` try each of these.
+
+Seen on the authoring machine on 25 December 2026, with the scratch PostgreSQL in the place of the database
+container, a stand-in for `docker` and a folder in the place of the archive volume:
+
+| Step | What happened |
+|---|---|
+| `fetch` | 26 seconds: a dump of 1,027,273,055 bytes, the archive (5,434 files) and `settings/.env` |
+| `database` without the flag | refused with the line that names `--replace-live-database`; nothing was called (a test) |
+| `database … --replace-live-database` | 61 seconds: the web service "stopped" (the stand-in said so), the database renamed to `parliament_before_restore_20261225230423` (841 MB, kept), the dump loaded into a new one of 820 MB with 1,170,291 paragraphs, 1,086,117 rows of the search index and 3,240 stored copies, as before |
+| `archive` | 136 seconds, into a folder that held the 41 files of two of the 256 subfolders: the fetched files verified, `the live archive had 41 files and has 5434`, then all 5,434 verified |
+| `clean` | 2 seconds; nothing left below the restore root |
+
+Not seen: any of this as root on Linux, with a real Docker volume, a real `docker compose stop` or a bucket.
 
 ## Data for reuse
 
@@ -450,7 +910,7 @@ hour. **They are documentation until a server exists: nobody has installed or ru
 
 ```
 sudo cp docs/deploy/parliamentgit-refresh.service docs/deploy/parliamentgit-refresh.timer /etc/systemd/system/
-sudoedit /etc/systemd/system/parliamentgit-refresh.service   # set WorkingDirectory to the folder with docker-compose.yml and .env
+sudoedit /etc/systemd/system/parliamentgit-refresh.service   # set WorkingDirectory to the folder of the deployment (the one with .env)
 sudo systemctl daemon-reload
 sudo systemctl start parliamentgit-refresh.service           # one run by hand first; watch it with journalctl -fu parliamentgit-refresh.service
 sudo systemctl enable --now parliamentgit-refresh.timer
@@ -540,7 +1000,7 @@ hours of grace. No such service has been chosen and no check-in has been sent to
 - Empty (the default): nothing is sent.
 
 Not covered by the refresh: plenary sittings held since the last run (roll calls are read from a case file),
-backups (see "What to back up"). The feeds (see "Feeds" under "Data for reuse") read what the refresh records and
+backups (see "Backups and restore"). The feeds (see "Feeds" under "Data for reuse") read what the refresh records and
 need no step of their own. The refresh does not send conditional requests: every
 comparison downloads the page.
 
@@ -551,7 +1011,18 @@ Node. To change it: `cd frontend && npm ci && npm run build && npm test`, then c
 
 ## Known gaps
 
-- Importing, checking and publishing inside the containers, and the public profile, have not been executed (see the first paragraph).
+- **The site has never been deployed.** No server, domain name, backup storage, check-in monitor or contact address
+  for the Chamber has been chosen. The production stack has not been started anywhere: its file was read by the
+  Compose program only, and the automatic checks that start it were written and have not run. Importing, checking
+  and publishing inside the containers have not been executed either.
+- The backup and restore scripts ran on the authoring machine against a repository in a folder with stand-ins for
+  `docker`, never as root on Linux, never against an S3 bucket. The systemd units, the journal's 14-day limit and
+  Docker's journal log driver were not run at all.
+- Nothing in the repository watches from outside whether the site answers; the check-in monitor only hears from
+  the refresh and the backup.
+- The memory the stack needs was not measured, and neither was the time of the first image build.
+- The reader test planned with this item (one journalist and one researcher using the site) was skipped by the
+  owner's decision.
 - No rate limiting or caching layer in front of the JSON interface and the CSV downloads; a slow or repeated
   download holds one of the eight threads of the web service for as long as it lasts (see "Data for reuse").
 - The threaded web workers and a download slower than 30 seconds have not been tried against a running container
@@ -574,4 +1045,4 @@ Node. To change it: `cd frontend && npm ci && npm run build && npm test`, then c
   2026). The systemd unit and timer in `docs/deploy/` have never been installed, the command has not run inside
   the container or on PostgreSQL outside the automatic tests, and no check-in monitor is chosen
   (`REFRESH_CHECKIN_URL` is empty).
-- No log shipping or automatic backups are configured.
+- Logs stay on the server (the journal, 14 days); nothing ships them elsewhere.

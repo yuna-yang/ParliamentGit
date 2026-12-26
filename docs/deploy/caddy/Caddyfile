@@ -1,0 +1,58 @@
+# The reverse proxy of the production stack (docker-compose.prod.yml mounts this folder at /etc/caddy).
+#
+# NOT RUN ON A SERVER YET. Validated with Caddy 2.11.9 (caddy validate) and run on the authoring machine on a high
+# port in front of the application (README, "Verified", work item 21); CI starts it with a local certificate.
+#
+# After a change:  docker compose exec -w /etc/caddy proxy caddy reload
+{
+	# Caddy writes no access log unless a "log" line is added to the site below. Do not add one: the report form
+	# tells readers that no network address is stored. Caddy's own lines about a request carry that request, so
+	# the fields that hold the reader's address and headers are removed before a line is written. At the usual
+	# level a request the application did not answer writes no line at all (seen). With "debug" every request
+	# writes two, and a TLS handshake writes one with the address as a field of its own (the last of the four)
+	# and one, an "event", with the address in a place no rule here reaches (seen). So never add "debug" on a
+	# server: the filter is the second guard, the level is the first.
+	log default {
+		format filter {
+			fields {
+				request>remote_ip delete
+				request>client_ip delete
+				request>headers delete
+				remote_ip delete
+			}
+		}
+	}
+}
+
+# The address readers use, the same variable the application reads. For a public name Caddy obtains a certificate
+# from Let's Encrypt and renews it; for https://localhost it issues one itself (a trial, CI); for an http://
+# address it serves without TLS. Port 80 only redirects to https.
+{$SITE_URL} {
+	encode zstd gzip
+
+	# The application sets the security headers (HSTS, content security policy and the others that
+	# "manage.py check --deploy" asks for); nothing here adds or replaces one. Only the name of the server
+	# program is taken out of the answers.
+	header -Server
+
+	# Sets X-Forwarded-Proto itself and ignores one sent by a client, which is what the application trusts.
+	# While the web service restarts (an update), a request waits up to 15 seconds instead of failing at once.
+	reverse_proxy web:8000 {
+		lb_try_duration 15s
+	}
+
+	# An answer the application never made: the web service is down or restarting for longer than that.
+	handle_errors {
+		header {
+			-Server
+			X-Content-Type-Options nosniff
+			Retry-After 60
+		}
+		respond "{err.status_code} {err.status_text}. The site is restarting or cannot be reached; please try again in a minute." {err.status_code}
+	}
+}
+
+# Answers the container's health check. The port is not published: it is reachable inside the container only.
+http://:2020 {
+	respond "ok"
+}

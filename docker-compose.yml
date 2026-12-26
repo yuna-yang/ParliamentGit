@@ -1,5 +1,7 @@
-# Not run on the authoring machine (no Docker there). CI builds the image and starts this stack as a smoke test (first passed 2026-12-24).
-# The database password below is for local use only; a public deployment sets its own in .env.
+# The local stack: a trial on one machine, and the stack CI starts. Not run on the authoring machine (no Docker
+# there). CI builds the image and starts this stack as a smoke test (first passed 2026-12-24).
+# The database password below is for local use only. A server uses docker-compose.prod.yml, which has a proxy with
+# TLS, publishes no other port and takes its password from .env (docs/DEPLOYMENT.md, "First deployment").
 x-app: &app
   build: .
   env_file: .env
@@ -51,20 +53,7 @@ services:
       - ./var/inbox:/app/var/inbox:ro
       - ./manifests:/app/manifests:ro
 
-  # Public deployments only: docker compose --profile public up. Terminates TLS and forwards X-Forwarded-Proto.
-  proxy:
-    image: caddy:2
-    profiles: ["public"]
-    ports: ["80:80", "443:443"]
-    environment:
-      SITE_ADDRESS: ${SITE_ADDRESS:-localhost}
-    command: caddy reverse-proxy --from ${SITE_ADDRESS:-localhost} --to web:8000
-    depends_on: [web]
-    volumes:
-      - caddy:/data
-
 volumes:
   pgdata:
   archive:
   bulk:
-  caddy:

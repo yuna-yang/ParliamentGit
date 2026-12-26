@@ -109,7 +109,7 @@ SESSION_COOKIE_SAMESITE = "Lax"
 if HTTPS:
     SECURE_SSL_REDIRECT = True
     SECURE_REDIRECT_EXEMPT = [r"^healthz$"]  # the container healthcheck speaks plain http on localhost
-    SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")  # set by the reverse proxy in docker-compose.yml
+    SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")  # set by the reverse proxy of docker-compose.prod.yml
     SECURE_HSTS_SECONDS = int(os.environ.get("DJANGO_HSTS_SECONDS", "3600"))
     SESSION_COOKIE_SECURE = True
     CSRF_COOKIE_SECURE = True
@@ -122,8 +122,9 @@ SOURCE_FETCH_HOSTS = ("www.dekamer.be", "dekamer.be", "www.lachambre.be", "lacha
 SOURCE_FETCH_MAX_BYTES = 8 * 1024 * 1024  # plenary reports reach 1.8 MB (55 PLEN 304)
 SOURCE_FETCH_TIMEOUT = 30
 SOURCE_FETCH_MIN_INTERVAL = 5.0  # Crawl-delay in dekamer.be/robots.txt, read 2026-12-24; re-read it before bulk work
-_contact = os.environ.get("SOURCE_CONTACT", "").strip()
-SOURCE_USER_AGENT = "ParliamentGitBot/0.2 (research prototype; one request per 5 s" + (f"; contact {_contact})" if _contact else ")")
+# An address the source site's operators can write to, sent in the User-Agent of every fetch. Empty = none is sent.
+SOURCE_CONTACT = os.environ.get("SOURCE_CONTACT", "").strip()
+SOURCE_USER_AGENT = "ParliamentGitBot/0.2 (research prototype; one request per 5 s" + (f"; contact {SOURCE_CONTACT})" if SOURCE_CONTACT else ")")
 
 # Reports from readers accepted per hour for the whole site (no reader is identified, so there is no limit per person).
 def _whole_number(name: str, default: str, least: int) -> int:
@@ -167,6 +168,9 @@ def refresh_checkin_url(value: str) -> str:
 
 
 REFRESH_CHECKIN_URL = refresh_checkin_url(os.environ.get("REFRESH_CHECKIN_URL", ""))
+# `manage.py deploy_check` refuses to call the site ready when no refresh run completed within this many days.
+# The refresh runs every night; 2 leaves room for one night that was missed or is still running.
+DEPLOY_CHECK_REFRESH_DAYS = _whole_number("DEPLOY_CHECK_REFRESH_DAYS", "2", 1)
 
 
 def data_licence(name: str, url: str) -> tuple[str, str]:

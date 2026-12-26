@@ -63,6 +63,18 @@ A stored character that XML does not allow is given as U+FFFD in a feed instead 
 are no feeds per member. Nothing has been recorded yet outside tests (the local database holds no change event), and
 no feed reader has been pointed at the feeds.
 
+Deployment kit (work item 21): **the site is not deployed and no server exists**; the owner has not chosen where
+it runs. The repository holds what makes a first deployment a short, checked sequence: a stack for one server
+(`docker-compose.prod.yml`: the application behind Caddy, which obtains its certificate by itself, PostgreSQL 16,
+only the proxy reachable from outside, logs kept 14 days), nightly encrypted backups off the server with restic and
+a restore that is tried (`docs/deploy/backup.sh`, `docs/deploy/restore.sh`), a smoke test of a running site
+(`docs/deploy/smoke-test.sh`), `manage.py deploy_check`, which refuses to call the site ready while something
+required is missing, a numbered runbook (`docs/DEPLOYMENT.md`, "First deployment on a server") and a page for the
+person who runs the site (`docs/OPERATIONS.md`). Each part was run as far as a laptop without Docker allows (see
+"Verified"); nothing ran on a server, and the automatic checks that start the new stack have not run yet. Open,
+and the owner's: the host, the domain name, the storage for the backups, the check-in monitor and the contact
+address sent to the Chamber's site. The reader test planned with this item was skipped by the owner's decision.
+
 ## Run it (Windows, uv)
 
 ```powershell
@@ -92,13 +104,18 @@ time it was taken. To rebuild `var/inbox/`, download each URL named in the manif
 `docker compose up --build` needs a `.env` copied from `.env.example`. `docker compose run --rm import import_case
 55K3719 --offline` imports from `./var/inbox`. `.github/workflows/ci.yml` runs migrations on a clean PostgreSQL,
 checks for schema drift, runs the tests, runs Django's deployment checks, builds the image and starts the stack.
-None of this has been executed yet: Docker and PostgreSQL are not installed here and the repository has no remote.
+These checks first ran and passed on GitHub on 2026-12-24 (see "Verified"). Work item 21 added steps that have not
+run yet: shellcheck on the deployment scripts, the smoke test against the stack, and the stack for a server
+(`docker-compose.prod.yml`) started behind its proxy with a certificate the proxy issues itself. Docker is not
+installed on the authoring machine. A server is set up as `docs/DEPLOYMENT.md`, "First deployment on a server",
+describes.
 
 ## Layout
 
 `sources/` manifest, bounded fetcher, snapshot archive, dossier-page parser, importer, the bulk page step and the re-parse of stored pages (`import_legislature`, `reparse_pages`), the scheduled refresh with its record of changes and of runs (`refresh.py`, command `refresh`) and its check-in client (`checkin.py`), commands ·
 `legislation/` document text, the amendment reader (`amendments.py`), the bulk text step (`import_texts`, with `--scope main` for the main document of every dossier; the refresh reads one document through its `read_document`), the bulk amendment step (`bulkamendments.py`, command `import_amendments`) and the search index (`searchindex.py`, `build_search_index`) · `proceedings/` plenary reports and votes · `reader/` pages, the stored paragraph counts and the overview of a legislature (`build_change_summary`, `coverage`, `sample_comparisons`), the search (`search.py`), the topic pages (`topics.py`) and the pages of recent changes (`recent.py`) ·
-`manifests/` curated cases (TOML) · `tests/` · `docs/` (`docs/deploy/` holds the systemd unit and timer of the nightly refresh) · `openspec/` specifications and change history.
+`manifests/` curated cases (TOML) · `tests/` · `docs/` (`DEPLOYMENT.md` with the runbook of a first deployment, `OPERATIONS.md` for running the site; `docs/deploy/` holds the proxy's settings, the backup, restore and smoke-test scripts, the 14-day rule of the journal, and the systemd units and timers of the nightly refresh, the backup and the report purge) · `openspec/` specifications and change history.
+`docker-compose.yml` the local stack, `docker-compose.prod.yml` the stack for a server · `reader/readiness.py` the readiness checks behind `manage.py deploy_check` · `parliamentgit/healthcheck.py` the container's health check.
 `releases/` numbered releases, the JSON interface with its paged lists (`lists.py`) and the CSV downloads (`datasets.py`, `downloads.py`); references are built in `reader/citation.py`.
 `LICENSE-DATA.md` the licence of the site's own compilation of the data (CC BY 4.0) and what it does not cover.
 
@@ -904,3 +921,82 @@ GitHub, a change recorded by a real refresh. Known and left: a reader that sends
 learn of a corrected dossier title until the feed's next change (the `ETag` covers it); should dossiers ever print
 both a descriptor `X` and a descriptor `X/feed`, the page of the second cannot be reached (no stored descriptor
 holds a slash).
+
+2026-12-26, work item 21 (deployment kit: stack for a server, backups and restore, readiness check, smoke test,
+runbook, operations page), on branch `feature/deployment-kit`. **Nothing was deployed and nothing ran on a server:
+no server exists, and the authoring machine has no Docker, so no image was built and no container was started.**
+No request was made to the Chamber's site. The work was done in two sessions on 25 and 26 December; the second
+read the logs of the first, found the scripts unchanged since those runs, and repeated what is marked "again".
+The programs a server would have were run as stand-alone programs from their release pages: Caddy 2.11.9, restic
+0.18.0, shellcheck 0.12.0, Docker Compose v5.8.1 (its `config` command only) and PostgreSQL 16.2 (the `pgserver`
+package), called "the scratch PostgreSQL" below.
+Tests: 775 run on SQLite in memory (739 pass, 36 skipped: they need PostgreSQL, symbolic links or file modes),
+and the same 775 on the scratch PostgreSQL (764 pass, 11 skipped). 73 of them are new (`tests/test_deploy_kit.py`,
+`tests/test_deploy_check.py`); those also pass with dash as `sh` (again). `makemigrations --check --dry-run`: no
+changes. `openspec validate add-deployment-kit`: valid (with warnings that six requirements are long).
+What was run, and on what:
+(1) The fault that started it (again): with static files collected as the `Dockerfile` did, public mode off, the
+start page in public mode fails with `Missing staticfiles manifest entry for 'reader/site.css'`; collected in
+public mode it answers 200 and names `/static/reader/site.c0515266dc2a.css`, and with public mode off the same
+files are served as `/static/reader/site.css`. The image now collects in public mode. Not seen in an image.
+(2) Stack files (again): Compose's `config --quiet` accepts `docker-compose.yml` and, with `POSTGRES_PASSWORD`
+and `SITE_URL` set, `docker-compose.prod.yml`; without either it refuses with `required variable … is missing a
+value: set … in .env`. The services are `db migrate web proxy` (and `import` with its profile); only `proxy`
+publishes ports (80, 443 and 443/udp); `db`, `web` and `proxy` restart unless stopped; every service logs to the
+journal; the volumes are `parliamentgit_pgdata`, `_archive`, `_caddy_data`, `_caddy_config` (and `_bulk`).
+(3) Proxy (again): `caddy validate` says `Valid configuration`. Caddy with the kit's file (three lines changed
+for a laptop: ports 8443 and 8082, the upstream on 127.0.0.1, no trust store) in front of `runserver` in public
+mode on the scratch PostgreSQL with the day's data: `smoke-test.sh https://localhost:8443 --insecure --dossier
+56K0714 --legislature 56` printed `All 24 checks passed` (20 without the two options, first session). The start
+page carried once each `Strict-Transport-Security: max-age=3600`, `X-Content-Type-Options: nosniff`, the content
+security policy and `Referrer-Policy: same-origin`, and no `Server` header; the style sheet was answered 200 with
+`max-age=315360000, public, immutable`; plain http was answered `308` to the https address. With the application
+stopped the proxy answered `502` with `Retry-After: 60` and its own sentence, and wrote no line about the request.
+With debug logging switched on for the trial, the 62 lines about one request held method, host and path and no
+address, client name or cookie; without the rule every one held the address. One debug line of a TLS handshake
+held the address as a field of its own: the rule now removes that field too (0 lines afterwards), and a test
+refuses a `debug` line in the file, because one more debug line (an event) holds the address where no rule
+reaches. No certificate was asked of Let's Encrypt.
+(4) Scripts (again): shellcheck finds nothing in the four files of `docs/deploy/`. The path guard of `restore.sh`
+refuses an empty path, the root itself, `..`, a relative path, a name that only starts like the root, and an
+empty, relative, missing or top-level root; `clean` removed a scratch folder and left a file outside it; the
+database step without `--replace-live-database` called nothing; `backup.sh` named each of six missing settings
+and called nothing. Skipped on Windows, left to the checks on GitHub: a symbolic link that leads out of the root,
+and the executable mode of the scripts (set in git).
+(5) Readiness (again): `manage.py deploy_check` on the local copy (`var/wt/dev.sqlite3`, SQLite, 1,963
+dossiers) ends with an error and lists public mode off (E001), not PostgreSQL (E002), no completed refresh
+(E008), no check-in address (E009), five warnings of Django's own and the two notes (no contact address sent to
+the Chamber, report form closed). On the scratch PostgreSQL with the same data in public mode: E009 alone; with
+a check-in address set, `Ready: …` and exit status 0, the two notes still printed; with the site's name missing
+from the allowed hosts, E010. The one refresh row of that database was written by hand for the trial. `check
+--deploy` without a database is unchanged.
+(6) Moving the data (first session; the row counts and file sizes were read again from its files): route A,
+`dumpdata` of the local copy to one file of 167 MB in 233 s and `loaddata` into the scratch PostgreSQL in 1,951
+s while the laptop did other work: `Installed 1208606 object(s)`, the same number of rows in each of 29 tables;
+then the search index, 1,086,117 rows (132 s by the session's notes). Route B, without the texts: a file of 99
+MB with 37,045 rows (65 s and 95 s by the notes), then `import_texts` for a slice of 40 dossiers with every
+connection outside the machine refused: 654 s, 127 texts with 132,710 paragraphs, the same paragraphs in the same
+order as in the local copy, no request failed, and the command's usual error for one document of 645 pages.
+Route B was not run in full; `docs/DEPLOYMENT.md` recommends route A.
+(7) Backup (restic into a folder, the scratch PostgreSQL in the place of the database container, a stand-in for
+`docker`): the first backup of the day's data took 86 s (dump 980 MiB, 175 MiB stored; archive 5,434 files of
+1.19 GiB, 953 MiB stored; repository 1,130 MB). A second into the same repository the next day (again) took 20 s:
+148 new archive files, repository 1,205 MB, three kinds of copy kept twice, `no errors were found`. A dump made
+to fail half-way ended the script with `FAILED while dumping the database into the repository` and stored no
+copy. 420 nights in a row on small stand-in data left 120 of 1,260 copies: for each of the three kinds the last
+30 nights and the last night of each of the 10 months before.
+(8) Restore: the drill passed twice on the full data, in 228 s and (again) in 175 s: 5,434 and then 5,582 files
+each with the digest it is named after, 3,240 stored copies of the restored database each with its file, 1,963
+dossiers, 5,304 documents, 1,270 texts, 1,170,291 paragraphs, 2 releases, nothing left below the restore root;
+the free disk space was 3.2 GB lower at the lowest point. A stored copy missing from the archive and a damaged
+file of the repository each stopped it with an error. The steps of a real restore (first session): `fetch` 26 s,
+`database --replace-live-database` 61 s with the old database kept under a dated name, `archive` 136 s (41
+files before, 5,434 after, all verified), `clean`.
+(9) Disk, for `docs/OPERATIONS.md`: the archive folder 5,582 files and 1.21 GiB on 26 December (it was being
+filled meanwhile; the copy of the database names 3,240 of them, 677 MB); the database 841 MB in PostgreSQL with
+its search index, 941 MB as a SQLite file.
+Not run by anyone: Docker (the image, both stacks as containers, the health checks, the journal log driver),
+systemd (the three timers and their units), the journal's 14-day rule, restic against an S3 bucket, the scripts
+as root on Linux with a real volume, a certificate from Let's Encrypt, a check-in sent to a monitor, and the new
+steps of the automatic checks on GitHub, which were written without a run. The memory the stack needs and the
+time of the first build were not measured.
