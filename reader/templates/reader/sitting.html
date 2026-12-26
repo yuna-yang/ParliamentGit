@@ -1,0 +1,52 @@
+{% extends "reader/base.html" %}
+{% block title %}Plenary sitting {{ number }} of legislature {{ legislature }} · Parliament Git{% endblock %}
+{% block main %}
+<p class="small"><a href="{% url 'index' %}">Dossiers</a> · <a href="{% url 'sittings' legislature %}">Plenary sittings of legislature {{ legislature }}</a></p>
+<p class="code">Belgian Chamber of Representatives · legislature {{ legislature }}</p>
+<h1>Plenary sitting {{ number }}, <time datetime="{{ held_on|date:'Y-m-d' }}">{{ held_on|date:"j F Y" }}</time></h1>
+<dl class="ms">
+  {% if listing %}<dt>Day and part of the day, as the Chamber lists it</dt><dd lang="nl">{{ listing.day_printed|default:"–" }}</dd>
+  <dt>State of the report, as the Chamber lists it</dt><dd lang="nl">{{ listing.status_printed }}</dd>{% endif %}
+  {% if sitting.part_printed %}<dt>Part of the day, as the report prints it</dt><dd lang="nl">{{ sitting.part_printed }}</dd>{% endif %}
+  <dt>On this site</dt><dd>{{ state.words }}</dd>
+  {% if report_href %}<dt>Official report</dt><dd><a href="{{ report_href }}">{{ report_href }}</a>{% if sitting %} <span class="small">copy taken on {{ sitting.snapshot.retrieved_at|date:"j F Y" }}, SHA-256 {{ sitting.snapshot.sha256|slice:":12" }}…</span>{% endif %}</dd>{% endif %}
+</dl>
+{% if not sitting %}<p>{% if state.key == "not-available" %}The Chamber has not published the report of this sitting yet, so nothing was read.{% else %}The report of this sitting has not been read. It is read by <code>manage.py import_votes {{ legislature }}</code>.{% endif %}</p>
+{% elif state.key == "case-file" %}
+<p class="note">This sitting was read for a case file. Only the votes on the dossier of that case file are stored, and an editor follows them up; the other votes of the sitting are not shown here. Open them in the official report.</p>
+<ul>{% for row in case_rolls %}<li>Roll-call vote {{ row.roll.number }}: {{ row.roll.yes }} yes, {{ row.roll.no }} no, {{ row.roll.abstain }} abstained{% for code in row.dossiers %} · <a href="{% url 'votes' code %}">votes of dossier {{ code }}</a>{% endfor %}</li>{% empty %}<li>No vote is stored.</li>{% endfor %}</ul>
+{% elif state.key == "refused" %}
+<p class="gap">The file stored for this sitting was not taken for its report, and no vote was read from it: {{ listing.refused }}.</p>
+{% else %}
+<p class="gap">The votes of this sitting were read by software ({{ reader_version }}) from the integral report, and not checked by an editor. A vote is stored as read only when the names printed add up to the counts printed; what the software could not read is listed below as not read, with the reason and without names. Question, agenda heading and result are the report's own print. A document number ties a vote to a dossier only because the report prints it there. The official report is the authority.</p>
+<p>{{ votes|length }} vote{{ votes|length|pluralize }} read{% if votes %}, on {{ questions }} question{{ questions|pluralize }}{% endif %}{% if not_read %}; {{ not_read|length }} not read (<a href="#not-read">listed below</a>){% endif %}{% if not votes and not not_read %}: the report numbers no vote{% endif %}.</p>
+{% if listing.notes %}<h2 id="not-placed">What the software met in this report and could not place ({{ listing.notes|length }})</h2>
+<p class="small">Each line is text of the report that the reader did not give to any vote, with the reason: a question that no numbered vote follows directly, a note in brackets that does not stand right after a vote, a bracket that is not a document of a dossier. Nothing below changed a vote; open the official report to read these passages in their place.</p>
+<ul class="small">{% for note in listing.notes %}<li>{{ note }}</li>{% endfor %}</ul>{% endif %}
+{% if checks %}<h2 id="checks">The reading, done a second way by program</h2>
+<p class="small">Each question below was answered by the reader and by a second program method written apart, which reads the file as plain text. Agreement is evidence, not proof: the methods share the stored file, and no person has looked.</p>
+<ul>{% for row in checks %}<li><strong>{{ row.about.question }}</strong> {% if row.check.verdict == "agree" %}{{ row.answered }} program methods agree.{% elif row.check.verdict == "disagree" %}The program methods disagree: a person has to look.{% else %}Not comparable.{% endif %} {{ row.check.summary }}
+  <details><summary>The methods and what they share</summary><ul>{% for name, what in row.about.methods %}<li>{{ name }}: {{ what }}</li>{% endfor %}</ul><p class="small">{{ row.about.shares }} {{ row.about.agreement }}</p></details></li>{% endfor %}</ul>{% endif %}
+{% for v in votes %}
+<article class="panel" id="v{{ v.roll.number }}">
+  <h2>{% if v.roll.form == "count" %}Electronic count {{ v.roll.number }}{% else %}Vote {{ v.roll.number }}{% endif %} <span class="tag">read by software, not checked by an editor</span></h2>
+  {% include "reader/_vote_counts.html" with roll=v.roll %}
+  {% for c in v.cards %}<section aria-label="Question {{ forloop.counter }} of vote {{ v.roll.number }}">
+    {% if v.cards|length > 1 %}<h3>{% if c.q.carried_over %}Further question the result was applied to{% else %}The question voted on{% endif %}</h3>{% endif %}
+    {% include "reader/_vote_question.html" %}
+  </section>{% endfor %}
+  {% include "reader/_vote_names.html" with roll=v.roll groups=v.groups %}
+</article>
+{% endfor %}
+{% if not_read %}<h2 id="not-read">Not read</h2>
+<p class="small">Nothing is shown as read for these votes: no ballot is stored, and the counts are only what the report prints. The reason is the software's; open the official report to read the vote.</p>
+{% for v in not_read %}
+<article class="panel" id="v{{ v.roll.number }}">
+  <h3>Vote {{ v.roll.number }}: not read</h3>
+  <p class="gap">{{ v.roll.not_read }}.</p>
+  {% if v.roll.body_index != None %}<p>Printed at the vote: {% if v.roll.form == "count" %}{{ v.roll.body_yes }} member{{ v.roll.body_yes|pluralize }} answered yes (an electronic count){% else %}{{ v.roll.body_yes }} yes, {{ v.roll.body_no }} no, {{ v.roll.body_abstain }} abstained, total {{ v.roll.body_total }}{% endif %}.{% if v.roll.annex_index != None and v.roll.yes != None %} Printed with the list of names: {{ v.roll.yes }} yes, {{ v.roll.no|default_if_none:"–" }} no, {{ v.roll.abstain|default_if_none:"–" }} abstained.{% endif %}</p>{% endif %}
+  {% for c in v.cards %}{% include "reader/_vote_question.html" %}{% empty %}<p>No marker of this vote stands in the body of the report, so what it was about is not stated.</p>{% endfor %}
+</article>
+{% endfor %}{% endif %}
+{% endif %}
+{% endblock %}

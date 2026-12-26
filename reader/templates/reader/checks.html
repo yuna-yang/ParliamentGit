@@ -29,6 +29,14 @@
 </table>
 <p class="small">“Not comparable”: the first way gave no answer, or no second method could answer; each such row says why. A row “within the tolerance” is not counted as agreement. A dossier page that breaks no rule is not thereby read rightly, and a rule the page prints no values for is not tested. Made by <code>manage.py cross_check {{ legislature }}</code> from stored copies, without asking the official site for anything{% if latest %}; last row made on {{ latest|date:"j F Y" }}{% endif %}. A text stored since then is not checked until the command runs again. <a href="{% url 'downloads' %}#dict-cross_checks">The rows as a CSV file</a>.</p>
 {% else %}<p>No cross-check is stored for this legislature yet. They are made by <code>manage.py cross_check {{ legislature }}</code>.</p>{% endif %}
+{% if sitting_totals %}<table class="counts" id="sitting-totals">
+  <caption>The votes read from the plenary reports, checked per sitting: the reader's answer against a second reading of the same file as plain text</caption>
+  <thead><tr><th scope="col">Check</th><th scope="col" class="num">Sittings compared</th><th scope="col" class="num">All methods agree</th><th scope="col" class="num">Methods disagree</th><th scope="col" class="num">Not comparable</th></tr></thead>
+  <tbody>{% for row in sitting_totals %}<tr>
+    <th scope="row">{{ row.title }}</th><td class="num">{{ row.total }}</td><td class="num">{{ row.agree }}</td><td class="num">{{ row.disagree }}</td><td class="num">{{ row.unanswered }}</td>
+  </tr>{% endfor %}</tbody>
+</table>
+<p class="small">Each sitting's page shows its two rows with what every method answered: <a href="{% url 'sittings' legislature %}">the plenary sittings of legislature {{ legislature }}</a>. {% for row in sitting_totals %}<strong>{{ row.question }}</strong> {{ row.shares }} {{ row.agreement }} {% endfor %}A sitting without a vote, or with no vote read, is not comparable for the counts.</p>{% endif %}
 
 <h2 id="rows">{% if one %}All checks of dossier {{ one.code }}{% else %}{{ kind_title }}: {{ verdict_words }}{% endif %}</h2>
 {% if one %}<p class="small"><span lang="nl">{{ one.title|truncatechars:160 }}</span> · <a href="{% url 'dossier' one.code %}">dossier {{ one.code }}</a> · <a href="{% url 'checks' legislature %}">all dossiers</a></p>

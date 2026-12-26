@@ -116,6 +116,7 @@ Order: chamber, then dossier number as a number. `GET /api/v1/legislatures/56/do
     "text_versions": "/api/v1/dossiers/56K2/text-versions/",
     "amendments": "/api/v1/dossiers/56K2/amendments/",
     "roll_calls": "/api/v1/dossiers/56K2/roll-calls/",
+    "votes": "/api/v1/dossiers/56K2/votes/",
     "page": "/d/56K2/"
    }
   }
@@ -310,6 +311,110 @@ made one, the link to an amendment. A ballot says how a member voted, not why.
 
 (`source` also has `content_sha256`, `retrieved_at` and `origin`, as in the examples above.)
 
+### Votes read from the plenary reports: `/api/v1/legislatures/<number>/votes/`
+
+Work item 25. Every vote that `manage.py import_votes <legislature>` found in the integral reports of the plenary
+sittings, read or not, with the questions put to it. **Read by software, checked by no editor** (`origin`
+`software`, `reader` the version of the reader). The roll calls of editors' case files are not in this list; they are
+under a dossier's `roll-calls`. Order: sitting number, then vote number. 404 when no plenary sitting of the legislature
+is stored.
+
+| Field | Meaning |
+|---|---|
+| `sitting`, `held_on`, `vote` | number of the sitting, its date as the Chamber's list of sittings gives it (a file that prints another date, or no date line of a sitting at all, is refused and nothing is read from it), number of the vote as printed |
+| `form` | `named`: a vote by name, with a list of names. `count`: an electronic count: the report prints how many members answered yes, and no names |
+| `read`, `not_read` | `read` is true only when the names printed add up to the counts printed, at the vote and with the list. Otherwise `not_read` gives the reason and the vote has no ballots |
+| `yes`, `no`, `abstain` | the counts printed with the list of names; `null` where the report prints none |
+| `at_vote` | the counts printed at the moment of the vote in the body of the report |
+| `language_group_counts` | only where the report prints counts per language group (columns `N`, `Tot.`, `F`); otherwise `null`. No counts per political group are printed in the reports, and none are made |
+| `remarks_printed` | notes in brackets printed right after the vote (before the next speech) about how a member voted, as printed. They are **not applied** to the ballots. A note of that kind printed elsewhere in the report is attached to no vote; the page of the sitting lists it |
+| `questions` | one entry per question: the vote itself, and each further question the house applied its result to (`carried_over` true). `question` and `heading` are the report's own print; a question is given to a vote only when nothing but the sentences of the voting stands between it and the vote's marker, otherwise `question` is empty in both languages; `kind` is `amendment`, `article`, `point`, `whole` or `motion` only when the printed line says so in so many words (`kind_evidence`), otherwise `null` |
+| `questions[].references` | the document numbers the report prints for the question: `printed` as in the report, `source` `question` or `heading` (the heading is used only when no question is printed; when a question printed before the vote was put to no vote, the list is empty and the page of the sitting says why), `dossier` the code of the stored dossier of that number in the sitting's legislature, or `null` when none is stored. This is the only link from a vote to a dossier; nothing is inferred from a date or a title |
+| `ballots`, `page`, `source` | address of the names, the page of the sitting on this site, the stored copy of the report |
+
+`GET /api/v1/legislatures/56/votes/?page_size=1&page=38` on 2026-12-26 (15 trial sittings read; `source` shortened):
+
+```json
+{
+ "count": 340,
+ "page": 38,
+ "pages": 340,
+ "page_size": 1,
+ "max_page_size": 200,
+ "order": "sitting number, then vote number, ascending",
+ "next": "http://localhost/api/v1/legislatures/56/votes/?page=39&page_size=1",
+ "previous": "http://localhost/api/v1/legislatures/56/votes/?page=37&page_size=1",
+ "results": [
+  {
+   "legislature": 56,
+   "sitting": 19,
+   "held_on": "2024-12-19",
+   "vote": 38,
+   "form": "named",
+   "read": true,
+   "not_read": "",
+   "yes": 90,
+   "no": 0,
+   "abstain": 45,
+   "at_vote": {"yes": 90, "no": 0, "abstain": 45, "total": 135},
+   "language_group_counts": null,
+   "remarks_printed": [],
+   "origin": "software",
+   "reader": "vote-reader-0.2",
+   "ballots": "/api/v1/legislatures/56/votes/19/38/ballots/",
+   "page": "/sittings/56/19/#v38",
+   "source": {"url": "https://www.dekamer.be/doc/PCRI/html/56/ip019x.html", "kind": "plenary-report", "sha256": "270bae4314003cc1ca81a5fa61970af187cb19449053d10d17790cb9587fcdaa"},
+   "questions": [
+    {
+     "paragraph": 2041,
+     "carried_over": false,
+     "question": {"nl": "", "fr": ""},
+     "heading": [
+      {"text": "59 Centrale Toezichtsraad voor het Gevangeniswezen – Begroting 2025 (502/1-3)", "language": ""},
+      {"text": "59 Conseil central de surveillance pénitentiaire – Budget 2025 (502/1-3)", "language": ""}
+     ],
+     "kind": null,
+     "kind_evidence": "",
+     "references": [
+      {"printed": "(502/1-3)", "dossier_number": "502", "documents": "1-3", "source": "heading", "dossier": "56K502"}
+     ],
+     "outcome": {
+      "nl": "Bijgevolg neemt de Kamer de begroting 2025 van de Centrale Toezichtsraad voor het Gevangeniswezen aan.",
+      "fr": "En conséquence, la Chambre adopte le budget 2025 du Conseil central de surveillance pénitentiaire."
+     },
+     "report_anchor": "_Toc194486543"
+    }
+   ]
+  }
+ ]
+}
+```
+
+### Ballots of one vote: `/api/v1/legislatures/<number>/votes/<sitting>/<vote>/ballots/`
+
+The names printed under one vote, each with the answer it is printed under. Order: the name as printed. The list is
+empty for an electronic count and for a vote that was not read; 404 when no such vote is stored. A name is the
+report's print (family name first): it is joined to no person's record and to no political group, and a ballot says
+how a member voted on that question, not why. Real entries of
+`GET /api/v1/legislatures/56/votes/80/2/ballots/?page_size=3` (`count` 132):
+
+```json
+ "results": [
+  {"name_printed": "Aouasti Khalil", "choice": "yes"},
+  {"name_printed": "Bacquelaine Daniel", "choice": "yes"},
+  {"name_printed": "Bayet Hugues", "choice": "yes"}
+ ]
+```
+
+### Votes that print a dossier's number: `/api/v1/dossiers/<code>/votes/`
+
+The questions, among the votes read in bulk, for which the report prints this dossier's number. An entry has the
+fields of an entry of `questions` above plus `vote`, the vote it was put to (the fields of the list above without
+`questions`). Order: date of the sitting, sitting number, position in the report. Empty when no report that was read
+prints the number, which also happens when the sitting of the vote has not been read: `/sittings/<legislature>/`
+shows which sittings were. On 2026-12-26 `/api/v1/dossiers/56K1405/votes/` had `count` 76 (76 questions put to
+46 votes of sitting 123).
+
 ### Members as printed: `/api/v1/legislatures/<number>/members/`
 
 Members as the dossier pages of that legislature print them on author lines, by the Chamber's own member key. The
@@ -405,8 +510,9 @@ the columns.
 | `/downloads/documents.csv` | a document listed on a dossier page |
 | `/downloads/text_versions.csv` | a version of a bill's text located in the stored documents |
 | `/downloads/amendments.csv` | an amendment found on an amendment sheet whose text is stored, read or not |
-| `/downloads/roll_calls.csv` | a question of a dossier decided by a roll call |
-| `/downloads/ballots.csv` | a name printed under a roll call |
+| `/downloads/roll_calls.csv` | a question of a dossier decided by a roll call, for the case files of editors |
+| `/downloads/votes.csv` | a question put to a vote that software read from a plenary report (work item 25), read or not |
+| `/downloads/ballots.csv` | a name printed under a roll call of a case file or under a vote read in bulk |
 | `/downloads/cross_checks.csv` | one comparison of program methods: one dossier or document under one check |
 | `/downloads/paragraphs.csv?dossier=<code>` | a block of stored text, for one dossier |
 
@@ -440,6 +546,28 @@ In that file `origin` is `software` for an amendment read in bulk and `editor` f
 text columns keep one printed line per line and put a blank line between two paragraphs. On 2026-12-25 the file had
 223 rows on the local database: 220 read by software from the 20 trial sheets (4 of them not read) and 3 of case
 files.
+
+The header of `/downloads/votes.csv` (work item 25) and what two rows hold (the empty cells, the French sentences and the source columns are left out here): a
+question the result of vote 2 of sitting 19 was applied to, and a vote of sitting 81 that was not read:
+
+```text
+legislature,sitting,held_on,vote,form,read,not_read,paragraph,carried_over,question_nl,question_fr,heading_printed,kind,kind_evidence,dossiers_printed,references_printed,reference_source,outcome_nl,outcome_fr,yes,no,abstain,yes_at_vote,no_at_vote,abstain_at_vote,total_at_vote,language_group_counts,remarks_printed,report_anchor,reader_version,origin,source_url,source_sha256,source_retrieved_at
+legislature=56 sitting=19 held_on=2024-12-19 vote=2 form=named read=true paragraph=1086 carried_over=true
+question_nl=Stemming over amendement nr. 5 van Sofie Merckx op littera A50120. (501/3) heading_printed=20 Kamer van volksvertegenwoordigers – Begroting 2025 – Aangehouden amendementen (501/2-3) / 20 Chambre des représentants – Budget 2025 – Amendements réservés (501/2-3)
+kind=amendment kind_evidence=Stemming over amendement
+dossiers_printed=501 references_printed=(501/3) reference_source=question outcome_nl=Bijgevolg is het amendement verworpen.
+yes=32 no=102 abstain=0 yes_at_vote=32 no_at_vote=102 abstain_at_vote=0 total_at_vote=134 report_anchor=_Toc194486504 reader_version=vote-reader-0.2 origin=software
+legislature=56 sitting=81 held_on=2025-12-11 vote=1 form=named read=false paragraph=41 carried_over=false
+not_read=the report has no annex “Detail van de naamstemmingen”: it prints this vote once, without names
+heading_printed=01 Agenda / 01 Ordre du jour yes_at_vote=75 no_at_vote=0 abstain_at_vote=1 total_at_vote=76
+```
+
+`legislature`, `sitting` and `vote` join a row to the ballots file. A vote the result of which was applied to further
+questions has one row per question, with the same counts on each: count votes by the distinct
+(`legislature`, `sitting`, `vote`), not by rows. On 2026-12-26 the file had 489 rows on the local database (the 340
+votes of the 15 trial sittings; 338 read, 2 not) and 0.4 MB, produced in 0.2 s; `ballots.csv` had 46,417 rows (46,043
+of votes read in bulk, 374 of case files) and 9.3 MB, produced in 1.7 s. The ballots of a whole legislature will be
+about ten times that: the file is streamed, as all files are.
 
 Real first lines of `/downloads/ballots.csv`:
 

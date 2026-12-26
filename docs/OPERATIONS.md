@@ -48,6 +48,12 @@ it is named after (the weekly `deploy_check` makes sure that every file is there
 when the refresh has stored new texts: `docker compose run --rm import cross_check 56`, which makes no request and
 computes the cross-check of the extraction for what is new (until then the dossier page says of a new version
 "not cross-checked since this version was last stored"; the command has not run on a server or in a container).
+Optional too, after the Chamber has sat in plenary: `docker compose run --rm import import_votes 56`, because the
+nightly refresh does not read votes. It asks the Chamber for its list of sittings and for each report that is not
+stored yet, one request per 5 seconds, so not while the refresh runs; `--dry-run` first prints how many requests
+that is and asks nothing. It ends with an error for as long as a vote it could not read is stored, which is the
+case for sitting 81 of legislature 56 (`docs/DEPLOYMENT.md`, "Reading the votes of the plenary"; the command has
+not run on a server or in a container).
 
 ## When an alarm comes
 
