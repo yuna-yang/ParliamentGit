@@ -251,7 +251,7 @@ class FactTests(SimpleTestCase):
 
     def test_cover_gives_every_number_and_date_it_prints(self):
         cover = facts.cover_facts(["DOC 56 1550/001 1"], ["WETSONTWERP", "19 mei 2026", "19 mai 2026", "houdende de uitvoering van het hefboomplan"])
-        self.assertEqual(cover, {"numbers": [(56, 1550, "001")], "dates": {"nl": [date(2026, 5, 19)], "fr": [date(2026, 5, 19)]}})
+        self.assertEqual(cover, {"numbers": [(56, 1550, "001")], "dates": {"nl": [date(2026, 5, 19)], "fr": [date(2026, 5, 19)]}, "replaces": []})
         two = facts.cover_facts(["DOC 56 1550/008 1550/007"], ["9 juli 2026", "10 juli 2026"])
         self.assertEqual((len(two["numbers"]), len(two["dates"]["nl"])), (2, 2))  # the caller refuses a page that prints two
 
@@ -354,7 +354,7 @@ class CommandTests(Base):
         self.assertIn("its text is that of document 004", pointer.summary)
         facts_row = self.row("document-facts", "001")
         self.assertEqual((facts_row.verdict, [m["answer"] for m in facts_row.methods]),
-                         (AGREE, [{"number": "56K0007/001", "date": "2023-11-24"}, {"number": "56K0007/001", "date_nl": "2023-11-24", "date_fr": "2023-11-24"},
+                         (AGREE, [{"number": "56K0007/001", "date": "2023-11-24", "distributed": "2023-11-28"}, {"number": "56K0007/001", "date_nl": "2023-11-24", "date_fr": "2023-11-24"},
                                   {"number": "56K0007/001"}]))
         self.assertEqual(self.row("document-facts", "005").verdict, UNANSWERED)  # a file that prints neither in those places
         sheet = self.row("amendment-numbers", "002")
@@ -432,15 +432,17 @@ class CommandTests(Base):
         # A run that stopped half way: the rows that are missing are made, the others are left.
         CrossCheck.objects.filter(kind="pdf-text", key="004").delete()
         self.assertIn("pdf-text: 1 computed, 2 already current", self.check("--check", "pdf-text"))
-        # The dossier page is read again with another filing date: only what depends on it is computed again.
-        Document.objects.filter(code_raw="56K0007004").update(filed_on=date(2025, 4, 9))
+        # The dossier page is read again with another filing date: only what depends on it is computed again. The cover's
+        # date (2025-04-04) is then 66 days before it, outside the window, and the stored page does not print that date.
+        Document.objects.filter(code_raw="56K0007004").update(filed_on=date(2025, 6, 9))
         out = self.check()
         self.assertIn("document-facts: 1 computed, 2 already current", out)
         self.assertIn("page-rules: 1 computed, 0 already current", out)
         self.assertIn("version-bounds: 0 computed, 3 already current", out)
         changed = self.row("document-facts", "004")
         self.assertEqual((changed.verdict, changed.measure), (DISAGREE, 1))
-        self.assertEqual(changed.summary, "date: dossier page 2025-04-09, first page, Dutch 2025-04-04, first page, French 2025-04-04.")
+        self.assertIn("The cover prints 2025-04-04, 66 days before the filing date", changed.summary)
+        self.assertIn("the text search of the stored dossier page finds filing date 2025-04-04", changed.summary)
 
     def test_one_dossier_one_check_and_rows_of_vanished_units(self):
         self.load()
