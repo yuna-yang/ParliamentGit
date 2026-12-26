@@ -245,3 +245,14 @@ When at least one vote read in bulk prints the dossier's number, the comparison 
 #### Scenario: No vote stored
 - **WHEN** no vote read in bulk prints the dossier's number
 - **THEN** the page shows no such line
+
+### Requirement: A changed paragraph names what is printed under its article number
+Under every reworded or removed paragraph whose article, in the earlier version, has at least one passage stored in the numbering of that version, the comparison SHALL show a collapsed line that starts "Printed under this article number:" and names each passage by its source (the commentary, the committee report), its document number and its page, each opening the passage and the page of the official PDF. A passage of the opinion of the Council of State SHALL stand beside no paragraph (article-discussion). No line SHALL be shown while the discussion is switched off. The page SHALL say that the passages were found by software from the printed headings and checked by no editor, that a passage may be about another paragraph of the article, and that the site does not say that it led to the change. A paragraph the later version adds, and a paragraph under no article, SHALL get no line. A release-pinned comparison SHALL show no line.
+
+#### Scenario: Three sources
+- **WHEN** the commentary, the opinion and a report print a passage under "Art. 2" and the paragraph of article 2 is reworded
+- **THEN** one line names the commentary and the report, and not the opinion, whose numbers are those of the preliminary draft
+
+#### Scenario: No affirmative cause
+- **WHEN** the comparison is shown with such lines
+- **THEN** no text on it says that a passage is the reason or the cause of a change

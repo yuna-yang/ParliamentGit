@@ -5,6 +5,7 @@ pages show the answers side by side and say what agreement is: evidence, not pro
 """
 from __future__ import annotations
 
+from django.conf import settings
 from django.core.paginator import Paginator
 from django.db.models import IntegerField
 from django.db.models.functions import Cast
@@ -72,6 +73,9 @@ def answer_cells(check: CrossCheck) -> list[dict]:
         elif check.kind == "amendment-numbers":
             shown = ", ".join(map(str, answer["numbers"][:40])) + (" …" if len(answer["numbers"]) > 40 else "")
             text = f"{answer['count']} amendment{'s' if answer['count'] != 1 else ''}" + (f": {shown}" if shown else "")
+        elif check.kind == "document-parts":
+            names = (("preliminary-draft", "preliminary draft"), ("opinion", "opinion of the Council of State"), ("bill", "bill"))
+            text = "; ".join(f"{label} on page {', '.join(map(str, answer[key]))}" for key, label in names if answer.get(key)) or "none of the three parts found"
         elif check.kind == "sheet-signatories":
             people = answer["persons"]
             text = (f"{len(people)} person{'s' if len(people) != 1 else ''}" + (": " + ", ".join(p["name"] for p in people[:20]) + (" …" if len(people) > 20 else "") if people else "")
@@ -94,6 +98,8 @@ def row_links(check: CrossCheck) -> list[tuple[str, str]]:
         links.append(("the comparison counted", f"{reverse('compare', args=[code])}?from={check.detail['from']}&to={check.detail['to']}&lang={check.key}"))
     elif check.kind in ("amendment-numbers", "sheet-signatories"):
         links.append(("amendments of the dossier", reverse("amendments", args=[code])))
+    elif check.kind == "document-parts" and settings.DISCUSSION_SHOWN:
+        links.append(("discussion of the articles of the dossier", reverse("discussion", args=[code])))
     if doc is not None and is_safe_link(doc.pdf_url):
         links.append((f"official PDF of {doc.code_raw}", doc.pdf_url))
     elif doc is None:

@@ -32,7 +32,7 @@ from legislation.models import ChangeSummary, DocumentText, SheetReading, TextBl
 from sources import archive
 from sources.models import Document, Dossier
 
-from . import bounds, counts, facts, pdfwords, sheets, signatories
+from . import bounds, counts, facts, parts, pdfwords, sheets, signatories
 from .models import AGREE, BROKEN, DISAGREE, HOLDS, TOLERANCE, UNANSWERED, CrossCheck
 
 # Tolerances, each from the differences measured on legislature 56 on 2026-12-26 (README, "Verified").
@@ -521,6 +521,58 @@ def _sheet(reading, numbers: list[int]) -> Outcome:
                    f"numbers not found once by all three: {', '.join(map(str, odd[:30]))}{' …' if len(odd) > 30 else ''}.", len(odd))
 
 
+# ---------------------------------------------------------------- the parts of a main document
+
+GOVERNMENT_BILL = "WETSONTWERP"  # the main documents the typesetting leaves bookmarks in
+
+
+def _part_units(legislature: int, dossier: Dossier | None) -> Iterator[Unit]:
+    from legislation.models import DiscussionReading
+
+    rows = DiscussionReading.objects.filter(kind="main", doc_text__document__dossier__legislature=legislature,
+                                            doc_text__document__type_label__istartswith=GOVERNMENT_BILL).select_related("doc_text__document__dossier", "doc_text__snapshot")
+    if dossier is not None:
+        rows = rows.filter(doc_text__document__dossier=dossier)
+    for reading in rows.order_by("doc_text__document__dossier_id", "doc_text__document__number"):
+        doc = reading.doc_text.document
+        yield Unit(doc.dossier, doc, unit_key(doc), [parts.PARTS, reading.reader_version, reading.refused, reading.doc_text.snapshot.sha256, reading.doc_text.extractor_version],
+                   lambda reading=reading: _parts(reading))
+
+
+def _parts(reading) -> Outcome:
+    doc = reading.doc_text.document
+    printed: dict[str, list[int]] = {}
+    for kind, page in reading.sections.filter(kind__in=parts.COMPARED).order_by("order").values_list("kind", "page"):
+        printed.setdefault(kind, []).append(page)
+    first = method("printed headings", reading.reader_version, None if reading.refused else {kind: sorted(set(pages)) for kind, pages in printed.items()},
+                   f"the reader marked no part: {reading.refused}" if reading.refused else "", shares=SHARES_BLOCKS)
+    name = "bookmarks of the PDF"
+    raw = _load(reading.doc_text.snapshot.sha256, doc.code_raw)
+    try:
+        try:
+            marks, _ = bounds.read_bookmarks(raw)
+        except Exception as exc:  # PDFium raises its own error type on a file it cannot open
+            if type(exc).__name__ != "PdfiumError":
+                raise
+            raise bounds.NoAnswer(f"PDFium cannot open the file: {exc}") from exc
+        marked = parts.bookmark_parts(marks)
+    except bounds.NoAnswer as exc:
+        return Outcome([first, method(name, parts.PARTS, None, str(exc))], UNANSWERED, f"The bookmarks give no answer: {exc}.")
+    methods = [first, method(name, parts.PARTS, marked, shares="the stored PDF file")]
+    if reading.refused:
+        return Outcome(methods, UNANSWERED, "The reader of the printed headings marked no part; the bookmarks name " + ", ".join(sorted(marked)) + ".")
+    words = dict(zip(parts.COMPARED, ("preliminary draft", "opinion of the Council of State", "bill")))
+    differ = []
+    for kind in parts.COMPARED:
+        a, b = sorted(set(printed.get(kind, []))), marked.get(kind, [])
+        if a != b:
+            said = lambda pages: "no page" if not pages else "page " + ", ".join(map(str, pages))  # noqa: E731
+            differ.append(f"the {words[kind]}: {said(a)} by the headings, {said(b)} by the bookmarks")
+    if not differ:
+        return Outcome(methods, AGREE, "Both put " + ", ".join(f"the {words[kind]} on page {', '.join(map(str, marked[kind]))}" for kind in parts.COMPARED if kind in marked) + ".")
+    return Outcome(methods, DISAGREE, "They differ on " + "; ".join(differ) + ".", len(differ))
+
+
 # ---------------------------------------------------------------- who put a sheet forward
 
 
@@ -620,6 +672,7 @@ CHECKS: dict[str, Callable] = {
     "page-rules": _rule_units,
     "change-counts": _count_units,
     "amendment-numbers": _sheet_units,
+    "document-parts": _part_units,
     "sheet-signatories": _signatory_units,
 }
 

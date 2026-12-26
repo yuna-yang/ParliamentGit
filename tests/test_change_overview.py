@@ -7,6 +7,7 @@ from pathlib import Path
 from unittest import mock
 
 from django.core.management import CommandError, call_command
+from django.test import override_settings
 from django.utils import timezone
 
 from legislation.bulktexts import adopted_text_q, is_adopted_text
@@ -457,13 +458,18 @@ class OverviewTests(Base):
         Document.objects.filter(code_raw="56K0008001").update(type_label=GOVERNMENT)
         self.build()
 
+    @override_settings(DISCUSSION_SHOWN=True)  # the figures of the discussion are on the overview only when it is shown
     def test_coverage_comes_first_and_the_command_prints_the_same_figures(self):
         figures = coverage(56)
         self.assertEqual({f["key"]: f["value"] for f in figures},
                          {"dossiers": 3, "adopted": 2, "compared": 2, "by_software": 2, "by_editor": 0, "from_main": 2,
                           "counted_nl": 2, "counted_fr": 2, "not_counted": 0, "waiting": 0, "line_ends": 0, "headings_cut": 0,
                           "sheets": 2, "sheets_read": 0, "amendments_read": 0, "amendments_by_software": 0, "amendments_not_read": 0,
-                          "compared_with_amendments": 0})
+                          "compared_with_amendments": 0,
+                          # work item 28: one report is listed for a compared dossier, and nothing of the discussion is read
+                          "commentary_read": 0, "opinion_read": 0, "reports": 1, "reports_stored": 0, "reports_refused": 0, "report_read": 0,
+                          "passages": 0, "passages_listed_only": 0, "vote_sentences": 0,
+                          "discussed_changed_nl": 0, "discussed_nl": 0, "discussed_changed_fr": 0, "discussed_fr": 0, "discussed_waiting": 2})
         response = self.client.get("/overview/56/")
         text = response.content.decode()
         out = StringIO()

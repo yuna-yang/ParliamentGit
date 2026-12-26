@@ -438,6 +438,51 @@ prints the number, which also happens when the sitting of the vote has not been 
 shows which sittings were. On 2026-12-26 `/api/v1/dossiers/56K1405/votes/` had `count` 76 (76 questions put to
 46 votes of sitting 123).
 
+### Passages printed under an article heading: `/api/v1/dossiers/<code>/passages/`
+
+Work item 28. This list and the next answer "not found", and the index and a dossier's links leave them out, unless
+the deployment sets `DISCUSSION_SHOWN=1` (docs/DEPLOYMENT.md, "Reading the committee reports"); so do the two CSV
+files below. One entry per passage: what a document of the dossier prints under one article heading, in one
+language, in the commentary on the articles or the opinion of the Council of State of the main document, or in the
+article-by-article discussion or the votes of a committee report. Found by software from the printed headings
+(`origin` is always `software`) and checked by no editor; the tie to an article is the printed heading alone.
+`articles` are the numbers the heading prints, in one spelling ("1er" is `"1"`; a range of whole numbers is spelled
+out; `range_ends_only` is true when it prints a range between numbers that are not whole, of which only the two ends
+are listed; `"unique"` is "Enig artikel" / "Article unique"). `numbering` says whose article numbers they are:
+`document` (those of `numbering_document`), `preliminary-draft` (those of the preliminary draft printed in the same
+document, never translated) or `uncertain`; `numbering_document` is the document whose versions the passage is shown
+beside on the site, and null when it is shown beside none (always for the opinion); `numbering_note` says why. `blocks` is the passage as
+printed, block by block, with the stored line ends; `vote_sentences` are the sentences in it that print a vote of the
+committee. Order: document number, then the order of the headings. Nothing in an entry says that a passage led to a
+change of the text. `GET /api/v1/dossiers/56K1845/passages/?page_size=1` on 2026-12-26, after the review (copy of the
+local database, `DISCUSSION_SHOWN=1`; `count` 96; the first block shortened here):
+
+```json
+{"document": "001", "document_code": "56K1845001", "document_type": "WETSONTWERP - KAMER", "part": "commentary",
+ "part_heading": "TOELICHTING BIJ DE ARTIKELEN / COMMENTAIRE DES ARTICLES", "reading": "", "language": "nl",
+ "heading": "Art. 2", "articles": ["2"], "range_ends_only": false, "numbering": "document",
+ "numbering_document": "56K1845001", "numbering_note": "The commentary speaks of the articles of the bill printed in this document.",
+ "page_from": 10, "page_to": 10, "anchor": "p10-7", "line": 0, "blocks": [{"anchor": "p10-7", "page": 10, "text": "Art. 2"}],
+ "vote_sentences": [], "page": "/d/56K1845/discussion/001/p10-7.0/", "reader_version": "sections-0.2 passages-0.1 basis-0.2",
+ "origin": "software", "source": {"url": "https://www.dekamer.be/FLWB/PDF/56/1845/56K1845001.pdf", "kind": "pdf", "...": "..."}}
+```
+
+### Vote sentences of the committee reports: `/api/v1/dossiers/<code>/committee-votes/`
+
+One entry per sentence of a committee report that prints a vote of the committee, exactly as printed (`sentence`).
+`names_first` (article, amendment, text, unnamed) is what the sentence names first, a reading aid that says nothing
+about the result; no result is derived from a sentence and none is joined to an amendment or to a member.
+`under_heading` and `under_articles` are the article heading it is printed under (null and empty when it stands under
+none or names the text as a whole). `reading` is `first` or `second` as the report's first page prints, empty when it
+prints neither. On 2026-12-26 `/api/v1/dossiers/56K1845/committee-votes/` had `count` 28; its first entry:
+
+```json
+{"document": "002", "document_code": "56K1845002", "reading": "first", "sentence": "Artikel 1 wordt eenparig aangenomen.",
+ "language": "nl", "names_first": "article", "page": 11, "anchor": "p11-3", "under_heading": "Artikel 1",
+ "under_articles": ["1"], "page_on_site": "/d/56K1845/doc/002/#p11-3", "reader_version": "reports-0.2 passages-0.1 basis-0.2",
+ "origin": "software", "source": {"url": "https://www.dekamer.be/FLWB/PDF/56/1845/56K1845002.pdf", "kind": "pdf", "...": "..."}}
+```
+
 ### Members as printed: `/api/v1/legislatures/<number>/members/`
 
 Members as the dossier pages of that legislature print them on author lines, by the Chamber's own member key. The
@@ -539,6 +584,8 @@ the columns.
 | `/downloads/roster.csv` | a form of a person's name that a source prints in one legislature (work item 26) |
 | `/downloads/register_lines.csv` | a dated line of the Chamber's member register: a seat or a political group (work item 26) |
 | `/downloads/cross_checks.csv` | one comparison of program methods: one dossier or document under one check |
+| `/downloads/passages.csv` | a passage a document prints under an article heading (work item 28): where it stands and whose numbering it follows, not its text |
+| `/downloads/committee_votes.csv` | a sentence of a committee report that prints a vote of the committee, as printed (work item 28) |
 | `/downloads/paragraphs.csv?dossier=<code>` | a block of stored text, for one dossier |
 
 - UTF-8 without a byte-order mark, a header row, dates as `YYYY-MM-DD`, times in UTC, `true`/`false`. An empty cell
@@ -594,6 +641,15 @@ questions has one row per question, with the same counts on each: count votes by
 votes of the 15 trial sittings; 338 read, 2 not) and 0.4 MB, produced in 0.2 s; `ballots.csv` had 46,417 rows (46,043
 of votes read in bulk, 374 of case files) and 9.3 MB, produced in 1.7 s. The ballots of a whole legislature will be
 about ten times that: the file is streamed, as all files are.
+
+On 2026-12-26 `/downloads/passages.csv` had 17,205 rows on the copy of the local database (16,817 from main
+documents, 388 from the 20 committee reports stored) and 8.9 MB, produced in 4.4 s; `/downloads/committee_votes.csv`
+had 485 rows and 0.2 MB. Their headers:
+
+```text
+dossier,document,document_type,part,part_heading,reading,language,heading,articles,range_ends_only,numbering,numbering_document,numbering_note,page,to_page,anchor,line,to_anchor,page_path,reader_version,origin,source_url,source_sha256,source_retrieved_at
+dossier,document,reading,language,sentence,names_first,under_heading,under_articles,page,anchor,reader_version,origin,source_url,source_sha256,source_retrieved_at
+```
 
 Since work item 26 `amendments.csv` has four more columns after `signed_printed`: `signed_person_keys`,
 `signed_name_match` and `signed_name_match_reasons` give, for each signature line in the same order (separated by

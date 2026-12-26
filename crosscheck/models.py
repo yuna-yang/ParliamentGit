@@ -22,6 +22,7 @@ class CrossCheck(models.Model):
         ("page-rules", "The dossier page against its own rules"),
         ("change-counts", "The counts of changed paragraphs"),
         ("amendment-numbers", "The amendments on a sheet"),
+        ("document-parts", "The parts of a government bill's main document"),
         ("sheet-signatories", "The persons who put an amendment sheet forward"),
     ]
     VERDICTS = [

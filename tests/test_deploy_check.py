@@ -324,6 +324,28 @@ class ReadyLineTests(SimpleTestCase):
         from django.core.management import get_commands
         self.assertIn("import_votes", get_commands(), "the line names a command that does not exist")
 
+    def test_the_discussion_of_the_articles_is_named_as_a_step_it_does_not_look_at(self):
+        # Work item 28: read_discussion asks nothing; import_reports asks the site, so its part names the pace and the dry run.
+        line = deploy_check.NOT_LOOKED_AT
+        about = line[line.index("Nor whether the discussion"):]
+        self.assertIn("read_discussion <legislature> asks nothing of the site", about)
+        self.assertIn("import_reports <legislature> --dry-run", about)
+        self.assertIn("one request per 5 seconds", about)
+        self.assertNotIn("discussion", deploy_check.READY)
+        from django.core.management import get_commands
+        self.assertTrue({"import_reports", "read_discussion"} <= set(get_commands()))
+
+    def test_the_person_lookup_is_named_as_a_step_it_does_not_look_at(self):
+        # Work item 26: read_register asks the data service, match_names asks nothing.
+        line = deploy_check.NOT_LOOKED_AT
+        about = line[line.index("Nor whether the person lookup"):]
+        self.assertIn("read_register <legislature> asks the Chamber's data service", about)
+        self.assertIn("one request per 5 seconds", about)
+        self.assertIn("match_names <legislature> asks nothing", about)
+        self.assertNotIn("person", deploy_check.READY)
+        from django.core.management import get_commands
+        self.assertTrue({"read_register", "match_names"} <= set(get_commands()))
+
 
 class CommandTests(ArchiveMixin, TestCase):
     def run_command(self) -> tuple[str, str]:

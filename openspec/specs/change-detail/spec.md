@@ -55,3 +55,10 @@ The detail of a change between versions found by software SHALL say, as a page o
 #### Scenario: Address of one change opened directly
 - **WHEN** a reader opens the address of one change of a dossier with detected versions
 - **THEN** the page carries that notice
+
+### Requirement: The detail shows what is printed under the article number
+The detail of a change SHALL show, under the heading "Printed under this article number", each passage the comparison names for its paragraph, with its source, document, page, the start of its printed text, a link to the whole passage and to its page of the official PDF, and the label that it was found by software and checked by no editor. When no passage is shown it SHALL say why (a paragraph the later version adds, a paragraph under no established article, or none read in that numbering) and link to the Discussion page. Nothing of this SHALL be shown while the discussion is switched off (article-discussion). A vote in committee SHALL be described as kept only as the sentence the report prints, joined to no amendment.
+
+#### Scenario: Opinion on the same number
+- **WHEN** the opinion prints a passage under "Article 2" and the draft and the bill print the same number of articles
+- **THEN** the detail does not show it: the opinion's numbers are those of the preliminary draft and are listed on the Discussion page only

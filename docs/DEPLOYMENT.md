@@ -343,8 +343,9 @@ line per reason until all hold; a warning of Django's own checks refuses too. It
 archive: `sudo docs/deploy/restore.sh verify-archive` does (step 5), and the restore drill does for the backup.
 While a migration is not applied it says so (`readiness.E003`) and leaves the data, the index, the counts and the
 refresh for the next run, because their tables may not exist yet. After the line that starts with `Ready:` it
-prints one that starts with `Not looked at:` and names the two optional steps of step 5 it does not ask about:
-`cross_check`, and `import_votes` for the votes of the plenary.
+prints one that starts with `Not looked at:` and names the optional steps it does not ask about: `cross_check`,
+`import_votes` for the votes of the plenary, `read_discussion` with `import_reports` for the discussion of the
+articles, and `read_register` with `match_names` for the person lookup.
 
 | Check | Answer |
 |---|---|
@@ -636,6 +637,42 @@ result on the sitting pages and on `/checks/56/`. **The nightly refresh does not
 `import_votes 56` is run again, which asks for the list and for the new reports only. `deploy_check` does not ask
 whether votes were read.
 
+### Reading the committee reports
+
+```
+docker compose run --rm import read_discussion 56
+docker compose run --rm import import_reports 56 --dry-run
+docker compose run --rm import import_reports 56
+docker compose run --rm import read_discussion 56
+```
+
+Work item 28; optional, after the texts and `find_versions`. `read_discussion 56` asks nothing of the site: it reads
+the stored main document of every bill and every stored committee report for its printed parts and the passages
+under its article headings, and stores, per dossier with a comparison, how many changed paragraphs have a passage
+beside them (3 min 27 s for the 1,698 main documents of legislature 56 on a laptop; a second run only counts again).
+`import_reports 56` asks the site for the PDF of every document the dossier page lists as a committee report
+(VERSLAG, AANVULLEND VERSLAG) of the dossiers that have a comparison, through the same fetcher and at the same pace
+as the other steps, **one request per 5 seconds**, one document per transaction, stores its text and reads it; a
+report already in the archive is not asked for again, dossiers with a case file are not touched, and `--from`, `--to`,
+`--limit`, `--stop-after-failures`, `--stop-after-not-pdf` and `--refetch-unreadable` work as for `import_amendments`.
+One line per report goes to the `bulk` volume (`56K-reports-*.jsonl`). **It ends with an error when a request failed,
+a file could not be read, or article headings or vote sentences of a report were left unread (a report on a
+resolution that votes under "BESPREKING VAN EN STEMMING OVER DE CONSIDERANSEN" is read in part).** On 26 December
+2026, after the 20 reports of the trial, the dry run on a copy of the local database printed: 504 reports listed for
+339 dossiers with a comparison, 20 up to date, "to ask of the site: 481 request(s), about 90 min 35 s at one request
+per 5 s", 3 listed as larger than 8192 kB. A database that holds none of the trial reports asks for at most 501
+(504 less the 3 too large; about 94 minutes by the plan's own 11.3 s per report): the plan counts a report as in the
+archive only when the database holds its copy. **That run has not been made anywhere**: 20 reports were read as a
+trial (README, "Verified").
+Run `read_discussion 56` again afterwards so that the counts of the overview include the new reports (the pages
+themselves read the passages when they are asked for). The nightly refresh does not read reports, and does not read
+a main document it stores or stores again for its passages: a text stored again drops its reading, so its passages
+are gone from the pages until `read_discussion 56` runs again. **None of it is shown until `DISCUSSION_SHOWN=1` is set
+in `.env`** (then restart `web`): the line under a changed paragraph, the Discussion tab and pages, the two CSV files
+and the two JSON lists answer "not found" or are left out until then, while both commands read and count as above
+(`coverage 56` prints the figures). The plan has about 30 committee reports read by hand first; switching it on is the
+owner's choice.
+
 ### The person lookup
 
 ```
@@ -657,7 +694,7 @@ with a name that cannot be read or a key was joined differently before; the name
 of a member key and a register number that the names printed now no longer make is undone, and the run ends with
 that error too, after matching; the next run no longer reports it. The
 cross-check after it takes about 8 seconds and makes no request. The nightly refresh runs none of the three, and
-`deploy_check` does not ask whether they ran. Nothing about a person but names, keys and the register's labels and
+`deploy_check` does not ask whether they ran (it names them in its line `Not looked at:`). Nothing about a person but names, keys and the register's labels and
 dates is read into the tables; the register's answers are stored whole and also carry a language code and other
 fields per line that nothing reads (`LICENSE-DATA.md`). A backup of the archive holds them too.
 

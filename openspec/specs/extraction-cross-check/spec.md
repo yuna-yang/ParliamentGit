@@ -146,6 +146,17 @@ The page of a sitting SHALL show its two rows with the wording "program methods 
 - **WHEN** the checks of a sitting are stored
 - **THEN** its page shows both questions with the verdict in those words and the methods
 
+### Requirement: The parts of a government bill's main document are answered by its bookmarks
+The cross-check SHALL compare, for every main document of a government bill read for its parts, the pages on which the headings reader puts the preliminary draft, the opinion of the Council of State and the bill with the pages the PDF's bookmarks name for them (AVP, RVS, PRJ), as a check of its own ("document-parts"). They agree when both give the same pages for each of the three parts; there is no tolerance. A PDF without bookmarks, or whose bookmarks name none of the three, SHALL be not comparable with the reason. The check SHALL say that it tells nothing about the commentary on the articles or about committee reports.
+
+#### Scenario: Agreement
+- **WHEN** the headings and the bookmarks put the draft on page 5, the opinion on page 6 and the bill on page 7
+- **THEN** the row says the methods agree
+
+#### Scenario: A bookmark on another page
+- **WHEN** the bookmark of the opinion stands on page 5 and its heading on page 6
+- **THEN** the row is a disagreement that names the opinion
+
 ### Requirement: Who put a sheet forward is answered a second way
 `cross_check` SHALL compare, for every amendment sheet whose amendments are stored, the persons the sheet's signature lines were joined to by `match_names` with the authors the dossier page lists for that sheet as a document: by the member key on the line, and only for a line without a key by the same rules of the person lookup; the line of the government SHALL count as the government. The methods SHALL agree when both name the same persons and both or neither name the government, with no tolerance. A side SHALL give no answer when one of its names could not be joined to exactly one person or when it has no line; the sheet SHALL NOT be compared when the dossier page lists persons no signature line names while an amendment of the sheet has no signature line read. A signature line without a stored outcome SHALL keep its side from answering. The check SHALL say what the methods share (the roster, and the rules for a page line without a key) and SHALL be shown as agreement of program methods, never as verified.
 

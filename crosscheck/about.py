@@ -98,6 +98,22 @@ ABOUT = {
                   "the way a sheet is cut into amendments.",
         "agreement": "Agree: the three lists of numbers are the same. There is no tolerance.",
     },
+    "document-parts": {
+        "question": "On which page of a government bill's main document do the preliminary draft, the opinion of the Council of State and the bill itself start?",
+        "unit": "one main document of a government bill whose parts were marked from its printed headings",
+        "methods": [
+            ("printed headings", "The first way, whose answer the site uses: the headings the Chamber prints over each part (“VOORONTWERP VAN WET”, "
+             "“ADVIES VAN DE RAAD VAN STATE NR. …”, “WETSONTWERP”), read from the stored text after the first page."),
+            ("bookmarks of the PDF", "The bookmarks the Chamber's typesetting leaves on the first page of each file the document was put together from, named after "
+             "the part (AVP, RVS, PRJ). It reads the names of the bookmarks and nothing of the text."),
+        ],
+        "shares": "Only the file. The headings come from the text as one PDF reader gives it, the bookmarks from the outline of the file as another reader gives it. "
+                  "Three parts are compared and no more: the bookmark of the memorandum stands on the cover and not on its heading, bookmarks do not tell the commentary "
+                  "on the articles from the rest of the memorandum, and those of impact analyses, coordinated texts and annexes are named in too many ways. "
+                  "So this check says nothing about where the commentary on the articles starts, and nothing about committee reports.",
+        "agreement": "Agree: for each of the three parts both ways give the same page or pages, and a part one way does not find the other does not find either. "
+                     "There is no tolerance: a part starts on the page its file starts on.",
+    },
     "sheet-signatories": {
         "question": "Which persons put an amendment sheet forward?",
         "unit": "one amendment sheet whose amendments are stored",

@@ -1,0 +1,20 @@
+{% extends "reader/base.html" %}
+{% block title %}{{ source }}, {{ passage.heading }} · {{ dossier.code }} · Parliament Git{% endblock %}
+{% block main %}
+  <p class="code">Belgian Chamber of Representatives · dossier {{ dossier.code }} · document {{ document.code_raw }}</p>
+  <h1>{{ source }}: the passage printed under “<span lang="{{ passage.language }}">{{ passage.heading }}</span>”</h1>
+  {% include "reader/_tabs.html" with current="discussion" %}
+  <p class="gap">Found by software ({{ reading.reader_version }}) from the printed headings and not checked by an editor: the passage runs from this heading to the line before the next article heading, and may start or end a few lines off. {% if pdf %}<a href="{{ pdf }}">Page {{ passage.page }} of the official PDF</a> is the authority.{% else %}The official PDF is the authority.{% endif %}</p>
+  <p class="note">This is what {{ document.code_raw }} ({{ document.type_label }}) prints under the heading that names article{{ passage.articles|length|pluralize }} {{ articles }}, in {{ language }}, on page{% if passage.page != passage.to_page %}s {{ passage.page }} to {{ passage.to_page }}{% else %} {{ passage.page }}{% endif %}. It is what the document prints under this article number and no more; this site does not say that it led to any change. {{ section.basis_note }}{% if not section.basis_document_id %} It is therefore shown beside no change.{% endif %}</p>
+  <article class="panel" lang="{{ passage.language }}">
+    {% for block in blocks %}<p>{{ block.text|linebreaksbr }} <a class="anchor" lang="en" href="{% url 'document' dossier.code document.number %}#{{ block.anchor }}">{{ block.anchor }}</a>{% if block.pdf and block.page != passage.page %} <a class="anchor" lang="en" href="{{ block.pdf }}">PDF p. {{ block.page }}</a>{% endif %}</p>{% endfor %}
+  </article>
+  {% if votes %}
+  <section class="panel" aria-labelledby="h-votes">
+    <h2 id="h-votes">Sentences in this passage that print a vote of the committee</h2>
+    <p class="small">Each is the sentence as printed. No result is derived from it for an article or an amendment, and a committee report names no member's vote unless it prints a vote by name, which this site does not read.</p>
+    <ul>{% for vote in votes %}<li><q lang="{{ vote.language }}">{{ vote.sentence }}</q> <a class="anchor" href="{% url 'document' dossier.code document.number %}#{{ vote.anchor }}">{{ vote.anchor }}</a></li>{% endfor %}</ul>
+  </section>
+  {% endif %}
+  <p><a href="{% url 'discussion' dossier.code %}">Every passage read for this dossier, and what was not read</a> · <a href="{% url 'document' dossier.code document.number %}#{{ passage.anchor }}">this place in the stored text of {{ document.code_raw }}</a></p>
+{% endblock %}

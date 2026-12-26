@@ -10,6 +10,7 @@ from collections import Counter
 from statistics import median
 from urllib.parse import urlencode
 
+from django.conf import settings
 from django.core.paginator import Paginator
 from django.db.models import Count, F, IntegerField
 from django.db.models.functions import Cast
@@ -20,7 +21,7 @@ from django.urls import reverse
 from legislation.models import ChangeSummary
 from sources.models import Document, Dossier, StageEvent
 
-from .changes import LANGUAGES, NONE, cells, coverage, main_type, type_gloss
+from .changes import DISCUSSION_FIGURES, LANGUAGES, NONE, cells, coverage, main_type, type_gloss
 from .sittings import vote_figures
 from .views import MILESTONES, QUERY_MAX, stage_lane
 
@@ -109,7 +110,7 @@ def overview(request, legislature: str):
     lang, sort, kind = request.GET.get("lang", "nl"), request.GET.get("sort", "number"), request.GET.get("type", "")
     if lang not in dict(LANGUAGES) or sort not in dict(SORTS) or len(kind) > QUERY_MAX or "\x00" in kind:
         return HttpResponseBadRequest("Unknown language, sort order or type.", content_type="text/plain")
-    figures = coverage(legislature) + vote_figures(legislature)
+    figures = [f for f in coverage(legislature) if settings.DISCUSSION_SHOWN or f["key"] not in DISCUSSION_FIGURES] + vote_figures(legislature)
     by_key = {figure["key"]: figure["value"] for figure in figures}
     keep = urlencode([(key, value) for key, value, default in (("type", kind, ""), ("lang", lang, "nl"), ("sort", sort, "number")) if value != default])
     return render(request, "reader/overview.html", {

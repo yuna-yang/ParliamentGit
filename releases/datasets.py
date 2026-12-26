@@ -19,7 +19,7 @@ from django.db.models import IntegerField
 from django.db.models.functions import Cast
 
 from crosscheck.models import CrossCheck
-from legislation.models import Amendment, DocumentText, TextStage
+from legislation.models import Amendment, DocumentText, Passage, TextStage, VoteSentence
 from people.models import Person, PrintedName, RegisterLine, RosterName
 from proceedings.models import Ballot, Decision, Intervention, RollCall, VoteQuestion
 from sources.bulk import PAGE_KIND
@@ -155,6 +155,28 @@ def _amendments() -> Iterable:
 def _signed(attribute: str, separator: str = "; ") -> Callable:
     """One value per signature line, in printed order, joined like signed_printed; empty for a line without a stored outcome."""
     return lambda am: separator.join(getattr(o, attribute) if o else "" for o in am.signed_outcomes)
+
+
+_READING = "section__reading__doc_text__document"
+
+
+def _passages() -> Iterable:
+    return (Passage.objects.select_related(f"{_READING}__dossier", "section__reading__doc_text__snapshot", "section__basis_document")
+            .annotate(n=Cast(f"{_READING}__dossier__number", IntegerField()))
+            .order_by(f"{_READING}__dossier__legislature", f"{_READING}__dossier__chamber", "n", f"{_READING}__number", "order", "id")
+            .iterator(chunk_size=CHUNK))
+
+
+def _vote_sentences() -> Iterable:
+    return (VoteSentence.objects.select_related(f"{_READING}__dossier", "section__reading__doc_text__snapshot", "passage")
+            .annotate(n=Cast(f"{_READING}__dossier__number", IntegerField()))
+            .order_by(f"{_READING}__dossier__legislature", f"{_READING}__dossier__chamber", "n", f"{_READING}__number", "order", "id")
+            .iterator(chunk_size=CHUNK))
+
+
+def _read_from(row):
+    """The document a passage or a vote sentence was read from."""
+    return row.section.reading.doc_text.document
 
 
 def _cross_checks() -> Iterable:
@@ -524,7 +546,7 @@ TABLES = (
         rows=_cross_checks, count=CrossCheck.objects.count,
         columns=(
             Column("dossier", "Code of the dossier.", lambda c: c.dossier.code),
-            Column("check", "Which question: version-bounds, pdf-text, document-facts, page-rules, change-counts, amendment-numbers or sheet-signatories. The page /checks/<legislature>/ "
+            Column("check", "Which question: version-bounds, pdf-text, document-facts, page-rules, change-counts, amendment-numbers, sheet-signatories or document-parts. The page /checks/<legislature>/ "
                    "describes the methods of each and what they share.", lambda c: c.kind),
             Column("document", "Code of the document the row is about; empty for a row about the dossier as a whole.", lambda c: c.document.code_raw if c.document_id else ""),
             Column("language", "nl or fr for a count of changed paragraphs; empty otherwise.", lambda c: c.key if c.kind == "change-counts" else ""),
@@ -539,7 +561,7 @@ TABLES = (
             Column("summary", "In words: what differs, or why nothing was compared.", lambda c: c.summary),
             Column("difference", "Size of the difference in the unit of the check: blocks of text (version-bounds), characters plus lines (pdf-text), facts "
                    "(document-facts), rules broken (page-rules), paragraphs (change-counts), amendment numbers (amendment-numbers), persons named by one side only "
-                   "(sheet-signatories). 0 when the methods agree.",
+                   "(sheet-signatories), parts of a document (document-parts). 0 when the methods agree.",
                    lambda c: c.measure),
             Column("answers", "What each method answered, as JSON: a list of {name, version, answer, reason, shares} in a fixed order; answer is null when the method "
                    "could not answer (for page-rules: when the rule could not be tested) and reason says why; shares names the input the method has in common "
@@ -548,6 +570,69 @@ TABLES = (
             Column("compared_at", "When the row was made (ISO 8601, UTC).", lambda c: c.computed_at),
             Column("origin", "Always “software”: every method is a program, and no editor checked this row.", lambda c: SOFTWARE),
             *_source("", "what the row is about: the PDF of its document, or the dossier page for a row about the dossier as a whole", _cross_check_source),
+        ),
+    ),
+    Table(
+        name="passages", title="Passages printed under an article heading",
+        row_is="One row per passage: what a document prints under one article heading, in one language, in the commentary on the articles, in the opinion of the "
+               "Council of State or in the article-by-article part of a committee report. A passage is tied to an article by its printed heading alone. The row gives "
+               "where the passage stands, not its text (the text is in the paragraphs of the document). Nothing here says that a passage led to a change of the text.",
+        rows=_passages, count=Passage.objects.count,
+        columns=(
+            Column("dossier", "Code of the dossier.", lambda p: _read_from(p).dossier.code),
+            Column("document", "Code of the document the passage is printed in.", lambda p: _read_from(p).code_raw),
+            Column("document_type", "The type of that document as the dossier page prints it.", lambda p: _read_from(p).type_label),
+            Column("part", "The part of the document the passage stands in: commentary (commentary on the articles), opinion (opinion of the Council of State), "
+                   "article-discussion or votes (the part of a committee report so headed).", lambda p: p.section.kind),
+            Column("part_heading", "The heading of that part as printed; a Dutch and a French heading joined by “ / ”.", lambda p: p.section.heading),
+            Column("reading", "For a committee report: first or second, as its first page prints; empty when it prints neither, and for other documents.",
+                   lambda p: p.section.reading.reading),
+            Column("language", "nl, fr, or und when the language of the heading's block could not be determined.", lambda p: p.language),
+            Column("heading", "The article heading as printed.", lambda p: p.heading),
+            Column("articles", "The article numbers the heading names, as printed, in one spelling (“1er” is 1), separated by “; ”. A range of whole numbers is spelled "
+                   "out; “unique” is the heading of a text of one article.", lambda p: "; ".join(p.articles)),
+            Column("range_ends_only", "“true” when the heading prints a range between numbers that are not whole (5/1 to 5/4): only its first and last number are listed.",
+                   lambda p: p.ends_only),
+            Column("numbering", "Whose article numbers the heading follows: document (the document named in numbering_document), preliminary-draft (the preliminary "
+                   "draft printed in the same document, whose numbers can differ from the bill's; they are never translated), uncertain (not established).",
+                   lambda p: p.section.numbering),
+            Column("numbering_document", "Code of the document whose versions of the text the passage is shown beside on this site; empty when it is shown beside none.",
+                   lambda p: p.section.basis_document.code_raw if p.section.basis_document_id else ""),
+            Column("numbering_note", "What the numbering was taken from, or why it is not established.", lambda p: p.section.basis_note),
+            Column("page", "Page of the PDF the heading stands on.", lambda p: p.page),
+            Column("to_page", "Page of the PDF the passage ends on.", lambda p: p.to_page),
+            Column("anchor", "Anchor of the block of the heading in the stored text of the document.", lambda p: p.anchor),
+            Column("line", "Line of that block the heading stands on, from 0.", lambda p: p.line),
+            Column("to_anchor", "Anchor of the last block of the passage.", lambda p: p.to_anchor),
+            Column("page_path", "Path of the passage on this site, where it is shown as printed.",
+                   lambda p: f"/d/{_read_from(p).dossier.code}/discussion/{_read_from(p).number}/{p.ref}/"),
+            Column("reader_version", "Versions of the software that marked the part and the passage.", lambda p: p.section.reading.reader_version),
+            ORIGIN_SOFTWARE,
+            *_source("", "the PDF of the document", lambda p: p.section.reading.doc_text.snapshot),
+        ),
+    ),
+    Table(
+        name="committee_votes", title="Sentences of committee reports that print a vote",
+        row_is="One row per sentence of a committee report that prints a vote of the committee on an article, an amendment or the text, exactly as printed. "
+               "The sentence is the whole record: no result is derived from it for an article or an amendment, and no member's vote is in it.",
+        rows=_vote_sentences, count=VoteSentence.objects.count,
+        columns=(
+            Column("dossier", "Code of the dossier.", lambda v: _read_from(v).dossier.code),
+            Column("document", "Code of the committee report.", lambda v: _read_from(v).code_raw),
+            Column("reading", "first or second, as the first page of the report prints; empty when it prints neither.", lambda v: v.section.reading.reading),
+            Column("language", "nl or fr.", lambda v: v.language),
+            Column("sentence", "The sentence as printed, on one line; a hyphen at the end of a printed line is kept.", lambda v: v.sentence),
+            Column("names_first", "What the sentence names first: article, amendment, text (the text as a whole, its title or a division) or unnamed (it speaks of what "
+                   "the sentence before it names). A reading aid; it says nothing about the result.", lambda v: v.kind),
+            Column("under_heading", "The article heading the sentence is printed under, as printed; empty when it stands under none or names the text as a whole.",
+                   lambda v: v.passage.heading if v.passage_id else ""),
+            Column("under_articles", "The article numbers that heading names, separated by “; ”. They are numbers of the text the report discusses "
+                   "(see the passages file), not of every version.", lambda v: "; ".join(v.passage.articles) if v.passage_id else ""),
+            Column("page", "Page of the PDF the sentence stands on.", lambda v: v.page),
+            Column("anchor", "Anchor of the block the sentence stands in, in the stored text of the report.", lambda v: v.anchor),
+            Column("reader_version", "Versions of the software that read the report.", lambda v: v.section.reading.reader_version),
+            ORIGIN_SOFTWARE,
+            *_source("", "the PDF of the report", lambda v: v.section.reading.doc_text.snapshot),
         ),
     ),
     Table(
