@@ -91,7 +91,7 @@ class TextReport:
     problems: list = field(default_factory=list)  # (document code, outcome, message)
     dossiers: int = 0  # dossiers with version documents that were gone through; scope "main": main documents gone through
     curated: int = 0
-    waiting: int = 0  # scope "main": documents that still need a request, left for a next run by the limit
+    waiting: int = 0  # documents that still need a request, left for a next run by the limit (scope "main") or by archive_only
     stopped: str = ""
     limit_reached: bool = False
 
@@ -110,15 +110,18 @@ def is_fresh(doc: Document) -> bool:
 
 @dataclass
 class MainPlan:
-    """What a run with the scope "main" is about to do, counted before the first request."""
+    """What a run is about to do, counted before the first request: for the scope "main" (plan_main) or "adopted"
+    (plan_adopted)."""
 
-    documents: list  # main documents to obtain, in the order they are gone through
-    fresh: int  # main documents that hold a current text: nothing to do
-    curated: int  # main documents of dossiers with case-file records: not touched
-    to_request: int
+    documents: list  # documents to obtain, in the order they are gone through
+    fresh: int  # documents that hold a current text: nothing to do
+    curated: int  # scope "main": main documents of dossiers with case-file records; scope "adopted": such dossiers. Not touched
+    to_request: int  # with archive_only: what the run leaves waiting
     archived: int  # a PDF answer for the address is in the archive: read from there
     too_large: int  # listed over the size limit: not requested
     no_file: int  # the dossier page prints no file
+    dossiers: int = 0  # scope "adopted": dossiers with version documents that the run goes through
+    beyond_limit: int = 0  # scope "adopted": such dossiers past the limit of the run
 
     def requests(self, limit: int, again: int = 0) -> int:
         """The most requests the run makes. again: archived copies that are asked for again if they cannot be read
@@ -140,15 +143,71 @@ def plan_main(legislature: int, first: int, last: int, policy: FetchPolicy) -> M
     curated = [d for d in todo if curated_reason(d.dossier.code, d.dossier)]
     held = {d.pk for d in curated}
     todo = sorted((d for d in todo if d.pk not in held), key=lambda d: (main_rank(d.type_label), -int(d.dossier.number), d.number))
+    return MainPlan(documents=todo, fresh=len(docs) - len(todo) - len(curated), curated=len(curated), **_where_from(todo, policy))
+
+
+def plan_adopted(legislature: int, first: int, last: int, policy: FetchPolicy, limit: int = 0) -> MainPlan:
+    """What import_texts with the scope "adopted" would do: the version documents of the dossiers that list an adopted
+    text, gone through in the same order and with the same limit of dossiers as the run, counted without a request."""
+    numbers = sorted(int(n) for n in Dossier.objects.filter(jurisdiction="BE", chamber="K", legislature=legislature)
+                     .values_list("number", flat=True) if n.isdigit() and first <= int(n) <= last)
+    todo, fresh, curated, dossiers, beyond = [], 0, 0, 0, 0
+    for number in numbers:  # one dossier at a time and in the order of the run, which the limit of dossiers follows
+        dossier = (Dossier.objects.filter(jurisdiction="BE", chamber="K", legislature=legislature, number=str(number))
+                   .prefetch_related("documents__text__snapshot").first())
+        docs = version_documents(dossier) if dossier is not None else []
+        if not docs:
+            continue
+        if limit and dossiers >= limit:
+            beyond += 1
+        elif curated_reason(dossier.code, dossier):
+            curated += 1
+        else:
+            dossiers += 1
+            for d in docs:
+                if is_fresh(d):
+                    fresh += 1
+                else:
+                    todo.append(d)
+    return MainPlan(documents=todo, fresh=fresh, curated=curated, dossiers=dossiers, beyond_limit=beyond, **_where_from(todo, policy))
+
+
+def plan(legislature: int, first: int = 1, last: int = 99999, *, scope: str = "adopted", limit: int = 0,
+         policy: FetchPolicy | None = None) -> tuple[MainPlan, FetchPolicy]:
+    """The plan of import_texts for the scope, with the fetch policy it was counted with; no request, nothing written."""
+    _check(legislature, first, last, limit, scope)
+    policy = policy or FetchPolicy.from_settings()
+    return (plan_main(legislature, first, last, policy) if scope == "main" else plan_adopted(legislature, first, last, policy, limit=limit)), policy
+
+
+def _check(legislature: int, first: int, last: int, limit: int, scope: str, *stop_limits: int) -> None:
+    if not (1 <= legislature <= 999 and 1 <= first <= last <= 99999):
+        raise ValueError("legislature must be 1-999 and 1 <= first <= last <= 99999")
+    if min((limit, *stop_limits)) < 0:
+        raise ValueError("limit and the two stop limits must not be negative")
+    if scope not in SCOPES:
+        raise ValueError(f"scope must be one of {', '.join(SCOPES)}")
+
+
+def _where_from(todo: list, policy: FetchPolicy) -> dict:
+    """How each document not current would be obtained: no file, from the archive, not requested (too large), or a request."""
     latest = {}  # address -> digest of the last answer kept for it, the one read_document reads
-    for url, digest in (SourceSnapshot.objects.filter(kind="pdf", url__in=[d.pdf_url for d in todo if d.pdf_url])
-                        .order_by("retrieved_at", "id").values_list("url", "sha256")):
-        latest[url] = digest
+    urls = sorted({d.pdf_url for d in todo if d.pdf_url})
+    for start in range(0, len(urls), 500):  # in parts: SQLite refuses a very long list of values in one query
+        for url, digest in (SourceSnapshot.objects.filter(kind="pdf", url__in=urls[start:start + 500])
+                            .order_by("retrieved_at", "id").values_list("url", "sha256")):
+            latest[url] = digest
     counts = dict.fromkeys(("no_file", "archived", "too_large", "to_request"), 0)
     for d in todo:  # the same order of questions as read_document asks them
         counts["no_file" if not d.pdf_url else "archived" if d.pdf_url in latest and _archived_pdf(latest[d.pdf_url])
                else "too_large" if not policy_allows(d, policy) else "to_request"] += 1
-    return MainPlan(documents=todo, fresh=len(docs) - len(todo) - len(curated), curated=len(curated), **counts)
+    return counts
+
+
+def archived_pdf(url: str) -> bool:
+    """Whether the last answer kept for the address is a PDF: read_document then reads it without a request."""
+    digest = SourceSnapshot.objects.filter(kind="pdf", url=url).order_by("-retrieved_at", "-id").values_list("sha256", flat=True).first()
+    return digest is not None and _archived_pdf(digest)
 
 
 def _archived_pdf(digest: str) -> bool:
@@ -163,19 +222,18 @@ def _archived_pdf(digest: str) -> bool:
 
 
 def import_texts(legislature: int, first: int = 1, last: int = 99999, *, limit: int = 0, stop_after_failures: int = 5,
-                 stop_after_not_pdf: int = 10, refetch_unreadable: bool = False, scope: str = "adopted",
+                 stop_after_not_pdf: int = 10, refetch_unreadable: bool = False, scope: str = "adopted", archive_only: bool = False,
                  announce: Callable[[MainPlan, FetchPolicy], None] = lambda plan, policy: None, policy: FetchPolicy | None = None,
                  log: Callable[[dict], None] = lambda entry: None) -> TextReport:
     """limit: scope "adopted": go through at most this many dossiers that have version documents; scope "main": make
     at most this many requests (0 = no limit).
     refetch_unreadable: ask the site again for a document whose archived PDF cannot be read (a damaged download).
+    archive_only: make no request at all: a document whose copy is in the archive is read from there, the others are
+    counted as waiting (report.waiting) and left as they are. It does not go with refetch_unreadable.
     announce: scope "main" only, called with the plan of the run and its fetch policy before the first document is gone through."""
-    if not (1 <= legislature <= 999 and 1 <= first <= last <= 99999):
-        raise ValueError("legislature must be 1-999 and 1 <= first <= last <= 99999")
-    if min(limit, stop_after_failures, stop_after_not_pdf) < 0:
-        raise ValueError("limit and the two stop limits must not be negative")
-    if scope not in SCOPES:
-        raise ValueError(f"scope must be one of {', '.join(SCOPES)}")
+    _check(legislature, first, last, limit, scope, stop_after_failures, stop_after_not_pdf)
+    if archive_only and refetch_unreadable:
+        raise ValueError("archive_only makes no request: it does not go with refetch_unreadable")
     policy = policy or FetchPolicy.from_settings()  # one policy for the whole run, so the pause between requests holds
     report = TextReport()
     failure_run = not_pdf_run = 0
@@ -216,11 +274,11 @@ def import_texts(legislature: int, first: int = 1, last: int = 99999, *, limit: 
                 at = doc.code_raw
                 # Past the limit the run goes on without requests: what the archive holds is still read.
                 waiting = report.waiting
-                requests += obtain(doc, allow_request=not limit or requests < limit)
+                requests += obtain(doc, allow_request=not archive_only and (not limit or requests < limit))
                 report.dossiers += report.waiting == waiting  # counted as it goes, so a run that is stopped says how far it came
                 if report.stopped:
                     return report
-            if report.waiting:
+            if report.waiting and not archive_only:
                 report.stopped, report.limit_reached = (f"the limit of {limit} requests was reached; {report.waiting} document(s) still need a "
                                                         "request; run again to go on"), True
             return report
@@ -242,7 +300,7 @@ def import_texts(legislature: int, first: int = 1, last: int = 99999, *, limit: 
             report.dossiers += 1
             for doc in docs:
                 at = doc.code_raw
-                obtain(doc)
+                obtain(doc, allow_request=not archive_only)
                 if report.stopped:
                     return report
     except KeyboardInterrupt:
@@ -259,7 +317,8 @@ def read_document(doc: Document, policy: FetchPolicy, refetch_unreadable: bool =
 
     The scheduled refresh (sources.refresh) uses the two keyword arguments. allow_request=False: where the site would
     have to be asked, nothing is asked, the document is left as it is and the outcome is "no-budget" (not one of
-    OUTCOMES; import_texts with the scope "main" counts such a document as waiting for a next run). around_store(dossier, document, snapshot) gives a context manager entered inside the storing transaction,
+    OUTCOMES; import_texts past its limit of requests, and the three import steps with archive_only, count such a
+    document as waiting for a run that may ask the site). around_store(dossier, document, snapshot) gives a context manager entered inside the storing transaction,
     around the write: what it records is committed or rolled back with the text.
 
     after_text(document) -> [notes] is for a document that prints no version of the bill's text (an amendment sheet, see

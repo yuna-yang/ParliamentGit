@@ -662,7 +662,7 @@ resolution that votes under "BESPREKING VAN EN STEMMING OVER DE CONSIDERANSEN" i
 339 dossiers with a comparison, 20 up to date, "to ask of the site: 481 request(s), about 90 min 35 s at one request
 per 5 s", 3 listed as larger than 8192 kB. A database that holds none of the trial reports asks for at most 501
 (504 less the 3 too large; about 94 minutes by the plan's own 11.3 s per report): the plan counts a report as in the
-archive only when the database holds its copy. **That run has not been made anywhere**: 20 reports were read as a
+archive only when the last copy the database holds for its address is a PDF. **That run has not been made anywhere**: 20 reports were read as a
 trial (README, "Verified").
 Run `read_discussion 56` again afterwards so that the counts of the overview include the new reports (the pages
 themselves read the passages when they are asked for). The nightly refresh does not read reports, and does not read
@@ -672,6 +672,31 @@ in `.env`** (then restart `web`): the line under a changed paragraph, the Discus
 and the two JSON lists answer "not found" or are left out until then, while both commands read and count as above
 (`coverage 56` prints the figures). The plan has about 30 committee reports read by hand first; switching it on is the
 owner's choice.
+
+### Rebuilding from the archive only
+
+```
+docker compose run --rm import import_texts 56 --archive-only --dry-run
+docker compose run --rm import import_texts 56 --archive-only
+docker compose run --rm import import_texts 56 --scope main --archive-only
+docker compose run --rm import import_reports 56 --archive-only
+docker compose run --rm import import_amendments 56 --archive-only
+```
+
+After an upgrade that changes the PDF extractor, the amendment reader or the report reader, the stored texts and
+readings are made again from the copies in the archive, without asking the site anything. With `--archive-only`
+(`import_votes` has the same switch) a document whose last kept answer is a PDF is read from the archive. A document
+that would need a request (no PDF kept for its address, not listed over the size limit) is counted as "waiting for a
+run that may ask the site", left as it is and not logged; waiting documents are no error. A document with no file, or
+listed over the size limit, is printed as such and is not waiting; one whose text is current is up to date (sheets and
+reports whose reading is not current are read again from that text). `--archive-only` does not go with
+`--refetch-unreadable`. `--dry-run` (new for `import_texts`, both scopes) prints the same plan; its "to be requested
+from the site" (`import_texts`) or "to ask of the site" (`import_amendments`, `import_reports`) is the number a run
+with the switch leaves waiting. With `--limit`, `import_amendments` and `import_reports` may leave more waiting than
+that: the dry run counts an archived copy against the limit before it is read, and the run does not count one it
+cannot read, so it goes on further. Since this change the
+dry runs of `import_amendments` and `import_reports` count an address whose last kept answer is not a PDF as a
+request, as the run treats it, and no longer as read from the archive.
 
 ### The person lookup
 
