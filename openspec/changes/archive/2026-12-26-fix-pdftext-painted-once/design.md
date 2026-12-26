@@ -16,7 +16,8 @@ therefore act while the page is drawn, in two pdfminer subclasses built on first
   stroked in such a colour, and images, are recorded as ground in drawing order. The device also drops a letter whose
   centre lies outside the page's CropBox (within the MediaBox, with a 2 pt margin), the box mapped by the same matrix
   pdfminer places the letters with, /Rotate included (review follow-up: pdfplumber's `page.cropbox` swaps the axes of
-  a page turned by 90 or 270 degrees without turning the box, and mirrors it at 90 and 180 against the letters).
+  a turned page without turning the box, so against the letters it lay on the wrong side at 90 and 180 degrees for a
+  crop on the width, and at 180 and 270 for a crop on the height).
 
 `painted_page(pdf, page)` runs these on a page, gives pdfplumber the resulting layout (pdfplumber reads a page's chars
 from its cached `_layout`; the version is pinned in `uv.lock` and the tests fail if that changes), then keeps each

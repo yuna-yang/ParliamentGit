@@ -1866,7 +1866,9 @@ the line width (a white heading on a 20 pt black bar drawn with `S` was lost), w
 stays white page. The wording on render mode 7 was corrected: it is kept because the PDF standard makes its letters the
 clipping path, not because of these documents (no mode-7 letter was found). A read-only probe
 (`var/probe/pdf1_review.py`, git-ignored) read all 46 regression texts and 56K1923001 from the archive with the
-committed and the corrected extractor: 47 of 47 give the same blocks; the only change in the letters left out is two
+committed and the corrected extractor: 47 of 47 give the same blocks (46 the same blocks and letters left out; for
+56K1243004 a second run compared the two apart: same blocks, 12 letters left out as white on white before, 10 after);
+the only change in the letters left out is two
 white spaces on p. 227 and 347 of 56K1243004 that lie on a 0.5 pt black column line and are now kept, which changes no
 word. The figures above therefore stand and no dossier was rebuilt again. None of the 3,378 pages of those
 47 texts has a /Rotate or a CropBox other than its MediaBox (`var/probe/pdf1_rotate.py`). 1,179 tests run on SQLite in memory and pass (38 skipped); `makemigrations --check --dry-run` finds no
