@@ -11,8 +11,10 @@ Three steps, each made from stored rows and repeatable:
    to a person of the roster by the rules of people.names, and stores the outcome for every printed text, matched or
    not, with the reason.
 
-`match_printed_name(printed, legislature)` is the one function that answers for a single printed name. The ballots
-of the plenary votes are to use it too ("Sample Bea", the order the annexes print).
+`match_printed_name(printed, legislature)` is the one function that answers for a single printed name: a signature
+line, a name in a heading, and a name printed under a plenary vote ("Sample Bea", the order the annexes print).
+The names of the votes are matched by the same run (place "ballot"); a ballot keeps its printed name and is linked to
+the person through it, so no table of the votes is changed.
 """
 from __future__ import annotations
 
@@ -25,7 +27,10 @@ from typing import Callable
 from django.db import transaction
 from django.utils import timezone
 
+from django.db.models import Count
+
 from legislation.models import Amendment, AmendmentSponsor
+from proceedings.models import Ballot
 from sources import archive
 from sources.fetch import FetchError, FetchPolicy, fetch
 from sources.models import DocumentAuthor, SourceSnapshot
@@ -35,7 +40,7 @@ from .models import REGISTER_KIND, NameUse, Person, PrintedName, RegisterLine, R
 from .names import METHOD_VERSION, STATUSES, Candidate, Outcome, letters, match, split_listed
 
 MEMBER_KEY = re.compile(r"[0-9A-Za-z_]{1,20}", re.ASCII)  # the form member pages accept (reader.urls)
-PLACES = ("signature", "heading")
+PLACES = ("signature", "heading", "ballot")
 RIGHTS_NOTE = "Answer of the Chamber's data service, which says of its data that they are test data, not necessarily complete or up to date."
 
 
@@ -296,6 +301,7 @@ class MatchReport:
     distinct: int = 0
     removed: int = 0
     amendments: int = 0
+    ballots: int = 0
 
 
 def printed_names(legislature: int) -> list[tuple]:
@@ -308,9 +314,17 @@ def printed_names(legislature: int) -> list[tuple]:
     return found
 
 
+def ballot_names(legislature: int) -> dict[str, int]:
+    """{name as printed under a vote: ballots stored with it} for the votes of the legislature."""
+    rows = (Ballot.objects.filter(member__jurisdiction="BE", member__chamber="K", member__legislature=legislature)
+            .values_list("member__name_printed").annotate(n=Count("id")).order_by())
+    return dict(rows)
+
+
 def match_names(legislature: int) -> MatchReport:
-    """Store the outcome for every printed name of the legislature, and where each is printed. Texts no amendment
-    prints any more are removed. One transaction: a reader never sees half of it."""
+    """Store the outcome for every printed name of the legislature, and where each is printed: under and in the
+    headings of the stored amendments, and under the stored votes. Texts printed nowhere any more are removed. One
+    transaction: a reader never sees half of it."""
     roster = roster_of(legislature)
     report = MatchReport(legislature=legislature, roster=len(roster), forms={p: Counter() for p in PLACES}, uses={p: Counter() for p in PLACES})
     found = printed_names(legislature)
@@ -318,6 +332,10 @@ def match_names(legislature: int) -> MatchReport:
     uses: dict[str, Counter] = defaultdict(Counter)
     for _, place, _, text in found:
         uses[text][place] += 1
+    ballots = ballot_names(legislature)
+    report.ballots = sum(ballots.values())
+    for text, times in ballots.items():
+        uses[text]["ballot"] += times
     people = {p.key: p for p in Person.objects.filter(key__in=[c.key for c in roster])}
     names = {c.key: c.display for c in roster}
     now = timezone.now()
@@ -349,6 +367,28 @@ def stored_counts(legislature: int) -> dict:
     for uses, status in PrintedName.objects.filter(legislature=legislature).values_list("uses", "status"):
         for place, times in uses.items():
             out[place][status] += times
+    return out
+
+
+def rates() -> list[dict]:
+    """Per legislature with stored outcomes, per place and status: distinct printed texts and times printed. What the
+    members page publishes about the matching; from the rows, never from memory."""
+    found: dict = {}
+    for legislature, status, uses, version in PrintedName.objects.values_list("legislature", "status", "uses", "method_version").order_by("legislature"):
+        entry = found.setdefault(legislature, {"legislature": legislature, "versions": set(), "places": {p: {s: [0, 0] for s, _ in STATUSES} for p in PLACES}})
+        entry["versions"].add(version)
+        for place, times in uses.items():
+            entry["places"][place][status][0] += 1
+            entry["places"][place][status][1] += times
+    out = []
+    for entry in found.values():
+        places = []
+        for place in PLACES:
+            cells = entry["places"][place]
+            times = sum(t for _, t in cells.values())
+            places.append({"place": place, "distinct": sum(d for d, _ in cells.values()), "times": times,
+                           "statuses": [{"status": s, "distinct": cells[s][0], "times": cells[s][1], "share": cells[s][1] * 100 / times if times else None} for s, _ in STATUSES]})
+        out.append({"legislature": entry["legislature"], "versions": sorted(entry["versions"]), "places": places})
     return out
 
 

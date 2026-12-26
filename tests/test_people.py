@@ -10,7 +10,7 @@ from django.conf import settings
 from django.core.management import CommandError, call_command
 from django.test import SimpleTestCase
 
-from legislation.models import Amendment, AmendmentSponsor
+from legislation.models import Amendment, AmendmentSponsor, DocumentText
 from people import register
 from people.models import NameUse, Person, PrintedName, RegisterLine, RosterName
 from people.roster import RosterError, build_roster, groups_on, match_names, match_printed_name, read_register, roster_of
@@ -652,6 +652,20 @@ class PageTests(People):
         self.assertIn("The site does not say which group the person belongs to today.", register)
         self.assertRegex(register, r"printed when it was read on \d{1,2} \w+ \d{4}")
 
+    def test_members_page_publishes_the_rates_of_the_matching(self):
+        self.assertNotIn('id="lookup"', self.html("/members/"))  # nothing is matched yet: no figure
+        call_command("match_names", "56", stdout=StringIO())
+        html = self.html("/members/")
+        part = html[html.index('id="lookup"'):]
+        self.assertIn("Legislature 56: printed names and how software read them (namematch-0.1)", part)
+        row = re.search(r"Signature lines under amendments</th>(.*?)</tr>", part, re.S).group(1)
+        cells = re.findall(r'<td class="num">(.*?)</td>', row)
+        self.assertEqual(cells[0], "5 (4)")  # five lines printed, four distinct texts
+        self.assertTrue(cells[1].startswith("3 (2)") and "60.0" in cells[1], cells[1])  # matched
+        self.assertIn("test data", part)
+        self.assertIn("no date of birth, address, e-mail or photograph", part)
+        self.assertIn("not anyone's work", part)
+
     def test_person_only_the_register_lists_has_a_page_without_documents(self):
         call_command("match_names", "56", stdout=StringIO())
         html = self.html("/m/actr_7109/")
@@ -686,3 +700,134 @@ class PageTests(People):
             self.assertEqual(self.client.get("/m/00972/", {"signed": odd}).status_code, 200)
         with self.assertNumQueries(self.queries("/m/00972/")):
             self.client.get("/m/00972/", {"signed": "2"})
+
+
+class BallotTests(People):
+    """The names printed under a plenary vote are matched by the same run and the same function as the signatures."""
+
+    def setUp(self):
+        super().setUp()
+        from proceedings.models import Ballot, ListedSitting, Member, RollCall, Sitting
+
+        self.read()
+        self.author("Bea, Sample", "07108", "Groep A")
+        self.author("Cor, Van Tester", "00972", "Groep A")
+        report = snapshot("https://www.dekamer.be/doc/PCRI/html/56/ip080x.html", kind="plenary-report")
+        self.sitting = Sitting.objects.create(jurisdiction="BE", chamber="K", legislature=56, number=80, held_on=date(2025, 12, 4), snapshot=report)
+        ListedSitting.objects.create(jurisdiction="BE", chamber="K", legislature=56, number=80, held_on=date(2025, 12, 4), status_printed="definitieve versie",
+                                     report_url=report.url, listed_in=snapshot("https://www.dekamer.be/kvvcr/showpage.cfm?list", kind="plenary-report"),
+                                     sitting=self.sitting, reader_version="votes-test", read_status_printed="definitieve versie")
+        self.roll = RollCall.objects.create(sitting=self.sitting, number=2, yes=2, no=1, abstain=0, body_yes=2, body_no=1, body_abstain=0, body_total=3,
+                                            totals_agree=True, origin="software", reader_version="votes-test")
+        for name, choice in (("Van Tester Cor", "yes"), ("Sample Bea", "yes"), ("Sample", "no")):
+            member = Member.objects.create(jurisdiction="BE", chamber="K", legislature=56, name_printed=name)
+            Ballot.objects.create(roll_call=self.roll, member=member, choice=choice)
+        self.amendment(1, signed=["Cor Van Tester (Groep A)"])
+
+    def test_names_of_the_votes_are_matched_with_the_signatures(self):
+        out = StringIO()
+        call_command("match_names", "56", stdout=out)
+        text = out.getvalue()
+        self.assertIn("4 distinct text(s) in 1 amendment(s) and 3 ballot(s)", text)
+        self.assertIn("names printed under plenary votes (ballots): 3 distinct, printed 3 time(s)", text)
+        self.assertIn("ambiguous: 1 distinct, 1 time(s) (33.3%)", text)
+        cor = PrintedName.objects.get(legislature=56, printed="Van Tester Cor")
+        self.assertEqual((cor.status, cor.person.key, cor.how, cor.uses, cor.origin), ("matched", "00972", "full-name", {"ballot": 1}, "software"))
+        self.assertEqual(PrintedName.objects.get(printed="Sample").status, "ambiguous")
+        self.assertEqual(NameUse.objects.count(), 1)  # a ballot is linked through its printed name; no table of the votes is changed
+
+    def test_member_page_lists_the_ballots_and_counts_nothing_per_answer(self):
+        call_command("match_names", "56", stdout=StringIO())
+        html = self.client.get("/m/00972/").content.decode()
+        part = html[html.index('id="ballots"'):]
+        self.assertIn("Ballots, as read by software", part)
+        self.assertIn("1 name printed under a stored vote was joined to this person by name", part)
+        self.assertIn('<a href="/sittings/56/80/">sitting 80</a>', part)
+        self.assertIn("<td>Van Tester Cor</td>", part)
+        self.assertIn("<td>yes</td>", part)
+        self.assertIn("In legislature 56, 3 ballots are stored under the votes read; 2 were joined to one person and 1 was not.", html)
+        for word in ("rank", "score", "per cent", "average", "loyal", "attendance"):
+            self.assertNotIn(word, html.lower())
+        bea = self.client.get("/m/07108/").content.decode()
+        self.assertIn("<td>Sample Bea</td>", bea)
+
+    def test_sitting_page_links_a_matched_name_and_leaves_the_others_as_printed(self):
+        before = self.client.get("/sittings/56/80/").content.decode()
+        self.assertIn("No name is joined to a person's record", before)
+        call_command("match_names", "56", stdout=StringIO())
+        html = self.client.get("/sittings/56/80/").content.decode()
+        self.assertIn('<a href="/m/00972/">Van Tester Cor</a>', html)
+        self.assertIn('<a href="/m/07108/">Sample Bea</a>', html)
+        self.assertRegex(html, r"<p>Sample</p>|, Sample<|>Sample</p>")
+        self.assertIn("matched by software, not checked by an editor", html)
+        self.assertIn("nothing is counted per person or per group", html)
+
+    def test_data_of_the_ballots_give_the_person_and_the_outcome(self):
+        call_command("match_names", "56", stdout=StringIO())
+        from .test_downloads import rows_of
+        rows = {r["name_printed"]: r for r in rows_of(self.client.get("/downloads/ballots.csv"))}
+        self.assertEqual((rows["Van Tester Cor"]["person_key"], rows["Van Tester Cor"]["name_match"]), ("00972", "matched"))
+        self.assertEqual((rows["Sample"]["person_key"], rows["Sample"]["name_match"]), ("", "ambiguous"))
+        self.assertIn("Bea Sample, Dan Sample", rows["Sample"]["name_match_reason"])
+        listed = json.loads(self.client.get("/api/v1/legislatures/56/votes/80/2/ballots/").content)["results"]
+        self.assertEqual(listed[0], {"name_printed": "Sample", "choice": "no",
+                                     "person": {"status": "ambiguous", "key": None, "method": "namematch-0.1", "origin": "software",
+                                                "reason": "The printed name fits 2 persons of legislature 56 (Bea Sample, Dan Sample); it is joined to none of them."}})
+        self.assertEqual(listed[2]["person"]["key"], "00972")
+
+    def test_before_matching_the_data_say_nothing_was_matched(self):
+        from .test_downloads import rows_of
+        rows = rows_of(self.client.get("/downloads/ballots.csv"))
+        self.assertEqual({(r["person_key"], r["name_match"]) for r in rows}, {("", "")})
+        listed = json.loads(self.client.get("/api/v1/legislatures/56/votes/80/2/ballots/").content)["results"]
+        self.assertIsNone(listed[0]["person"])
+
+
+class DataFileTests(People):
+    """The amendments and the roster in the CSV files and the JSON lists."""
+
+    def setUp(self):
+        super().setUp()
+        self.read()
+        self.author("Bea, Sample", "07108", "Groep A")
+        self.author("Cor, Van Tester", "00972", "Groep A")
+        pdf = snapshot("https://www.dekamer.be/FLWB/PDF/56/0007/56K0007002.pdf", kind="pdf")
+        DocumentText.objects.create(document=self.sheet, snapshot=pdf, page_count=1, extractor_version="test")
+        self.amendment(1, heading=["Van Tester"], signed=["Cor Van Tester (Groep A)", "Bea Sampel (Groep A)", "De minister van Justitie, Dan Sample"])
+
+    def test_amendments_file_gives_a_key_and_an_outcome_per_signature_line_in_printed_order(self):
+        from .test_downloads import rows_of
+        (before,) = rows_of(self.client.get("/downloads/amendments.csv"))
+        self.assertEqual((before["signed_person_keys"], before["signed_name_match"]), ("; ; ", "; ; "))
+        call_command("match_names", "56", stdout=StringIO())
+        (row,) = rows_of(self.client.get("/downloads/amendments.csv"))
+        self.assertEqual(row["signed_printed"], "Cor Van Tester (Groep A); Bea Sampel (Groep A); De minister van Justitie, Dan Sample")
+        self.assertEqual(row["signed_person_keys"], "00972; ; ")
+        self.assertEqual(row["signed_name_match"], "matched; none; government")
+        self.assertEqual(row["name_match_method"], "namematch-0.1")
+
+    def test_amendments_list_gives_the_outcome_beside_each_signature_line(self):
+        call_command("match_names", "56", stdout=StringIO())
+        (entry,) = json.loads(self.client.get("/api/v1/dossiers/56K7/amendments/").content)["results"]
+        self.assertEqual(entry["signed_printed"], [{"text": "Cor Van Tester (Groep A)", "anchor": "p2-0"}, {"text": "Bea Sampel (Groep A)", "anchor": "p2-1"},
+                                                   {"text": "De minister van Justitie, Dan Sample", "anchor": "p2-2"}])  # unchanged
+        matched, misspelt, minister = entry["signatories"]
+        self.assertEqual(matched, {"text": "Cor Van Tester (Groep A)", "status": "matched", "key": "00972", "method": "namematch-0.1", "origin": "software",
+                                   "reason": "The printed name is the full name of exactly one person of legislature 56."})
+        self.assertEqual((misspelt["status"], misspelt["key"], minister["status"], minister["key"]), ("none", None, "government", None))
+
+    def test_roster_and_register_files(self):
+        from .test_downloads import rows_of
+        call_command("match_names", "56", stdout=StringIO())
+        roster = rows_of(self.client.get("/downloads/roster.csv"))
+        cor = [r for r in roster if r["person_key"] == "00972"]
+        self.assertEqual({(r["source"], r["name_printed"], r["register_number"], r["member_key"]) for r in cor},
+                         {("register", "Van Tester, Cor", "930", "00972"), ("dossier-page", "Cor, Van Tester", "930", "00972")})
+        self.assertTrue(all(r["origin"] == "software" and len(r["source_sha256"]) == 64 for r in roster))
+        lines = rows_of(self.client.get("/downloads/register_lines.csv"))
+        group = next(r for r in lines if r["person_key"] == "00972" and r["kind"] == "group" and r["begin"] == "2024-07-10")
+        self.assertEqual((group["label_nl"], group["end"], group["status_printed"], group["source_url"]), ("Groep A", "2026-01-19", "passive", register.body_url(9201)))
+        from releases.datasets import TABLES
+        self.assertIn("test data", next(t for t in TABLES if t.name == "register_lines").row_is)
+        for row in roster + lines:
+            self.assertFalse(set(row) & {"birth_date", "email", "address", "photo", "gender"})

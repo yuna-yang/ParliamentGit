@@ -44,7 +44,7 @@ class Migration(migrations.Migration):
                 ('candidates', models.JSONField(default=list, help_text='[{key, name}] of the persons that fit (several) or come near (none)')),
                 ('name', models.TextField(blank=True, default='', help_text="The name within the printed text, without title, group and 'c.s.'")),
                 ('label_printed', models.CharField(blank=True, default='', help_text='What a signature line prints in brackets after the name', max_length=120)),
-                ('uses', models.JSONField(default=dict, help_text="{place: times printed}; places: signature (line under an amendment), heading (name in an amendment's heading)")),
+                ('uses', models.JSONField(default=dict, help_text="{place: times printed}; places: signature (line under an amendment), heading (name in an amendment's heading), ballot (name under a plenary vote)")),
                 ('method_version', models.CharField(max_length=40)),
                 ('origin', models.CharField(default='software', editable=False, help_text='Always software: matched by software, not checked by an editor', max_length=8)),
                 ('computed_at', models.DateTimeField()),

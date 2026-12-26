@@ -166,7 +166,7 @@ class MemberPagesTests(ImportBase):
         self.assertIn('<p role="status">6 of 8 members match.', self.html("/members/", q="zesling"))
 
     def test_few_queries_whatever_the_number_of_members(self):
-        with self.assertNumQueries(5):
+        with self.assertNumQueries(6):  # one since the person lookup: the rates of the matching of printed names
             self.get("/members/")
         with self.assertNumQueries(8):  # two since the person lookup: is a person stored for the key, and where each party text was last read
             self.get("/m/07108/")

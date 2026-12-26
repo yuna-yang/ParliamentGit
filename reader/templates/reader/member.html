@@ -5,7 +5,7 @@
 <h1>{{ who.name }}</h1>
 {% if total %}<p class="note">Everything here comes from the author lines of the Chamber's dossier pages: {{ total }} document{{ total|pluralize }} in this collection are printed with this member's key ({{ who.key }}). It is not a full record of their work: documents on which the Chamber prints the name without a profile link are not here{% if who.other_names %}; the name is also printed as {{ who.other_names|join:", " }}{% endif %}. <a href="{{ profile }}" rel="external">Profile on the Chamber's site</a></p>
 {% else %}<p class="note">No dossier page in this collection prints a member key for this person: the name comes from the Chamber's member register (number {{ person.register_id }}), and no document is listed here as theirs. It is not a full record of their work.</p>{% endif %}
-{% if person %}<p class="note">The lists on this page show only what the stored documents print, joined to this person by software ({{ method }}; {{ origin_words }}). They are lists, not a measure of anyone's work: a name the software could not join to exactly one person is on no list.{% for r in reading %} In legislature {{ r.legislature }}, {{ r.lines }} signature line{{ r.lines|pluralize }} {{ r.lines|pluralize:"is,are" }} stored under the amendments read; {{ r.matched }} {{ r.matched|pluralize:"was,were" }} joined to one person and {{ r.open }} {{ r.open|pluralize:"was,were" }} not (<a href="{% url 'downloads' %}">the data files</a> give each with the reason).{% endfor %}</p>{% endif %}
+{% if person %}<p class="note">The lists on this page show only what the stored documents print, joined to this person by software ({{ method }}; {{ origin_words }}). They are lists, not a measure of anyone's work: a name the software could not join to exactly one person is on no list.{% for r in reading %} In legislature {{ r.legislature }}, {{ r.lines }} signature line{{ r.lines|pluralize }} {{ r.lines|pluralize:"is,are" }} stored under the amendments read; {{ r.matched }} {{ r.matched|pluralize:"was,were" }} joined to one person and {{ r.open }} {{ r.open|pluralize:"was,were" }} not (<a href="{% url 'downloads' %}">the data files</a> give each with the reason).{% if r.ballots %} In legislature {{ r.legislature }}, {{ r.ballots }} ballot{{ r.ballots|pluralize }} {{ r.ballots|pluralize:"is,are" }} stored under the votes read; {{ r.ballots_matched }} {{ r.ballots_matched|pluralize:"was,were" }} joined to one person and {{ r.ballots_open }} {{ r.ballots_open|pluralize:"was,were" }} not.{% endif %}{% endfor %}</p>{% endif %}
 {% if parties %}<h2>Party as printed</h2>
 <ul class="plain">{% for p in parties %}<li>{{ p.party }} <span class="small">· on {{ p.lines }} author line{{ p.lines|pluralize }}</span> <span class="small">· printed as {{ p.party }} on the dossier page of <a href="{% url 'dossier' p.dossier %}">{{ p.dossier }}</a>, read on {{ p.read_at|date:"j F Y" }}</span></li>{% endfor %}</ul>
 <p class="small">This is the party text printed next to the name on each line; the dossier named is the one whose page was read last. The site does not say which party the member belongs to, or when or whether that changed.</p>{% endif %}
@@ -53,5 +53,26 @@
   <span>Page {{ signed_page.number }} of {{ signed_page.paginator.num_pages }}</span>
   {% if signed_page.has_next %}<a href="?{{ keep }}&amp;signed={{ signed_page.next_page_number }}#signed" rel="next">Next page</a>{% endif %}
 </nav>{% endif %}
-{% else %}<p>No signature line under a stored amendment was joined to this person.</p>{% endif %}{% endif %}
+{% else %}<p>No signature line under a stored amendment was joined to this person.</p>{% endif %}
+<h2 id="ballots">Ballots, as read by software</h2>
+{% if ballot_page.paginator.count %}<p class="small">{{ ballot_page.paginator.count }} name{{ ballot_page.paginator.count|pluralize }} printed under a stored vote {{ ballot_page.paginator.count|pluralize:"was,were" }} joined to this person by name ({{ origin_words }}). A ballot says how a member answered one question, not why. Only the votes read so far are stored, and a name the software could not join to one person is on no list, so this list is not complete.</p>
+<table class="member-docs">
+  <caption>Ballots joined to this person, newest sitting first{% if ballot_page.paginator.num_pages > 1 %}, page {{ ballot_page.number }} of {{ ballot_page.paginator.num_pages }}{% endif %}</caption>
+  <thead><tr><th scope="col">Sitting held</th><th scope="col">Sitting</th><th scope="col">Vote</th><th scope="col">Answer, by the list the name is printed in</th><th scope="col">Name as printed</th></tr></thead>
+  <tbody>
+  {% for b in ballot_page %}{% with s=b.roll_call.sitting %}<tr>
+    <td><time datetime="{{ s.held_on|date:'Y-m-d' }}">{{ s.held_on|date:"j M Y" }}</time></td>
+    <td><a href="{% url 'sitting' s.legislature s.number %}">sitting {{ s.number }}</a></td>
+    <td><a href="{% url 'sitting' s.legislature s.number %}#v{{ b.roll_call.number }}">vote {{ b.roll_call.number }}</a></td>
+    <td>{{ b.choice }}</td>
+    <td>{{ b.member.name_printed }}</td>
+  </tr>{% endwith %}
+  {% endfor %}</tbody>
+</table>
+{% if ballot_page.paginator.num_pages > 1 %}<nav class="pages" aria-label="Pages of the list of ballots">
+  {% if ballot_page.has_previous %}<a href="?{{ keep }}&amp;ballots={{ ballot_page.previous_page_number }}#ballots" rel="prev">Previous page</a>{% endif %}
+  <span>Page {{ ballot_page.number }} of {{ ballot_page.paginator.num_pages }}</span>
+  {% if ballot_page.has_next %}<a href="?{{ keep }}&amp;ballots={{ ballot_page.next_page_number }}#ballots" rel="next">Next page</a>{% endif %}
+</nav>{% endif %}
+{% else %}<p>No name printed under a stored vote was joined to this person.</p>{% endif %}{% endif %}
 {% endblock %}
