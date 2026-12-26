@@ -26,7 +26,7 @@ def sha256_hex(raw: bytes) -> str:
 
 def normalise(raw: bytes, kind: str) -> bytes:
     """Bytes used to decide whether a source changed. The raw bytes stay the evidence; this only removes noise."""
-    if kind in ("dossier-fiche", "plenary-report"):
+    if kind in ("dossier-fiche", "plenary-report", "plenary-list"):
         return _F5_TAIL.sub(b"", raw).rstrip()
     return raw
 

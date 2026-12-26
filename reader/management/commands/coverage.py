@@ -2,6 +2,7 @@ from django.core.management.base import BaseCommand, CommandError
 from django.utils import timezone
 
 from reader.changes import coverage
+from reader.sittings import vote_figures
 from sources.models import Dossier
 
 
@@ -17,5 +18,5 @@ class Command(BaseCommand):
         if not Dossier.objects.filter(legislature=legislature).exists():
             raise CommandError(f"no dossier of legislature {legislature} is stored")
         self.stdout.write(f"Coverage of legislature {legislature}, counted from the database on {timezone.now():%Y-%m-%d %H:%M} UTC")
-        for figure in coverage(legislature):
+        for figure in coverage(legislature) + vote_figures(legislature):
             self.stdout.write(f"{figure['text']}: {figure['value']}")

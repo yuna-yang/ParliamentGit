@@ -2,6 +2,7 @@ import re
 
 from django.core.management.base import BaseCommand, CommandError
 
+from crosscheck import sittings
 from crosscheck.runner import CHECKS, run, totals
 from sources.models import Dossier
 
@@ -9,17 +10,19 @@ from sources.models import Dossier
 class Command(BaseCommand):
     help = ("Answer each extraction step a second and a third way by program and store the answers side by side: where a "
             "version of the text starts and ends, the text read from each PDF, the number and date of each document, the dossier "
-            "page against its own rules, the counts of changed paragraphs, the amendments on each sheet. Makes no request: it "
-            "reads stored rows and the stored copies of the PDFs. A unit whose row was made from the same inputs by the same "
+            "page against its own rules, the counts of changed paragraphs, the amendments on each sheet; and for every plenary "
+            "sitting read in bulk, the votes its report numbers and the counts of each vote. Makes no request: it "
+            "reads stored rows and the stored copies of the PDFs and reports. A unit whose row was made from the same inputs by the same "
             "method versions is not computed again, so a run can be stopped and started again. Agreement of the methods is "
             "evidence, not proof, and no person has looked. Ends with an error when it could not run, a stored copy is missing or a "
             "unit failed (the other units are still computed); a disagreement is a result, not an error.")
 
     def add_arguments(self, parser):
         parser.add_argument("legislature", type=int, help="e.g. 56")
-        parser.add_argument("--check", action="append", choices=sorted(CHECKS), metavar="NAME",
-                            help=f"only this check (may be given more than once): {', '.join(sorted(CHECKS))}")
-        parser.add_argument("--dossier", metavar="CODE", help="only this dossier, e.g. 56K1550")
+        names = sorted(CHECKS) + list(sittings.KINDS)
+        parser.add_argument("--check", action="append", choices=names, metavar="NAME",
+                            help=f"only this check (may be given more than once): {', '.join(names)}")
+        parser.add_argument("--dossier", metavar="CODE", help="only this dossier, e.g. 56K1550; the checks of sittings are then left out")
 
     def handle(self, *args, legislature, check, dossier, **options):
         if not 1 <= legislature <= 999:
@@ -41,8 +44,12 @@ class Command(BaseCommand):
                 self.stdout.flush()
 
         check = list(dict.fromkeys(check)) if check else None  # the option may be repeated; a check named twice runs and is printed once
-        report = run(legislature, kinds=check, dossier=one, progress=progress)
-        for kind in check or sorted(CHECKS):
+        of_sittings = [kind for kind in sittings.KINDS if check is None or kind in check]
+        if one is not None and check and set(check) <= set(sittings.KINDS):
+            raise CommandError(f"{', '.join(check)}: a check of sittings takes no dossier")
+        of_dossiers = [kind for kind in check if kind in CHECKS] if check else None
+        report = run(legislature, kinds=of_dossiers, dossier=one, progress=progress) if of_dossiers is None or of_dossiers else None
+        for kind in (of_dossiers or sorted(CHECKS)) if report else []:
             self.stdout.write(f"{kind}: {report.computed[kind]} computed, {report.current[kind]} already current, {report.removed[kind]} row(s) of "
                               f"vanished units removed, {report.seconds[kind]:.0f} s")
         self.stdout.write(f"stored for legislature {legislature} (all dossiers):")
@@ -53,7 +60,18 @@ class Command(BaseCommand):
                 continue
             self.stdout.write(f"  {row['kind']}: {row['total']} compared; all methods agree {row['agree']}, within tolerance {row['tolerance']}, "
                               f"disagree {row['disagree']}, not comparable {row['unanswered']}")
-        if report.failed:
-            for kind, code, key, message in report.failed[:50]:
+        failed = list(report.failed) if report else []
+        if one is None and of_sittings:
+            made = sittings.run(legislature, kinds=of_sittings, progress=progress)
+            for kind in of_sittings:
+                self.stdout.write(f"{kind}: {made.computed[kind]} computed, {made.current[kind]} already current, {made.removed[kind]} row(s) of "
+                                  f"vanished units removed, {made.seconds[kind]:.0f} s")
+            failed += made.failed
+        self.stdout.write(f"stored for the plenary sittings of legislature {legislature} read in bulk:")
+        for row in sittings.totals(legislature):
+            self.stdout.write(f"  {row['kind']}: {row['total']} sitting(s) compared; all methods agree {row['agree']}, disagree {row['disagree']}, "
+                              f"not comparable {row['unanswered']}")
+        if failed:
+            for kind, code, key, message in failed[:50]:
                 self.stderr.write(f"  {kind} {code} {key}: {message}")
-            raise CommandError(f"{len(report.failed)} unit(s) could not be computed; nothing was stored for them")
+            raise CommandError(f"{len(failed)} unit(s) could not be computed; nothing was stored for them")
