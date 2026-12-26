@@ -1245,7 +1245,7 @@ Node. To change it: `cd frontend && npm ci && npm run build && npm test`, then c
   versions (56K909, 7 versions; local database, 2026-12-25) and under 0.2 seconds for the two cases. Of 632 such
   pages tried, five took over 2 seconds. The time goes into following the paragraph through every version, which
   the change detail has done since work item 11.
-- The code has no licence file. The licence of the data (CC BY 4.0, `LICENSE-DATA.md`) does not cover it.
+- The code is under the MIT licence (`LICENSE`); the licence of the data (CC BY 4.0, `LICENSE-DATA.md`) does not cover it.
 - The feeds have been read by the standard XML parser in the tests and on the local database only: no feed reader
   and no feed validator has been pointed at them, and no change recorded by a real refresh has been in one yet.
   They have no paging: a change older than the newest 100 of its feed is on `/changes/` only.
