@@ -57,6 +57,12 @@ class OnceTests(SimpleTestCase):
         self.assertEqual(sum(t.count("e") for t in texts(raw)) - sum(t.count("e") for _, _, t in BODY), 9)
         self.assertEqual(dropped(raw)["repeated"], 0)
 
+    def test_two_narrow_letters_in_small_type_stay_two(self):
+        """At 4 pt an "l" is 0.9 pt wide: the second "l" of "ll" starts less than 1 pt after the first."""
+        raw = pdf([BODY + [b"BT /F1 4 Tf 1 0 0 1 50 642 Tm (Wellicht alleen) Tj ET\n"]])
+        self.assertIn("Wellicht alleen", "\n".join(texts(raw)))
+        self.assertEqual(dropped(raw)["repeated"], 0)
+
     def test_the_same_word_twice_on_a_line_is_two_words(self):
         raw = pdf([BODY + [(50, 200, "dat dat")]])
         self.assertIn("dat dat", texts(raw))
@@ -89,9 +95,10 @@ class PaintedTests(SimpleTestCase):
         self.assertGreater(line[0].x0, 100)  # drawn after the advance of the invisible word, not at its start
         self.assertEqual(dropped(raw)["not-painted"], len("Onzichtbaar"))
 
-    def test_render_mode_7_is_not_painted_either(self):
-        raw = pdf([BODY + [b"BT /F1 10 Tf 7 Tr 1 0 0 1 50 642 Tm (Alleen een knippad) Tj ET\n"]])
-        self.assertNotIn("knippad", "\n".join(texts(raw)))
+    def test_render_mode_7_is_kept_a_gradient_shows_through_it(self):
+        """Mode 7 adds the letters to the clipping path; a heading in a colour gradient paints the shading next."""
+        raw = pdf([BODY + [b"q BT /F1 10 Tf 7 Tr 1 0 0 1 50 642 Tm (Kop in een verloop) Tj ET /Sh0 sh Q 0 Tr\n"]])
+        self.assertIn("Kop in een verloop", "\n".join(texts(raw)))
 
     def test_text_outside_the_clipping_area_is_not_stored(self):
         """56K1243006 p.10: a pasted annex is clipped to its box; "Nr. 8 van de heer Van Quickenborne" lies below it."""

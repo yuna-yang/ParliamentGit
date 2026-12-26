@@ -13,7 +13,9 @@
 - [x] 2.2 `EXTRACTOR_VERSION` pdftext-0.3; module docstring states the rules and their limits
 - [x] 2.3 Duplicates by `_once`, measured against the letters kept (pdfplumber's `dedupe_chars` chains letters of
   rotated tables: found by the first rebuild, test added first)
-- [x] 2.4 Each rule switched off in turn makes a test fail (`var/probe/pdf1_mutate.py`)
+- [x] 2.4 After review: mode 7 kept (gradient headings), the duplicate distance bounded by half the letter's width,
+  mode 3 and 7 counted on the regression texts and a random sample (none found)
+- [x] 2.5 Each rule switched off in turn makes a test fail (`var/probe/pdf1_mutate.py`)
 
 ## 3. Verify
 

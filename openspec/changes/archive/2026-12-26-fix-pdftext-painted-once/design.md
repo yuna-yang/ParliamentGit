@@ -33,7 +33,9 @@ font and size transitively (each within 1 pt of the next), then the x0 within ea
 table every letter of a printed line has the same x0, and letters "e" of other lines whose tops lie between two "e"s of
 one line chain them into one cluster, though they are 5 pt apart. `_once` applies the same rule (same text, font, size
 and direction; within 1 pt in x0 and in top) against each letter already kept, through a grid of 1 pt cells, never
-through a chain. A test builds that chain and checks that pdfplumber's function merges a letter and `_once` does not.
+through a chain. A test builds that chain and checks that pdfplumber's function merges a letter and `_once` does not. The distance is
+also bounded by half the letter's width: in 4 pt type the two letters of "ll" stand less than 1 pt apart, and the
+overprints measured lie 0 to 0.4 pt apart.
 
 ## Clipping, beyond the plan's rule
 
@@ -42,6 +44,15 @@ in render mode 0 and black. The page draws `48.189 353.765 498.898 282.52 re W n
 "Nr. 8 van de heer Van Quickenborne" lies at y = 252.8, below the clip; PDFium's rendering shows nothing there. The
 diagnosis of amd:A8 names clipping ("or clipped") as part of the fix, so the clip is honoured. It counts by bounding
 box: a letter inside the box of a curved clip but outside the curve is kept (the safe side: no visible letter is lost).
+
+## Render modes
+
+Only mode 3 counts as not painted. Mode 7 adds the letters' shapes to the clipping path and paints nothing itself, but
+a heading in a colour gradient or filled with a picture is exported exactly so: the letters in mode 7, then the shading
+or the picture, which shows through them. Such a letter is kept. No letter in mode 3 or 7 was found in the 46 texts of
+the regression dossiers, in 56K1923001 or in a random sample of 30 stored texts (405 pages): the mode-3 rule has no
+case on real data yet. A scanned page with an OCR layer (letters in mode 3 over the picture) would lose that layer; none
+is known in legislature 56, and keeping such letters is a choice left to the owner.
 
 ## White
 

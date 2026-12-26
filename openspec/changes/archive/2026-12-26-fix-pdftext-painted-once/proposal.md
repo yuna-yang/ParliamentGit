@@ -18,11 +18,11 @@ everything else reads:
 ## What Changes
 
 - Before the words of a page are made, only the letters a reader of the printed page sees are kept, each once:
-  - a letter that is never painted is dropped: text render mode 3 or 7; outside the clipping area in force (each
+  - a letter that is never painted is dropped: text render mode 3; outside the clipping area in force (each
     clipping path by its bounding box, and the box of each form, through q/Q and into forms); or filled in white,
     with no stroke, where only the white page lies under it;
   - a letter whose centre lies outside the CropBox, with a margin of 2 pt, is dropped;
-  - a letter drawn again within 1 pt of a letter already kept, with the same text, font, size and direction, is kept
+  - a letter drawn again within 1 pt (and half its width) of a letter already kept, with the same text, font, size and direction, is kept
     once. The plan named pdfplumber's `dedupe_chars(tolerance=1)`; it clusters positions transitively and merged
     distinct letters of rotated tables (design), so the same rule is measured directly against the letters kept.
 - `EXTRACTOR_VERSION` becomes `pdftext-0.3`, so every bulk step reads its documents again on the next rebuild.

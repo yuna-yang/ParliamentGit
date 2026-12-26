@@ -13,18 +13,20 @@ full-width lines. Reading order is rebuilt from word positions (pdfplumber), nev
 
 Before step 1 only the letters a reader of the printed page sees are kept, each once (painted_page):
 
-* a letter that is never painted is dropped: text render mode 3 or 7 (invisible), outside the clipping area in force
+* a letter that is never painted is dropped: text render mode 3 (invisible), outside the clipping area in force
   (the bounding box of each clipping path, and the box of each form XObject, intersected through q/Q and into forms),
   or filled in white with no stroke where nothing but the white page lies under it (no filled shape of another
   colour, no image, no shading painted there before);
 * a letter whose centre lies outside the page's CropBox (with a margin of PAGE_MARGIN) is dropped;
 * a letter drawn again at the same place (a bold effect, a page number printed twice) is kept once: same text,
-  font, size and direction within REPEAT_TOLERANCE of a letter already kept, in both directions (_once).
+  font, size and direction within REPEAT_TOLERANCE and half its width of a letter already kept, in both directions
+  (_once).
 
 Pure: bytes in, records out. Known limits (kept visible, not hidden): words hyphenated at a line end stay
 hyphenated; drop capitals on cover pages come out as separate fragments; scanned PDFs have no text and are refused;
 a clipping path counts by its bounding box, so a letter inside the box of a curved clip but outside the curve is kept;
-a letter covered by a shape painted after it is kept.
+a letter covered by a shape painted after it is kept; an OCR layer over a scan (render mode 3) would be dropped (none
+is known in legislature 56).
 """
 from __future__ import annotations
 
@@ -37,7 +39,7 @@ from dataclasses import dataclass
 EXTRACTOR_VERSION = "pdftext-0.3"  # 0.2: control characters are removed from the words; 0.3: only painted letters, once
 GUTTER_MIN = 8.0  # points
 PAGE_MARGIN = 2.0  # points around the CropBox inside which a letter's centre still counts as on the page
-REPEAT_TOLERANCE = 1.0  # points: the same letter drawn again within this distance is the same letter
+REPEAT_TOLERANCE = 1.0  # points: the same letter drawn again within this distance (and half its width) is the same letter
 MAX_PAGES = 600
 LANGUAGES = ("fr", "nl", "de")
 
@@ -262,7 +264,8 @@ def _page_blocks(page_no, words, height) -> list[BlockRec]:
     return blocks
 
 
-_INVISIBLE = (3, 7)  # text render modes that paint nothing (7 only adds the letters to the clipping path)
+_INVISIBLE = (3,)  # the text render mode that paints nothing. Mode 7 is kept: it adds the letters to the clipping path,
+# and a gradient or picture painted next shows through them (a heading in a colour gradient)
 _FILL_ONLY = (0, 4)  # text render modes that fill the letters and do not stroke them
 _WHITE = {"DeviceGray": 1, "CalGray": 1, "DeviceRGB": 3, "CalRGB": 3, "DeviceCMYK": 4, "ICCBased": None}
 
@@ -443,8 +446,8 @@ def painted_page(pdf, page):
 
 
 def _once(chars: list[dict]) -> list[dict]:
-    """The chars without the ones drawn again: same text, font, size and direction, within REPEAT_TOLERANCE of a char
-    already kept in both x0 and top. Each char is measured against the chars kept, never through a chain of others:
+    """The chars without the ones drawn again: same text, font, size and direction, within REPEAT_TOLERANCE (and half
+    the letter's width) of a char already kept in both x0 and top. Each char is measured against the chars kept, never through a chain of others:
     pdfplumber's dedupe_chars clusters top and x0 transitively, so in a rotated table, where every letter of a line
     has the same x0, it merged letters several points apart (56K1243001 p.171: 11 letters PDFium gives)."""
     step = REPEAT_TOLERANCE
@@ -453,7 +456,9 @@ def _once(chars: list[dict]) -> list[dict]:
     for c in chars:
         key = (c["text"], c["fontname"], round(c["size"], 3), c["upright"])
         gx, gy = int(c["x0"] // step), int(c["top"] // step)
-        if any(abs(o["x0"] - c["x0"]) <= step and abs(o["top"] - c["top"]) <= step
+        # In type of about 4 pt two narrow letters ("ll") stand less than 1 pt apart: never nearer than half a letter.
+        near = min(step, (c["x1"] - c["x0"]) / 2 if c["upright"] else (c["bottom"] - c["top"]) / 2)
+        if any(abs(o["x0"] - c["x0"]) <= near and abs(o["top"] - c["top"]) <= near
                for dx in (-1, 0, 1) for dy in (-1, 0, 1) for o in grid.get((key, gx + dx, gy + dy), ())):
             continue
         grid.setdefault((key, gx, gy), []).append(c)
