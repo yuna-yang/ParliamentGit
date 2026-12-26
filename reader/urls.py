@@ -1,6 +1,6 @@
 from django.urls import path, re_path
 
-from . import checks, feeds, members, overview, recent, search, topics, views
+from . import checks, discussion, feeds, members, overview, recent, search, topics, views
 
 CODE = r"(?P<code>\d{1,3}[A-Z]\d{1,5})"
 
@@ -25,6 +25,8 @@ urlpatterns = [
     re_path(rf"^d/{CODE}/compare/$", views.compare, name="compare"),
     re_path(rf"^d/{CODE}/compare/change/$", views.compare_change, name="compare-change"),
     re_path(rf"^d/{CODE}/votes/$", views.votes, name="votes"),
+    re_path(rf"^d/{CODE}/discussion/$", discussion.discussion, name="discussion"),
+    re_path(rf"^d/{CODE}/discussion/(?P<number>\d{{3}})/(?P<ref>p\d{{1,5}}-\d{{1,5}}\.\d{{1,4}})/$", discussion.passage, name="passage"),
     re_path(rf"^d/{CODE}/plenary/(?P<number>\d{{1,4}})/$", views.plenary_record, name="plenary"),
     re_path(rf"^d/{CODE}/doc/(?P<number>\d{{3}})/$", views.document_text, name="document"),
     re_path(rf"^d/{CODE}/doc/(?P<number>\d{{3}})/cite/$", views.document_cite, name="document-cite"),

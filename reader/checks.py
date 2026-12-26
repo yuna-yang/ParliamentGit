@@ -71,6 +71,9 @@ def answer_cells(check: CrossCheck) -> list[dict]:
         elif check.kind == "amendment-numbers":
             shown = ", ".join(map(str, answer["numbers"][:40])) + (" …" if len(answer["numbers"]) > 40 else "")
             text = f"{answer['count']} amendment{'s' if answer['count'] != 1 else ''}" + (f": {shown}" if shown else "")
+        elif check.kind == "document-parts":
+            names = (("preliminary-draft", "preliminary draft"), ("opinion", "opinion of the Council of State"), ("bill", "bill"))
+            text = "; ".join(f"{label} on page {', '.join(map(str, answer[key]))}" for key, label in names if answer.get(key)) or "none of the three parts found"
         cells.append({"name": m["name"], "version": m["version"], "text": text, "links": links, "reason": m["reason"], "shares": m["shares"], "answered": answer is not None})
     return cells
 
@@ -87,6 +90,8 @@ def row_links(check: CrossCheck) -> list[tuple[str, str]]:
         links.append(("the comparison counted", f"{reverse('compare', args=[code])}?from={check.detail['from']}&to={check.detail['to']}&lang={check.key}"))
     elif check.kind == "amendment-numbers":
         links.append(("amendments of the dossier", reverse("amendments", args=[code])))
+    elif check.kind == "document-parts":
+        links.append(("discussion of the articles of the dossier", reverse("discussion", args=[code])))
     if doc is not None and is_safe_link(doc.pdf_url):
         links.append((f"official PDF of {doc.code_raw}", doc.pdf_url))
     elif doc is None:

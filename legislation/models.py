@@ -276,3 +276,124 @@ class ChangeSummary(models.Model):
     def changed(self) -> int:
         """Paragraphs whose wording changed, was removed or was added; a paragraph that was only renumbered is not one."""
         return self.reworded - self.renumbered + self.removed + self.added
+
+
+# ---------------------------------------------------------------- discussion of the articles (work item 28)
+
+DISCUSSION_ORIGIN = "software"  # every reading below is made by software and checked by no editor
+
+
+class DiscussionReading(models.Model):
+    """One reading of a stored text for the parts it prints and the passages printed under an article heading: of a
+    main document (legislation.sections) or of a committee report (legislation.reports). It hangs on the stored text:
+    when a document's text is stored again, the reading made of the old text goes with it."""
+
+    KINDS = [("main", "main document of a bill"), ("report", "committee report")]
+
+    doc_text = models.OneToOneField(DocumentText, on_delete=models.CASCADE, related_name="discussion")
+    kind = models.CharField(max_length=8, choices=KINDS)
+    origin = models.CharField(max_length=8, default=DISCUSSION_ORIGIN, help_text="Always software: nobody checked the reading")
+    reader_version = models.CharField(max_length=80)
+    reading = models.CharField(max_length=8, blank=True, default="", help_text="For a report: first | second, as its first page prints; empty when it prints neither")
+    reading_printed = models.TextField(blank=True, default="", help_text="The words of the first page the reading was taken from")
+    refused = models.TextField(blank=True, default="", help_text="Why nothing was read; the reading then has no passage")
+    notes = models.JSONField(default=list, help_text="[{key, message, anchor}] about the document as a whole")
+    read_at = models.DateTimeField()
+
+    class Meta:
+        ordering = ["doc_text_id"]
+
+    def __str__(self) -> str:
+        return f"discussion reading of {self.doc_text.document}"
+
+
+class DocumentSection(models.Model):
+    """A part of a document as its printed headings mark it: the commentary on the articles, the opinion of the
+    Council of State, the article-by-article discussion of a report. `numbering` says whose article numbers the
+    headings inside it follow; `basis_document` is set only when passages of this part may be shown beside a change
+    of a version printed in that document."""
+
+    NUMBERINGS = [("document", "the article numbers of the document named"), ("preliminary-draft", "the article numbers of the preliminary draft"),
+                  ("uncertain", "not established"), ("", "the part is not read for passages")]
+
+    reading = models.ForeignKey(DiscussionReading, on_delete=models.CASCADE, related_name="sections")
+    order = models.PositiveIntegerField()
+    kind = models.CharField(max_length=20)
+    heading = models.TextField(help_text="As printed; a Dutch and a French heading joined by ' / '")
+    anchor = models.CharField(max_length=20, help_text="Block of the heading")
+    to_anchor = models.CharField(max_length=20)
+    page = models.PositiveIntegerField()
+    to_page = models.PositiveIntegerField()
+    numbering = models.CharField(max_length=20, choices=NUMBERINGS, blank=True, default="")
+    basis_document = models.ForeignKey(Document, null=True, blank=True, on_delete=models.CASCADE, related_name="+")
+    basis_note = models.TextField(blank=True, default="", help_text="What the numbering was taken from, or why it is not established")
+
+    class Meta:
+        ordering = ["reading_id", "order"]
+        constraints = [models.UniqueConstraint(fields=["reading", "order"], name="uniq_section_order")]
+
+
+class Passage(models.Model):
+    """What a document prints under one article heading, in one language: from the heading to the line before the
+    next heading. The tie to an article is the printed heading alone."""
+
+    section = models.ForeignKey(DocumentSection, on_delete=models.CASCADE, related_name="passages")
+    order = models.PositiveIntegerField(help_text="Within the reading")
+    language = models.CharField(max_length=3)
+    heading = models.TextField(help_text="The heading line as printed")
+    articles = models.JSONField(help_text="The article numbers the heading names, as printed, in one spelling; a range of whole numbers is spelled out")
+    ends_only = models.BooleanField(default=False, help_text="The heading prints a range between numbers that are not whole: only its two ends are listed")
+    anchor = models.CharField(max_length=20, help_text="Block of the heading")
+    line = models.PositiveIntegerField(default=0, help_text="Line of that block the heading stands on, from 0")
+    to_anchor = models.CharField(max_length=20)
+    to_line = models.PositiveIntegerField(null=True, blank=True, help_text="Lines of the last block that belong to the passage; empty: all")
+    from_order = models.PositiveIntegerField(help_text="TextBlock.order of the heading's block")
+    to_order = models.PositiveIntegerField()
+    page = models.PositiveIntegerField()
+    to_page = models.PositiveIntegerField()
+
+    class Meta:
+        ordering = ["section__reading_id", "order"]
+        constraints = [models.UniqueConstraint(fields=["section", "order"], name="uniq_passage_order")]
+
+    @property
+    def ref(self) -> str:
+        """How the passage is addressed within its document: the block of its heading and the line it stands on."""
+        return f"{self.anchor}.{self.line}"
+
+
+class VoteSentence(models.Model):
+    """A sentence of a committee report that prints a vote of the committee, as printed. It is the whole record of
+    that vote on this site: no result is derived from it for an article or an amendment."""
+
+    section = models.ForeignKey(DocumentSection, on_delete=models.CASCADE, related_name="vote_sentences")
+    passage = models.ForeignKey(Passage, null=True, blank=True, on_delete=models.CASCADE, related_name="vote_sentences")
+    order = models.PositiveIntegerField(help_text="Within the reading")
+    language = models.CharField(max_length=3)
+    sentence = models.TextField(help_text="As printed, on one line")
+    kind = models.CharField(max_length=10, help_text="What the sentence names first: article | amendment | text | unnamed")
+    anchor = models.CharField(max_length=20)
+    page = models.PositiveIntegerField()
+
+    class Meta:
+        ordering = ["section__reading_id", "order"]
+
+
+class DiscussedCount(models.Model):
+    """Of the paragraphs of a dossier's earliest version that are reworded or removed in its latest: how many stand
+    under an article number for which a passage is shown beside them. Derived by `read_discussion` from the same
+    comparison the page shows, so that an overview need not compare hundreds of texts per request."""
+
+    dossier = models.ForeignKey("sources.Dossier", on_delete=models.CASCADE, related_name="discussed_counts")
+    language = models.CharField(max_length=3)
+    from_stage = models.ForeignKey(TextStage, on_delete=models.CASCADE, related_name="+")
+    to_stage = models.ForeignKey(TextStage, on_delete=models.CASCADE, related_name="+")
+    changed = models.PositiveIntegerField(default=0, help_text="Paragraphs of the earliest version reworded or removed")
+    with_passage = models.PositiveIntegerField(default=0, help_text="Of those: with at least one passage shown beside them")
+    not_counted = models.TextField(blank=True, default="")
+    versions = models.CharField(max_length=200, help_text="Comparison engine and readers of the code that counted")
+    computed_at = models.DateTimeField()
+
+    class Meta:
+        ordering = ["dossier_id", "language"]
+        constraints = [models.UniqueConstraint(fields=["dossier", "language"], name="uniq_discussed_count")]

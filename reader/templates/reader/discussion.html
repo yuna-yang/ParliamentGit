@@ -1,0 +1,51 @@
+{% extends "reader/base.html" %}
+{% block title %}Discussion · {{ dossier.code }} · Parliament Git{% endblock %}
+{% block main %}
+  <p class="code">Belgian Chamber of Representatives · dossier {{ dossier.code }}</p>
+  <h1>Discussion of the articles</h1>
+  {% include "reader/_tabs.html" with current="discussion" %}
+  <p class="note">Three kinds of document discuss a bill article by article: the commentary on the articles in the bill's own document, the opinion of the Council of State, and the report of the committee. Each prints its remarks under a heading that names the article (“Art. 5”, “Artikelen 5 tot 9”). This page lists what is printed under those headings, by article number as printed. A passage is tied to an article by its printed heading alone, never by its wording, and it is the passage printed under that number: nothing here says it is the reason for a change. A vote of the committee is kept as the sentence the report prints; no result is derived from it for an article or an amendment.</p>
+  {% if sections or refused %}<p class="gap">The parts of each document, the passages and the vote sentences were found by software ({{ reader_versions|join:"; " }}) from the headings the Chamber prints, and not checked by an editor: a passage may start or end a few lines off, and a heading printed in an unusual form is missed. What the software could not read is listed <a href="#not-read">below</a>. The official PDF is the authority.</p>{% endif %}
+  <p>{{ passage_count }} passage{{ passage_count|pluralize }} under an article heading and {{ vote_count }} sentence{{ vote_count|pluralize }} that print{{ vote_count|pluralize:"s," }} a vote of the committee are stored for this dossier, read from {{ sections|length }} part{{ sections|length|pluralize }} of its documents.{% if listed_only %} The passages of {{ listed_only|length }} part{{ listed_only|length|pluralize }} are listed here and shown beside no change, because the text whose article numbers they follow is not established (<a href="#numbering">see the numbering</a>).{% endif %}{% if has_comparison %} The <a href="{% url 'compare' dossier.code %}">comparison of the versions</a> shows the passages beside the paragraphs that changed.{% endif %}</p>
+
+  {% if sections %}
+  <section class="panel" id="numbering" aria-labelledby="h-numbering">
+    <h2 id="h-numbering">What was read, and whose article numbers it follows</h2>
+    <p class="small">An article number means something only for one text: the bill as introduced, the preliminary draft, the articles adopted at first reading. A passage is shown beside a change only when its numbers are those of the earlier version compared.</p>
+    <ul>
+    {% for s in sections %}<li><strong>{{ s.title }}</strong> in <a href="{% url 'document' dossier.code s.document.number %}#{{ s.anchor }}">{{ s.document.code_raw }}</a>, pages {{ s.page }} to {{ s.to_page }}{% if s.pdf %} (<a href="{{ s.pdf }}">official PDF</a>){% endif %}, heading as printed: <span lang="und">{{ s.heading }}</span>. {{ s.passage_count }} passage{{ s.passage_count|pluralize }}{% if s.vote_count %}, {{ s.vote_count }} vote sentence{{ s.vote_count|pluralize }}{% endif %}.
+      {% if s.passage_count %}{% if s.shown_beside %}<span class="tag">shown beside changes of the text in document {{ s.basis_document.number }}</span>{% else %}<span class="tag">listed only, shown beside no change</span>{% endif %} {{ s.basis_note }}{% endif %}</li>{% endfor %}
+    </ul>
+  </section>
+  {% endif %}
+
+  {% for article in articles %}
+  <section class="panel" id="art-{{ article.key|slugify }}" aria-labelledby="h-art-{{ article.key|slugify }}">
+    <h2 id="h-art-{{ article.key|slugify }}">{% if article.key == "unique" %}The only article{% else %}Article {{ article.key }}{% endif %} <span class="small">as the headings print it</span></h2>
+    <ul>
+    {% for item in article.items %}<li><a href="{{ item.url }}">{{ item.section.title }}, under “<span lang="{{ item.passage.language }}">{{ item.passage.heading }}</span>”</a> · {{ item.language }} · {{ item.document.code_raw }}, {% if item.pdf %}<a href="{{ item.pdf }}">page {{ item.passage.page }} of the official PDF</a>{% else %}page {{ item.passage.page }}{% endif %}{% if item.section.numbering == "preliminary-draft" %} · numbers of the preliminary draft{% endif %}{% if not item.section.shown_beside %} · <span class="tag">listed only</span>{% endif %}{% if item.passage.ends_only %} · the heading prints a range between numbers that are not whole: listed under its first and last number only{% endif %}
+      {% if item.votes %}<ul class="plain">{% for vote in item.votes %}<li class="small"><span lang="en">Vote sentence as printed:</span> <q lang="{{ vote.language }}">{{ vote.sentence }}</q> <a class="anchor" href="{% url 'document' dossier.code item.document.number %}#{{ vote.anchor }}">{{ vote.anchor }}</a></li>{% endfor %}</ul>{% endif %}</li>{% endfor %}
+    </ul>
+  </section>
+  {% endfor %}
+
+  {% if unnumbered_votes %}
+  <section class="panel" id="other-votes" aria-labelledby="h-other-votes">
+    <h2 id="h-other-votes">Vote sentences printed under no article heading</h2>
+    <ul>{% for item in unnumbered_votes %}<li><q lang="{{ item.vote.language }}">{{ item.vote.sentence }}</q> <a class="anchor" href="{% url 'document' dossier.code item.document.number %}#{{ item.vote.anchor }}">{{ item.document.code_raw }} {{ item.vote.anchor }}</a></li>{% endfor %}</ul>
+  </section>
+  {% endif %}
+
+  <section class="panel" id="not-read" aria-labelledby="h-not-read">
+    <h2 id="h-not-read">Not read</h2>
+    <p class="note">Listed here is what this page does not show of the documents it is about. Nothing of it was guessed at; read it in the official PDF.</p>
+    <ul>
+    {% for d in refused %}<li><a href="{% url 'document' dossier.code d.number %}">{{ d.code_raw }}</a> ({{ d.type_label }}){% if d.pdf_href %} (<a href="{{ d.pdf_href }}">official PDF</a>){% endif %}: {{ d.reading.refused }}.</li>{% endfor %}
+    {% for d in noted %}{% for note in d.reading.notes %}<li><a href="{% url 'document' dossier.code d.number %}{% if note.anchor %}#{{ note.anchor }}{% endif %}">{{ d.code_raw }}</a> ({{ d.type_label }}): {{ note.message }}.</li>{% endfor %}{% endfor %}
+    {% for s in empty %}<li>{{ s.title }} in <a href="{% url 'document' dossier.code s.document.number %}#{{ s.anchor }}">{{ s.document.code_raw }}</a>: this part prints no article heading, so nothing of it is listed by article.</li>{% endfor %}
+    {% for d in unread %}<li>The text of <a href="{% url 'document' dossier.code d.number %}">{{ d.code_raw }}</a> ({{ d.type_label }}) is stored and was not read for this page yet (it waits for <code>read_discussion</code>).</li>{% endfor %}
+    {% for d in without_text %}<li>{{ d.code_raw }} ({{ d.type_label }}) is listed for this dossier and its text is not stored{% if d.pdf_href %}; read it in the <a href="{{ d.pdf_href }}">official PDF</a>{% endif %}.</li>{% endfor %}
+    <li>Not read in any document: hearings and the general discussion of a report, what a report prints in an annex or in a note of the legal service, an opinion of the Council of State published as a document of its own, and votes by name. A sentence that runs over two columns or two pages is not recognised as a vote sentence.</li>
+    </ul>
+  </section>
+{% endblock %}

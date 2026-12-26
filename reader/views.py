@@ -453,13 +453,14 @@ def cited_documents(left, right) -> list:
     return list({d.code_raw: d for d in documents}.values())
 
 
-def compare_context(dossier, params: dict, *, stages=None, urls: dict | None = None, proposed: str = "") -> dict:
+def compare_context(dossier, params: dict, *, stages=None, urls: dict | None = None, proposed: str = "", discussed: bool = False) -> dict:
     """Everything the comparison shows, for the page, the HTMX fragment and the release-pinned page alike.
     `stages` are the versions to compare when they are not the dossier's stored ones (a release's frozen versions);
     `urls` are the addresses of the comparison and of one change, which differ for a release. `proposed`: "rows" also looks,
     for every changed paragraph, for the amendments read for the dossier that propose its wording; "index" only
     prepares that wording, for the one change the inspector asks about (never for a release, whose page says so; not
-    for the counts of reader.changes, which do not use it)."""
+    for the counts of reader.changes, which do not use it). `discussed`: every reworded or removed paragraph also gets
+    the passages the dossier's documents print under its article number (reader.discussion; never for a release)."""
     from django.urls import reverse
 
     from legislation.diffing import ENGINE_VERSION, compare as run_compare, normalise_counted
@@ -519,6 +520,12 @@ def compare_context(dossier, params: dict, *, stages=None, urls: dict | None = N
                 row.proposed = index.for_paragraph(added, row.right_text) if added else []
                 matched += bool(row.proposed)
         ctx.update(proposed_index=index, matched_rows=matched, matcher=MATCHER_VERSION)
+    if discussed and not frozen:
+        from .discussion import attach
+
+        from legislation.discussion import MAIN_VERSION, REPORT_VERSION
+
+        ctx.update(discussed_rows=attach(result.rows, dossier, ctx["left_doc"], lang), discussion_versions=f"{MAIN_VERSION}, {REPORT_VERSION}")
     if not frozen:
         # The permanent form of this view exists only when the latest release froze exactly the paragraphs compared
         # here, read from the same copies of the PDFs: a reference prints the digests of the copies stored now.
@@ -567,7 +574,7 @@ def compare_response(request, dossier, *, page: str = "reader/compare.html", pin
             ctx = with_change_citation(request, change_context(dossier, params, rows=True, **frozen,
                                                                **({k: pin[k] for k in ("sources", "release_number")} if pin else {})))
         else:
-            ctx = compare_context(dossier, params, proposed="rows", **frozen)
+            ctx = compare_context(dossier, params, proposed="rows", discussed=True, **frozen)
             if not ctx["error"] and params.get("engine", ctx["engine"]) != ctx["engine"]:
                 ctx["change_error"] = (f"This address names comparison software {params['engine'][:40]}; this site now runs {ctx['engine']}. "
                                        "The comparison shown is made by the running software, and no change is selected.")
@@ -674,7 +681,7 @@ def change_context(dossier, params: dict, *, stages=None, urls: dict | None = No
                    rows: bool = False) -> dict:
     """One change of a comparison, with everything the records say about it: the words before and after, where
     they are printed, which tabled amendment proposes them, what was decided on that amendment, and the same
-    paragraph in every version. For a release (`stages`, `urls`, `sources` and `release_number` given) only what its
+    paragraph in every version, and the passages the documents print under the number of its article. For a release (`stages`, `urls`, `sources` and `release_number` given) only what its
     frozen texts say: amendments are not matched. `sources(document)` gives the stored copy a document's text was read
     from, for the reference; the reference itself is added by with_change_citation, which knows the host."""
     from legislation.diffing import normalise_paragraphs
@@ -684,7 +691,7 @@ def change_context(dossier, params: dict, *, stages=None, urls: dict | None = No
 
     frozen = stages is not None
     # `rows`: the comparison is shown with the change, so its paragraphs get their amendment lines too.
-    ctx = compare_context(dossier, params, stages=stages, urls=urls, proposed="rows" if rows else "index")
+    ctx = compare_context(dossier, params, stages=stages, urls=urls, proposed="rows" if rows else "index", discussed=True)
     ctx["matcher"] = MATCHER_VERSION
     if ctx["error"]:
         return ctx
@@ -714,6 +721,11 @@ def change_context(dossier, params: dict, *, stages=None, urls: dict | None = No
                           "withdrawn": bool(m.amendment.withdrawn_printed_fr or m.amendment.withdrawn_printed_nl),
                           "percent": round(m.similarity * 100)})
         reports = [d for d in dossier.documents.filter(body="K") if "VERSLAG" in d.type_label.upper() or "RAPPORT" in d.type_label.upper()]
+        from .discussion import preview
+
+        # The passages printed under the number of the article this paragraph stands under in the earlier version.
+        ctx["discussed"] = [{**found, **preview(found["passage"])} for found in getattr(row, "discussed", [])]
+        ctx["article"] = getattr(row, "article", "")
     ctx.update(
         row=row, change=change, row_index=index, change_index=change_index, cards=cards, has_amendments=ctx.get("amendments_read", False), committee_reports=reports,
         history=trace(ctx["stages"], lang, row.right_text or row.left_text, lambda st, lg: [(p[0], p[1]) for p in normalise_paragraphs(st.printed(lg))],

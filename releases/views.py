@@ -47,6 +47,8 @@ def api_index(request):
                       "text versions of a dossier, paged": "/api/v1/dossiers/<code>/text-versions/",
                       "amendments of a dossier as read from its amendment sheets, paged": "/api/v1/dossiers/<code>/amendments/",
                       "roll calls of a dossier with ballots, paged": "/api/v1/dossiers/<code>/roll-calls/",
+                      "passages printed under an article heading in a dossier's documents, paged": "/api/v1/dossiers/<code>/passages/",
+                      "sentences of a dossier's committee reports that print a vote, paged": "/api/v1/dossiers/<code>/committee-votes/",
                       "members of a legislature as printed, paged": "/api/v1/legislatures/<number>/members/"},
     })
 

@@ -3,5 +3,6 @@
   <a href="{% url 'timeline' dossier.code %}"{% if current == "timeline" %} aria-current="page"{% endif %}>Timeline</a>
   <a href="{% url 'amendments' dossier.code %}"{% if current == "amendments" %} aria-current="page"{% endif %}>Amendments</a>
   <a href="{% url 'votes' dossier.code %}"{% if current == "votes" %} aria-current="page"{% endif %}>Votes</a>
+  <a href="{% url 'discussion' dossier.code %}"{% if current == "discussion" %} aria-current="page"{% endif %}>Discussion</a>
   <a href="{% url 'compare' dossier.code %}"{% if current == "compare" %} aria-current="page"{% endif %}>Compare versions</a>
 </nav>

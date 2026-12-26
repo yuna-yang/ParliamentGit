@@ -184,6 +184,44 @@ def coverage(legislature: int) -> list[dict]:
         ("compared_with_amendments", "Dossiers that have both a comparison and at least one amendment read, so where the comparison can show which amendment proposed a wording",
          compared.filter(Exists(read.filter(document__dossier=OuterRef("pk")))).count()),
     ]
+    # Discussion of the articles (work item 28): parts, passages and vote sentences, all read by software from printed
+    # headings. "Read" means a passage under an article heading is stored; what a reader refused is counted apart.
+    from legislation.discussion import report_q
+    from legislation.models import DiscussedCount, DiscussionReading, Passage, VoteSentence
+
+    in_dossier = Passage.objects.filter(section__reading__doc_text__document__dossier=OuterRef("pk"))
+    reports = Document.objects.filter(report_q(), dossier__legislature=legislature, body=F("dossier__chamber"))
+    report_readings = DiscussionReading.objects.filter(kind="report", doc_text__document__dossier__legislature=legislature)
+    passages = Passage.objects.filter(section__reading__doc_text__document__dossier__legislature=legislature)
+    discussed = DiscussedCount.objects.filter(dossier__legislature=legislature, not_counted="")
+    figures += [
+        ("commentary_read", "Dossiers with at least one passage read from the commentary on the articles of their main document (read by software from the printed "
+                            "article headings, as every figure below; not checked by an editor)",
+         dossiers.filter(Exists(in_dossier.filter(section__kind="commentary"))).count()),
+        ("opinion_read", "Dossiers with at least one passage read from the opinion of the Council of State printed in their main document (its article numbers are "
+                         "those of the preliminary draft)",
+         dossiers.filter(Exists(in_dossier.filter(section__kind="opinion"))).count()),
+        ("reports", "Committee reports the Chamber lists for the dossiers that have a comparison", reports.filter(Exists(stages.filter(dossier=OuterRef("dossier"), order__gte=1))).count()),
+        ("reports_stored", "Committee reports whose text is stored and was read (the others wait for import_reports)", report_readings.count()),
+        ("reports_refused", "Of those, reports in which article headings were found and could not be read as the discussion of the articles",
+         report_readings.exclude(refused="").count()),
+        ("report_read", "Dossiers with at least one passage read from a committee report",
+         dossiers.filter(Exists(in_dossier.filter(section__reading__kind="report"))).count()),
+        ("passages", "Passages printed under an article heading, in Dutch and French together (commentary, opinion and reports)", passages.count()),
+        ("passages_listed_only", "Of those, passages listed on the dossier's Discussion page and shown beside no change, because the text whose article numbers "
+                                 "they follow is not established",
+         passages.filter(section__basis_document__isnull=True).count()),
+        ("vote_sentences", "Sentences of committee reports that print a vote of the committee, kept as printed (no result is derived from them)",
+         VoteSentence.objects.filter(section__reading__doc_text__document__dossier__legislature=legislature).count()),
+    ]
+    for lang, name in LANGUAGES:
+        row = discussed.filter(language=lang).aggregate(changed=Sum("changed"), with_passage=Sum("with_passage"))
+        figures += [
+            (f"discussed_changed_{lang}", f"Paragraphs reworded or removed between the earliest and the latest version, in {name}, in the comparisons counted by read_discussion",
+             row["changed"] or 0),
+            (f"discussed_{lang}", f"Of those, paragraphs with at least one passage shown beside them (the passage printed under the number of their article), in {name}",
+             row["with_passage"] or 0),
+        ]
     return [{"key": key, "text": text, "value": value} for key, text, value in figures]
 
 

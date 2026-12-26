@@ -15,6 +15,8 @@ from django.db.models.functions import Cast
 from django.http import Http404, JsonResponse
 from django.views.decorators.http import require_GET
 
+from legislation.discussion import passage_blocks
+from legislation.models import Passage, VoteSentence
 from proceedings.models import RollCall
 from reader.members import PROFILE_URL, signed, summaries
 from reader.views import BadQuery, get_dossier, read_query
@@ -87,7 +89,7 @@ def paged(request, rows, entry, order: str, after_slice=None) -> JsonResponse:
 def _links(code: str) -> dict:
     base = f"/api/v1/dossiers/{code}/"
     return {"working_copy": base, "documents": base + "documents/", "text_versions": base + "text-versions/", "amendments": base + "amendments/",
-            "roll_calls": base + "roll-calls/",
+            "roll_calls": base + "roll-calls/", "passages": base + "passages/", "committee_votes": base + "committee-votes/",
             "page": f"/d/{code}/"}
 
 
@@ -141,6 +143,57 @@ def dossier_amendments(request, code: str):
                                             "page": f"/d/{dossier.code}/amendments/#a-{am.document.number}-{am.number}",
                                             "source": _source(am.document.text.snapshot)},
                  "document number of the sheet, then number of the amendment, ascending")
+
+
+def _vote_entry(vote) -> dict:
+    return {"sentence": vote.sentence, "language": vote.language, "names_first": vote.kind, "page": vote.page, "anchor": vote.anchor}
+
+
+@require_GET
+@json_not_found
+def dossier_passages(request, code: str):
+    """Every passage the documents of a dossier print under an article heading, as printed, with the sentences in it
+    that print a vote of the committee. Found by software from printed headings; the PDF is the source of each."""
+    dossier = get_dossier(code)
+    rows = (Passage.objects.filter(section__reading__doc_text__document__dossier=dossier)
+            .select_related("section__reading__doc_text__document", "section__reading__doc_text__snapshot", "section__basis_document")
+            .prefetch_related("vote_sentences").order_by("section__reading__doc_text__document__number", "order", "id"))
+
+    def entry(p) -> dict:
+        section, document = p.section, p.section.reading.doc_text.document
+        return {
+            "document": document.number, "document_code": document.code_raw, "document_type": document.type_label, "part": section.kind,
+            "part_heading": section.heading, "reading": section.reading.reading, "language": p.language, "heading": p.heading, "articles": p.articles,
+            "range_ends_only": p.ends_only, "numbering": section.numbering,
+            "numbering_document": section.basis_document.code_raw if section.basis_document_id else None, "numbering_note": section.basis_note,
+            "page_from": p.page, "page_to": p.to_page, "anchor": p.anchor, "line": p.line,
+            "blocks": [{"anchor": b["anchor"], "page": b["page"], "text": b["text"]} for b in passage_blocks(p)],
+            "vote_sentences": [_vote_entry(v) for v in p.vote_sentences.all()],
+            "page": f"/d/{dossier.code}/discussion/{document.number}/{p.ref}/", "reader_version": section.reading.reader_version, "origin": "software",
+            "source": _source(section.reading.doc_text.snapshot),
+        }
+
+    return paged(request, rows, entry, "document number, then the order in which the headings are printed")
+
+
+@require_GET
+@json_not_found
+def dossier_committee_votes(request, code: str):
+    """Every sentence of the dossier's committee reports that prints a vote of the committee, as printed. No result
+    is derived from a sentence, and none is joined to an amendment."""
+    dossier = get_dossier(code)
+    rows = (VoteSentence.objects.filter(section__reading__doc_text__document__dossier=dossier)
+            .select_related("section__reading__doc_text__document", "section__reading__doc_text__snapshot", "passage")
+            .order_by("section__reading__doc_text__document__number", "order", "id"))
+
+    def entry(v) -> dict:
+        document = v.section.reading.doc_text.document
+        return {"document": document.number, "document_code": document.code_raw, "reading": v.section.reading.reading, **_vote_entry(v),
+                "under_heading": v.passage.heading if v.passage_id else None, "under_articles": v.passage.articles if v.passage_id else [],
+                "page_on_site": f"/d/{dossier.code}/doc/{document.number}/#{v.anchor}", "reader_version": v.section.reading.reader_version, "origin": "software",
+                "source": _source(v.section.reading.doc_text.snapshot)}
+
+    return paged(request, rows, entry, "document number, then the order in which the sentences are printed")
 
 
 @require_GET
