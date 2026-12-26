@@ -310,6 +310,20 @@ class ReadyLineTests(SimpleTestCase):
         self.assertIn("makes no request", deploy_check.NOT_LOOKED_AT)
         self.assertNotIn("cross", deploy_check.READY, "the line that says ready must not seem to cover it")
 
+    def test_the_votes_are_named_as_a_step_it_does_not_look_at_and_as_one_that_asks_the_site(self):
+        # Work item 25: reading the votes is optional as well, but unlike the cross-check it makes requests, so the
+        # line must not let "makes no request" cover it, and it names the dry run, which asks nothing.
+        line = deploy_check.NOT_LOOKED_AT
+        self.assertIn("import_votes <legislature> --dry-run", line)
+        about = line[line.index("Nor whether the votes"):]
+        self.assertIn("optional", about)
+        self.assertIn("one request per 5 seconds", about)
+        self.assertNotIn("makes no request", about)
+        self.assertLess(line.index("makes no request"), line.index("Nor whether the votes"))
+        self.assertNotIn("vote", deploy_check.READY, "the line that says ready must not seem to cover it")
+        from django.core.management import get_commands
+        self.assertIn("import_votes", get_commands(), "the line names a command that does not exist")
+
 
 class CommandTests(ArchiveMixin, TestCase):
     def run_command(self) -> tuple[str, str]:

@@ -6,7 +6,7 @@ from django.db import migrations, models
 class Migration(migrations.Migration):
 
     dependencies = [
-        ('crosscheck', '0001_initial'),
+        ('crosscheck', '0002_sitting_checks'),
     ]
 
     operations = [

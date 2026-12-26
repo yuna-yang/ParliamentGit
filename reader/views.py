@@ -388,8 +388,10 @@ def votes(request, code: str):
         release = release_holding(dossier.code, lambda r: holds_roll_call(r, roll))
         citation = for_vote(dossier, roll, request.build_absolute_uri(shown), (release[0], request.build_absolute_uri(release[1])) if release else None)
         card["cite"] = {"formats": formats(citation), "sources": citation.sources, "summary": "Cite this vote"}
+    from .sittings import dossier_vote_cards  # imported here: reader.sittings imports reader.checks, which imports this module
+
     return render(request, "reader/votes.html", {
-        "dossier": dossier, "cards": cards,
+        "dossier": dossier, "cards": cards, "bulk": dossier_vote_cards(dossier),
         "open_reviews": dossier.review_items.filter(status="open", kind__in=["decision-link", "vote-totals", "vote-outcome", "vote-subject", "report-changed"]).count(),
         "report_changed": dossier.review_items.filter(status="open", kind="report-changed").first(),
     })
@@ -476,6 +478,9 @@ def compare_context(dossier, params: dict, *, stages=None, urls: dict | None = N
 
         # Known before anything can go wrong below: the page says whether amendments were read whatever it can show.
         ctx["amendments_read"] = Amendment.objects.filter(document__dossier=dossier, not_read="").exists()
+        from .sittings import vote_days
+
+        ctx["vote_days"] = vote_days(dossier)  # only dates and a link: a vote is never given as the cause of a change
     if len(stages) < 2:
         ctx["only"] = stages[0] if stages else None
         ctx["error"] = ("Software could mark out only one version of this text in the stored documents, so there is nothing to compare it with."

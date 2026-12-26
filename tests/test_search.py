@@ -107,22 +107,23 @@ class SharedSearchTests(Shared):
         html = response.content.decode()
         self.assertIn("each of the 3 stored dossiers, and the text stored for 2 of them (3 documents)", html)
         self.assertIn("The text of the other 1 dossier, of which only the title is searched", html)
-        self.assertIn("documents other than main documents and adopted texts (amendments, reports, opinions of the Council of State)", html)
+        self.assertIn("documents other than main documents and adopted texts (amendments, reports, opinions of the Council of State published as a document of their own)", html)
         self.assertIn('<a href="/search/" aria-current="page">Search</a>', html)
 
     def test_statement_does_not_deny_the_other_documents_it_counts(self):
-        make.document(self.k7, "003", "VERSLAG")
+        make.document(self.k7, "003", "ADVIES RAAD VAN STATE")  # neither a version of the text, nor a sheet, nor a committee report
         make.text(self.k7, "003", [("nl", "De commissie heeft het verslagwoord besproken.")])
         html = self.get().content.decode()
         self.assertIn("and 1 other document of dossiers an editor prepared", html)
-        self.assertIn("documents other than main documents and adopted texts (amendments, reports, opinions of the Council of State), except the 1 named above", html)
+        self.assertIn("documents other than main documents and adopted texts (amendments, reports, opinions of the Council of State published as a document of their own), "
+                      "except the 1 named above", html)
         self.assertEqual(self.found("verslagwoord"), [("text", "56K7", "003", "p1-1")], "and that document is searched")
 
     def test_amendment_sheet_with_stored_text_is_searched_labelled_and_counted(self):
         make.document(self.k8, "002", "AMENDEMENT")
         make.text(self.k8, "002", [("nl", "Omdat het sheetwoord beter is voor de wet."), ("fr", "Parce que c'est mieux.")])
         make.document(self.k8, "005", "AMENDEMENTEN")  # listed, its text not stored
-        make.document(self.k7, "003", "VERSLAG")
+        make.document(self.k7, "003", "ADVIES RAAD VAN STATE")
         make.text(self.k7, "003", [("nl", "De commissie heeft het verslagwoord besproken.")])
         response = self.get("sheetwoord")
         html = response.content.decode()
@@ -135,13 +136,13 @@ class SharedSearchTests(Shared):
         self.assertIn("(5 documents)", html)
         self.assertIn("1 of the 2 amendment sheets the dossier pages list", html)
         self.assertIn("and 1 other document of dossiers an editor prepared", html, "a sheet is not counted among the other documents")
-        self.assertIn("documents other than main documents and adopted texts (the other 1 amendment sheet, reports, opinions of the Council of State), "
+        self.assertIn("documents other than main documents and adopted texts (the other 1 amendment sheet, reports, opinions of the Council of State published as a document of their own), "
                       "except the 1 named above", html)
         self.assertNotIn("(amendments, reports", html, "the statement no longer says that amendments are not searched")
         figures = response.context["coverage"]
         self.assertEqual((figures["texts"], figures["sheet_texts"], figures["sheets_listed"], figures["sheets_without_text"], figures["other_texts"]), (5, 1, 2, 1, 1))
         make.text(self.k8, "005", [("nl", "Nog een sheet.")])
-        self.assertIn("documents other than main documents and adopted texts (reports, opinions of the Council of State), except", self.get().content.decode())
+        self.assertIn("documents other than main documents and adopted texts (reports, opinions of the Council of State published as a document of their own), except", self.get().content.decode())
 
     def test_passage_of_a_main_document_is_not_labelled_an_amendment_sheet(self):
         response = self.get("zelfstandigen", **TEXT)

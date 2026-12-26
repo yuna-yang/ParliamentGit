@@ -8,7 +8,7 @@ from sources.importer import Context, Handler, ImportErrorReport, register, regi
 from sources.manifest import ManifestError, register_expect_keys, register_top_keys
 from sources.review import raise_item
 
-from .models import Ballot, Decision, Intervention, Member, Passage, RollCall, Sitting
+from .models import Ballot, Decision, Intervention, ListedSitting, Member, Passage, RollCall, Sitting
 from .report import PARSER_VERSION, ReportParseError, parse_report
 
 _URL_NUMBER = re.compile(r"/ip(\d+)x\.html$")
@@ -46,6 +46,15 @@ def _apply(rec, spec, snapshot, ctx: Context) -> None:
         jurisdiction=manifest.jurisdiction, chamber=manifest.chamber, legislature=manifest.legislature, number=rec.sitting_number,
         defaults=dict(held_on=rec.held_on, part_printed=rec.part_printed, snapshot=snapshot),
     )
+    bulk = ListedSitting.objects.filter(sitting=sitting).exclude(reader_version="")
+    if not created and bulk.exists():
+        # The sitting was read in bulk (proceedings.bulkvotes): its votes are software's and nobody checked them. A case
+        # file makes the sitting an editor's, so those votes go and only what this import reads is stored; the bulk step
+        # then leaves the sitting alone. Mixing the two would put unchecked rows under an editor's name.
+        removed = sitting.roll_calls.filter(origin="software").delete()[0]
+        bulk.update(sitting=None, reader_version="", read_status_printed="", refused="", notes=[], markers=0, read_at=None)
+        ctx.result.messages.append(f"sitting {sitting.number} had been read in bulk: its {removed} software record(s) were removed; "
+                                   "the sitting now holds only the votes of case files")
     if not created and sitting.snapshot_id != snapshot.id:
         # The report was republished: paragraph positions may have moved, so everything read from the old copy goes.
         from sources.models import Dossier as _Dossier

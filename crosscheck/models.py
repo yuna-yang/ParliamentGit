@@ -1,5 +1,6 @@
 from django.db import models
 
+from proceedings.models import Sitting
 from sources.models import Document, Dossier
 
 AGREE, TOLERANCE, DISAGREE, UNANSWERED = "agree", "tolerance", "disagree", "unanswered"
@@ -59,3 +60,33 @@ class CrossCheck(models.Model):
     @property
     def answered(self) -> int:
         return sum(1 for m in self.methods if m["answer"] is not None)
+
+
+class SittingCheck(models.Model):
+    """What several program methods, written apart, answer to one question about the votes of one plenary sitting read
+    in bulk, and whether they agree. The same kind of row as CrossCheck, which needs a dossier; a sitting has none.
+    Derived by `manage.py cross_check`, remade at any time, never edited. Agreement is evidence, not proof: the methods
+    share the stored file of the report, and no person has looked."""
+
+    KINDS = [
+        ("vote-numbers", "The votes a report numbers"),
+        ("vote-totals", "The counts and names of each vote that was read"),
+    ]
+    VERDICTS = [(AGREE, "all methods agree"), (DISAGREE, "the methods disagree"), (UNANSWERED, "fewer than two methods could answer")]
+
+    sitting = models.ForeignKey(Sitting, on_delete=models.CASCADE, related_name="cross_checks")
+    kind = models.CharField(max_length=20, choices=KINDS)
+    methods = models.JSONField(help_text="[{name, version, answer, reason, shares}] in a fixed order; answer is null when the method could not answer")
+    verdict = models.CharField(max_length=10, choices=VERDICTS)
+    summary = models.TextField(blank=True, default="")
+    measure = models.PositiveIntegerField(default=0, help_text="Votes on which the methods differ; orders the list")
+    detail = models.JSONField(default=dict, help_text="Figures of the comparison that are no method's answer")
+    input_digest = models.CharField(max_length=64)
+    computed_at = models.DateTimeField()
+
+    class Meta:
+        ordering = ["kind", "-measure", "sitting_id"]
+        constraints = [models.UniqueConstraint(fields=["sitting", "kind"], name="uniq_sitting_check")]
+
+    def __str__(self) -> str:
+        return f"{self.sitting} {self.kind}"

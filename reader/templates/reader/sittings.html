@@ -1,0 +1,27 @@
+{% extends "reader/base.html" %}
+{% block title %}Legislature {{ legislature }}: plenary sittings and their votes · Parliament Git{% endblock %}
+{% block main %}
+<p class="small"><a href="{% url 'index' %}">Dossiers</a>{% if has_dossiers %} · <a href="{% url 'overview' legislature %}">Overview of legislature {{ legislature }}</a>{% endif %}</p>
+<h1>Legislature {{ legislature }}: plenary sittings and their votes</h1>
+<p class="gap"><strong>Votes read in bulk are read by software and checked by no editor.</strong> For each plenary sitting the Chamber lists, this site reads the integral report and stores every vote the report numbers: the counts, the names printed under each answer, and the question, agenda heading and result as printed. A vote whose names do not add up to the printed counts is stored as not read, with the reason and without names. The official report is the authority; every sitting links to it.</p>
+{% if listed %}<p>{{ listed }} sitting{{ listed|pluralize }} listed by the Chamber{% if list_copy %}, by the list as read on {{ list_copy|date:"j F Y" }}{% endif %}: {{ states.read }} read, {{ states.waiting }} not read yet, {{ states.refused }} refused, {{ states.not_available }} not published yet, {{ states.case_file }} read for a case file.</p>
+{% else %}<p>The Chamber's list of the sittings of this legislature has not been read; the sittings below were read for case files.</p>{% endif %}
+<dl class="ms coverage">
+  {% for figure in figures %}<dt>{{ figure.text }}</dt><dd>{{ figure.value }}</dd>
+  {% endfor %}
+</dl>
+<table class="overview" id="sittings">
+  <caption class="vh">Plenary sittings of legislature {{ legislature }}, newest first</caption>
+  <thead><tr><th scope="col">Sitting</th><th scope="col">Date</th><th scope="col">Day and part, as listed</th><th scope="col">Report, as listed</th><th scope="col">On this site</th></tr></thead>
+  <tbody>
+  {% for row in rows %}<tr id="s{{ row.number }}">
+    <th scope="row">{% if row.sitting %}<a href="{% url 'sitting' legislature row.number %}">{{ row.number }}</a>{% else %}{{ row.number }}{% endif %}</th>
+    <td><time datetime="{{ row.held_on|date:'Y-m-d' }}">{{ row.held_on|date:"j F Y" }}</time></td>
+    <td lang="nl">{{ row.listing.day_printed|default:"–" }}</td>
+    <td>{% if row.listing %}<span lang="nl">{{ row.listing.status_printed }}</span>{% else %}not listed here{% endif %}{% if row.report_href %} · <a href="{{ row.report_href }}">official report<span class="vh"> of sitting {{ row.number }}</span></a>{% endif %}</td>
+    <td>{{ row.state.words }}</td>
+  </tr>
+  {% endfor %}</tbody>
+</table>
+<p class="small">Made by <code>manage.py import_votes {{ legislature }}</code>. <a href="{% url 'downloads' %}#dict-votes">The votes</a> and <a href="{% url 'downloads' %}#dict-ballots">the ballots</a> as CSV files.</p>
+{% endblock %}

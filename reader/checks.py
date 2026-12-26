@@ -13,7 +13,8 @@ from django.shortcuts import render
 from django.urls import reverse
 from django.views.decorators.http import require_GET
 
-from crosscheck.about import ABOUT
+from crosscheck import sittings as sitting_checks
+from crosscheck.about import ABOUT, SITTING_ABOUT
 from crosscheck.models import AGREE, BROKEN, DISAGREE, HOLDS, TOLERANCE, UNANSWERED, CrossCheck
 from crosscheck.runner import BOUNDS_START_BLOCKS, FIRST_WAY, totals
 from sources.hosts import is_safe_link
@@ -148,6 +149,7 @@ def checks(request, legislature: str):
     counts = totals(legislature)
     return render(request, "reader/checks.html", {
         "legislature": legislature, "totals": counts, "stored": sum(row["total"] for row in counts), "page": page, "one": one,
+        "sitting_totals": [{**row, **SITTING_ABOUT[row["kind"]]} for row in sitting_checks.totals(legislature) if row["total"]],
         "kind": kind, "kind_title": kinds[kind], "verdict": verdict, "about": ABOUT[kind], "one_source": kind in CrossCheck.ONE_SOURCE,
         "verdict_words": "no rule could be tested" if kind in CrossCheck.ONE_SOURCE and verdict == UNANSWERED else VERDICT_WORDS[verdict],
         "abouts": [{"kind": name, "title": title, "one_source": name in CrossCheck.ONE_SOURCE, **ABOUT[name]} for name, title in CrossCheck.KINDS],

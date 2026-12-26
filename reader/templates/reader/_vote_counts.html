@@ -1,0 +1,16 @@
+{% if roll.form == "count" %}<p><strong>Electronic count:</strong> {{ roll.yes }} member{{ roll.yes|pluralize }} answered yes. The report prints this one figure and no names: who voted how is not recorded.</p>
+{% else %}<table>
+  <caption class="vh">Counts of vote {{ roll.number }} of sitting {{ roll.sitting.number }}, as printed with the list of names</caption>
+  <thead><tr><th scope="col">Yes</th><th scope="col">No</th><th scope="col">Abstained</th><th scope="col">Votes cast</th></tr></thead>
+  <tbody><tr><td>{{ roll.yes }}</td><td>{{ roll.no }}</td><td>{{ roll.abstain }}</td><td>{{ roll.total }}</td></tr></tbody>
+</table>
+<p class="small">The count printed at the vote, the count printed with the list of names and the number of names printed agree; otherwise the vote would be listed as not read.</p>{% endif %}
+{% if roll.group_totals %}<table>
+  <caption>Counts per language group, as the report prints them for this vote (N: Dutch language group, Tot.: everyone, F: French language group)</caption>
+  <thead><tr><th scope="col">Answer</th>{% for column in roll.group_totals.columns %}<th scope="col">{{ column }}</th>{% endfor %}</tr></thead>
+  <tbody><tr><th scope="row">Yes</th>{% for n in roll.group_totals.yes %}<td>{{ n }}</td>{% endfor %}</tr>
+  <tr><th scope="row">No</th>{% for n in roll.group_totals.no %}<td>{{ n }}</td>{% endfor %}</tr>
+  <tr><th scope="row">Abstained</th>{% for n in roll.group_totals.abstain %}<td>{{ n }}</td>{% endfor %}</tr>
+  <tr><th scope="row">Total</th>{% for n in roll.group_totals.total %}<td>{{ n }}</td>{% endfor %}</tr></tbody>
+</table>{% endif %}
+{% if roll.remarks %}<p><strong>Printed after this vote:</strong> {% for remark in roll.remarks %}<span{% if remark.language %} lang="{{ remark.language }}"{% endif %}>{{ remark.text }}</span>{% if not forloop.last %} {% endif %}{% endfor %} <span class="small">Shown as printed. It is not applied: the names below are the list the report prints.</span></p>{% endif %}

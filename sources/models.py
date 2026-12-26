@@ -21,7 +21,8 @@ class ImmutableQuerySet(models.QuerySet):
 class SourceSnapshot(models.Model):
     """Immutable record of the exact bytes obtained for a source. Never updated, never deleted by the application."""
 
-    KINDS = [("dossier-fiche", "dossier page"), ("pdf", "PDF document"), ("plenary-report", "plenary report")]
+    KINDS = [("dossier-fiche", "dossier page"), ("pdf", "PDF document"), ("plenary-report", "plenary report"),
+             ("plenary-list", "list of plenary sittings")]
 
     url = models.URLField(max_length=500, help_text="Official URL of the source as named in the manifest")
     final_url = models.URLField(max_length=500, blank=True, default="", help_text="URL after redirects (live only)")

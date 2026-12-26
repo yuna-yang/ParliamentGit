@@ -89,7 +89,7 @@ class ChangePageTests(ImportBase):
         html = page.content.decode()
         self.assertEqual(page.status_code, 200)
         for part in ("<del>dertig</del>", "<ins>zestig</ins>", "Back to the comparison", "/d/55K9999/doc/001/#p1-", "/d/55K9999/doc/002/#p1-",
-                     "No amendment has been read for this dossier", "does not read committee votes", "Bill as introduced", "</strong>:\n      different wording",
+                     "No amendment has been read for this dossier", "is kept as the printed sentence only and is joined to no amendment", "Bill as introduced", "</strong>:\n      different wording",
                      "by its document's own statement"):
             self.assertIn(part, html)
         fragment = self.client.get(self.URL + "&row=0&change=0", headers={"HX-Request": "true"}).content.decode()

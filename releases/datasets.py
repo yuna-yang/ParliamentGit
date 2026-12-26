@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import csv
 import json
+from collections import namedtuple
 from dataclasses import dataclass
 from datetime import date, datetime
 from typing import Callable, Iterable, Iterator
@@ -19,7 +20,7 @@ from django.db.models.functions import Cast
 
 from crosscheck.models import CrossCheck
 from legislation.models import Amendment, DocumentText, Passage, TextStage, VoteSentence
-from proceedings.models import Ballot, Decision, Intervention
+from proceedings.models import Ballot, Decision, Intervention, RollCall, VoteQuestion
 from sources.bulk import PAGE_KIND
 from sources.models import Document, Dossier, ImportRun
 
@@ -190,10 +191,41 @@ def _roll_calls() -> Iterable:
             .order_by("sitting__held_on", "sitting__number", "index", "id").iterator(chunk_size=CHUNK))
 
 
+BallotRow = namedtuple("BallotRow", "legislature sitting held_on vote name_printed choice url sha256 retrieved_at")
+
+
 def _ballots() -> Iterable:
-    return (Ballot.objects.select_related("roll_call__sitting__snapshot", "member")
-            .order_by("roll_call__sitting__held_on", "roll_call__sitting__number", "roll_call__number", "member__name_printed", "id")
-            .iterator(chunk_size=CHUNK))
+    """Plain values, not model objects: with the votes of a whole legislature this file has several hundred thousand
+    rows, and building four objects per row made it five times slower (measured on 46,417 rows: 4.5 s against 0.9 s)."""
+    rows = (Ballot.objects.order_by("roll_call__sitting__held_on", "roll_call__sitting__number", "roll_call__number", "member__name_printed", "id")
+            .values_list("roll_call__sitting__legislature", "roll_call__sitting__number", "roll_call__sitting__held_on", "roll_call__number",
+                         "member__name_printed", "choice", "roll_call__sitting__snapshot__url", "roll_call__sitting__snapshot__sha256",
+                         "roll_call__sitting__snapshot__retrieved_at"))
+    return (BallotRow._make(row) for row in rows.iterator(chunk_size=CHUNK))
+
+
+def _votes() -> Iterable:
+    """(vote, question) for every question of every vote read in bulk; a vote without a question (the annex lists it,
+    the body never marks it) gives one row with the question None."""
+    rolls = (RollCall.objects.filter(origin=SOFTWARE).select_related("sitting__snapshot").prefetch_related("questions__references")
+             .order_by("sitting__legislature", "sitting__number", "number", "id"))
+    for roll in rolls.iterator(chunk_size=CHUNK):
+        for question in list(roll.questions.all()) or [None]:
+            yield roll, question
+
+
+def _vote_rows() -> int:
+    return VoteQuestion.objects.filter(roll_call__origin=SOFTWARE).count() + RollCall.objects.filter(origin=SOFTWARE, questions__isnull=True).count()
+
+
+def _q(attribute: str, default=""):
+    return lambda row: getattr(row[1], attribute) if row[1] is not None else default
+
+
+def _refs(row, attribute: str) -> str:
+    if row[1] is None:
+        return ""
+    return ";".join(dict.fromkeys(getattr(r, attribute) for r in row[1].references.all()))
 
 
 def _paragraphs(dossier=None) -> Iterable:
@@ -341,17 +373,73 @@ TABLES = (
         ),
     ),
     Table(
-        name="ballots", title="Ballots", row_is="One row per name printed under a roll call: how that member voted on that question. A ballot says how, not why.",
+        name="votes", title="Votes read from the plenary reports",
+        row_is="One row per question put to a vote that software read from the integral report of a plenary sitting: the vote itself, and each further question "
+               "the house applied its result to. A vote the software could not read has its row too, with the reason and without counts taken from names. "
+               "Nobody checked these rows. The roll calls of editors' case files are in the roll calls file.",
+        rows=_votes, count=_vote_rows,
+        columns=(
+            Column("legislature", "Number of the legislature.", lambda r: r[0].sitting.legislature),
+            Column("sitting", "Number of the plenary sitting (of its integral report).", lambda r: r[0].sitting.number),
+            Column("held_on", "Date of the sitting as the Chamber's list of sittings gives it; the date line of the report, when it prints one, is the same (ISO date).",
+                   lambda r: r[0].sitting.held_on),
+            Column("vote", "Number of the vote within the sitting, as printed. With legislature and sitting it joins to the ballots file.", lambda r: r[0].number),
+            Column("form", "“named”: a vote by name, with a list of names. “count”: an electronic count: the report prints how many members answered yes and no names.",
+                   lambda r: r[0].form),
+            Column("read", "“true” when the vote was read: the names printed add up to the counts printed, at the vote and with the list. “false”: see not_read.",
+                   lambda r: not r[0].not_read),
+            Column("not_read", "Why the software did not read the vote; empty when it did. A vote that was not read has no row in the ballots file.", lambda r: r[0].not_read),
+            Column("paragraph", "Position of the vote marker of this question in the report as this site read it; empty when the body of the report has no marker for the vote.",
+                   _q("index")),
+            Column("carried_over", "“true” when no vote was taken on this question: the house applied the result of this vote to it.", _q("carried_over")),
+            Column("question_nl", "The question as printed, Dutch; empty when the report prints none (the vote then stands under the agenda heading).", _q("question_nl")),
+            Column("question_fr", "The question as printed, French.", _q("question_fr")),
+            Column("heading_printed", "The agenda heading above the vote as printed, its lines joined by “ / ”.",
+                   lambda r: " / ".join(line["text"] for line in r[1].heading) if r[1] is not None else ""),
+            Column("kind", "What was voted on, only when the printed line says it in so many words: amendment, article, point, whole (a text as a whole), motion; "
+                   "empty when the print does not say. Nothing is inferred.", _q("kind")),
+            Column("kind_evidence", "The printed words the kind was read from.", _q("kind_evidence")),
+            Column("dossiers_printed", "Numbers of the dossiers the report prints for this question, joined by “;” (1550 for a printed “(1550/8)”). Read as dossiers of "
+                   "the sitting's legislature; the only link from a vote to a dossier. Empty when none is printed.", lambda r: _refs(r, "dossier_number")),
+            Column("references_printed", "The document references as printed, joined by “;”: (1550/8).", lambda r: _refs(r, "printed")),
+            Column("reference_source", "“question”: printed in the question. “heading”: printed in the agenda heading, because no question is printed for this vote.",
+                   lambda r: _refs(r, "source")),
+            Column("outcome_nl", "The sentence stating the result, as printed right after the vote, Dutch; empty when none was found there.", _q("outcome_nl")),
+            Column("outcome_fr", "The sentence stating the result, French.", _q("outcome_fr")),
+            Column("yes", "Votes in favour as printed with the list of names (for an electronic count: the figure printed in the annex); empty when not printed.",
+                   lambda r: r[0].yes),
+            Column("no", "Votes against as printed with the list of names; empty for an electronic count.", lambda r: r[0].no),
+            Column("abstain", "Abstentions as printed with the list of names; empty for an electronic count.", lambda r: r[0].abstain),
+            Column("yes_at_vote", "Votes in favour as printed at the moment of the vote in the body of the report.", lambda r: r[0].body_yes),
+            Column("no_at_vote", "Votes against as printed at the moment of the vote.", lambda r: r[0].body_no),
+            Column("abstain_at_vote", "Abstentions as printed at the moment of the vote.", lambda r: r[0].body_abstain),
+            Column("total_at_vote", "Total as printed at the moment of the vote.", lambda r: r[0].body_total),
+            Column("language_group_counts", "Counts per language group as JSON, only where the report prints them (a vote that needs a majority in each language "
+                   "group): columns N, Tot., F. Empty otherwise. No counts per political group are printed in the reports, and none are made here.",
+                   lambda r: json.dumps(r[0].group_totals, ensure_ascii=False, separators=(",", ":")) if r[0].group_totals else ""),
+            Column("remarks_printed", "Notes the report prints after the vote about how a member voted, as printed, joined by a space. They are not applied to the ballots.",
+                   lambda r: " ".join(remark["text"] for remark in r[0].remarks)),
+            Column("report_anchor", "Name of the anchor of the agenda heading in the official file: source_url#report_anchor opens the report at that item.", _q("anchor")),
+            Column("reader_version", "Version of the software that read the vote.", lambda r: r[0].reader_version),
+            ORIGIN_SOFTWARE,
+            *_source("", "the integral report of the sitting", lambda r: r[0].sitting.snapshot),
+        ),
+    ),
+    Table(
+        name="ballots", title="Ballots", row_is="One row per name printed under a roll call: how that member voted on that question. A ballot says how, not why. "
+        "The file holds the ballots of the roll calls of case files and of every vote read in bulk; legislature, sitting and vote join a row to the roll calls file "
+        "or to the votes file.",
         rows=_ballots, count=Ballot.objects.count,
         columns=(
-            Column("legislature", "Number of the legislature.", lambda b: b.roll_call.sitting.legislature),
-            Column("sitting", "Number of the plenary sitting.", lambda b: b.roll_call.sitting.number),
-            Column("held_on", "Date printed at the top of the report (ISO date).", lambda b: b.roll_call.sitting.held_on),
-            Column("vote", "Number of the roll call within the sitting.", lambda b: b.roll_call.number),
-            Column("name_printed", "The name as printed in the annex (family name first). No person is identified beyond this printed name.", lambda b: b.member.name_printed),
+            Column("legislature", "Number of the legislature.", lambda b: b.legislature),
+            Column("sitting", "Number of the plenary sitting.", lambda b: b.sitting),
+            Column("held_on", "Date of the sitting (ISO date): printed at the top of the report; for a sitting read in bulk, the date in the Chamber's list of "
+                   "sittings, which a report that prints a date must match to be read.", lambda b: b.held_on),
+            Column("vote", "Number of the roll call within the sitting.", lambda b: b.vote),
+            Column("name_printed", "The name as printed in the annex (family name first). No person is identified beyond this printed name.", lambda b: b.name_printed),
             Column("choice", "“yes”, “no” or “abstain”, by the list the name is printed in.", lambda b: b.choice),
             ORIGIN_SOFTWARE,
-            *_source("", "the integral report of the sitting", lambda b: b.roll_call.sitting.snapshot),
+            *_source("", "the integral report of the sitting", lambda b: b),
         ),
     ),
     Table(

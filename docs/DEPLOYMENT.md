@@ -311,6 +311,24 @@ is the number of requests to the Chamber the command would make without `--dry-r
 before the move, or leave it to a quiet hour on the server ("Reading the amendment sheets"), never while a refresh
 runs.
 
+The votes of the plenary (work item 25) need no step of their own after route A either: the sittings read on the
+laptop travel in the file, their reports in the archive. This step is optional, and the site works without it
+(a dossier's Votes page then shows the roll calls of case files only, and `/sittings/56/` answers "not found" while
+no sitting is stored). To see what is still open, without a request:
+
+```
+docker compose run --rm import import_votes 56 --dry-run
+```
+
+| Check | Answer |
+|---|---|
+| the plan | seen (copy of the local database, 26 December 2026, SQLite, not in a container): `sittings listed in the range, by the list as stored on 2026-12-26 03:49 UTC: 159`, `up to date: 15; to read from a copy in the archive, no request: 0`, `to ask of the site: 1 list and 143 report(s), about 16 min 46 s at one request per 5 s`, `votes stored as not read in the range: 2; a run ends with an error while a vote is not read or a file is refused`, `dry run: nothing was requested and nothing was written` |
+
+The line `to ask of the site` is the number of requests to the Chamber that `import_votes 56` would make: about 17
+minutes for the 143 reports of legislature 56 that are not stored. **That run has not been made anywhere**; only 15
+reports were read, as a trial. Run it on the laptop before the move, or in a quiet hour on the server ("Reading the
+votes of the plenary"), never while a refresh runs.
+
 ### 6. Is it ready?
 
 ```
@@ -325,8 +343,8 @@ line per reason until all hold; a warning of Django's own checks refuses too. It
 archive: `sudo docs/deploy/restore.sh verify-archive` does (step 5), and the restore drill does for the backup.
 While a migration is not applied it says so (`readiness.E003`) and leaves the data, the index, the counts and the
 refresh for the next run, because their tables may not exist yet. After the line that starts with `Ready:` it
-prints one that starts with `Not looked at:` and names the optional `cross_check` of step 5, which it does not
-ask about.
+prints one that starts with `Not looked at:` and names the two optional steps of step 5 it does not ask about:
+`cross_check`, and `import_votes` for the votes of the plenary.
 
 | Check | Answer |
 |---|---|
@@ -563,6 +581,59 @@ was not read**, so expect an error from a full run and read the log: on the tria
 were not read. The overview of the legislature (`/overview/56/`) and `manage.py coverage 56` then say how many
 sheets and amendments were read and how many dossiers have both a comparison and a read amendment. The amendment
 lines of the comparison page are computed when the page is asked for; nothing else has to be run.
+
+### Reading the votes of the plenary
+
+```
+docker compose run --rm import import_votes 56 --dry-run
+docker compose run --rm import import_votes 56
+```
+
+Work item 25; optional, and independent of the texts and the amendment sheets (it reads the plenary reports, not
+the documents of a dossier; a vote is shown with a dossier only when that dossier's page is stored, so run it
+after `import_legislature`). The command asks the Chamber's site for its list of the plenary sittings of the
+legislature (one request), then for the integral report of each sitting that is not stored, through the same
+fetcher and at the same pace as the other steps: **one request per 5 seconds**. It stores every vote a report
+numbers: the counts printed at the vote and with the list of names, the names under each answer, and the question,
+agenda heading and result as printed. The readings are made by software and checked by no editor. A vote is tied to
+a dossier only by a document number the report prints for it; nothing is taken from a date or a title.
+
+`--dry-run` asks nothing and writes nothing. From the list as last stored it prints how many sittings are listed,
+how many are up to date, how many are read from a copy in the archive without a request, how many reports are
+asked of the site and how long that takes, and how many votes are stored as not read. On 26 December 2026 the plan
+for legislature 56 was: 159 sittings listed, 1 whose report is not available yet, 15 up to date, and "to ask of the
+site: 1 list and 143 report(s), about 16 min 46 s at one request per 5 s", so about 17 minutes. Where no list is
+stored yet the dry run says so: `import_votes 56 --list-only` stores the list with one request, and a dry run after
+it is exact. **The run of the whole legislature has not been made**: 15 reports chosen by hand were read as a trial
+(README, "Verified"), on SQLite, and the command has not run in a container or on PostgreSQL.
+
+`--from` and `--to` bound the sitting numbers; `--limit N` asks the site for at most N reports (the list and
+reports read from the archive are not counted). `--archive-only` makes no request at all: it reads the reports
+whose copy is in the archive from the list as stored, which is the step after an upgrade that changes the reader.
+`--refetch` asks again for every report in the range. The command can be stopped and run again: a sitting that is
+up to date is skipped, and a report in the archive is not asked for again unless the Chamber's list prints another
+state for it (a provisional report that became final). Sittings read for a case file are not touched. The run
+stops by itself after five failed requests in a row, or five answers in a row that are not the report asked for
+(`--stop-after-failures`, `--stop-after-refused`). When the list cannot be obtained the command stops and asks for
+no report; a list stored earlier is used by `--archive-only` only.
+
+What the reader cannot read it does not guess. A vote whose names do not add up to the printed counts, or whose
+report has no list of names, is stored as "not read" with the reason and without names. A file that is not the
+report of its sitting (a block page, a maintenance notice, a page without the date line of a sitting) is stored as
+refused and asked for again by the next run. **The command ends with an error when the list or a report could not
+be obtained, and for as long as a refused file or a vote that was not read is stored for the sittings it was
+given, whichever run stored it.** Expect that error from every run over sitting 81 of legislature 56: its report
+prints two votes with counts and has no annex of names. One line per sitting goes to the `bulk` volume
+(`56K-votes-*.jsonl`) with the outcome and each reason.
+
+The votes are then on the Votes page of each dossier whose number a vote prints, on a page per sitting
+(`/sittings/56/`), in the coverage figures of `/overview/56/` and `manage.py coverage 56`, in
+`/downloads/votes.csv`, the ballots file and the JSON interface. Nothing else has to be run for them. Optional
+afterwards, without a request (2 to 3 seconds for the 15 sittings of the trial): `cross_check 56 --check
+vote-numbers --check vote-totals`, which counts the votes and the names of each sitting a second way and shows the
+result on the sitting pages and on `/checks/56/`. **The nightly refresh does not read votes**: a sitting held after the last run is stored when
+`import_votes 56` is run again, which asks for the list and for the new reports only. `deploy_check` does not ask
+whether votes were read.
 
 ### The search index
 

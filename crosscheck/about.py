@@ -115,3 +115,31 @@ ABOUT = {
                      "There is no tolerance: a part starts on the page its file starts on.",
     },
 }
+
+# The checks of the votes read in bulk have one unit per plenary sitting (crosscheck.sittings), not per dossier.
+SITTING_ABOUT = {
+    "vote-numbers": {
+        "question": "Which votes does the report of a sitting number?",
+        "unit": "one plenary sitting read in bulk",
+        "methods": [
+            ("vote reader", "The first way: the votes stored for the sitting, read or not."),
+            ("vote markers in the text of the file", "The distinct numbers of the markers “(Stemming/vote n)” before the first list of names, found with a regular expression in the text of the file."),
+            ("headings of the lists in the annex", "The numbers in the headings “Naamstemming - Vote nominatif: n” and “Elektronische telling – comptage électronique: n”."),
+        ],
+        "shares": "All three read the stored file of the report and know a vote by the same printed forms, so a vote printed otherwise is missed by all. The second and "
+                  "third count share a reading of the file as plain text; with the first way they share the file and nothing else: not the HTML parser, not the paragraphs.",
+        "agreement": "Agree: the three lists of numbers are the same. There is no tolerance. A report that prints votes and no annex disagrees, and its votes are stored as not read.",
+    },
+    "vote-totals": {
+        "question": "For each vote that was read: how many members voted yes, no and abstained?",
+        "unit": "one plenary sitting read in bulk; votes stored as not read are left out and counted",
+        "methods": [
+            ("stored ballots, counted per answer", "The first way: the ballots stored for the vote, counted. For an electronic count, which prints no names, the stored figure."),
+            ("counts printed at the vote, second reading", "The figures after “Ja/Oui”, “Nee/Non” and “Onthoudingen/Abstentions” that follow the marker in the text of the file."),
+            ("counts and names printed in the annex, second reading", "The figures printed with the list of names, and the names between the labels counted by their commas."),
+        ],
+        "shares": "All read the stored file. The first way stores a vote as read only when its own count of the names equals the printed counts, so this check repeats "
+                  "that comparison with a second reading of the file; it cannot find a name that is misprinted, nor a member recorded under the wrong answer by the Chamber.",
+        "agreement": "Agree: for every vote read, the three triples are the same and the second reading counts as many names as are printed. There is no tolerance.",
+    },
+}

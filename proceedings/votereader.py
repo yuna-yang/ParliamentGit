@@ -1,0 +1,504 @@
+"""Reader of every named vote of one integral report of a plenary sitting (HTML export of a Word document), for the
+reports read in bulk. https://www.dekamer.be/doc/PCRI/html/56/ip080x.html is one.
+
+A state machine over the markers the Chamber prints, because the reports of one legislature do not share one layout
+(measured on 15 reports of legislature 56 and 2 of legislature 55, 2026-12-26):
+
+* headings are `h1`/`h2` in the older files and paragraphs of class `Titre1NL`/`Titre2FR` in the newer ones, which
+  also start with a table of contents (class `som…`) that repeats every heading;
+* the list of names is headed "Vote nominatif - Naamstemming: 071" or "Naamstemming - Vote nominatif: 11", and each
+  count is printed "Oui n Ja" or "Ja n Oui";
+* a "(Stemming/vote n)" marker is followed by a block of counts (a vote was taken), by "Uitslag van de telling: n
+  leden hebben JA geantwoord" (an electronic count: supporters are counted, no names are printed), or by nothing (the
+  house agreed that the result of the previous vote also holds for a further question);
+* a report can announce votes and print no list of names at all ("Dit verslag heeft geen bijlage").
+
+Pure: bytes in, records out. Nothing is guessed. A vote whose names do not add up to the counts printed for it, whose
+two printed counts differ, or whose names cannot be read is returned as not read, with the reason and without names.
+Which dossier a vote is about is read from the document number the report prints in the question or, when no question
+is printed, in the agenda heading; a kind (amendment, article, point, whole text, motion) only from the words of that
+line. Notes printed after a vote ("(Mme X a voté comme son groupe.)") are returned as printed and never applied.
+
+What stands near a vote and is not printed for it is not given to it (measured on the same 17 reports, 456 printed
+questions and 38 notes; version 0.2):
+
+* a question belongs to the marker that follows it only when nothing but the sentences of the voting itself stands
+  between them. A question followed by other text was put to no numbered vote: it is noted, and a vote that then
+  follows without a question of its own gets neither a document number nor a kind, not even the heading's;
+* a note in brackets belongs to a vote only right after its result: within REMARK_WITHIN paragraphs after the counts
+  and before the next numbered speech. One that stands elsewhere is noted for the sitting and attached to no vote;
+* a bracket such as "(2024/2025)" or "(2019/1937)", with a number of more than three digits after the stroke, is not a
+  document of a dossier (the documents of the 17 reports are numbered up to 46): it is noted and not stored.
+"""
+from __future__ import annotations
+
+import re
+from dataclasses import dataclass, field
+from datetime import date
+
+from lxml import html as lxml_html
+
+from .report import _CRIV, _DATE_NL, _MONTHS_NL, DEFAULT_ENCODING, ReportParseError, _norm
+
+READER_VERSION = "vote-reader-0.2"
+
+_MARK = re.compile(r"^\(Stemming/vote (\d+)\)$", re.I)
+_ANNEX_NAMED = re.compile(r"^(?:Vote nominatif - Naamstemming|Naamstemming - Vote nominatif): ?(\d+)$", re.I)
+_ANNEX_COUNT = re.compile(r"^Elektronische telling [–\-] comptage [ée]lectronique: ?(\d+)$", re.I)
+_ANNEX_START = re.compile(r"D[ÉE]TAIL (?:VAN DE NAAMSTEMMINGEN|DES VOTES NOMINATIFS)", re.I)
+_QUESTION = re.compile(r"^(Stemming over|Vote sur) ", re.I)
+_COUNT_NL = re.compile(r"^Uitslag van de telling: (\d+) leden hebben JA geantwoord\.?$", re.I)
+_COUNT_FR = re.compile(r"^R[ée]sultat du comptage: (\d+) membres ont r[ée]pondu OUI\.?$", re.I)
+# "Mag de uitslag van de vorige stemming ook gelden voor deze stemming? (Ja)", or of a vote named by its number:
+# "Mag de uitslag van stemming 9 ook gelden ...", "Peut-on considérer que le résultat du vote 9 est valable ...".
+_CARRIED = (re.compile(r"uitslag van (?:de vorige stemming|stemming (?:nr\.? ?)?(\d+))", re.I),
+            re.compile(r"r[ée]sultat du vote (?:pr[ée]c[ée]dent|(?:n[°o] ?)?(\d+))", re.I))
+# A vote that needs a majority in each language group prints its counts in three columns under this heading.
+GROUP_COLUMNS = ("N", "Tot.", "F")
+_SPEECH = re.compile(r"^\d{1,3}\.\d{2}\s+\S")
+# A document of a dossier as the reports print it: "(853/8)", "(853/1-8)", "(1619/7+8)". An interpellation is printed
+# "(nr. 62)" and an oral question "(56001259P)": neither has this shape, and neither is a dossier.
+_REF = re.compile(r"\((\d{1,4})/(\d[\d\-+,/ ]{0,40})\)")
+DOCUMENT_DIGITS = 3  # a number after the stroke with more digits is a year or another act, not a document of the dossier
+# A note in brackets about how a member voted, printed after the result.
+_REMARK = re.compile(r"^\(.*\b(gestemd|stemde|stemmen|vot[ée]e?s?|voter|onthouden|abstenue?s?|vergist|tromp[ée]e?s?)\b.*\)$", re.I)
+_START_OF_VOTE = ("Begin van de stemming", "Vraagt iemand het woord", "Quelqu'un demande-t-il la parole", "Quelqu’un demande-t-il la parole")
+# The sentences of the voting itself, in either language first: with the question whether an earlier result also holds
+# (_CARRIED) they are all that the reports print between a question and the marker of its vote.
+_RITUAL = ("Begin van de stemming", "Début du vote", "Heeft iedereen gestemd", "Tout le monde a-t-il voté", "Einde van de stemming", "Fin du vote",
+           "Uitslag van de stemming", "Résultat du vote")
+
+CHOICES = ("yes", "no", "abstain")
+_LABELS = {"yes": {"Ja", "Oui"}, "no": {"Nee", "Non"}, "abstain": {"Onthoudingen", "Abstentions"}, "total": {"Totaal", "Total"}}
+
+# The kind of thing voted on, only where the printed line says it in so many words. Questions first, then headings.
+_QUESTION_KINDS = (
+    ("amendment", re.compile(r"^(Stemming over (?:het )?(?:sub)?amendement|Vote sur le (?:sous-)?amendement|Vote sur l['’]amendement)", re.I)),
+    ("article", re.compile(r"^(Stemming over (?:het )?artikel|Vote sur l['’]article)", re.I)),
+    ("point", re.compile(r"^(Stemming over (?:het )?punt|Vote sur le point)", re.I)),
+)
+_HEADING_KINDS = (
+    ("whole", re.compile(r"^(Geheel van|Ensemble d)", re.I)),
+    ("motion", re.compile(r"^(Moties?|Motions?)\b", re.I)),
+)
+KINDS = ("amendment", "article", "point", "whole", "motion")
+_ITEM_NUMBER = re.compile(r"^\d{1,3}\s+")
+NAME_MAX = 80
+RESULT_WITHIN = 6  # the sentences that state the result stand within this many paragraphs after the marker or its counts
+# A note in brackets about a member's vote stands within this many paragraphs after the marker or its counts: after the
+# result in both languages and "Reden van onthouding?" in both, at most 4 paragraphs further in the reports measured.
+REMARK_WITHIN = 8
+
+
+@dataclass
+class Para:
+    index: int  # position among the non-empty paragraphs of the report, as in proceedings.report
+    role: str  # section | item | toc | para
+    language: str  # nl | fr | "" : from the class the report gives the paragraph, never from its words
+    text: str
+    anchor: str = ""  # name of the anchor the official file puts on a heading
+
+
+@dataclass
+class Reference:
+    number: str  # dossier number as printed, "853"
+    documents: str  # document numbers as printed, "1-8"
+    printed: str  # "(853/1-8)"
+    source: str  # question | heading
+
+
+@dataclass
+class Question:
+    index: int  # paragraph of the "(Stemming/vote n)" marker
+    carried_over: bool
+    question_nl: str = ""
+    question_fr: str = ""
+    question_index: int | None = None
+    heading: list = field(default_factory=list)  # [{"text", "language"}] the agenda heading as printed, line by line
+    heading_index: int | None = None
+    anchor: str = ""
+    outcome_nl: str = ""
+    outcome_fr: str = ""
+    outcome_index: int | None = None
+    kind: str = ""
+    kind_evidence: str = ""
+    references: list = field(default_factory=list)
+
+
+@dataclass
+class Vote:
+    number: int
+    form: str = "named"  # named | count
+    yes: int | None = None  # as printed with the list of names
+    no: int | None = None
+    abstain: int | None = None
+    body_yes: int | None = None  # as printed at the moment of the vote
+    body_no: int | None = None
+    body_abstain: int | None = None
+    body_total: int | None = None
+    body_index: int | None = None
+    annex_index: int | None = None
+    # Counts per language group, only where the report prints them (a vote that needs a majority in each group):
+    # {"columns": ["N", "Tot.", "F"], "yes": [84, 138, 54], "no": [...], "abstain": [...], "total": [...]}
+    group_totals: dict = field(default_factory=dict)
+    names: dict = field(default_factory=lambda: {c: [] for c in CHOICES})
+    questions: list = field(default_factory=list)
+    remarks: list = field(default_factory=list)  # [{"index", "language", "text"}] as printed
+    not_read: str = ""
+
+    def refuse(self, reason: str) -> None:
+        self.not_read = self.not_read or reason
+
+
+@dataclass
+class SittingVotes:
+    held_on: date | None  # the Dutch date line of the report; None when the report prints none
+    part_printed: str
+    criv: list  # (legislature, sitting number) pairs the report names in "CRIV 56 PLEN 080"
+    paragraphs: int
+    markers: int  # "(Stemming/vote n)" markers met in the body
+    votes: list
+    notes: list = field(default_factory=list)  # what the reader met and could not place, in words
+
+
+def _role(tag: str, cls: str) -> str:
+    if cls.startswith("som"):
+        return "toc"
+    if tag == "h1" or cls.startswith("Titre1"):
+        return "section"
+    if tag == "h2" or cls.startswith("Titre2"):
+        return "item"
+    return "para"
+
+
+def paragraphs(raw: bytes, encoding: str = DEFAULT_ENCODING) -> list[Para]:
+    try:
+        text = raw.decode(encoding)
+    except (LookupError, UnicodeDecodeError) as exc:
+        raise ReportParseError(f"cannot decode report as {encoding!r}: {exc}") from exc
+    try:
+        doc = lxml_html.document_fromstring(text)
+    except Exception as exc:  # lxml raises several types for empty or broken input
+        raise ReportParseError(f"cannot parse HTML: {exc}") from exc
+    body = doc.find("body")
+    if body is None:
+        raise ReportParseError("no <body>: not a report page")
+    # The Chamber's front end appends a script after </html> (see sources.archive): the HTML parser puts it inside the
+    # last paragraph of the report, which is the last list of names.
+    for element in list(body.iter("script", "style")):
+        element.drop_tree()
+    out: list[Para] = []
+    for el in body.iter("p", "h1", "h2"):
+        t = _norm(el.text_content())
+        if not t:
+            continue
+        cls = el.get("class") or ""
+        role = _role(el.tag, cls)
+        anchor = ""
+        if role == "item":
+            named = el.xpath(".//a[@name]")
+            anchor = (named[0].get("name") or "") if named else ""
+            if not re.fullmatch(r"[A-Za-z0-9_.\-]{1,80}", anchor):
+                anchor = ""
+        out.append(Para(len(out), role, "nl" if cls.endswith("NL") else "fr" if cls.endswith("FR") else "", t, anchor))
+    if len(out) < 10:
+        raise ReportParseError("almost no text: not a plenary report (blocked page or layout changed?)")
+    return out
+
+
+def _references(lines: list[Para], source: str, notes: list[str]) -> list[Reference]:
+    """The documents of dossiers these paragraphs print. A bracket of that shape with a number of more than
+    DOCUMENT_DIGITS digits after the stroke is not one: it is noted once, where it is first printed."""
+    found: dict = {}
+    odd: dict = {}
+    for line in lines:
+        for m in _REF.finditer(line.text):
+            ref = Reference(m.group(1).lstrip("0") or "0", m.group(2).strip(), m.group(0), source)
+            if any(len(n) > DOCUMENT_DIGITS for n in re.findall(r"\d+", ref.documents)):
+                odd.setdefault(ref.printed, line.index)
+            else:
+                found.setdefault((ref.number, ref.documents), ref)
+    for printed, index in odd.items():
+        note = (f"“{printed}” in the {'agenda heading' if source == 'heading' else source} at paragraph {index} has the shape of a document reference, "
+                f"but a number of more than {DOCUMENT_DIGITS} digits after the stroke: not read as a document of a dossier")
+        if note not in notes:
+            notes.append(note)
+    return list(found.values())
+
+
+def _ritual(text: str) -> bool:
+    return text.startswith(_RITUAL) or any(pattern.search(text) for pattern in _CARRIED)
+
+
+def _kind(question: list[str], heading: list[str]) -> tuple[str, str]:
+    for lines, table in ((question, _QUESTION_KINDS), (heading, _HEADING_KINDS)):
+        for line in lines:
+            line = _ITEM_NUMBER.sub("", line)
+            for kind, pattern in table:
+                m = pattern.match(line)
+                if m:
+                    return kind, m.group(1)
+        if lines:  # a printed question decides alone: the heading above it names the whole item, not this vote
+            return "", ""
+    return "", ""
+
+
+def _number(text: str) -> bool:
+    return text.isascii() and text.isdigit() and len(text) <= 4
+
+
+def _count_block(paras: list[Para], start: int) -> tuple[dict | None, int, str]:
+    """The block "Ja n Oui / Nee n Non / Onthoudingen n Abstentions / Totaal n Total" from paragraph `start`:
+    (counts or None, paragraphs used, problem). Either label may come first. Under the heading "N Tot. F" every line
+    prints three numbers: the Dutch language group, everyone, the French language group. counts maps each of yes, no,
+    abstain and total to the list of numbers printed on its line."""
+    texts = [p.text for p in paras[start : start + 3]]
+    width = 3 if tuple(texts) == GROUP_COLUMNS else 1
+    pos, counts = start + (3 if width == 3 else 0), {}
+    for key in ("yes", "no", "abstain", "total"):
+        line = [p.text for p in paras[pos : pos + width + 2]]
+        if len(line) < width + 2 or {line[0], line[-1]} != _LABELS[key]:
+            if not counts and width == 1:
+                return None, 0, ""
+            return None, pos - start, f"the block of counts stops after {len(counts)} of its 4 lines"
+        if not all(_number(x) for x in line[1:-1]):
+            return None, pos - start, f"the block of counts prints {' '.join(line[1:-1])[:30]!r} where {width} number(s) are expected"
+        counts[key] = [int(x) for x in line[1:-1]]
+        pos += width + 2
+    if width == 3 and any(row[0] + row[2] != row[1] for row in counts.values()):
+        return None, pos - start, "the two language groups do not add up to the column “Tot.” in the block of counts"
+    return counts, pos - start, ""
+
+
+def _annex_block(vote: Vote, tokens: list[str]) -> None:
+    """Read the three lists of names of one vote from the paragraphs printed under its heading in the annex."""
+    pos = 0
+    for n, key in enumerate(CHOICES):
+        three = tokens[pos : pos + 3]
+        if len(three) < 3 or {three[0], three[2]} != _LABELS[key] or not (three[1].isascii() and three[1].isdigit()):
+            return vote.refuse(f"the list of names does not print “{' / '.join(sorted(_LABELS[key]))}” with a number where it is expected")
+        setattr(vote, key, int(three[1]))
+        pos += 3
+        following = _LABELS[CHOICES[n + 1]] if n + 1 < len(CHOICES) else set()
+        names: list[str] = []
+        while pos < len(tokens) and tokens[pos] not in following:
+            names += [x.strip() for x in tokens[pos].split(",") if x.strip()]
+            pos += 1
+        vote.names[key] = names
+    for key in CHOICES:
+        names, printed = vote.names[key], getattr(vote, key)
+        bad = next((x for x in names if len(x) > NAME_MAX or any(ch.isdigit() for ch in x) or ":" in x or "(" in x), None)
+        if bad is not None:
+            return vote.refuse(f"a name under “{sorted(_LABELS[key])[0]}” cannot be read as a name: {bad[:60]!r}")
+        if len(names) != printed:
+            return vote.refuse(f"“{sorted(_LABELS[key])[0]}” is printed as {printed} and {len(names)} name(s) are printed under it")
+        if len(set(names)) != len(names):
+            return vote.refuse(f"a name is printed twice under “{sorted(_LABELS[key])[0]}”")
+    everyone = [x for key in CHOICES for x in vote.names[key]]
+    if len(set(everyone)) != len(everyone):
+        vote.refuse("a name is printed under two answers")
+
+
+def read_votes(raw: bytes, *, encoding: str = DEFAULT_ENCODING) -> SittingVotes:
+    """Every vote the report numbers, in the order of their numbers. Raises ReportParseError when the bytes are not a
+    report at all; everything else that cannot be read is a vote returned as not read, or a note."""
+    paras = paragraphs(raw, encoding)
+    held_on, part = None, ""
+    for i, p in enumerate(paras):
+        m = _DATE_NL.match(p.text) if p.role == "para" else None
+        if m:
+            month = _MONTHS_NL.get(m.group(3).lower())
+            try:
+                held_on = date(int(m.group(4)), month or 0, int(m.group(2)))
+            except ValueError as exc:
+                raise ReportParseError(f"sitting date {p.text!r} is not a valid date") from exc
+            if i + 1 < len(paras) and len(paras[i + 1].text) <= 20 and paras[i + 1].text[0].isalpha():
+                part = paras[i + 1].text
+            break
+    criv = sorted({(int(m.group(1)), int(m.group(2))) for p in paras for m in _CRIV.finditer(p.text)})
+    annex_start = next((p.index for p in paras if p.role == "section" and _ANNEX_START.search(p.text)), len(paras))
+
+    votes: dict[int, Vote] = {}
+    notes: list[str] = []
+
+    def vote_of(number: int) -> Vote:
+        return votes.setdefault(number, Vote(number))
+
+    # ---- the body: one question per marker
+    heading: list[Para] = []
+    heading_open = False  # the last paragraph was a heading: the next heading continues the same block
+    question: dict = {}
+    orphan: Para | None = None  # a printed question that other text followed before any marker: it was put to no numbered vote
+    last: Vote | None = None  # the vote whose result is being printed: notes in brackets belong to it
+    last_question: Question | None = None
+    taken: Vote | None = None  # the last vote that was taken: a marker without counts applies its result
+    result_before = 0  # the result of a vote is looked for before this paragraph
+    remarks_before = 0  # and a note in brackets about it before this one
+    markers = 0
+    i = 0
+    while i < annex_start:
+        p = paras[i]
+        if p.role == "toc":
+            i += 1
+            continue
+        if p.role in ("item", "section"):
+            if p.role == "item":
+                heading = heading + [p] if heading_open else [p]
+                heading_open = True
+            else:
+                heading, heading_open = [], False
+            question, orphan, last, last_question = {}, None, None, None
+            i += 1
+            continue
+        heading_open = False
+        m = _MARK.match(p.text)
+        if m is None:
+            whole = p.text.startswith("(") and p.text.endswith(")")
+            if _QUESTION.match(p.text):
+                language = p.language or ("nl" if p.text.lower().startswith("stemming") else "fr")
+                if language in question:  # a second question in the same language before any vote: the first was not voted on by name
+                    question = {}
+                question[language] = p
+                last, last_question = None, None
+                i += 1
+                continue
+            if question and not _ritual(p.text):
+                # Between a question and the marker of its vote the reports print the sentences of the voting and nothing else.
+                orphan = min(question.values(), key=lambda x: x.index)
+                notes.append(f"the question printed at paragraph {orphan.index} is followed by other text (paragraph {p.index}) before any vote marker: "
+                             f"it is taken for the question of no vote: {orphan.text[:120]!r}")
+                question = {}
+            if p.text.startswith(_START_OF_VOTE) or _SPEECH.match(p.text):
+                last, last_question = None, None
+            elif whole and _REMARK.match(p.text):
+                if last is not None and p.index < remarks_before:
+                    last.remarks.append({"index": p.index, "language": p.language, "text": p.text})
+                else:
+                    notes.append(f"paragraph {p.index} prints a note in brackets that reads as a remark about a vote and does not stand right after a vote: "
+                                 f"it is attached to no vote: {p.text[:200]!r}")
+            elif last is not None:
+                if (last_question is not None and not whole and "?" not in p.text and p.language in ("nl", "fr")
+                        and not getattr(last_question, f"outcome_{p.language}") and p.index < result_before):
+                    setattr(last_question, f"outcome_{p.language}", p.text)
+                    last_question.outcome_index = p.index if last_question.outcome_index is None else last_question.outcome_index
+                elif last_question is not None and not whole:
+                    last_question = None  # the result is printed right after the vote or not at all
+            i += 1
+            continue
+
+        markers += 1
+        number = int(m.group(1))
+        vote = vote_of(number)
+        q = Question(index=p.index, carried_over=False)
+        counts, used, problem = _count_block(paras, i + 1)
+        told = []
+        for x in paras[i + 1 : i + 3]:  # the result of an electronic count, in one or both languages
+            hit = _COUNT_NL.match(x.text) or _COUNT_FR.match(x.text)
+            if hit is None:
+                break
+            told.append(hit)
+        after = i + 1 + used + len(told)
+        if counts is not None:
+            if vote.body_index is not None:
+                vote.refuse(f"the number {number} is printed for two votes that were taken (paragraphs {vote.body_index} and {p.index})")
+            else:
+                everyone = 1 if len(counts["yes"]) == 3 else 0  # the column "Tot." when the block has three
+                vote.body_yes, vote.body_no, vote.body_abstain, vote.body_total = (counts[key][everyone] for key in ("yes", "no", "abstain", "total"))
+                vote.body_index = p.index
+                if everyone:
+                    vote.group_totals = {"columns": list(GROUP_COLUMNS), **counts}
+            taken = vote
+        elif problem:
+            vote.refuse(f"paragraph {p.index}: {problem}")
+            taken = vote
+        elif told:
+            vote.form = "count"
+            if vote.body_index is not None:
+                vote.refuse(f"the number {number} is printed for two votes that were taken (paragraphs {vote.body_index} and {p.index})")
+            elif len({int(t.group(1)) for t in told}) != 1:
+                vote.refuse(f"paragraph {p.index}: the Dutch and the French sentence print different results of the count")
+            else:
+                vote.body_yes, vote.body_index = int(told[0].group(1)), p.index
+            taken = vote
+        else:
+            asked_before = [m2 for x in paras[max(0, i - 3) : i] for pattern in _CARRIED for m2 in [pattern.search(x.text)] if m2]
+            named = {int(m2.group(1)) for m2 in asked_before if m2.group(1)}
+            if not asked_before:
+                vote.refuse(f"the marker at paragraph {p.index} has neither a block of counts nor the question whether the result of an earlier vote also holds before it")
+            elif named - {number}:
+                vote.refuse(f"the question before the marker at paragraph {p.index} names vote {sorted(named - {number})[0]}, the marker vote {number}")
+            elif vote.body_index is None or (not named and (taken is None or taken.number != number)):
+                vote.refuse(f"the marker at paragraph {p.index} applies the result of an earlier vote, but vote {number} "
+                            + ("was not taken before it" if vote.body_index is None else "is not the vote taken just before it"))
+            q.carried_over = True
+        q.question_nl = question["nl"].text if "nl" in question else ""
+        q.question_fr = question["fr"].text if "fr" in question else ""
+        q.question_index = min(x.index for x in question.values()) if question else None
+        q.heading = [{"text": h.text, "language": h.language} for h in heading]
+        q.heading_index = heading[0].index if heading else None
+        q.anchor = next((h.anchor for h in heading if h.anchor), "")
+        asked = [x for x in (q.question_nl, q.question_fr) if x]
+        if orphan is not None and not asked:
+            # A question was printed under this heading and put to no vote; this vote prints none. Whether the heading
+            # names what this vote is about is then not stated: nothing is read from it.
+            notes.append(f"vote {number} (marker at paragraph {p.index}) follows the question at paragraph {orphan.index}, which was put to no vote, and "
+                         "prints no question of its own: no document number and no kind are read for it from the agenda heading")
+        else:
+            q.references = _references(list(question.values()), "question", notes) or ([] if asked else _references(heading, "heading", notes))
+            q.kind, q.kind_evidence = _kind(asked, [h.text for h in heading])
+        result_before, remarks_before = after + RESULT_WITHIN, after + REMARK_WITHIN
+        vote.questions.append(q)
+        last, last_question, question, orphan = vote, q, {}, None
+        i = after
+
+    # ---- the annex: one block per vote
+    blocks: list[tuple[int, str, int, list[str]]] = []  # (number, form, paragraph of the heading, paragraphs under it)
+    for p in paras[annex_start:]:
+        if p.role in ("section", "toc"):
+            continue
+        named, counted = _ANNEX_NAMED.match(p.text), _ANNEX_COUNT.match(p.text)
+        if named or counted:
+            blocks.append((int((named or counted).group(1)), "named" if named else "count", p.index, []))
+        elif blocks:
+            blocks[-1][3].append(p.text)
+        else:
+            notes.append(f"paragraph {p.index} of the annex stands before the first vote and was not read: {p.text[:80]!r}")
+    seen: set[int] = set()
+    for number, form, index, tokens in blocks:
+        known = number in votes
+        vote = vote_of(number)
+        if number in seen:
+            vote.refuse(f"the annex lists vote {number} twice")
+            continue
+        seen.add(number)
+        vote.annex_index = index
+        if not known:
+            vote.form = form
+            vote.refuse("the annex lists this vote, but no marker of it stands in the body of the report: what it was about is not stated")
+        if form != vote.form:
+            vote.refuse("the body and the annex disagree on whether this is a vote by name or an electronic count")
+        elif form == "count":
+            if len(tokens) == 3 and {tokens[0], tokens[2]} == _LABELS["yes"] and tokens[1].isascii() and tokens[1].isdigit():
+                vote.yes = int(tokens[1])
+            else:
+                vote.refuse("the annex does not print the electronic count as one line “Ja n Oui”")
+        else:
+            _annex_block(vote, tokens)
+
+    for vote in votes.values():
+        if vote.not_read:
+            pass
+        elif vote.annex_index is None:
+            vote.refuse("the report has no annex “Detail van de naamstemmingen”: it prints this vote once, without names" if annex_start == len(paras)
+                        else "the annex prints no line for this electronic count" if vote.form == "count"
+                        else "the annex prints no list of names for this vote")
+        elif vote.form == "count":
+            if vote.body_yes != vote.yes:
+                vote.refuse(f"the body prints {vote.body_yes} members in favour, the annex {vote.yes}")
+        elif (vote.body_yes, vote.body_no, vote.body_abstain) != (vote.yes, vote.no, vote.abstain):
+            vote.refuse(f"the body prints {vote.body_yes}/{vote.body_no}/{vote.body_abstain}, the annex {vote.yes}/{vote.no}/{vote.abstain}")
+        elif vote.body_total != vote.yes + vote.no + vote.abstain:
+            vote.refuse(f"the body prints a total of {vote.body_total}; yes, no and abstentions add up to {vote.yes + vote.no + vote.abstain}")
+        if vote.not_read:
+            vote.names = {c: [] for c in CHOICES}  # no ballot of a vote that was not read
+    return SittingVotes(held_on, part, criv, len(paras), markers, [votes[n] for n in sorted(votes)], notes)
