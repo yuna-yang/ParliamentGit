@@ -145,7 +145,7 @@ def dossier_amendments(request, code: str):
                  "document number of the sheet, then number of the amendment, ascending")
 
 
-def _vote_entry(vote) -> dict:
+def _sentence_entry(vote) -> dict:
     return {"sentence": vote.sentence, "language": vote.language, "names_first": vote.kind, "page": vote.page, "anchor": vote.anchor}
 
 
@@ -168,7 +168,7 @@ def dossier_passages(request, code: str):
             "numbering_document": section.basis_document.code_raw if section.basis_document_id else None, "numbering_note": section.basis_note,
             "page_from": p.page, "page_to": p.to_page, "anchor": p.anchor, "line": p.line,
             "blocks": [{"anchor": b["anchor"], "page": b["page"], "text": b["text"]} for b in passage_blocks(p)],
-            "vote_sentences": [_vote_entry(v) for v in p.vote_sentences.all()],
+            "vote_sentences": [_sentence_entry(v) for v in p.vote_sentences.all()],
             "page": f"/d/{dossier.code}/discussion/{document.number}/{p.ref}/", "reader_version": section.reading.reader_version, "origin": "software",
             "source": _source(section.reading.doc_text.snapshot),
         }
@@ -188,7 +188,7 @@ def dossier_committee_votes(request, code: str):
 
     def entry(v) -> dict:
         document = v.section.reading.doc_text.document
-        return {"document": document.number, "document_code": document.code_raw, "reading": v.section.reading.reading, **_vote_entry(v),
+        return {"document": document.number, "document_code": document.code_raw, "reading": v.section.reading.reading, **_sentence_entry(v),
                 "under_heading": v.passage.heading if v.passage_id else None, "under_articles": v.passage.articles if v.passage_id else [],
                 "page_on_site": f"/d/{dossier.code}/doc/{document.number}/#{v.anchor}", "reader_version": v.section.reading.reader_version, "origin": "software",
                 "source": _source(v.section.reading.doc_text.snapshot)}

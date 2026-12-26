@@ -464,8 +464,8 @@ class OverviewTests(Base):
                           "counted_nl": 2, "counted_fr": 2, "not_counted": 0, "waiting": 0, "line_ends": 0, "headings_cut": 0,
                           "sheets": 2, "sheets_read": 0, "amendments_read": 0, "amendments_by_software": 0, "amendments_not_read": 0,
                           "compared_with_amendments": 0,
-                          # work item 28: nothing of the discussion of the articles is read in these dossiers
-                          "commentary_read": 0, "opinion_read": 0, "reports": 0, "reports_stored": 0, "reports_refused": 0, "report_read": 0,
+                          # work item 28: one report is listed for a compared dossier, and nothing of the discussion is read
+                          "commentary_read": 0, "opinion_read": 0, "reports": 1, "reports_stored": 0, "reports_refused": 0, "report_read": 0,
                           "passages": 0, "passages_listed_only": 0, "vote_sentences": 0,
                           "discussed_changed_nl": 0, "discussed_nl": 0, "discussed_changed_fr": 0, "discussed_fr": 0})
         response = self.client.get("/overview/56/")

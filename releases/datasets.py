@@ -480,7 +480,7 @@ TABLES = (
         name="passages", title="Passages printed under an article heading",
         row_is="One row per passage: what a document prints under one article heading, in one language, in the commentary on the articles, in the opinion of the "
                "Council of State or in the article-by-article part of a committee report. A passage is tied to an article by its printed heading alone. The row gives "
-               "where the passage stands, not its text (the text is in the paragraphs of the document). Nothing here says a passage is why a text changed.",
+               "where the passage stands, not its text (the text is in the paragraphs of the document). Nothing here says that a passage led to a change of the text.",
         rows=_passages, count=Passage.objects.count,
         columns=(
             Column("dossier", "Code of the dossier.", lambda p: _read_from(p).dossier.code),

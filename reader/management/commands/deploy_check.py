@@ -10,12 +10,17 @@ READY = ("Ready: public mode is on, the migrations are applied, every stored cop
          "every file), the search index and the paragraph counts are complete, and a refresh run completed in the last days.")
 # The steps of a first deployment that this command does not ask about: the site works without it, and whether it ran
 # is the owner's choice (where it did not, the dossier page says so of each version found by software). The same
-# holds for the votes of a legislature (work item 25): without them the pages of sittings do not exist.
+# holds for the votes of a legislature (work item 25): without them the pages of sittings do not exist; and for the
+# discussion of the articles (work item 28): without it no passage stands beside a change.
 NOT_LOOKED_AT = ("Not looked at: whether the extraction was cross-checked. That step is optional and makes no request; after the "
                  "data is loaded, and again when texts were added: docker compose run --rm import cross_check <legislature> "
                  "(docs/DEPLOYMENT.md, \"Bringing the data over\"). Nor whether the votes of the plenary were read. That step is optional "
                  "too and asks the Chamber's site, one request per 5 seconds; the plan of it, without a request: docker compose run "
-                 "--rm import import_votes <legislature> --dry-run (docs/DEPLOYMENT.md, \"Reading the votes of the plenary\").")
+                 "--rm import import_votes <legislature> --dry-run (docs/DEPLOYMENT.md, \"Reading the votes of the plenary\"). "
+                 "Nor whether the discussion of the articles was read: read_discussion <legislature> asks nothing of the site, and "
+                 "import_reports <legislature> asks the site for the committee reports, one request per 5 seconds; the plan of "
+                 "it, without a request: docker compose run --rm import import_reports <legislature> --dry-run (docs/DEPLOYMENT.md, "
+                 "\"Reading the committee reports\").")
 
 
 class Command(BaseCommand):

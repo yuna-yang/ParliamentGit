@@ -1,0 +1,346 @@
+"""Why it changed (work item 28): what the documents print under an article number, stored with whose numbering it
+follows, the bulk step for the committee reports, and every place it is shown or served. The documents are built
+(tests/discussion_builder.py); nothing is fetched."""
+import csv
+import io
+import json
+from io import StringIO
+from pathlib import Path
+from unittest import mock
+
+from django.core.management import CommandError, call_command
+
+from crosscheck.models import AGREE, DISAGREE, UNANSWERED, CrossCheck
+from legislation import discussion
+from legislation.bulkreports import import_reports, plan
+from legislation.models import DiscussedCount, DiscussionReading, DocumentSection, DocumentText, Passage, VoteSentence
+from sources.models import Document, Dossier, ImportRun
+
+from .crosscheck_builder import ARTICLES, adopted_text, government_page
+from .discussion_builder import FOUR_ARTICLE_DRAFT, bill, report
+from .test_bulkamendments import BulkAmendmentBase
+from .test_bulktexts import Site, page, policy
+
+# The adopted text rewords article 2 (the plafond): the paragraph of article 2 is the change the passages stand beside.
+ADOPTED = (("Le plafond visé à l'article 12 de la loi du 3 juillet 1978 est porté à mille deux cents euros par an.",
+            "Het plafond bedoeld in artikel 12 van de wet van 3 juli 1978 wordt verhoogd tot twaalfhonderd euro per jaar."), *ARTICLES[1:])
+KINDS = [("002", "AMENDEMENT"), ("003", "VERSLAG"), ("004", "AANGENOMEN TEKST")]
+AFFIRMATIVE = ("why it changed", "why the text changed", "the reason for the change", "the reason of the change", "is the reason", "the cause of", "caused")
+
+
+class DiscussionBase(BulkAmendmentBase):
+    def site(self, main=None, rapport=None, kinds=KINDS, **bodies):
+        return Site({7: government_page(7, kinds=kinds)},
+                    bodies={"56K0007001": main or bill(), "56K0007003": rapport or report(), "56K0007004": adopted_text(articles=ADOPTED)} | bodies)
+
+    def load(self, site=None, reports=True, read=True):
+        site = site or self.site()
+        self.read_pages(site)
+        self.texts(site)  # the main document and the adopted text, and the versions found in them
+        if reports:
+            self.reports(site)
+        if read:
+            call_command("read_discussion", "56", stdout=StringIO())
+        return site
+
+    def reports(self, site, **kw):
+        with mock.patch("sources.importer.fetch", site):
+            return import_reports(56, **({"policy": policy()} | kw))
+
+    def section(self, kind) -> DocumentSection:
+        return DocumentSection.objects.get(kind=kind)
+
+
+class StorageTests(DiscussionBase):
+    def test_passages_are_stored_with_whose_article_numbers_they_follow(self):
+        self.load()
+        main, rapport = Document.objects.get(code_raw="56K0007001"), Document.objects.get(code_raw="56K0007003")
+        commentary, opinion, discussed = self.section("commentary"), self.section("opinion"), self.section("article-discussion")
+        # The commentary speaks of the bill printed in its own document.
+        self.assertEqual((commentary.numbering, commentary.basis_document), ("document", main))
+        # The Council of State speaks of the preliminary draft; here the draft and the bill print the same number of
+        # articles, so its passages stand beside the bill's paragraphs, always named as numbers of the draft.
+        self.assertEqual((opinion.numbering, opinion.basis_document), ("preliminary-draft", main))
+        self.assertIn("Whether each article kept its number was not checked further", opinion.basis_note)
+        # A report that names no reading, with no adopted text before it, discusses the articles of the main document.
+        self.assertEqual((discussed.numbering, discussed.basis_document), ("document", main))
+        self.assertEqual(set(DiscussionReading.objects.values_list("origin", flat=True)), {"software"})
+        self.assertEqual(sorted({tuple(p.articles) for p in Passage.objects.filter(section=commentary)}), [("1",), ("2",), ("3",)])
+        self.assertEqual(sorted({tuple(p.articles) for p in Passage.objects.filter(section=opinion)}), [("2",)])
+        votes = list(VoteSentence.objects.filter(section__reading__doc_text__document=rapport, language="nl").values_list("sentence", "kind"))
+        self.assertIn(("Amendement nr. 1 wordt verworpen met 10 tegen 4 stemmen.", "amendment"), votes)
+        self.assertIn(("Het gehele wetsontwerp wordt aangenomen met 10 tegen 4 stemmen.", "text"), votes)
+        whole = VoteSentence.objects.get(sentence="Het gehele wetsontwerp wordt aangenomen met 10 tegen 4 stemmen.")
+        self.assertIsNone(whole.passage, "a sentence about the text as a whole stands under no article")
+        art2 = VoteSentence.objects.get(sentence="Artikel 2 wordt aangenomen met 9 tegen 4 stemmen en 1 onthouding.")
+        self.assertEqual(art2.passage.articles, ["2"])
+
+    def test_an_opinion_on_a_draft_numbered_otherwise_is_listed_and_shown_beside_nothing(self):
+        self.load(self.site(main=bill(draft=FOUR_ARTICLE_DRAFT)))
+        opinion = self.section("opinion")
+        self.assertEqual((opinion.numbering, opinion.basis_document), ("preliminary-draft", None))
+        self.assertIn("The preliminary draft prints 5 article(s) and the bill 4", opinion.basis_note)
+        self.assertTrue(opinion.passages.exists())
+        html = self.client.get("/d/56K7/compare/?lang=nl").content.decode()
+        self.assertNotIn("the Council of State", html.split('class="diff"')[1], "a passage of the draft's numbering stands beside no paragraph")
+        page_ = self.client.get("/d/56K7/discussion/").content.decode()
+        self.assertIn("listed only, shown beside no change", page_)
+        self.assertIn("The preliminary draft prints 5 article(s) and the bill 4", page_)
+
+    def test_whose_numbering_a_report_follows_is_taken_from_the_dossier_page_or_left_open(self):
+        self.read_pages(Site({7: page(7, kinds=[("002", "ARTIKELEN BIJ 1E STEMMING AANGENOMEN"), ("003", "VERSLAG"), ("004", "AANVULLEND VERSLAG")]),
+                              8: page(8, kinds=[("002", "AANGENOMEN TEKST"), ("003", "VERSLAG")])}))
+        second = Document.objects.get(code_raw="56K0007003")
+        numbering, basis, note = discussion.report_basis(second, "second")
+        self.assertEqual((numbering, basis.code_raw), ("document", "56K0007002"))
+        self.assertIn("articles adopted at first reading", note)
+        self.assertEqual(discussion.report_basis(second, "")[:2], ("uncertain", None), "an adopted text precedes a report that names no second reading")
+        self.assertEqual(discussion.report_basis(Document.objects.get(code_raw="56K0007004"), "")[:2], ("uncertain", None), "a supplementary report")
+        self.assertEqual(discussion.report_basis(Document.objects.get(code_raw="56K0008003"), "first")[:2], ("uncertain", None))
+
+    def test_reading_again_replaces_what_was_held_and_a_new_text_takes_its_reading_with_it(self):
+        self.load()
+        before = Passage.objects.count()
+        main = Document.objects.get(code_raw="56K0007001")
+        with self.captureOnCommitCallbacks():
+            discussion.read_stored(main)
+        self.assertEqual(Passage.objects.count(), before)
+        self.assertEqual(DiscussionReading.objects.filter(doc_text__document=main).count(), 1)
+        DocumentText.objects.filter(document=main).delete()
+        self.assertFalse(DocumentSection.objects.filter(kind="commentary").exists())
+
+    def test_a_document_of_another_kind_is_refused(self):
+        self.load(reports=False, read=False)
+        with self.assertRaises(ValueError):
+            discussion.read_stored(Document.objects.get(code_raw="56K0007004"))
+
+
+class ImportReportsTests(DiscussionBase):
+    def test_reports_are_fetched_stored_and_read_and_nothing_else_is_requested(self):
+        site = self.load(reports=False, read=False)
+        del site.requested[:]
+        found = plan(56, policy=policy())
+        self.assertEqual((found["dossiers"], found["reports"], found["request"], found["fresh"]), (1, 1, 1, 0))
+        self.assertEqual(site.requested, [], "the plan asks nothing")
+        entries = []
+        runs = ImportRun.objects.count()
+        result = self.reports(site, log=entries.append)
+        self.assertEqual(site.pdfs(), ["56K0007003"])
+        self.assertEqual((result.counts["stored"], result.documents, result.states["read"], result.problems), (1, 1, 1, []))
+        self.assertGreater(result.passages, 0)
+        self.assertGreater(result.votes, 0)
+        self.assertEqual(ImportRun.objects.count(), runs, "no import run: the text is stored as the bulk text step stores one")
+        (entry,) = entries
+        self.assertEqual((entry["code"], entry["outcome"], entry["requested"], entry["report"]["state"]), ("56K0007003", "stored", True, "read"))
+        del site.requested[:]
+        again = self.reports(site)
+        self.assertEqual((site.requested, again.counts["fresh"], again.documents), ([], 1, 0))
+
+    def test_a_new_reader_reads_the_stored_text_again_without_a_request(self):
+        site = self.load(read=False)
+        del site.requested[:]
+        with mock.patch.object(discussion, "REPORT_VERSION", "reports-9.9 passages-0.1"):
+            result = self.reports(site)
+        self.assertEqual((site.requested, result.counts["reread"]), ([], 1))
+        self.assertEqual(DiscussionReading.objects.get(kind="report").reader_version, "reports-9.9 passages-0.1")
+
+    def test_dry_run_asks_nothing_and_writes_nothing(self):
+        site = self.load(reports=False, read=False)
+        del site.requested[:]
+        out = StringIO()
+        with mock.patch("sources.importer.fetch", site):
+            call_command("import_reports", "56", "--dry-run", stdout=out)
+        self.assertEqual(site.requested, [])
+        self.assertFalse(DocumentText.objects.filter(document__code_raw="56K0007003").exists())
+        self.assertIn("to ask of the site: 1 request(s)", out.getvalue())
+        self.assertIn("dry run: nothing was requested and nothing was written", out.getvalue())
+
+    def test_the_command_logs_each_report_and_fails_when_a_discussion_could_not_be_read(self):
+        # The article headings stand under the general discussion: no part is headed as the discussion of the articles.
+        site = self.load(self.site(rapport=report(heading=None)), reports=False, read=False)
+        out = StringIO()
+        with mock.patch("sources.importer.fetch", site), self.assertRaises(CommandError) as raised:
+            call_command("import_reports", "56", stdout=out, stderr=StringIO())
+        self.assertIn("in 1 report(s) the discussion of the articles could not be read", str(raised.exception))
+        log = Path(out.getvalue().split("log: ")[1].split("\n")[0].strip())
+        (line,) = [json.loads(row) for row in log.read_text(encoding="utf-8").splitlines()]
+        self.assertEqual((line["code"], line["outcome"], line["report"]["state"]), ("56K0007003", "stored", "refused"))
+        self.assertIn("article heading(s) stand in it", line["report"]["reasons"][0])
+        reading = DiscussionReading.objects.get(kind="report")
+        self.assertEqual(Passage.objects.filter(section__reading=reading).count(), 0, "nothing under a heading it could not place is stored")
+
+    def test_a_report_is_one_transaction_and_a_failed_reading_keeps_nothing_of_it(self):
+        site = self.load(reports=False, read=False)
+        with mock.patch.object(discussion, "_store_report", side_effect=RuntimeError("stop in the middle")), self.assertRaises(RuntimeError):
+            self.reports(site)
+        self.assertFalse(DocumentText.objects.filter(document__code_raw="56K0007003").exists())
+        self.assertFalse(DiscussionReading.objects.exists())
+
+    def test_dossier_from_a_case_file_is_left_alone(self):
+        site = self.load(reports=False, read=False)
+        ImportRun.objects.create(case_code="56K7", started_at=Dossier.objects.get(number="7").last_run.started_at, origin="offline",
+                                 parser_versions={"dossier-fiche": "x", "pdf": "y"})
+        del site.requested[:]
+        result = self.reports(site)
+        self.assertEqual((site.requested, result.curated, result.documents), ([], 1, 0))
+        self.assertEqual(plan(56, policy=policy())["curated"], 1)
+
+    def test_a_failed_request_is_a_problem_and_the_command_ends_with_an_error(self):
+        site = self.load(reports=False, read=False)
+        site.broken.add("56K0007003")
+        with mock.patch("sources.importer.fetch", site), self.assertRaises(CommandError) as raised:
+            call_command("import_reports", "56", stdout=StringIO(), stderr=StringIO())
+        self.assertIn("1 request(s) failed", str(raised.exception))
+
+    def test_arguments_are_checked(self):
+        for args in (("0",), ("56", "--from", "9", "--to", "3"), ("56", "--limit", "-1")):
+            with self.subTest(args=args), self.assertRaises(CommandError):
+                call_command("import_reports", *args, "--dry-run", stdout=StringIO())
+
+
+class ReadDiscussionTests(DiscussionBase):
+    def test_the_command_reads_the_stored_texts_and_counts_the_paragraphs_with_a_passage(self):
+        self.load(read=False)
+        out = StringIO()
+        with mock.patch("sources.importer.fetch", side_effect=AssertionError("read_discussion asks the official site for nothing")):
+            call_command("read_discussion", "56", stdout=out)
+        text = out.getvalue()
+        self.assertIn("main documents of bills (sections-0.2 passages-0.1): 1 read in this run", text)
+        self.assertIn("committee reports (reports-0.1 passages-0.1): 0 read in this run, 1 already current", text)
+        nl = DiscussedCount.objects.get(language="nl")
+        self.assertEqual((nl.changed, nl.with_passage, nl.not_counted), (1, 1, ""))
+        self.assertIn("Dutch: 1 of 1 reworded or removed paragraphs have a passage shown beside them", text)
+        again = StringIO()
+        call_command("read_discussion", "56", stdout=again)
+        self.assertIn("0 count(s) written, 2 already current", again.getvalue())
+
+    def test_a_legislature_of_which_nothing_is_stored_is_refused(self):
+        with self.assertRaises(CommandError):
+            call_command("read_discussion", "57", stdout=StringIO())
+
+
+class PageTests(DiscussionBase):
+    def setUp(self):
+        super().setUp()
+        self.load()
+
+    def test_a_changed_paragraph_names_what_is_printed_under_its_article_number(self):
+        html = self.client.get("/d/56K7/compare/?lang=nl").content.decode()
+        diff = html.split('class="diff"')[1]
+        self.assertEqual(diff.count("Printed under this article number: "), 1, "one changed paragraph, one line")
+        line = diff.split("Printed under this article number: ")[1].split("</summary>")[0]
+        self.assertTrue(line.startswith("the commentary (document 001, p. 4)"), line)
+        self.assertIn("the Council of State (numbers of the preliminary draft) (document 001, p. 6)", line)
+        self.assertIn("the committee report (document 003, p. 3)", line)
+        self.assertIn("/d/56K7/discussion/001/", diff)
+        self.assertIn("56K0007001.pdf#page=4", diff, "each opens the page of the official PDF")
+        lower = html.lower()
+        for phrase in AFFIRMATIVE:
+            self.assertNotIn(phrase, lower)
+
+    def test_the_change_inspector_shows_the_passages_with_their_words(self):
+        compare = self.client.get("/d/56K7/compare/?lang=nl").content.decode()
+        link = compare.split('href="/d/56K7/compare/change/?')[1].split('"')[0].replace("&amp;", "&")
+        html = self.client.get("/d/56K7/compare/change/?" + link).content.decode()
+        self.assertIn("<h3>Printed under this article number</h3>", html)
+        self.assertIn("Dit artikel verhoogt het plafond", html)
+        self.assertIn("found by software, not checked by an editor", html)
+        self.assertIn("this is article 2 of the preliminary draft, which need not be article 2 of the bill", html)
+        for phrase in AFFIRMATIVE:
+            self.assertNotIn(phrase, html.lower())
+
+    def test_discussion_page_lists_every_passage_by_article_and_what_was_not_read(self):
+        response = self.client.get("/d/56K7/discussion/")
+        self.assertEqual(response.status_code, 200)
+        html = response.content.decode()
+        self.assertIn('aria-current="page">Discussion</a>', html)
+        self.assertIn('id="art-2"', html)
+        self.assertIn("Vote sentence as printed:", html)
+        self.assertIn("Artikel 2 wordt aangenomen met 9 tegen 4 stemmen en 1 onthouding.", html)
+        self.assertIn("Vote sentences printed under no article heading", html)
+        self.assertIn('id="not-read"', html)
+        self.assertIn("found by software", html)
+        for phrase in AFFIRMATIVE:
+            self.assertNotIn(phrase, html.lower())
+        self.assertEqual(self.client.get("/d/56K9/discussion/").status_code, 404)
+
+    def test_passage_page_prints_the_passage_with_the_official_pdf(self):
+        p = Passage.objects.get(section__kind="commentary", language="nl", articles=["2"])
+        response = self.client.get(f"/d/56K7/discussion/001/{p.ref}/")
+        self.assertEqual(response.status_code, 200)
+        html = response.content.decode()
+        self.assertIn("Dit artikel verhoogt het plafond", html)
+        self.assertNotIn("Dit artikel regelt de inwerkingtreding van de wet.", html, "the passage ends before the next heading")
+        self.assertIn("56K0007001.pdf#page=4", html)
+        self.assertEqual(self.client.get(f"/d/56K7/discussion/001/{p.anchor}.99/").status_code, 404)
+
+    def test_search_labels_a_passage_of_a_report(self):
+        response = self.client.get("/search/", {"q": "eenparig", "in": "text"})
+        found = [(p["document"].code_raw, p["report"]) for p in response.context["results"]["passages"]]
+        self.assertTrue(found)
+        self.assertEqual({r for _, r in found}, {True})
+        html = response.content.decode()
+        self.assertIn("committee report: what was said and voted in committee, not the text of the bill", html)
+        self.assertIn("1 of the 1 committee report the dossier pages list", html)
+
+    def test_overview_and_coverage_count_the_discussion(self):
+        figures = {f["key"]: f["value"] for f in __import__("reader.changes", fromlist=["coverage"]).coverage(56)}
+        self.assertEqual((figures["commentary_read"], figures["opinion_read"], figures["reports"], figures["reports_stored"], figures["report_read"]), (1, 1, 1, 1, 1))
+        self.assertEqual((figures["discussed_changed_nl"], figures["discussed_nl"]), (1, 1))
+        self.assertEqual(figures["passages"], Passage.objects.count())
+        self.assertContains(self.client.get("/overview/56/"), "Dossiers with at least one passage read from a committee report")
+
+
+class DataTests(DiscussionBase):
+    def setUp(self):
+        super().setUp()
+        self.load()
+
+    def test_paged_json_of_passages_and_committee_votes(self):
+        data = self.client.get("/api/v1/dossiers/56K7/passages/").json()
+        parts = {r["part"] for r in data["results"]}
+        self.assertEqual(parts, {"commentary", "opinion", "article-discussion"})
+        row = next(r for r in data["results"] if r["part"] == "commentary" and r["articles"] == ["2"] and r["language"] == "nl")
+        self.assertEqual((row["document_code"], row["numbering"], row["numbering_document"], row["origin"]), ("56K0007001", "document", "56K0007001", "software"))
+        self.assertIn("Dit artikel verhoogt het plafond", row["blocks"][-1]["text"])
+        self.assertTrue(row["source"])
+        votes = self.client.get("/api/v1/dossiers/56K7/committee-votes/?page_size=2").json()
+        self.assertEqual(len(votes["results"]), 2)
+        self.assertTrue(votes["next"])
+        self.assertEqual(votes["results"][0]["origin"], "software")
+        working = self.client.get("/api/v1/dossiers/56K7/").json()
+        self.assertTrue(json.dumps(working))
+
+    def test_csv_files_of_passages_and_committee_votes(self):
+        for name, count in (("passages", Passage.objects.count()), ("committee_votes", VoteSentence.objects.count())):
+            with self.subTest(name=name):
+                response = self.client.get(f"/downloads/{name}.csv")
+                self.assertEqual(response.status_code, 200)
+                rows = list(csv.DictReader(io.StringIO(b"".join(response.streaming_content).decode("utf-8-sig"))))
+                self.assertEqual(len(rows), count)
+                self.assertEqual({r["origin"] for r in rows}, {"software"})
+                self.assertTrue(all(r["source_sha256"] for r in rows))
+
+
+class DocumentPartsCheckTests(DiscussionBase):
+    def check(self) -> CrossCheck:
+        call_command("cross_check", "56", "--check", "document-parts", stdout=StringIO())
+        return CrossCheck.objects.get(kind="document-parts")
+
+    def test_the_parts_agree_with_the_bookmarks_of_the_pdf(self):
+        self.load(reports=False)
+        row = self.check()
+        self.assertEqual(row.verdict, AGREE, row.summary)
+        self.assertEqual([m["name"] for m in row.methods], ["printed headings", "bookmarks of the PDF"])
+
+    def test_a_bookmark_on_another_page_is_a_disagreement(self):
+        self.load(self.site(main=bill(opinion_bookmark=4)), reports=False)
+        row = self.check()
+        self.assertEqual(row.verdict, DISAGREE)
+        self.assertIn("the opinion of the Council of State", row.summary)
+
+    def test_a_pdf_without_bookmarks_is_not_comparable(self):
+        self.load(self.site(main=bill(bookmarks=False)), reports=False)
+        row = self.check()
+        self.assertEqual(row.verdict, UNANSWERED)
+        self.assertIn("the PDF has no bookmarks", row.summary)

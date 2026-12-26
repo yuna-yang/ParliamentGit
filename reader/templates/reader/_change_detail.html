@@ -50,7 +50,7 @@
   {% endfor %}
   <p class="note">A match is a comparison of texts made by software ({{ matcher }}). The documents do not say which amendment produced a change; a match shows where the wording was proposed, not that the proposal was adopted. What a committee report prints about a vote is kept as the printed sentence only and is joined to no amendment.</p>
 
-  <h3>Where the documents discuss this article</h3>
+  <h3>Printed under this article number</h3>
   {% for d in discussed %}
   <div class="panel">
     <p><strong>{{ d.words|capfirst }}</strong> (document {{ d.document.number }}, p. {{ d.page }}) <span class="tag">found by software, not checked by an editor</span></p>
@@ -61,7 +61,7 @@
   <p>{% if row.kind == "inserted" %}The later version adds this paragraph: it stands under no article of the earlier version, so no passage is shown beside it.{% elif not article %}This paragraph stands under no article heading of the earlier version, so no passage is shown beside it.{% else %}No passage printed under article {{ article }} is shown beside this paragraph: none was read for this dossier, or the numbers the passages follow are not those of the earlier version.{% endif %}
     <a href="{% url 'discussion' dossier.code %}">Every passage read for this dossier, and what was not read</a>.</p>
   {% endfor %}
-  {% if discussed %}<p class="note">A passage is shown because its document prints it under the number of the article this paragraph stands under in the earlier version (article {{ article }} of “{{ left.label }}”). It is the passage printed under this article number: it may be about another paragraph of the article, and nothing here says it is the reason for the change. The tie is the printed heading, never the wording. <a href="{% url 'discussion' dossier.code %}">Every passage read for this dossier, and what was not read</a>.</p>{% endif %}
+  {% if discussed %}<p class="note">A passage is shown because its document prints it under the number of the article this paragraph stands under in the earlier version (article {{ article }} of “{{ left.label }}”). It is what the document prints under this article number and no more: it may be about another paragraph of the article, and this site does not say that it led to the change. The tie is the printed heading, never the wording. <a href="{% url 'discussion' dossier.code %}">Every passage read for this dossier, and what was not read</a>.</p>{% endif %}
   {% endif %}
 
   <h3>This paragraph in every version</h3>

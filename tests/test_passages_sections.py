@@ -133,6 +133,18 @@ class SectionTests(SimpleTestCase):
         no_bill = sections.read_sections(rows[:5])
         self.assertEqual([key for key, _, _ in no_bill.notes], ["no-bill"])
 
+    def test_article_headings_in_the_memorandum_without_a_commentary_heading_are_counted_as_not_read(self):
+        # 95 main documents of legislature 56 print "Art. 2" headings in their explanation with no heading of the
+        # commentary above them (2026-12-26). Nothing printed under them is read; the reader says how many there are.
+        rows = blocks((1, "nl", "WETSVOORSTEL"), (3, "nl", "TOELICHTING"), (3, "nl", "Dames en heren,"), (3, "nl", "Art. 2"), (3, "nl", "Dit artikel verhoogt het plafond."),
+                      (3, "nl", "Art. 3"), (3, "nl", "Dit artikel regelt de inwerkingtreding."), (5, "nl", "WETSVOORSTEL"), (5, "nl", "Artikel 1"))
+        found = sections.read_sections(rows)
+        self.assertEqual([s.kind for s in found.sections], [sections.MEMORANDUM, sections.BILL])
+        (note,) = found.notes
+        self.assertEqual((note[0], note[2]), ("outside", 1))
+        self.assertIn("2 article heading(s) stand in the general part of the explanatory memorandum", note[1])
+        self.assertEqual(sections.read_sections(blocks(*MAIN)).notes, [], "the bill's own article headings are no such heading")
+
     def test_heading_kinds(self):
         for text, kind in (("VOORONTWERP VAN WET (1)", sections.DRAFT), ("Avant-projet de loi", sections.DRAFT), ("COMMENTAIRES DES ARTICLES", sections.COMMENTARY),
                            ("TOELICHTING BIJ DE ARTIKELEN VAN HET WETSONTWERP", sections.COMMENTARY), ("DÉVELOPPEMENTS", sections.MEMORANDUM),
@@ -238,4 +250,4 @@ class ReportTests(SimpleTestCase):
                          ["M. Tester présente l'amendement n° 150, qui vise à supprimer l'article 57, § 1.", "L'amendement n° 150 est rejeté."])
 
     def test_modules_state_their_versions(self):
-        self.assertEqual((passages.PASSAGES_VERSION, sections.SECTIONS_VERSION, reports.REPORTS_VERSION), ("passages-0.1", "sections-0.1", "reports-0.1"))
+        self.assertEqual((passages.PASSAGES_VERSION, sections.SECTIONS_VERSION, reports.REPORTS_VERSION), ("passages-0.1", "sections-0.2", "reports-0.1"))

@@ -201,7 +201,7 @@ def coverage(legislature: int) -> list[dict]:
         ("opinion_read", "Dossiers with at least one passage read from the opinion of the Council of State printed in their main document (its article numbers are "
                          "those of the preliminary draft)",
          dossiers.filter(Exists(in_dossier.filter(section__kind="opinion"))).count()),
-        ("reports", "Committee reports the Chamber lists for the dossiers that have a comparison", reports.filter(Exists(stages.filter(dossier=OuterRef("dossier"), order__gte=1))).count()),
+        ("reports", "Committee reports the Chamber lists for the dossiers that have a comparison", reports.filter(Exists(TextStage.objects.filter(dossier=OuterRef("dossier"), order__gte=1))).count()),
         ("reports_stored", "Committee reports whose text is stored and was read (the others wait for import_reports)", report_readings.count()),
         ("reports_refused", "Of those, reports in which article headings were found and could not be read as the discussion of the articles",
          report_readings.exclude(refused="").count()),

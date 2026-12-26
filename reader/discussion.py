@@ -4,7 +4,7 @@ the page of one passage.
 A passage is what a document prints under an article heading (legislation.passages). It is shown beside a changed
 paragraph only through the article number the paragraph stands under in the earlier version, and only when the
 numbers of the passage are those of that version (legislation.discussion). The words used everywhere are "the passage
-printed under this article number": nothing here says a passage is the reason for a change.
+printed under this article number", and nothing here says that a passage led to a change.
 """
 from __future__ import annotations
 
@@ -53,9 +53,15 @@ def words(passage: Passage, key: str) -> str:
     return f"{source} under the heading “{passage.heading}”" + (" (numbers of the preliminary draft)" if draft else "")
 
 
+def short(passage: Passage) -> str:
+    """The name of a passage in the collapsed line under a paragraph: its source, and that the numbers are those of
+    the preliminary draft when they are."""
+    return SOURCES[passage.section.kind] + (" (numbers of the preliminary draft)" if passage.section.numbering == "preliminary-draft" else "")
+
+
 def entry(passage: Passage, key: str, code: str) -> dict:
     document = passage.section.reading.doc_text.document
-    return {"passage": passage, "words": words(passage, key), "document": document, "page": passage.page,
+    return {"passage": passage, "words": words(passage, key), "short": short(passage), "document": document, "page": passage.page,
             "url": reverse("passage", args=[code, document.number, passage.ref]), "pdf": pdf_page(document, passage.page),
             "draft": passage.section.numbering == "preliminary-draft"}
 

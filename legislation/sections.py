@@ -11,7 +11,7 @@ PROPOSITION DE LOI).
 This reader marks those parts from the printed headings alone, in both languages. A part runs from its heading to the
 block before the next heading this reader knows; what stands before the first heading (the cover, the summary) is no
 part. It never guesses: a heading printed otherwise opens no part, and the part before it then runs on, which the
-cross-check against the bookmarks of the PDF shows (crosscheck, check "document-sections"). The part named "bill" is
+cross-check against the bookmarks of the PDF shows (crosscheck, check "document-parts"). The part named "bill" is
 what is printed under the bill's heading, the royal formula and the signatures included: which of its paragraphs are
 the text of the bill is the version finder's question (legislation.stagefinder), not this reader's.
 
@@ -22,9 +22,12 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass, field
 
+from .passages import heading_lines
 from .pdftext import flow
 
-SECTIONS_VERSION = "sections-0.1"
+# 0.2: article headings printed in the general part of the memorandum, outside a part headed as the commentary on the
+# articles, are counted and noted as not read (95 main documents of legislature 56 on 2026-12-26).
+SECTIONS_VERSION = "sections-0.2"
 
 MEMORANDUM, COMMENTARY, DRAFT, IMPACT, OPINION, BILL, COORDINATION, ANNEX = (
     "memorandum", "commentary", "preliminary-draft", "impact-analysis", "opinion", "bill", "coordination", "annex")
@@ -125,4 +128,12 @@ def read_sections(blocks: list) -> Reading:
             at = next(s for s in reversed(sections) if s.kind == later)
             notes.append((f"order-{later}", f"a heading of the {dict(KINDS)[later]} stands after the heading of the {dict(KINDS)[earlier]}: the document may hold more "
                                             "than one text, and its parts may be cut wrongly", at.start))
+    # A memorandum can discuss the articles under headings of their own without a heading of the commentary above them
+    # (members' bills often do). Those passages are not read: which text and which part they belong to is not printed.
+    # They are counted and said, so that "no passage" never stands for "nothing printed".
+    unread = [(s, sum(len(heading_lines(blocks[i])) for i in range(s.start, s.end + 1))) for s in sections if s.kind == MEMORANDUM]
+    if sum(n for _, n in unread):
+        first = next(s for s, n in unread if n)
+        notes.append(("outside", f"{sum(n for _, n in unread)} article heading(s) stand in the general part of the explanatory memorandum, outside a part headed as the "
+                                 "commentary on the articles; what is printed under them was not read", first.start))
     return Reading(sections, notes)
