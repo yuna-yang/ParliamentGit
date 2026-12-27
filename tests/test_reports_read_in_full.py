@@ -104,7 +104,9 @@ class SentenceTests(SimpleTestCase):
                "Over dit artikel worden geen opmerkingen gemaakt, het wordt eenparig aangenomen.",
                "“Instelling van maatregelen voor mantelzorgers”, wordt aangenomen met 15 stemmen en 1 onthouding.",
                "De wijziging van het opschrift wordt aangenomen met 13 stemmen tegen een.", "Dat verzoek wordt verworpen met 9 tegen 5 stemmen.", "Het zesde lid wordt aangenomen met 9 tegen 2 stemmen.",
-               "De commissie brengt met 9 tegen 3 stemmen en 1 onthouding een gunstig advies uit over sectie 02."),
+               "De commissie brengt met 9 tegen 3 stemmen en 1 onthouding een gunstig advies uit over sectie 02.",
+               "Meer specifiek worden de artikelen 2, 4 en 5 ongewijzigd aangenomen.",
+               "De uitslag van de naamstemming is dezelfde voor de artikelen 80 tot 84, die eveneens in eerste lezing zijn aangenomen."),
         "fr": ("Le considérant A est adopté à l'unanimité.", "La demande 3.7 est adoptée à l'unanimité.", "Les demandes 14 à 16 sont successivement adoptées à l'unanimité.",
                "Le point 4 est adopté à l'unanimité.", "Ensuite, l'article 48 est adopté, sans modification, par 11 voix contre 2.",
                "La disposition c) de l'article 13 est adoptée par 9 voix contre 3.", "La demande 0 est ensuite adoptée à l'unanimité dans son ensemble.",
@@ -118,7 +120,10 @@ class SentenceTests(SimpleTestCase):
                "À l'issue d'un vote nominatif, l'article unique, tel qu'il a été modifié, est adopté à l'unanimité.",
                "Moyennant quelques corrections d'ordre légistique, l'ensemble du projet de loi est adopté, par vote nominatif, à l'unanimité.",
                "Les autres articles du projet de loi sont successivement adoptés par 9 voix et 3 abstentions.", "La déclaration 5 est adoptée par 13 voix contre une.",
-               "La commission émet, par 9 voix contre 3 et une abstention, un avis favorable sur la section 02 du projet de loi."),
+               "La commission émet, par 9 voix contre 3 et une abstention, un avis favorable sur la section 02 du projet de loi.",
+               "Par 9 voix contre 2 et 2 abstentions, la commission a émis un avis favorable sur la section 44 du projet de loi.",
+               "Plus spécifiquement, les articles 2, 4 et 5 sont adoptés sans modification.",
+               "Ce vote nominatif est le même pour les articles 80 à 84, adoptés également en première lecture."),
     }
     NOT_VOTES = {
         "nl": ("Artikel 18 van de wet – dat zou worden vervangen – bepaalt dat ingeval “het beroep wordt verworpen” de beslissing uitvoerbaar wordt.",
@@ -152,6 +157,14 @@ class SentenceTests(SimpleTestCase):
         self.assertEqual(reports.read_vote("Vervolgens wordt het ongewijzigde artikel 48 aangenomen.", "nl"), "article")
         self.assertEqual(reports.read_vote("Verzoek 3 wordt eenparig aangenomen.", "nl"), "text")
         self.assertEqual(reports.read_vote("B. Demandes Demande 1 L'amendement n° 5 est adopté.", "fr"), "amendment")
+        self.assertEqual(reports.read_vote("Ce vote nominatif est le même pour les articles 80 à 84.", "fr"), "article")
+
+    def test_an_article_named_for_something_else_than_the_vote_is_not_what_is_voted(self):
+        request = "Het verzoek om met toepassing van artikel 28.1 Rgt. een hoorzitting te houden wordt verworpen met 9 tegen 5 stemmen."
+        self.assertEqual(reports.read_vote(request, "nl"), "text")
+        self.assertEqual(reports.read_vote("La demande d'organiser une audition en vertu de l'article 28.1 du Règlement est rejetée par 9 voix.", "fr"), "text")
+        glued = "CHAPITRE 2 Modifications du Code Art. 2/1 à 2/4 (nouveaux) Les amendements nos 1 et 2 sont rejetés par 9 voix contre 4."
+        self.assertEqual(reports.read_vote(glued, "fr"), "amendment")
 
     def test_a_sentence_after_an_item_letter_is_a_sentence_of_its_own(self):
         self.assertEqual(reports.sentences("Hij verwijst naar considerans F. Amendement nr. 3 wordt verworpen."),

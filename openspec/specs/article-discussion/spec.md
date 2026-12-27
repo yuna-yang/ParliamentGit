@@ -108,6 +108,10 @@ Sentences SHALL be read in the stretches between article headings, so that a vot
 - **WHEN** a block opens with "V. PEETERS"
 - **THEN** it opens no part
 
+#### Scenario: A result printed without its verb's usual subject
+- **WHEN** a voting part prints "De uitslag van de naamstemming is dezelfde voor de artikelen 80 tot 84"
+- **THEN** the sentence is stored as a vote sentence that names an article
+
 #### Scenario: Votes under another heading
 - **WHEN** a report prints no article heading and its votes stand under "III. — BESPREKING VAN EN STEMMING OVER DE CONSIDERANSEN EN DE VERZOEKEN"
 - **THEN** that part is a voting part, its vote sentences are stored under no article, and the reading counts as read
@@ -187,3 +191,7 @@ The Discussion page of a dossier SHALL list the parts that hold vote sentences a
 #### Scenario: A vote in the introduction
 - **WHEN** a report's only vote outside its discussion stands in the introductory statement
 - **THEN** the page lists the sentence under the votes printed under no article heading, with the part it stands in
+
+#### Scenario: A part that prints votes and no article heading
+- **WHEN** a report's votes on the considerations of a resolution are listed and the report prints no article heading
+- **THEN** the page does not list that part or that report under "Not read" for want of an article heading

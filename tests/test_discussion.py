@@ -327,6 +327,21 @@ class OtherPartVoteTests(DiscussionBase):
         self.assertIn("Committee report, another part", html)
         self.assertIn("De amendementen nrs. 4 tot 6 worden ingetrokken.", html)
 
+    def test_a_report_with_votes_and_no_heading_is_not_listed_as_not_read(self):
+        votes = (("Les amendements nos 4 à 6 sont retirés.", "De amendementen nrs. 4 tot 6 worden ingetrokken."),)
+        self.load(self.site(rapport=report(heading=None, discussion=votes)))
+        html = self.client.get("/d/56K7/discussion/").content.decode()
+        self.assertIn("De amendementen nrs. 4 tot 6 worden ingetrokken.", html)
+        self.assertNotIn("no part of the report is headed", html.split('id="not-read"')[1])
+
+
+    def test_a_voting_part_that_prints_no_article_heading_is_not_listed_as_not_read(self):
+        votes = (("Le considérant A est adopté à l'unanimité.", "Considerans A wordt eenparig aangenomen."),)
+        self.load(self.site(rapport=report(discussion=votes, heading=("III. — DISCUSSION DES CONSIDÉRANTS ET VOTES", "III. — BESPREKING VAN DE CONSIDERANSEN EN STEMMINGEN"))))
+        self.assertTrue(VoteSentence.objects.filter(sentence="Considerans A wordt eenparig aangenomen.").exists())
+        not_read = self.client.get("/d/56K7/discussion/").content.decode().split('id="not-read"')[1]
+        self.assertNotIn("prints no article heading", not_read)
+
 
 class SwitchedOffTests(DiscussionBase):
     """Until the owner switches it on (DISCUSSION_SHOWN=1), nothing of the discussion is shown; it is read and counted all the same."""

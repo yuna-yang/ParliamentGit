@@ -41,7 +41,7 @@
     <p class="note">Listed here is what this page does not show of the documents it is about. Nothing of it was guessed at; read it in the official PDF.</p>
     <ul>
     {% for d in refused %}<li><a href="{% url 'document' dossier.code d.number %}">{{ d.code_raw }}</a> ({{ d.type_label }}){% if d.pdf_href %} (<a href="{{ d.pdf_href }}">official PDF</a>){% endif %}: {{ d.reading.refused }}.</li>{% endfor %}
-    {% for d in noted %}{% for note in d.reading.notes %}<li><a href="{% url 'document' dossier.code d.number %}{% if note.anchor %}#{{ note.anchor }}{% endif %}">{{ d.code_raw }}</a> ({{ d.type_label }}): {{ note.message }}.</li>{% endfor %}{% endfor %}
+    {% for d in noted %}{% for note in d.not_read %}<li><a href="{% url 'document' dossier.code d.number %}{% if note.anchor %}#{{ note.anchor }}{% endif %}">{{ d.code_raw }}</a> ({{ d.type_label }}): {{ note.message }}.</li>{% endfor %}{% endfor %}
     {% for s in empty %}<li>{{ s.title }} in <a href="{% url 'document' dossier.code s.document.number %}#{{ s.anchor }}">{{ s.document.code_raw }}</a>: this part prints no article heading, so nothing of it is listed by article.</li>{% endfor %}
     {% for d in unread %}<li>The text of <a href="{% url 'document' dossier.code d.number %}">{{ d.code_raw }}</a> ({{ d.type_label }}) is stored and was not read for this page yet (it waits for <code>read_discussion</code>).</li>{% endfor %}
     {% for d in without_text %}<li>{{ d.code_raw }} ({{ d.type_label }}) is listed for this dossier and its text is not stored{% if d.pdf_href %}; read it in the <a href="{{ d.pdf_href }}">official PDF</a>{% endif %}.</li>{% endfor %}

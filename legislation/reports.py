@@ -93,8 +93,8 @@ _THING_NL = (r"(?:(?:Het|De|Dit|Deze|Elk|Elke|Alle|Dat|Die)\s+)?"
 _THING_FR = (r"(?:(?:L'|Le |La |Les |Cet |Cette |Ces )\s*)?"
              r"(?:(?:nouvel|nouveaux?|nouvelles?|même|dernier|dernière|premier|première|deuxième|second|seconde|seul|unique|autres?)\s+)?" + _NOUN_FR)
 # What a report prints before the thing: a connecting word, and the label of the item ("C. Intitulé", "B. Demandes Demande 1", "XIV.1").
-_LINK_NL = r"(?:(?:Gelet (?:evenwel )?op|Ingevolge|Mits|Na)[^.]{1,120}?|Om die reden|Vervolgens|Daarna|Ten slotte|Tenslotte|Tot slot|Bijgevolg|Derhalve|Aldus|Dientengevolge|Ook|Tevens|Eveneens|Uiteindelijk)"
-_LINK_FR = r"(?:(?:Compte tenu|À l'issue|Moyennant|Toutefois, compte tenu)[^.]{1,120}?,|Toutefois|Ensuite|Enfin|Puis|Par conséquent|En conséquence|Finalement|Dès lors|Aussi|Par ailleurs)"
+_LINK_NL = r"(?:(?:Gelet (?:evenwel )?op|Ingevolge|Mits|Na)[^.]{1,120}?|Om die reden|Vervolgens|Daarna|Ten slotte|Tenslotte|Tot slot|Meer specifiek|Meer bepaald|Bijgevolg|Derhalve|Aldus|Dientengevolge|Ook|Tevens|Eveneens|Uiteindelijk)"
+_LINK_FR = r"(?:(?:Compte tenu|À l'issue|Moyennant|Toutefois, compte tenu)[^.]{1,120}?,|Toutefois|Ensuite|Enfin|Puis|Par conséquent|En conséquence|Finalement|Plus spécifiquement|Plus précisément|Dès lors|Aussi|Par ailleurs)"
 _HEADING = r"(?:Verklaring|Déclarations?|Considérants?|Consideransen?|Verzoek(?:en)?|Demandes?|Points?|Punt(?:en)?|Intitulé|Opschrift)\b[^.]{0,60}?(?:\.\d+[^.]{0,30}?)?\s+(?=(?:De|Het|Les?|La)\s|L')"
 _LABEL = (rf"(?:{_HEADING})?" + r"(?:(?:[IVXL]+(?:\.\d+)+|\d+(?:\.\d+)+|[A-Z]\.|Art\.\s*\d\S*(?:\s+(?:à|tot|en|et)\s+\d\S*)?(?:\s*\([^)]*\))?)\s+"
           r"(?:(?!(?:Het|De|Dit|Deze|L'|Le|La|Les|Cet|Cette|Ces)\b)[^\s.]+\s+){0,6}?)?")
@@ -158,9 +158,17 @@ _FORMULA = re.compile(rf"eenpari|à l'unanimité|naamstemming|vote nominatif|ste
                       rf"\b{_NUMBER_FR} (?:voix|contre {_NUMBER_FR}|abstentions?)\b|\b{_NUMBER_NL} onthouding(?:en)?\b", re.IGNORECASE)
 _WITHDRAWN = re.compile(r"\b(?:ingetrokken|retirée?s?)(?![\w-])", re.IGNORECASE)
 _NUMBERED = re.compile(r"amendement(?:en|s)?\s*(?:nrs?\.?|nos?|n°)?\s*\d", re.IGNORECASE)
-# A report that only asks for the committee's opinion on a part of a bill (a budget section) prints one vote: on that opinion.
-_ADVICE = {"nl": re.compile(r"^De commissie\b[^.]{0,80}?\bbrengt\b.{0,200}?\b(?:gunstig|ongunstig) advies uit\b"),
-           "fr": re.compile(r"^La commission\b[^.]{0,80}?\bémet\b.{0,200}?\bavis (?:favorable|défavorable)\b")}
+# Two results printed as a sentence of their own shape: the committee's opinion on a part of a bill (a report on a budget
+# section prints no other vote), and a roll call said to be the same for further articles.
+_STATED = {"nl": re.compile(r"^(?:Met [^.]{1,80}? )?(?:[Dd]e commissie\b[^.]{0,80}?\bbrengt|brengt de commissie)\b.{0,200}?\b(?:gunstig|ongunstig) advies uit\b|"
+                           r"^De uitslag van de (?:naam)?stemming is dezelfde voor\b"),
+           "fr": re.compile(r"^(?:Par [^.]{1,80}?, )?[Ll]a commission\b[^.]{0,80}?\b(?:émet|a émis)\b.{0,200}?\bavis (?:favorable|défavorable)\b|"
+                            r"^(?:Ce vote(?: nominatif)?|Le résultat du vote(?: nominatif)?) est (?:le même|identique) pour\b")}
+# An article named for something else than the vote: an article of the Chamber's Rules, or the article heading that is
+# printed glued before the sentence.
+_NOT_NAMED = re.compile(r"(?i:\b(?:artikel|article|art\.)\s*\d[\d./]*(?:,?\s*§\s*\d+)?\s*(?:van (?:het|dit) (?:Kamer)?reglement|van het Reglement van de Kamer|du Règlement|Rgt\b))|"
+                        r"\bArt\.\s*\d\S*(?:\s+(?:à|tot|en|et)\s+\d\S*)?(?:\s*\([^)]*\))?\s+(?=(?:De|Het|Les?|La)\s|L')")
+_ADVICE_WORD = re.compile(r"\b(?:advies uit|avis (?:favorable|défavorable))\b")
 _NAMES = (("amendment", re.compile(r"\b(?:sub|sous-)?amendement", re.IGNORECASE)), ("article", re.compile(r"\b(?:artikel|article|art\.)", re.IGNORECASE)))
 ARTICLE, AMENDMENT, TEXT, UNNAMED = "article", "amendment", "text", "unnamed"
 VOTE_KINDS = [(ARTICLE, "names an article first"), (AMENDMENT, "names an amendment first"), (TEXT, "names the text as a whole, another part of it or another thing voted on"),
@@ -214,8 +222,8 @@ def read_vote(sentence: str, language: str) -> str | None:
     grammar = _GRAMMARS.get(language)
     if grammar is None or len(sentence) > SENTENCE_MAX:
         return None
-    if _ADVICE[language].match(sentence) and of_record(sentence):
-        return TEXT
+    if _STATED[language].match(sentence) and of_record(sentence):
+        return ARTICLE if _NAMES[1][1].search(_NOT_NAMED.sub(" ", sentence)) and not _ADVICE_WORD.search(sentence) else TEXT
     bare = _ASIDE.sub(" ", _QUOTED.sub(" ", sentence))
     if (relative := grammar.relative.search(bare)) and _NAMES[0][1].search(bare, 0, relative.start()):
         bare = bare[:relative.start()] + bare[relative.end():]
@@ -245,7 +253,7 @@ def read_vote(sentence: str, language: str) -> str | None:
         return None
     if pronoun:
         return UNNAMED
-    thing = found.groupdict().get("thing") or bare[found.end():result.start()]
+    thing = _NOT_NAMED.sub(" ", found.groupdict().get("thing") or bare[found.end():result.start()])
     first = min(((hit.start(), name) for name, pattern in _NAMES if (hit := pattern.search(thing))), default=None)
     return first[1] if first else TEXT
 

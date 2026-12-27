@@ -631,7 +631,7 @@ TABLES = (
     ),
     Table(
         name="committee_votes", title="Sentences of committee reports that print a vote",
-        row_is="One row per sentence of a committee report that prints a vote of the committee on an article, an amendment or the text, exactly as printed. "
+        row_is="One row per sentence of a committee report that prints a vote of the committee on an article, an amendment, the text or another thing voted on, exactly as printed. "
                "The sentence is the whole record: no result is derived from it for an article or an amendment, and no member's vote is in it.",
         rows=_vote_sentences, count=VoteSentence.objects.count,
         columns=(
@@ -640,7 +640,7 @@ TABLES = (
             Column("reading", "first or second, as the first page of the report prints; empty when it prints neither.", lambda v: v.section.reading.reading),
             Column("language", "nl or fr.", lambda v: v.language),
             Column("sentence", "The sentence as printed, on one line; a hyphen at the end of a printed line is kept.", lambda v: v.sentence),
-            Column("names_first", "What the sentence names first: article, amendment, text (the text as a whole, its title or a division) or unnamed (it speaks of what "
+            Column("names_first", "What the sentence names first: article, amendment, text (the text as a whole, another part of it or another thing voted on) or unnamed (it speaks of what "
                    "the sentence before it names). A reading aid; it says nothing about the result.", lambda v: v.kind),
             Column("under_heading", "The article heading the sentence is printed under, as printed; empty when it stands under none or names the text as a whole.",
                    lambda v: v.passage.heading if v.passage_id else ""),

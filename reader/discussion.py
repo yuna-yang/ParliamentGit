@@ -212,16 +212,20 @@ def discussion(request, code: str):
                     by_article[key].append(item)
             unnumbered_votes += [{"vote": vote, "document": doc, "pdf": pdf_page(doc, vote.page)} for vote in held.get(None, [])]
     listed_only = [s for s in sections if not s.shown_beside and s.passage_count]
+    for doc in documents:
+        if doc.reading is not None:  # "no article heading" is nothing left unread where the votes are listed
+            voted = any(s.vote_count for s in sections if s.document is doc)
+            doc.not_read = [n for n in doc.reading.notes if not (voted and n["key"] in ("no-passage", "no-discussion"))]
     return render(request, "reader/discussion.html", {
         "dossier": dossier, "documents": documents, "sections": sections,
         "articles": [{"key": key, "id": article_id(key), "items": by_article[key]} for key in sorted(by_article, key=article_sort)],
         "passage_count": sum(s.passage_count for s in sections), "vote_count": sum(s.vote_count for s in sections),
         "unnumbered_votes": unnumbered_votes, "listed_only": listed_only,
         "refused": [d for d in documents if d.reading is not None and d.reading.refused],
-        "noted": [d for d in documents if d.reading is not None and d.reading.notes],
+        "noted": [d for d in documents if d.reading is not None and d.not_read],
         "without_text": [d for d in documents if not d.has_text],
         "unread": [d for d in documents if d.has_text and d.reading is None],
-        "empty": [s for s in sections if not s.passage_count and s.kind != "other"],
+        "empty": [s for s in sections if not s.passage_count and not s.vote_count and s.kind != "other"],
         "reader_versions": sorted({r.reader_version for r in readings}),
         "has_comparison": dossier.text_stages.filter(order__gte=1).exists(),
     })
