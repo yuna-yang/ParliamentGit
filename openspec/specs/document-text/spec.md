@@ -182,14 +182,15 @@ The extractor SHALL measure the gutters between columns against the page's own t
 words) and in word spaces, never against a fixed width. A gutter of a page SHALL be a strip at least half an em wide
 that at least four lines leave free and where the text after it starts at one x, or the text before it ends at one x,
 to within 0.15 em, or through which a drawn vertical rule runs. A band SHALL take a gutter of the page only where its
-own lines show it, as a space there that stands out from the spaces beside it on its line (two and a half times as
-wide, or one and a half times beside an edge that the page aligns), as edges that line up on three of its lines, as
-a line that fills its columns to both aligned edges, or as a drawn rule beside them. The lines of a band that run
-through a gutter SHALL be read as full-width lines, and the rest of the band read again; a single line of a band that
-takes no gutter SHALL show one by a space of two em, one and a half times as wide as the spaces beside it. Each column
-SHALL be searched for sub-columns. Inside each column of a band of one to three lines, a space of at least two em that
-stands out from the spaces beside it (two and a half times as wide) SHALL divide it, whether or not the band takes a
-gutter of the page. A list mark SHALL stay with its text. The language of each column SHALL be determined as before.
+own lines show it, as a wide space there that stands out from the spaces beside it on its line (two and a half times
+as wide, or one and a half times beside an edge that the page aligns) or that is no stretched space (not one of three
+spaces alike in a row, as those of a justified line are), as edges that line up on three of its lines, as a line that
+fills its columns to both aligned edges, or as a drawn rule beside them. The lines of a band that run through a
+gutter SHALL be read as full-width lines, each taking the band's gutters where it leaves a space, and the rest of the
+band read again; a single line of a band that takes no gutter SHALL show one by a space of two em, one and a half
+times as wide as the spaces beside it. Each column SHALL be searched for sub-columns. Inside each column of a band of
+one to three lines, a space of at least two em SHALL divide it, whether or not the band takes a gutter of the page,
+unless the column's line is justified (its spaces all alike). A list mark SHALL stay with its text. The language of each column SHALL be determined as before.
 
 #### Scenario: A gutter narrower than the word spaces of its lines
 - **WHEN** a page prints two justified columns 6 pt apart, whose lines have word spaces of 7.9 to 20 pt
@@ -246,6 +247,10 @@ gutter of the page. A list mark SHALL stay with its text. The language of each c
 - **WHEN** a paragraph, or a heading of three lines, in one language column has stretched spaces where a table higher
   on the page has a gutter
 - **THEN** it is stored as one block of its column
+
+#### Scenario: The heading of a table
+- **WHEN** the cells of a table's heading are set apart by spaces alike, and the words of a cell by ordinary spaces
+- **THEN** each cell of the heading is a column of its own
 
 #### Scenario: A justified line with spaces of two em
 - **WHEN** a paragraph of two lines has a first line justified with spaces of two em or more over the end of the second

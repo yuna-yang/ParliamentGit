@@ -219,9 +219,10 @@ class _Unit:
 def _stands_out(line, at: float, unit: _Unit, factor: float = WIDE) -> bool:
     """The space of the line at the cut is wide on its own (at least FLOOR em and WIDE word spaces of the page) and WIDE
     times the spaces beside it (or `factor` times): the one between the last two words before it and the one between
-    the first two after it. The stretched spaces of a justified line are all alike, so none of them stands out (56K1469001 p.114 and
-    p.102, 56K1243008 p.50); the space between a label and its figure, or between two signatures, does. Only the
-    spaces beside it count, as the other column of the line may be set with other spaces."""
+    the first two after it; or it is no stretched space (_stretched). The stretched spaces of a justified line are all
+    alike, so none of them stands out (56K1469001 p.114 and p.102, 56K1243008 p.50); the space between a label and its
+    figure, or between two signatures, does. Only the spaces near it count, as the other column of the line may be set
+    with other spaces."""
     gap = _gap_at(line, at)
     if gap is None or gap < max(FLOOR * unit.em, WIDE * unit.space) - 0.01:
         return False
@@ -229,7 +230,35 @@ def _stands_out(line, at: float, unit: _Unit, factor: float = WIDE) -> bool:
     after = [w for w in line if w["x0"] >= at]
     beside = ([before[-1]["x0"] - before[-2]["x1"]] if len(before) >= 2 else []) + (
         [after[1]["x0"] - after[0]["x1"]] if len(after) >= 2 else [])
-    return all(gap >= factor * max(space, 0.0) for space in beside)
+    return all(gap >= factor * max(space, 0.0) for space in beside) or not _stretched(line, at)
+
+
+def _stretched(line, at: float) -> bool:
+    """The space at the cut is one of three spaces or more in a row on its line that are all alike (each within 1.25
+    times the next): the stretched spaces of a justified line, which may lie next to the other column of the line set
+    with other spaces. The cells of a table's heading are set apart by spaces alike too, but their words by ordinary
+    spaces, so no three in a row (56K0450003 p.35, 56K0014001 p.85)."""
+    spaces = [b["x0"] - a["x1"] for a, b in zip(line, line[1:])]
+    k = next((i for i, (a, b) in enumerate(zip(line, line[1:])) if a["x1"] <= at <= b["x0"]), None)
+    if k is None:
+        return False
+    alike = lambda x, y: max(x, y) <= 1.25 * max(min(x, y), 0.01)
+    lo = hi = k
+    while lo > 0 and alike(spaces[lo - 1], spaces[lo]):
+        lo -= 1
+    while hi < len(spaces) - 1 and alike(spaces[hi + 1], spaces[hi]):
+        hi += 1
+    return hi - lo + 1 >= 3
+
+
+def _justified(line) -> bool:
+    """The line's spaces, two or more, are all alike (the widest at most 1.25 times the narrowest): a justified line,
+    whose stretched spaces are no gutter, where the line is a column of its own (56K1243008 p.50, 56K1469001 p.100). A
+    row of figures is a table's, whatever its spaces."""
+    spaces = [b["x0"] - a["x1"] for a, b in zip(line, line[1:])]
+    if len(spaces) < 2 or all(_FIGURE.match(w["text"]) for w in line):
+        return False
+    return max(spaces) <= 1.25 * max(min(spaces), 0.01)
 
 
 def _one_x(xs, t: float, least: int) -> set[int]:
@@ -463,8 +492,9 @@ def _own_gutters(lines, unit: _Unit, alone: bool = False) -> list[_Gutter]:
     the word space is that of these lines or of the page, the smaller (the notes at the foot of a page are set
     smaller). With SUPPORT lines or more, two lines with words on both sides of the strip and SUPPORT lines that leave
     its middle free make it a gutter, with no aligned edge needed: footnote numbers beside their notes, a table's
-    labels beside right-aligned figures. With fewer lines (rule b), the space stands out from the other spaces of each
-    line that shows it (_stands_out), and at least two of its lines have words on both sides, and the words after it
+    labels beside right-aligned figures. With fewer lines (rule b), no line that shows it is justified, its spaces all
+    alike (_justified; the cells of a table's heading are set apart by spaces alike too, but its words by ordinary
+    spaces, 56K0014001 p.85), and at least two of its lines have words on both sides, and the words after it
     start at one x, or those before end at one x: two lines of a signature beside its translation; or, on a band of one
     to three lines (`alone`), the strip is LONE em wide: the heading of a slide, its source on the left and its number
     on the right. Two lines of justified prose whose words end at one x by chance, beside a space no wider than the
@@ -489,7 +519,7 @@ def _own_gutters(lines, unit: _Unit, alone: bool = False) -> list[_Gutter]:
             if len(shown) >= 2 and free >= SUPPORT:
                 out.append(_Gutter(left, right, at))
             continue
-        if not all(_stands_out(line, at, unit) for line in shown):
+        if any(_justified(line) for line in shown):
             continue  # the stretched spaces of a justified line, which two lines may put at one x by chance
         if alone and shown and right - left >= max(LONE * unit.em, wide):
             out.append(_Gutter(left, right, at))
@@ -573,14 +603,16 @@ def _sub_columns(cells, unit: _Unit, short: bool = False) -> list[list[list[dict
     return [leaf for c in range(len(gutters) + 1) for leaf in _sub_columns([parts[c] for parts in split], unit, short)]
 
 
-def _band_cells(lines, page: list[_Gutter], unit: _Unit):
+def _band_cells(lines, page: list[_Gutter], unit: _Unit, given: list[_Gutter] | None = None):
     """Yield (columns, [lines per column], [whether each column is a table]) for a band: the page's gutters the band
     takes (or, when it takes none, its own), its full-width lines cut out (each read again with the gutters it does
     not run through) and the parts between them read again; or, when the band takes no gutter as a whole, the part of
     it that takes one cut out: an XY cut. Then each column is searched for its own sub-columns. The columns of one
     language (_language_groups) one of which holds figures are a table (rule e, a definition): they are read row by
-    row as one column, the cells of a row separated by a tab; the columns of another language stay apart."""
-    gutters = _without_marks(_distinct([g for g in page if _applies(g, lines, unit)], lines, unit), lines, unit)
+    row as one column, the cells of a row separated by a tab; the columns of another language stay apart. `given`: the
+    gutters of the band a full-width line was cut out of, that the line leaves a space at: it takes them with no
+    evidence of its own (the heading of a table, its cells set apart by spaces alike, 56K0014001 p.85)."""
+    gutters = given or _without_marks(_distinct([g for g in page if _applies(g, lines, unit)], lines, unit), lines, unit)
     if not gutters:
         gutters = _without_marks([g for g in _own_gutters(lines, unit, alone=True) if _applies(g, lines, unit)], lines, unit)
     if not gutters:
@@ -608,7 +640,8 @@ def _band_cells(lines, page: list[_Gutter], unit: _Unit):
             if lines[start:i]:
                 yield from _band_cells(lines[start:i], page, unit)
             if i < len(lines):
-                yield from _band_cells([lines[i]], [g for g in page if not _through(lines[i], g.at, unit)], unit)
+                free = [g for g in page if not _through(lines[i], g.at, unit)]
+                yield from _band_cells([lines[i]], free, unit, [g for g in gutters if g in free and _gap_at(lines[i], g.at) is not None])
             start = i + 1
         return
     split = [_cells(line, gutters) for line in lines]

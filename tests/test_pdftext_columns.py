@@ -450,6 +450,19 @@ class FalseColumnTests(SimpleTestCase):
         self.assertEqual(columns_of(prose), [(2, 0, "De aanpassingsfactor (t) gebruikt bij de\nberekening van de btw-overdracht (t) is onder"),
                                              (2, 1, "Le facteur d’adaptation (t) utilisé lors du\ncalcul est basé sur le")])
 
+    def test_the_heading_of_a_table_whose_cells_are_set_apart_by_spaces_alike(self):
+        """56K0450003 p.35, 56K0014001 p.85: the heading of a table of figures, each cell set right over its column. The
+        spaces between the cells are alike, as the stretched spaces of a justified line are, but the words of a cell are
+        set apart by an ordinary space: no three spaces alike in a row, so each cell is a column."""
+        items, ends = [], (230, 330, 430)
+        items += [(60, 100, "Omschrijving")] + [(e - width(h), 100, h) for e, h in zip(ends, ["Vastgelegd", "Huidige aanpassing", "Aangepast"])]
+        for i in range(6):
+            y = 125 + 12 * i
+            items += words_at(60, y, f"Post {i}".split()) + [(e - width(f"{i + 1}.20{k}"), y, f"{i + 1}.20{k}") for k, e in enumerate(ends)]
+        items += [show(60, 300 + 12 * i, f"Een regel tekst nummer {i} over de begroting van het jaar.") for i in range(4)]
+        heading = [b for b in body(pdf([items])) if b.top < 110]
+        self.assertEqual(columns_of(heading), [(4, 0, "Omschrijving"), (4, 1, "Vastgelegd"), (4, 2, "Huidige aanpassing"), (4, 3, "Aangepast")])
+
     def test_a_table_still_takes_its_gutter(self):
         """The table that makes the gutter is read row by row, its cells apart."""
         table = [b for b in body(pdf([gutter_table(234, 242)]))]
