@@ -10,6 +10,21 @@ def show(x, y, text) -> bytes:
     return b"BT /F1 10 Tf 1 0 0 1 %s %s Tm (%s) Tj ET\n" % (_num(x), _num(842 - y), _esc(text))
 
 
+_TURNS = {90: (0, 1, -1, 0), 180: (-1, 0, 0, -1), 270: (0, -1, 1, 0)}  # text matrices turned counter-clockwise
+
+
+def turned(turn, fx, fy, text, via="Tm") -> bytes:
+    """Operators that show one line turned `turn` degrees counter-clockwise (90: it reads from the bottom of the page
+    to the top), placed in its reading frame: the page turned so that the line is upright, with fx along the line from
+    the frame's left edge and fy its baseline from the frame's top edge (A4). via "Tm" turns the text matrix, "cm" the
+    current transformation matrix (as landscape tables are usually drawn)."""
+    a, b, c, d = _TURNS[turn]
+    x, y = {90: (fy, fx), 180: (595 - fx, fy), 270: (595 - fy, 842 - fx)}[turn]
+    if via == "Tm":
+        return b"BT /F1 10 Tf %d %d %d %d %s %s Tm (%s) Tj ET\n" % (a, b, c, d, _num(x), _num(y), _esc(text))
+    return b"q %d %d %d %d %s %s cm BT /F1 10 Tf 1 0 0 1 0 0 Tm (%s) Tj ET Q\n" % (a, b, c, d, _num(x), _num(y), _esc(text))
+
+
 def _num(value) -> bytes:
     return (b"%d" % value) if float(value).is_integer() else (b"%.3f" % value)
 
