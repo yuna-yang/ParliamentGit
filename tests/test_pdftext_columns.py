@@ -380,6 +380,113 @@ class ColumnTests(SimpleTestCase):
         self.assertEqual(columns_of(body(pdf([items]))), [(1, 0, "\n".join(f"{n} {t}" for n, t in rows))])
 
 
+def gutter_table(left, right, top=80, rows=6):
+    """A table at the top of the left column whose figures end at `left` and whose second column starts at `right`:
+    a gutter of the page between `left` and `right`, measured on its aligned edges."""
+    items = []
+    for i in range(rows):
+        y, figure = top + 12 * i, f"{i + 1}.208"
+        items += [(60, y, f"Post {i}"), (left - width(figure), y, figure), (right, y, f"Totaal {i}")]
+    return items
+
+
+class FalseColumnTests(SimpleTestCase):
+    """A gutter of the page, measured on a table, is taken by a band only where the band's own lines show it: the text
+    after the cut starts at one x or the text before it ends at one x, or each space there stands out from the other
+    spaces of its line. The stretched spaces of a justified line are all alike (56K1469001 p.114 and p.127)."""
+
+    def test_a_justified_paragraph_under_a_table_gutter_stays_whole(self):
+        """56K1469001 p.114: a paragraph of four lines in the Dutch column whose stretched spaces lie over the gutter of a
+        table higher on the page; the last line does not reach it."""
+        nl = ["Sinds begrotingsaanpassing 2017 zijn alle", "elementen van dit basisbedrag definitief,",
+              "voorheen werd nog gewerkt met voorlopige", "gegevens."]
+        fr = ["Tous les éléments de ce montant de base", "sont définitifs depuis le contrôle de", "l’année 2017; auparavant des données",
+              "provisoires étaient utilisées."]
+        items = gutter_table(234, 242) + bilingual(NL, FR, x0=60, split=289, start=306, x1=545, top=180)
+        items += bilingual(nl, fr, x0=60, split=289, start=306, x1=545, top=280)
+        prose = [b for b in body(pdf([items])) if b.top >= 270]
+        self.assertEqual(columns_of(prose), [(2, 0, "\n".join(nl)), (2, 1, "\n".join(fr))])
+
+    def test_a_justified_heading_under_a_table_gutter_stays_whole(self):
+        """56K1469001 p.127: a heading of three lines; the first has a word that starts at the right edge of a table's
+        gutter, the second one that ends at its left edge, each beside a stretched space."""
+        nl = ["10. Overdracht van federale PB naar de", "gemeenten van het Brusselse", "Hoofdstedelijke Gewest"]
+        fr = ["10. Transfert d’IPP fédéral aux communes de", "la Région de Bruxelles-Capitale"]
+        items = gutter_table(215.4, 221.6) + bilingual(NL, FR, x0=60, split=289, start=306, x1=545, top=180)
+        items += justified(60, 289, 280, nl[0]) + justified(76, 289, 292, nl[1]) + words_at(76, 304, nl[2].split())
+        items += justified(306, 545, 280, fr[0]) + words_at(306, 292, fr[1].split())
+        heading = [b for b in body(pdf([items])) if b.top >= 270]
+        self.assertEqual(columns_of(heading), [(2, 0, "\n".join(nl)), (2, 1, "\n".join(fr))])
+
+    def test_a_table_still_takes_its_gutter(self):
+        """The table that makes the gutter is read row by row, its cells apart."""
+        table = [b for b in body(pdf([gutter_table(234, 242)]))]
+        self.assertEqual(columns_of(table), [(1, 0, "\n".join(f"Post {i}\t{i + 1}.208\tTotaal {i}" for i in range(6)))])
+
+    def test_a_two_line_justified_paragraph_with_wide_spaces_stays_whole(self):
+        """56K1243008 p.50: a vote sentence of two lines in the Dutch column, its first line justified with spaces of
+        two em and more over the end of the second. Such spaces are all alike: no column."""
+        items = bilingual(NL, FR, x0=60, split=289, start=306, x1=545, top=120)
+        items += justified(60, 289, 220, "Het amendement wordt verworpen") + words_at(60, 232, "met 9 tegen 5 stemmen.".split())
+        items += words_at(306, 220, "L’amendement est rejeté par 9 voix contre 5.".split())
+        vote = [b for b in body(pdf([items])) if b.top >= 210]
+        self.assertEqual(columns_of(vote), [(2, 0, "Het amendement wordt verworpen\nmet 9 tegen 5 stemmen."),
+                                            (2, 1, "L’amendement est rejeté par 9 voix contre 5.")])
+
+    def test_a_two_line_justified_paragraph_alone_on_a_page_stays_whole(self):
+        items = [show(60, 100 + 12 * i, f"Een regel tekst nummer {i} over de begroting van het jaar.") for i in range(5)]
+        items += justified(60, 545, 200, "Het amendement nummer 31 wordt verworpen") + words_at(60, 212, "met 9 tegen 5 stemmen.".split())
+        last = body(pdf([items]))[-1]
+        self.assertEqual((last.columns, last.text), (1, "Het amendement nummer 31 wordt verworpen\nmet 9 tegen 5 stemmen."))
+
+
+class LanguageTableTests(SimpleTestCase):
+    """A table keeps the columns of each language apart: the figures join the language column on their left (on their
+    right when no language column stands there), so no stored line holds two languages."""
+
+    def test_a_bilingual_contents_page_with_page_numbers_over_99(self):
+        """56K1468001 p.4: the contents in Dutch and in French side by side, each entry with its page number."""
+        nl = [f"Hoofdstuk {k} – De rente van de schuld" for k in range(1, 6)]
+        fr = [f"Chapitre {k} – Les charges de la dette" for k in range(1, 6)]
+        items = []
+        for i, (a, b) in enumerate(zip(nl, fr)):
+            y, page = 200 + 12 * i, str(137 + i)
+            items += [*words_at(50, y, a.split()), (280 - width(page), y, page), *words_at(306, y, b.split()), (540 - width(page), y, page)]
+        blocks = body(pdf([items]))
+        self.assertEqual([(b.column, b.language, b.text) for b in blocks],
+                         [(0, "nl", "\n".join(f"{a}\t{137 + i}" for i, a in enumerate(nl))),
+                          (1, "fr", "\n".join(f"{b}\t{137 + i}" for i, b in enumerate(fr)))])
+
+    def test_bilingual_footnotes_numbered_over_99(self):
+        """Footnotes 112 and 113 in each language, each number set apart from its note: the Dutch notes and the French
+        notes are never one block."""
+        items = bilingual(NL, FR, x0=50, split=289, start=306, x1=545)
+        notes = [("112", "de bedoelde tekst is die van de wet van", "le texte visé est celui de la loi du"),
+                 ("113", "zie het advies van de Raad van State over", "voir l’avis du Conseil d’État sur le")]
+        for i, (mark, nl, fr) in enumerate(notes):
+            y = 300 + 10 * i
+            items += [(50, y, mark), *words_at(78, y, nl.split()), (306, y, mark), *words_at(334, y, fr.split())]
+        items += [*words_at(78, 320, "het ontwerp van de regering.".split()), *words_at(334, 320, "le projet du gouvernement.".split())]
+        foot = [b for b in body(pdf([items])) if b.top >= 290]
+        self.assertEqual({b.language for b in foot}, {"nl", "fr"})
+        self.assertTrue(all("de bedoelde" not in b.text or "le texte" not in b.text for b in foot))
+        self.assertEqual([b.text.replace("\t", " ") for b in foot if b.language == "nl"],
+                         ["112 de bedoelde tekst is die van de wet van\n113 zie het advies van de Raad van State over\nhet ontwerp van de regering."])
+
+    def test_a_bilingual_table_keeps_each_language_apart(self):
+        rows = [("Huurgelden van de gebouwen", "1.353", "Loyers des bâtiments"), ("Prestaties van het personeel", "550", "Prestations du personnel"),
+                ("Onroerende voorheffing", "1.208", "Précompte immobilier"), ("Rente op de schuld", "455", "Intérêts de la dette"),
+                ("Totaal van de uitgaven", "3.566", "Total des dépenses")]
+        items = []
+        for i, (nl, figure, fr) in enumerate(rows):
+            y = 300 + 12 * i
+            items += [(60, y, nl), (330 - width(figure), y, figure), (360, y, fr)]
+        blocks = body(pdf([items]))
+        self.assertEqual([(b.columns, b.column, b.language, b.text) for b in blocks],
+                         [(2, 0, "nl", "\n".join(f"{nl}\t{figure}" for nl, figure, _ in rows)),
+                          (2, 1, "fr", "\n".join(fr for _, _, fr in rows))])
+
+
 TABLE = [("Huurgelden van gebouwen", "353", "-127", "226"), ("Prestaties gedetacheerd personeel", "550", "251", "801"),
          ("Onroerende voorheffing", "1.208", "-208", "1.000"), ("Rente op commerciële schuld", "455", "555", "1.010"),
          ("Totaal", "2.566", "471", "3.037")]
