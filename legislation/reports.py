@@ -176,6 +176,7 @@ _ADVICE_WORD = re.compile(r"\b(?:advies uit|avis (?:favorable|défavorable))\b")
 _NAMED = re.compile(rf"\b(?:artikel(?:en)?|articles?|art\.)\s*({ARTICLE_NUMBER}(?![\d°])(?:\s*(?:,|en|et|tot en met|tot|à|[-–])\s*"
                     rf"(?:(?:art\.|artikel|article)\s*)?{ARTICLE_NUMBER}(?![\d°]))*)", re.IGNORECASE)
 _ONE_NUMBER = re.compile(ARTICLE_NUMBER, re.IGNORECASE)
+_WHOLE = re.compile(r"\b(?:geheel|gehele|ensemble)\b", re.IGNORECASE)
 _NAMES = (("amendment", re.compile(r"\b(?:sub|sous-)?amendement", re.IGNORECASE)), ("article", re.compile(r"\b(?:artikel|article|art\.)", re.IGNORECASE)))
 ARTICLE, AMENDMENT, TEXT, UNNAMED = "article", "amendment", "text", "unnamed"
 VOTE_KINDS = [(ARTICLE, "names an article first"), (AMENDMENT, "names an amendment first"), (TEXT, "names the text as a whole, another part of it or another thing voted on"),
@@ -286,15 +287,16 @@ def _elsewhere(heading: Heading, named: tuple) -> bool:
     return not any(is_dotted(key) and low <= number_order(key) <= high for key in named)
 
 
-def prints_result(sentence: str) -> bool:
-    """The sentence prints a result of a vote: unanimity, a count, a vote by name."""
-    return bool(_FORMULA.search(sentence))
+def decides_the_whole(sentence: str) -> bool:
+    """The sentence prints the result of the committee's vote on the whole of what it examines ("het geheel", "l'ensemble"),
+    or its opinion on a part of a bill: not a vote on a request, an amendment or a single article."""
+    return bool(_FORMULA.search(sentence) and (_WHOLE.search(sentence) or _ADVICE_WORD.search(sentence)))
 
 
 def of_record(sentence: str) -> bool:
     """The sentence prints a result of a vote, or a withdrawal of numbered amendments: what a sentence outside the
     voting parts needs to be taken as an act of the committee."""
-    return bool(prints_result(sentence) or (_WITHDRAWN.search(sentence) and _NUMBERED.search(sentence)))
+    return bool(_FORMULA.search(sentence) or (_WITHDRAWN.search(sentence) and _NUMBERED.search(sentence)))
 
 
 def _quoted(before: str) -> bool:

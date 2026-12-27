@@ -78,7 +78,7 @@ A vote sentence SHALL start (after a connector or an item label) with what is vo
 
 Outside the discussion and the voting parts, a sentence SHALL be kept only when it prints a result of the vote (unanimity, a count, a vote by name) or a withdrawal of numbered amendments, and is not quoted; it SHALL be stored under the part it stands in, or, before the first heading, under a part without a heading, and under no article.
 
-Sentences SHALL be read in the stretches between article headings, so that a vote printed before a heading in the same block is kept under the passage that holds it. The discussion SHALL end at the rapporteur's signature or at the heading of an annex or a note of the legal service; article headings behind it SHALL be counted and not read. A report that prints article headings and no part headed as their discussion SHALL be stored as refused. A report SHALL count as read when passages or vote sentences are stored and nothing was left unread. A report with no part headed as its discussion or votes, whose stored sentences include no result on the text or on another thing voted on (only withdrawals, or votes on single amendments or articles), SHALL count as read in part and SHALL keep its note under "Not read". No result SHALL be derived from a vote sentence and none SHALL be joined to an amendment or a member.
+Sentences SHALL be read in the stretches between article headings, so that a vote printed before a heading in the same block is kept under the passage that holds it. The discussion SHALL end at the rapporteur's signature or at the heading of an annex or a note of the legal service; article headings behind it SHALL be counted and not read. A report that prints article headings and no part headed as their discussion SHALL be stored as refused. A report SHALL count as read when passages or vote sentences are stored and nothing was left unread. A report with no part headed as its discussion or votes, whose stored sentences include no printed result on the whole ("het geheel", "l'ensemble") and no opinion of the committee on a part of a bill (only withdrawals, votes on requests such as a hearing, or votes on single amendments or articles), SHALL count as read in part and SHALL keep its note under "Not read". No result SHALL be derived from a vote sentence and none SHALL be joined to an amendment or a member.
 
 #### Scenario: Votes under an article
 - **WHEN** "Artikel 2 wordt aangenomen met 9 tegen 4 stemmen en 1 onthouding." stands under "Art. 2"
@@ -105,7 +105,7 @@ Sentences SHALL be read in the stretches between article headings, so that a vot
 - **THEN** the sentence is stored under the introduction, under no article
 
 #### Scenario: A voting heading that is not recognised
-- **WHEN** a report prints no recognised voting part and the only sentence stored is a withdrawal of amendments in its general discussion
+- **WHEN** a report prints no recognised voting part and the only sentence stored is a withdrawal of amendments, or the rejection of a request for a hearing, in its general discussion
 - **THEN** the report counts as read in part and "Not read" says that no part is headed as the discussion or the votes
 
 #### Scenario: Initials

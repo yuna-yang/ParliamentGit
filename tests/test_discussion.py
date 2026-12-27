@@ -344,6 +344,14 @@ class OtherPartVoteTests(DiscussionBase):
         self.assertEqual(discussion.state(DiscussionReading.objects.get(kind="report"))["state"], "part")
 
 
+    def test_a_procedural_vote_does_not_hide_an_unrecognised_voting_heading(self):
+        votes = (("La demande d'organiser une audition est rejetée par 9 voix contre 5.", "Het verzoek om een hoorzitting te houden wordt verworpen met 9 tegen 5 stemmen."),)
+        self.load(self.site(rapport=report(heading=None, discussion=votes)))
+        self.assertTrue(VoteSentence.objects.filter(kind="text").exists())
+        html = self.client.get("/d/56K7/discussion/").content.decode()
+        self.assertIn("no part of the report is headed", html.split('id="not-read"')[1])
+        self.assertEqual(discussion.state(DiscussionReading.objects.get(kind="report"))["state"], "part")
+
     def test_a_voting_part_that_prints_no_article_heading_is_not_listed_as_not_read(self):
         votes = (("Le considérant A est adopté à l'unanimité.", "Considerans A wordt eenparig aangenomen."),)
         self.load(self.site(rapport=report(discussion=votes, heading=("III. — DISCUSSION DES CONSIDÉRANTS ET VOTES", "III. — BESPREKING VAN DE CONSIDERANSEN EN STEMMINGEN"))))

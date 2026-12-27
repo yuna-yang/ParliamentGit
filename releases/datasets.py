@@ -644,10 +644,11 @@ TABLES = (
             Column("sentence", "The sentence as printed, on one line; a hyphen at the end of a printed line is kept.", lambda v: v.sentence),
             Column("names_first", "What the sentence names first: article, amendment, text (the text as a whole, another part of it or another thing voted on) or unnamed (it speaks of what "
                    "the sentence before it names). A reading aid; it says nothing about the result.", lambda v: v.kind),
-            Column("under_heading", "The article heading the sentence is printed under, as printed; empty when it stands under none or names the text as a whole.",
+            Column("under_heading", "The article heading the sentence is printed under, as printed; empty when it stands under none, names the text as a whole, or names "
+                   "articles that the heading with dotted numbers before it does not print.",
                    lambda v: v.passage.heading if v.passage_id else ""),
             Column("under_articles", "The article numbers that heading names, separated by “; ”. They are numbers of the text the report discusses "
-                   "(see the passages file), not of every version.", lambda v: "; ".join(v.passage.articles) if v.passage_id else ""),
+                   "(see the passages file), not of every version; empty when under_heading is.", lambda v: "; ".join(v.passage.articles) if v.passage_id else ""),
             Column("page", "Page of the PDF the sentence stands on.", lambda v: v.page),
             Column("anchor", "Anchor of the block the sentence stands in, in the stored text of the report.", lambda v: v.anchor),
             Column("reader_version", "Versions of the software that read the report.", lambda v: v.section.reading.reader_version),

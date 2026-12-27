@@ -478,7 +478,7 @@ One entry per sentence of a committee report that prints a vote of the committee
 is what the sentence names first, a reading aid that says nothing
 about the result; no result is derived from a sentence and none is joined to an amendment or to a member.
 `under_heading` and `under_articles` are the article heading it is printed under (null and empty when it stands under
-none or names the text as a whole). `reading` is `first` or `second` as the report's first page prints, empty when it
+none, names the text as a whole, or names articles that the heading with dotted numbers before it does not print). `reading` is `first` or `second` as the report's first page prints, empty when it
 prints neither. On 2026-12-26 `/api/v1/dossiers/56K1845/committee-votes/` had `count` 28; its first entry:
 
 ```json

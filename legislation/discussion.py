@@ -237,9 +237,10 @@ def numbering_of(section: DocumentSection, articles: list) -> tuple:
 
 
 def found_the_vote(votes) -> bool:
-    """A report with no part headed as its votes stores only sentences of record. A result on the text or on another thing
-    voted on shows that its vote was found; withdrawals of amendments, or votes on single amendments, show no such thing."""
-    return any(vote.kind == reports.TEXT and reports.prints_result(vote.sentence) for vote in votes)
+    """A report with no part headed as its votes stores only sentences of record. A printed result on the whole, or the
+    committee's opinion on a part of a bill, shows that its vote was found; a withdrawal of amendments, a vote on a request
+    (a hearing), or a vote on a single amendment or article shows no such thing."""
+    return any(vote.kind == reports.TEXT and reports.decides_the_whole(vote.sentence) for vote in votes)
 
 
 STATES = ("read", "part", "none", "refused")
@@ -251,8 +252,8 @@ UNREAD_NOTES = ("outside", "votes-outside")
 def state(reading: DiscussionReading) -> dict:
     """What a stored reading amounts to, for the logs and the counts: {state, passages, votes, shown, listed_only, reasons}.
     state: "read" (passages under article headings or vote sentences were found and nothing was left out), "part"
-    (article headings elsewhere in the document were not read, or no part is headed as the votes and no vote on the text was
-    found among the sentences stored; "votes-outside" is a note of readers before reports-0.3),
+    (article headings elsewhere in the document were not read, or no part is headed as the votes and no vote on the whole
+    was found among the sentences stored; "votes-outside" is a note of readers before reports-0.3),
     "none" (the document prints neither in what this reader reads), "refused" (the reader could not read it). shown: passages that may stand beside a change;
     listed_only: the others, whose numbering is not established or whose heading prints numbers with dots only."""
     passages = Passage.objects.filter(section__reading=reading)

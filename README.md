@@ -2325,9 +2325,10 @@ lines that stood glued in front of them, and 39 more, 25 of them in 56K1244007, 
 fixed seed, were compared with the stored text of their page: none wrong.
 The comparison of versions reads whole article numbers only: the 584 passages of 8 reports under numbers with dots are
 listed and shown beside no changed paragraph, and the page, the JSON list and the file say so. A vote that names an
-article the dotted heading before it does not print is listed under no article. In 56K0743005 and 56K0743008 at least 11
-article numbers have headings that are still not read (a title that wraps, or has a colon or comma, in a block with other
-text, or a wrapped "(vroeger art. ...)"): what is printed under them stays with the passage before.
+article the dotted heading before it does not print is listed under no article. Some dotted headings are still not read, in
+one language or both: those of 5 article numbers in 56K0743005 and of 8 in 56K0743008 (a title that wraps, or has a colon
+or comma, in a block with other text, or a wrapped "(vroeger art. ...)"), and the French heading of article 9.1.48 in
+56K0261003, stored as "Ar t.": what is printed under them stays with the passage before.
 Still read in part: 56K1403002, where the minister's replies in the general discussion are printed under article
 headings and nothing marks where they end. Of the 31 with nothing to read, 25 are one-page referral reports and 6 have no
 part the reader takes as a voting part; one of them, 56K1737004, does print its committee vote, under "II. — ADVIES"
@@ -2341,4 +2342,4 @@ p251, 56K1683002 p15; a withdrawal said inside a sentence about something else o
 voice ("De commissie heeft het verzoek ... verworpen", mostly requests for hearings or opinions), in about a dozen
 reports, among them 56K0913005, 56K0986003, 56K1416003, 56K1518003, 56K1590003, 56K1734002 and 56K1737007. The list
 comes from searches of the stored text, not from a reading of every report. A report's approval of its own text is not
-taken as a vote. 1,406 tests run on SQLite in memory and pass (38 skipped).
+taken as a vote. 1,407 tests run on SQLite in memory and pass (38 skipped).
