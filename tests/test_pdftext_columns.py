@@ -302,6 +302,52 @@ class ColumnTests(SimpleTestCase):
         self.assertEqual(columns_of(blocks)[:2], [(2, 0, "NIRAS"), (2, 1, "SLIDE 37")])
         self.assertEqual(columns_of(blocks)[-1], (1, 0, "Nr. 7 van mevrouw Gabriëls en de heer"))
 
+    def test_each_row_of_answers_between_two_questions(self):
+        """56K1036001 p.24: the administrative charges of an impact-analysis form, each question across the page and
+        under it one row of two answers, "a." for the rules in force and "b." for the draft. One row alone shows the
+        gutter by a space of two em or more; the rows together, with the two instructions above them, make it a gutter
+        of the page."""
+        items = [*words_at(113, 100, "- Als er formaliteiten zijn in de".split()), *words_at(309.4, 100, "- Als er formaliteiten zijn in het".split()),
+                 *words_at(129.9, 110, "huidige regelgeving, antwoord dan".split()), *words_at(325.5, 110, "ontwerp van regelgeving, antwoord".split())]
+        questions = ["Welke documenten moet elke betrokken doelgroep verschaffen?", "Hoe worden deze documenten ingezameld?",
+                     "Welke is de periodiciteit van de formaliteiten?"]
+        for i, question in enumerate(questions):
+            y = 135 + 34 * i
+            items += [(114.6, y, f"{i + 2}."), *words_at(129.9, y, question.split()),
+                      *words_at(132.5, y + 14, f"a. Geen formaliteit {i}".split()), *words_at(310, y + 14, f"b. Geen nieuwe last {i}".split())]
+        blocks = body(pdf([items]))
+        rows = [(b.columns, b.column, b.text) for b in blocks if b.text.startswith(("a. ", "b. "))]
+        self.assertEqual(rows, [(2, c, f"{'ab'[c]}. Geen {'formaliteit' if c == 0 else 'nieuwe last'} {i}") for i in range(3) for c in (0, 1)])
+        self.assertIn((1, 0, "2. Welke documenten moet elke betrokken doelgroep verschaffen?"), columns_of(blocks))
+
+    def test_a_label_beside_its_answer_under_a_heading(self):
+        """56K0569001 p.74: a heading across the form, and under it a label of two lines with its answer 23 pt to the
+        right of its first line. The heading runs through the strip; the lines under it are cut from it and divided."""
+        items = [*words_at(92.2, 131, "Bronnen gebruikt om de impactanalyse uit te voeren, en hun gegevens .d.".split()),
+                 *words_at(97, 151, "Statistieken, referentiedocumenten, organisaties en".split()), (348, 151, "N/A"),
+                 *words_at(97, 161, ["contactpersonen:"])]
+        self.assertEqual(columns_of(body(pdf([items]))), [(1, 0, "Bronnen gebruikt om de impactanalyse uit te voeren, en hun gegevens .d."),
+                                                          (2, 0, "Statistieken, referentiedocumenten, organisaties en\ncontactpersonen:"),
+                                                          (2, 1, "N/A")])
+
+    def test_signatures_side_by_side_in_each_language(self):
+        """56K1089001 p.18: under a report in two languages, "De griffier," and "De voorzitter," on one line of the
+        Dutch column, 60 pt apart, and the same in French. A space of two em divides a column of a band of one to
+        three lines."""
+        items = bilingual(NL, FR, x0=50, split=289, start=306, x1=545)
+        items += [(70, 260, "De griffier,"), (190, 260, "De voorzitter,"), (326, 260, "Le greffier,"), (446, 260, "Le président,")]
+        signatures = [b for b in body(pdf([items])) if b.top >= 250]
+        self.assertEqual(columns_of(signatures), [(4, 0, "De griffier,"), (4, 1, "De voorzitter,"),
+                                                  (4, 2, "Le greffier,"), (4, 3, "Le président,")])
+
+    def test_a_line_of_codes_is_no_figure(self):
+        """56K1178004 p.3: an amendment in two languages listing NACE codes, four or more to a line. A cell of more than
+        three words is no figure, so the band stays prose in two columns, not a table."""
+        codes = ["86101, 86102, 86103, 86104,", "86109, 86210, 86220, 86230,", "86901, 86903, 86905, 86906,",
+                 "87101, 87109, 87203, 87205,"]
+        items = [item for i, line in enumerate(codes) for x in (50, 306) for item in words_at(x, 200 + 12 * i, line.split())]
+        self.assertEqual(columns_of(body(pdf([items]))), [(2, 0, "\n".join(codes)), (2, 1, "\n".join(codes))])
+
     def test_roman_numbers_are_list_marks(self):
         """56K1501006 p.3: a table of contents numbered "I." to "IV.", the text 25 pt after the number."""
         rows = [("I.", "Procedure"), ("II.", "Inleidende uiteenzetting"), ("III.", "Algemene bespreking"), ("IV.", "Stemmingen")]

@@ -235,8 +235,9 @@ def _applies(g: _Gutter, lines, unit: _Unit) -> int:
 
 def _runs(g: _Gutter, lines, unit: _Unit) -> list[tuple[int, int, int]]:
     """The parts of a band that does not take the gutter as a whole, but whose consecutive lines leave it free and take
-    it: (first line, end, lines that show it). A part of fewer than SUPPORT lines needs two lines that show it. This is
-    the horizontal cut of an XY cut: a full-width question above "a. | b." rows of a form (56K1550001 p.85)."""
+    it: (first line, end, lines that show it). A part of fewer than SUPPORT lines needs two lines that show it, or one
+    whose space there is LONE em wide. This is the horizontal cut of an XY cut: a full-width question above "a. | b."
+    rows of a form (56K1550001 p.85), each row of answers alone between two questions (56K1036001 p.24)."""
     out, start = [], None
     for i, line in enumerate([*lines, None]):
         if line is not None and not _through(line, g.at, unit):
@@ -244,7 +245,8 @@ def _runs(g: _Gutter, lines, unit: _Unit) -> list[tuple[int, int, int]]:
             continue
         if start is not None and (start, i) != (0, len(lines)):
             n = _applies(g, lines[start:i], unit)
-            if n >= 2 or (n and i - start >= SUPPORT):
+            lone = n == 1 and any((_gap_at(line, g.at) or 0) >= LONE * unit.em for line in lines[start:i])
+            if n >= 2 or lone or (n and i - start >= SUPPORT):
                 out.append((start, i, n))
         start = None
     return out
@@ -296,11 +298,6 @@ def _page_gutters(bands, unit: _Unit, rules=()) -> list[_Gutter]:
               for group in _chains(gaps, lambda g: g[side], t) if len({g[0] for g in group}) >= SUPPORT]
     candidates = []  # (lines that show it, gutter)
     for side, group in sorted(groups, key=lambda sg: -len(sg[1])):
-        # a space that spans a stronger gutter beside this one is evidence for that one: an indented first line of a
-        # right column, whose space reaches over the gutter, is no evidence of a cut at its indent
-        group = [g for g in group if not any(g[1] <= c.left and c.right <= g[2] for _, c in candidates)]
-        if len({g[0] for g in group}) < SUPPORT:
-            continue
         left, right = max(g[1] for g in group), min(g[2] for g in group)
         if right - left >= FLOOR * em:
             candidates.append((len(group), _Gutter(left, right, (left + right) / 2)))
@@ -408,6 +405,9 @@ def _is_mark(cell) -> bool:
 
 
 def _is_figure(cell) -> bool:
+    """One figure in a cell of at most three words ("1 208", "- 343", "12 %"); a line listing codes is no figure."""
+    if len(cell) > 3:
+        return False
     text = " ".join(w["text"] for w in cell)
     return bool(_FIGURE.match(text)) and (sum(ch.isdigit() for ch in text) >= 3 or bool(re.search(r"\d[.,]\d", text)))
 
@@ -441,19 +441,21 @@ def _distinct(gutters, lines, unit: _Unit) -> list[_Gutter]:
     return sorted(kept, key=lambda g: g.at)
 
 
-def _sub_columns(cells, unit: _Unit) -> list[list[list[dict]]]:
+def _sub_columns(cells, unit: _Unit, short: bool = False) -> list[list[list[dict]]]:
     """A column (its words on each line of the band, possibly none) and the sub-columns it holds, searched for its own
     gutters (rule d): the "a. | b." rows of an impact-analysis form beside a question. Each sub-column is searched
-    again. A gutter of a column is taken only where no line of the column runs through it."""
+    again. A gutter of a column is taken only where no line of the column runs through it. In a band of one to three
+    lines (`short`) a space of LONE em divides a column too: "De griffier,  De voorzitter," over the signatures of each
+    language (56K1089001 p.18); no more than 0.4 did, which divided such a band at any space of 8 pt."""
     lines = [cell for cell in cells if cell]
     if not lines:
         return [cells]
-    gutters = _without_marks([g for g in _own_gutters(lines, unit) if _applies(g, lines, unit)
+    gutters = _without_marks([g for g in _own_gutters(lines, unit, alone=short) if _applies(g, lines, unit)
                               and not any(_through(line, g.at, unit) for line in lines)], lines, unit)
     if not gutters:
         return [cells]
     split = [_cells(cell, gutters) for cell in cells]
-    return [leaf for c in range(len(gutters) + 1) for leaf in _sub_columns([parts[c] for parts in split], unit)]
+    return [leaf for c in range(len(gutters) + 1) for leaf in _sub_columns([parts[c] for parts in split], unit, short)]
 
 
 def _band_cells(lines, page: list[_Gutter], unit: _Unit):
@@ -466,7 +468,12 @@ def _band_cells(lines, page: list[_Gutter], unit: _Unit):
     if not gutters:
         gutters = _without_marks([g for g in _own_gutters(lines, unit, alone=True) if _applies(g, lines, unit)], lines, unit)
     if not gutters:
-        for g in page:
+        # the band takes no gutter: a run of its lines may (a question above "a. | b." answers), at a gutter of the page
+        # or at a strip of the band LONE em wide that all but CROSSING of its lines, at least one, leave free (a label
+        # beside its answer under the full-width heading of a form, 56K0569001 p.74)
+        lone = [_Gutter(left, right, (left + right) / 2)
+                for left, right in _free_strips(lines, max(1, int(CROSSING * len(lines)))) if right - left >= LONE * unit.em]
+        for g in [*page, *lone]:
             runs = [(s, e) for s, e, _ in _runs(g, lines, unit) if _without_marks([g], lines[s:e], unit)]
             if runs:
                 s, e = runs[0]
@@ -487,7 +494,8 @@ def _band_cells(lines, page: list[_Gutter], unit: _Unit):
             start = i + 1
         return
     split = [_cells(line, gutters) for line in lines]
-    leaves = [leaf for c in range(len(gutters) + 1) for leaf in _sub_columns([parts[c] for parts in split], unit)]
+    leaves = [leaf for c in range(len(gutters) + 1)
+              for leaf in _sub_columns([parts[c] for parts in split], unit, len(lines) < SUPPORT)]
     columns = [[cell for cell in leaf if cell] for leaf in leaves]
     if len(columns) > 1 and any(len(figures := [cell for cell in col if _is_figure(cell)]) >= 2 and 2 * len(figures) >= len(col) for col in columns):
         rows = [[{"text": " ".join(w["text"] for w in cell), "x0": cell[0]["x0"], "x1": cell[-1]["x1"],
