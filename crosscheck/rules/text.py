@@ -1,6 +1,11 @@
 """The rules of the check "pdf-text": is the stored text of a document what its PDF holds?
 
 The stored text (pdfplumber) against a second reading of the same file with PDFium (crosscheck.pdfwords).
+
+Left out of both counts: the areas the stored text marks as not text (blocks of kind "not-text": a passage whose font
+gives no letters, with its area), the font codes "(cid:N)" the first way stores for such glyphs, and the glyphs PDFium
+marks as having no Unicode value. A stored line that does not stand as one run where PDFium shows letters of different
+characters drawn on one spot is counted apart, as layered.
 """
 from __future__ import annotations
 
@@ -14,19 +19,26 @@ from .. import outcome, pdfwords
 from ..models import AGREE, DISAGREE, TOLERANCE
 from ..outcome import Outcome, Unit, method, unanswered, unit_key
 
-RULES = "text-rules-0.1"
+RULES = "text-rules-0.2"
 REASONS = {
     "second-reader-failed": "the second reader (PDFium) cannot read the file or one of its pages",
+    "coded-font": "the text is in a font that gives no letters: neither reader can read it, and nothing else is left to compare",
+    "overlapping-layers": "the only differences are lines where two texts are drawn over each other: neither reader gives the text a person sees",
 }
+NOT_TEXT = "not-text"  # the kind of a stored block whose font gives no letters (item PDF-6): its area, never its text
 
 # Share of a document's letters and digits that only one reader gives, and share of its stored lines that do not
-# stand as one run in the second reader's text.
-TEXT_CHARACTERS = 0.001
-TEXT_LINES = 0.01
+# stand as one run in the second reader's text. 0 since text-rules-0.2: once the first way reads columns, sideways
+# text, raised characters and declared text, what such a share hid was wrong text (lines of two columns read as one).
+# A share comes back only with a residual whose cause is named and measured (checkpoint CP-1 of the fix plan).
+TEXT_CHARACTERS = 0
+TEXT_LINES = 0
 # The first two pages are compared on their characters only. On the cover the name of the house is set in capitals of two
 # sizes, which the file holds apart from the rest of their words, and the page behind it is a table of abbreviations: in
 # a sample of 70 documents these were the two lines that did not stand as one run in nearly every document. So are the
-# header and footer of every page: the first reader gives the page number twice in many documents ("33" on page 3).
+# header and footer of every page. Measured again with pdfium-text-0.2 on 70 other documents (seed 2027): 94 of the 5,355
+# body lines of pages 1 and 2 still do not stand as one run, in 41 documents, nearly all the table of abbreviations
+# ("CRIV" beside its meaning on one line), so the first two pages stay characters only until the first way reads tables.
 COVER_PAGES = 2
 
 
@@ -41,38 +53,68 @@ def units(legislature: int, dossier: Dossier | None) -> Iterator[Unit]:
 def verdict(text) -> Outcome:
     raw = outcome.load_copy(text.snapshot.sha256, text.document.code_raw)
     stored = method("pdfplumber (the stored text)", text.extractor_version, {"pages": text.page_count}, shares="the stored PDF file")
+    body: dict[int, list[str]] = defaultdict(list)
+    boxes: dict[int, list[tuple]] = defaultdict(list)
+    edge: dict[int, list[str]] = defaultdict(list)  # header and footer, and everything on the first pages: characters only
+    areas: dict[int, list[tuple]] = defaultdict(list)
+    for page, role, block, *box in TextBlock.objects.filter(doc_text=text).order_by("order").values_list("page", "role", "text", "x0", "top", "x1", "bottom"):
+        if role == NOT_TEXT:
+            areas[page].append(tuple(box))
+        elif role == "body" and page > COVER_PAGES:
+            for line in block.split("\n"):
+                body[page].append(line)
+                boxes[page].append(tuple(box))
+        else:
+            edge[page].extend(block.split("\n"))
     try:
-        pages = pdfwords.read_pages(raw)
+        pages = pdfwords.read_document(raw, not_text=dict(areas))
     except pdfwords.SecondReadError as exc:
         return unanswered([stored, method("PDFium", pdfwords.READER, None, str(exc))], "second-reader-failed", f"The second reader gives no text: {exc}")
     second = method("PDFium", pdfwords.READER, {"pages": len(pages)}, shares="the stored PDF file")
     if len(pages) != text.page_count:
         return Outcome([stored, second], DISAGREE, f"The stored text has {text.page_count} pages, the second reader finds {len(pages)}.", abs(len(pages) - text.page_count))
-    body: dict[int, list[str]] = defaultdict(list)
-    edge: dict[int, list[str]] = defaultdict(list)  # header and footer, and everything on the first pages: characters only
-    for page, role, block in TextBlock.objects.filter(doc_text=text).order_by("order").values_list("page", "role", "text"):
-        (body if role == "body" and page > COVER_PAGES else edge)[page].extend(block.split("\n"))
     total: Counter = Counter()
-    differing = []
-    for number, second_text in enumerate(pages, start=1):
-        page = pdfwords.compare_page(body.get(number, []), second_text, characters_only=edge.get(number, []))
+    left_out: Counter = Counter()
+    differing, coded_pages, spot_pages = [], [], []
+    for number, reading in enumerate(pages, start=1):
+        page = pdfwords.compare_page(body.get(number, []), reading, characters_only=edge.get(number, []), boxes=boxes.get(number, []))
+        stored_letters = sum(len(pdfwords.stored_letters(line)) for line in [*body.get(number, []), *edge.get(number, [])])
         total.update(characters=page.characters, only_stored=page.only_stored, only_second=page.only_second, lines=page.lines, apart=page.apart,
-                     backwards=page.backwards, coded=page.coded, coded_pages=bool(page.coded))
-        if page.only_stored or page.only_second or page.apart:
+                     backwards=page.backwards, coded=page.coded, layered=page.layered, coded_second=reading.coded, in_not_text=reading.in_not_text,
+                     readable_in_not_text=reading.readable_in_not_text, stored_letters=stored_letters)
+        left_out.update(reading.left_out)
+        if page.coded or reading.coded or areas.get(number):
+            coded_pages.append(number)
+        if reading.spots:
+            spot_pages.append(number)
+        if page.only_stored or page.only_second or page.apart or page.layered:
             differing.append({"page": number, "only_stored": page.only_stored, "only_second": page.only_second, "lines": page.lines, "apart": page.apart,
-                              "backwards": page.backwards, "coded": page.coded})
+                              "backwards": page.backwards, "coded": page.coded, "layered": page.layered})
     stored["answer"].update(characters=total["characters"] - total["only_second"] + total["only_stored"], lines=total["lines"])
     second["answer"].update(characters=total["characters"])
     odd = total["only_stored"] + total["only_second"]
     detail = {"only_stored": total["only_stored"], "only_second": total["only_second"], "lines": total["lines"], "lines_apart": total["apart"],
-              "lines_backwards": total["backwards"], "lines_coded": total["coded"], "pages_coded": total["coded_pages"], "pages_differing": len(differing),
-              "worst_pages": sorted(differing, key=lambda p: -(p["only_stored"] + p["only_second"] + p["apart"]))[:10]}
+              "lines_backwards": total["backwards"], "lines_layered": total["layered"], "lines_coded": total["coded"], "pages_coded": len(coded_pages),
+              "coded_second": total["coded_second"], "not_text_blocks": sum(len(a) for a in areas.values()), "in_not_text": total["in_not_text"],
+              "readable_in_not_text": total["readable_in_not_text"], "left_out": dict(sorted(left_out.items())), "pages_with_layers": spot_pages[:20],
+              "pages_differing": len(differing),
+              "worst_pages": sorted(differing, key=lambda p: -(p["only_stored"] + p["only_second"] + p["apart"] + p["layered"]))[:10]}
+    coded_note = (f" On {len(coded_pages)} page(s) a passage is in a font that gives no letters ({total['coded']} stored lines with font codes, "
+                  f"{detail['not_text_blocks']} areas marked as not text, {total['coded_second']} glyphs without a letter in the second reading): it was left out of "
+                  "both counts." if coded_pages else "")
+    if coded_pages and not total["characters"] and not total["stored_letters"]:
+        return unanswered([stored, second], "coded-font", "Every page with text is in a font that gives no letters: neither reader can read it, and nothing is "
+                          "left to compare." + coded_note, detail)
     if not odd and not total["apart"]:
-        return Outcome([stored, second], AGREE, "Both readers give the same letters and digits on every page, and after the first two pages every stored line of the body stands as one run in the second reader's text.", 0, detail)
+        if total["layered"]:
+            return unanswered([stored, second], "overlapping-layers", f"The only differences are {total['layered']} stored line(s) where two texts are drawn over "
+                              f"each other (pages {', '.join(map(str, spot_pages[:20]))}): neither reader gives the text a person sees there." + coded_note, detail, total["layered"])
+        return Outcome([stored, second], AGREE, "Both readers give the same letters and digits on every page, and after the first two pages every stored line of the "
+                       "body stands as one run in the second reader's text." + coded_note, 0, detail)
     within = odd <= TEXT_CHARACTERS * max(total["characters"], 1) and total["apart"] <= TEXT_LINES * max(total["lines"], 1)
     summary = (f"{total['only_stored']} letter(s) or digit(s) only in the stored text and {total['only_second']} only in the second reading, of {total['characters']}; "
                f"{total['apart']} of {total['lines']} stored lines do not stand as one run in the second reading"
-               + (f", {total['backwards']} of them read backwards" if total["backwards"] else "") + f"; {len(differing)} of {len(pages)} page(s) differ."
-               + (f" On {total['coded_pages']} page(s) the stored text holds font codes “(cid:…)” in place of letters ({total['coded']} lines): "
-                  "the font gives no characters, so neither reader can read that text." if total["coded"] else ""))
+               + (f", {total['backwards']} of them read backwards" if total["backwards"] else "")
+               + (f"; {total['layered']} more where two texts are drawn over each other" if total["layered"] else "")
+               + f"; {len(differing)} of {len(pages)} page(s) differ." + coded_note)
     return Outcome([stored, second], TOLERANCE if within else DISAGREE, summary, odd + total["apart"], detail)

@@ -200,7 +200,7 @@ class SecondReaderTests(SimpleTestCase):
         page = pdfwords.compare_page(["Deze wet regelt een aangelegenheid."], "DOC 56 0168/005 3\nDeze wet regelt een aangelegenheid.", characters_only=["DOC 56 0168/005 33"])
         self.assertEqual((page.only_stored, page.only_second, page.lines, page.apart), (1, 0, 1, 0))  # the page number the first reader gives twice
         coded = pdfwords.compare_page(["(cid:90)(cid:47)(cid:4)(cid:3)", "gewone tekst van de bladzijde"], "gewone tekst van de bladzijde")
-        self.assertEqual((coded.coded, coded.apart), (1, 1))
+        self.assertEqual((coded.coded, coded.apart, coded.only_stored), (1, 0, 0))  # the font codes are no letters: left out of the counts
         self.assertEqual(pdfwords.compare_page(["kort"], "iets anders").lines, 0)  # a short line could stand anywhere by chance
 
     def test_second_reader_reads_a_built_file_and_refuses_what_is_no_pdf(self):
@@ -508,16 +508,16 @@ class CommandTests(Base):
 
     def test_an_error_nobody_foresaw_in_one_unit_is_listed_and_the_other_units_and_checks_are_still_computed(self):
         self.load()
-        real = pdfwords.read_pages
+        real = pdfwords.read_document
         doomed = Document.objects.get(code_raw="56K0007004").text.snapshot.sha256
 
-        def read(raw):
+        def read(raw, **kw):
             if archive.load(doomed) == raw:
                 raise RuntimeError("a fault in the reader")
-            return real(raw)
+            return real(raw, **kw)
 
         out, err = StringIO(), StringIO()
-        with mock.patch.object(pdfwords, "read_pages", side_effect=read), self.assertRaisesMessage(CommandError, "1 unit(s) could not be computed; nothing was stored for them"):
+        with mock.patch.object(pdfwords, "read_document", side_effect=read), self.assertRaisesMessage(CommandError, "1 unit(s) could not be computed; nothing was stored for them"):
             call_command("cross_check", "56", stdout=out, stderr=err)
         self.assertIn("pdf-text 56K7 004: RuntimeError: a fault in the reader", err.getvalue())
         self.assertFalse(CrossCheck.objects.filter(kind="pdf-text", key="004").exists())

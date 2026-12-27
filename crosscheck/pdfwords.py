@@ -4,15 +4,49 @@ The stored text is made by legislation.pdftext with pdfplumber (which reads the 
 reader is PDFium, through pypdfium2: another program by other authors, so an error of one in reading the file is
 unlikely in the other. Both read the same stored file: this checks the reader, never the source.
 
-Two things are compared, page by page, on letters and digits alone (case, spaces, hyphens and punctuation are left out:
-the readers differ in where they put a space and in whether they join a word hyphenated at a line end):
+What the second reading gives (read_document): the letters PDFium's own data shows to be painted, each once, in
+PDFium's order, with PDFium's line ends. Decided per character of PDFium's text page, by its text object.
+Spaces, and the spaces and line ends PDFium adds, are kept as they are: a space leaves no ink to judge, and a heading
+must keep its spaces. Of the other characters:
+
+* render mode 3 (invisible): left out ("invisible");
+* the centre of its box outside the page's crop box: left out ("off-page");
+* a doubtful letter: its object is cut by a clipping path (PDFium keeps a clip on an object only where it cuts it), or
+  is painted near white or not opaque. On a page with doubtful letters the page is rendered twice, as it is and with
+  the doubtful objects made invisible; a doubtful letter whose box shows no difference is left out ("not-painted").
+  This covers a clip of any shape, in a form or not, white letters on the white page (and keeps them on a dark shape,
+  an image or a shading), and a doubtful letter under a shape painted later. A letter that is not doubtful is not
+  rendered: a black letter under a white box drawn after it is kept. A letter in render mode 7 (it only adds to the
+  clip, and what is painted next shows through it) is kept: PDFium gives that clip to the shape painted next, so
+  hiding the letter changes no pixel and the image cannot judge it;
+* a letter of the same character whose box overlaps a letter already kept by at least 80 % of the smaller box: the
+  copy drawn later is left out ("repeated"), so a page drawn twice on the same spot is given once. (PDFium itself
+  already gives a letter once that is drawn again at once for a bold effect.) The letters PDFium gives for one glyph
+  (a ligature: "ﬀ" as "f" and "f", with one box) are never copies of each other;
+* a glyph PDFium marks as having no Unicode value (a font with no table of characters): not a letter, counted as
+  coded. PDFium would give its glyph number as a letter ("Z/ĨŽƌŵ" for "RIA-form");
+* a character in an area the stored text marks as not text (a block of kind "not-text": the first way's passage whose
+  font gives no letters) is left out, and counted.
+
+PDFium writes U+0002 for a hyphen at a line end and no line end after it ("supplémen\x02Nr. 7 van ..."): it is written
+as a line end. Where PDFium's boxes show letters of different characters on one spot (two texts drawn over each other:
+their boxes overlap by at least LAYER of the smaller box) the spot is given, so that the lines there can be counted
+apart; a letter and the two glyphs just before it in PDFium's order are no spot (an italic "ij" or "lij" set tight),
+nor are the letters of one ligature. None of this is a rule of the first way: no layout rule of legislation.pdftext is
+used or copied.
+
+Two things are compared (compare_page), page by page, on letters and digits alone (case, spaces, hyphens and
+punctuation are left out: the readers differ in where they put a space and in whether they join a word hyphenated at a
+line end):
 
 * which characters each reader gives: a character only one of them gives is text one of them lost or made up;
 * whether every stored line of the body stands as one run in the second reader's text of the page. A line that does
   not is a line the first reader put together otherwise than the file holds it: two columns read as one line, the
   cells of a table row, or text read backwards (a stored line whose mirror image is in the second text is counted as
-  such). Header and footer are compared on their characters only: the first reader gives the page number twice in
-  many documents ("33" on page 3), which says nothing about the text.
+  such). A stored table row that holds its cells apart by a tab is looked up cell by cell, each cell its own run, as
+  PDFium gives the cells in the file's order. A line that does not stand as one run and lies over a spot of overlapping letters is counted apart, as
+  layered: there neither reader can give the text a person sees. Header and footer are compared on their characters
+  only.
 
 Not compared: the order of the lines and blocks of a page. Each stored line is looked for anywhere in the second
 reader's text of its page, so a page whose lines or columns are stored in another order than they are read in still
@@ -20,19 +54,36 @@ agrees. The two readers order a page differently by design (the first rebuilds t
 words, band by band and column by column; the second follows the order of the file), so their orders cannot be set
 side by side without a rule of their own.
 
-A stored line that holds "(cid:12)" is counted apart: the font of that text has no table of characters, so neither
-reader can give its letters, and what is stored for it is not text.
+The font codes "(cid:12)" the first way stores for a glyph whose font has no table of characters are not letters: they
+are left out of the stored letters, and a stored line that holds one is counted as coded.
 
-Pure apart from read_pages: strings in, counts out.
+Pure apart from read_document: strings in, counts out.
 """
 from __future__ import annotations
 
+import ctypes
+import re
 import unicodedata
 from collections import Counter
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
-READER = "pdfium-text-0.1"
+READER = "pdfium-text-0.2"
 MIN_LINE = 8  # letters and digits; a shorter line (a number, a name) can stand anywhere on a page by chance
+LIGHT = 192  # a paint colour whose every channel is at least this is near white: such letters are rendered to decide
+# share of the smaller box two letters of one character overlap by to be one letter drawn twice: the copies measured
+# overlap by 0.97 to 1, the second text layer of 56K1821001 p. 157 (drawn 1.3 to 2 pt off) by 0.53 to 0.73
+SAME_SPOT = 0.8
+# share of the smaller box two letters of different characters, at least three glyphs apart in PDFium's order, overlap
+# by to be drawn over each other: no such pair overlaps at all on every page of 44 documents of agree and tolerance rows;
+# the page number drawn half over the footer of 56K0659001 p. 32 overlaps by 0.13 to 0.19, the two layers of 56K1821001
+# p. 169 by up to 1
+LAYER = 0.1
+CODED = "(cid:"  # what pdfminer writes for a glyph whose font has no table of characters
+_CODE = re.compile(r"\(cid:\d+\)")
+_LINE_ENDS = re.compile(r"[\r\n\x02]+")
+_HYPHEN_MARK = 0x02  # PDFium's character for a hyphen at a line end
+
+Box = tuple  # (x0, top, x1, bottom): points, x from the left edge and top from the top edge of the MediaBox, as stored blocks
 
 
 class SecondReadError(ValueError):
@@ -44,8 +95,220 @@ def letters(text: str) -> str:
     return "".join(ch for ch in unicodedata.normalize("NFKC", text).casefold() if ch.isalnum())
 
 
-def read_pages(raw: bytes) -> list[str]:
-    """The text of each page as PDFium gives it."""
+def stored_letters(line: str) -> str:
+    """The letters and digits of a stored line, the first way's font codes "(cid:N)" left out."""
+    return letters(_CODE.sub("", line))
+
+
+def lines(text: str) -> list[str]:
+    """The lines of a text of the second reader: a line ends at CR, LF and PDFium's hyphen mark U+0002."""
+    return [line for line in _LINE_ENDS.split(text) if line]
+
+
+@dataclass(frozen=True)
+class PageReading:
+    text: str  # the painted letters PDFium gives, in its order and with its line ends; coded glyphs and not-text areas left out
+    left_out: dict = field(default_factory=dict)  # characters left out as not painted or drawn twice, by reason
+    coded: int = 0  # glyphs PDFium marks as having no Unicode value
+    in_not_text: int = 0  # painted characters in an area the stored text marks as not text
+    readable_in_not_text: int = 0  # ... of them letters or digits with a Unicode value
+    characters: int = 0  # painted characters given (not generated by PDFium), coded and not-text left out
+    spots: tuple = ()  # boxes (as stored blocks) where letters of different characters are drawn on one spot
+
+
+def _overlap(a, b) -> float:
+    """The share of the smaller of two boxes (x0, y0, x1, y1) that the other covers; 0 for a box without area."""
+    w = min(a[2], b[2]) - max(a[0], b[0])
+    h = min(a[3], b[3]) - max(a[1], b[1])
+    smaller = min((a[2] - a[0]) * (a[3] - a[1]), (b[2] - b[0]) * (b[3] - b[1]))
+    return w * h / smaller if w > 0 and h > 0 and smaller > 0 else 0.0
+
+
+def _centre_in(box, x, y) -> bool:
+    return box[0] <= x <= box[2] and box[1] <= y <= box[3]
+
+
+class _Objects:
+    """What PDFium says of the text object behind a character, asked once per object."""
+
+    def __init__(self):
+        import pypdfium2.raw as raw
+
+        self.raw, self.seen = raw, {}
+
+    def of(self, obj):
+        key = ctypes.cast(obj, ctypes.c_void_p).value
+        if key not in self.seen:
+            raw = self.raw
+            mode = raw.FPDFTextObj_GetTextRenderMode(obj)
+            clip = raw.FPDFPageObj_GetClipPath(obj)
+            clipped = bool(clip) and raw.FPDFClipPath_CountPaths(clip) > 0
+            colours = []
+            for get, used in ((raw.FPDFPageObj_GetFillColor, mode in (0, 2, 4, 6)), (raw.FPDFPageObj_GetStrokeColor, mode in (1, 2, 5, 6))):
+                if used:
+                    r, g, b, a = (ctypes.c_uint() for _ in range(4))
+                    if not get(obj, r, g, b, a):
+                        raise SecondReadError("PDFium gives no colour for a text object")
+                    colours.append((r.value, g.value, b.value, a.value))
+            light = any(min(c[:3]) >= LIGHT or c[3] < 255 for c in colours)
+            self.seen[key] = (mode, clipped or light, obj)
+        return self.seen[key]
+
+
+def _rendered(page, hide) -> tuple[bytes, int, tuple[int, int]]:
+    """The page rendered at 72 dpi in colour (3 bytes a pixel), with the text objects in `hide` made invisible: its
+    pixels, the bytes per row and its size."""
+    import pypdfium2.raw as raw
+
+    for obj in hide:
+        if not raw.FPDFTextObj_SetTextRenderMode(obj, 3):
+            raise SecondReadError("PDFium cannot hide a text object to render the page without it")
+    bitmap = page.render(scale=1, rev_byteorder=False, prefer_bgrx=False)
+    try:
+        return bytes(bitmap.buffer), bitmap.stride, (bitmap.width, bitmap.height)
+    finally:
+        bitmap.close()
+
+
+def _pixels(page, box, size) -> list[tuple[int, int, int, int]]:
+    """The device rectangle (x0, y0, x1, y1), in pixels at 72 dpi, of a box in page space (x0, y0, x1, y1)."""
+    import pypdfium2.raw as raw
+
+    width, height = size
+    xs, ys = [], []
+    for x, y in ((box[0], box[1]), (box[2], box[3]), (box[0], box[3]), (box[2], box[1])):
+        dx, dy = ctypes.c_int(), ctypes.c_int()
+        raw.FPDF_PageToDevice(page, 0, 0, width, height, 0, x, y, dx, dy)
+        xs.append(dx.value)
+        ys.append(dy.value)
+    return max(min(xs), 0), max(min(ys), 0), min(max(xs) + 1, width), min(max(ys) + 1, height)
+
+
+def _differs(images, stride, rect) -> bool:
+    (a, b), (x0, y0, x1, y1) = images, rect
+    if x1 <= x0 or y1 <= y0:
+        return False
+    return any(a[y * stride + 3 * x0:y * stride + 3 * x1] != b[y * stride + 3 * x0:y * stride + 3 * x1] for y in range(y0, y1))
+
+
+def _to_page(box, mediabox):
+    """A box as stored blocks give it (x0, top, x1, bottom) in PDF page space (x0, y0, x1, y1)."""
+    return box[0] + mediabox[0], mediabox[3] - box[3], box[2] + mediabox[0], mediabox[3] - box[1]
+
+
+def _to_stored(box, mediabox):
+    return round(box[0] - mediabox[0], 1), round(mediabox[3] - box[3], 1), round(box[2] - mediabox[0], 1), round(mediabox[3] - box[1], 1)
+
+
+def _read_page(pdf, index, areas) -> PageReading:
+    import pypdfium2.raw as raw
+
+    page = pdf[index]
+    try:
+        mediabox = page.get_mediabox()
+        if areas and page.get_rotation():
+            raise ValueError(f"page {index + 1} is turned by /Rotate {page.get_rotation()}: a not-text area cannot be placed on it")
+        crop = page.get_cropbox()
+        areas = [_to_page(area, mediabox) for area in areas or ()]
+        textpage = page.get_textpage()
+        try:
+            objects, chars = _Objects(), []
+            left_out: Counter = Counter()
+            corners = [ctypes.c_double() for _ in range(4)]
+            glyphs, previous = 0, None
+            for i in range(raw.FPDFText_CountChars(textpage)):
+                code = raw.FPDFText_GetUnicode(textpage, i)
+                obj = raw.FPDFText_GetTextObject(textpage, i)
+                if not obj or chr(code).isspace():  # a space or a line end PDFium adds, or a space: no ink to judge, kept as it is
+                    chars.append([code, None, None, False, None])
+                    continue
+                mode, doubtful, handle = objects.of(obj)
+                raw.FPDFText_GetCharBox(textpage, i, *corners)
+                box = (corners[0].value, corners[2].value, corners[1].value, corners[3].value)  # left, bottom, right, top
+                x, y = (box[0] + box[2]) / 2, (box[1] + box[3]) / 2
+                if mode == 3:
+                    left_out["invisible"] += 1
+                elif not _centre_in(crop, x, y):
+                    left_out["off-page"] += 1
+                else:
+                    # One glyph PDFium gives as several letters (a ligature: "ﬀ" as "f" and "f") has their letters next to each
+                    # other with exactly the same box: they share a glyph number, and are never copies or a spot of each other.
+                    glyph = glyphs if previous == (i - 1, box) else glyphs + 1
+                    glyphs, previous = glyph, (i, box)
+                    chars.append([code, box, handle if doubtful else None, raw.FPDFText_HasUnicodeMapError(textpage, i) == 1, glyph])
+            doubtful = {ctypes.cast(c[2], ctypes.c_void_p).value: c[2] for c in chars if c[2] is not None}
+            if doubtful:
+                shown, stride, size = _rendered(page, ())
+                hidden, _, _ = _rendered(page, doubtful.values())
+                for c in chars:
+                    if c[2] is not None and not _differs((shown, hidden), stride, _pixels(page, c[1], size)):
+                        c[0] = None
+                        left_out["not-painted"] += 1
+            kept, grid, out, spots, coded, in_area, readable, characters = [], {}, [], [], 0, 0, 0, 0
+            for code, box, _, unmapped, glyph in chars:
+                if code is None:
+                    continue
+                if box is None:
+                    out.append(chr(code))
+                    continue
+                cx, cy = int(box[0] // 8), int(box[1] // 8)
+                near = [kept[k] for dx in (-1, 0, 1) for dy in (-1, 0, 1) for k in grid.get((cx + dx, cy + dy), ())]
+                if any(other[0] == code and other[3] != glyph and _overlap(other[1], box) >= SAME_SPOT for other in near):
+                    left_out["repeated"] += 1
+                    continue
+                grid.setdefault((cx, cy), []).append(len(kept))
+                kept.append((code, box, unmapped, glyph))
+                x, y = (box[0] + box[2]) / 2, (box[1] + box[3]) / 2
+                if areas and any(_centre_in(area, x, y) for area in areas):
+                    in_area += 1
+                    readable += (not unmapped) and chr(code).isalnum()
+                    continue
+                if unmapped:
+                    coded += 1
+                    continue
+                characters += 1
+                ch = chr(code)
+                out.append("\n" if code == _HYPHEN_MARK else ch)
+                if ch.isalnum():
+                    spots.extend(_spot(ch, box, glyph, x, y, near, mediabox))
+            # PDFium gives a letter beyond U+FFFF as two halves (UTF-16): joined again here
+            text = "".join(out).encode("utf-16-le", "surrogatepass").decode("utf-16-le", "replace")
+            return PageReading(text, dict(left_out), coded, in_area, readable, characters, tuple(_merge(spots)))
+        finally:
+            textpage.close()
+    finally:
+        page.close()
+
+
+def _spot(ch, box, glyph, x, y, near, mediabox) -> list:
+    """The spots where the letter or digit `ch` (its box, glyph number and centre) is drawn on a letter or digit of
+    another character kept before it near by: their boxes overlap by at least LAYER of the smaller. The two glyphs just
+    before it are passed over: a pair set tight (an italic "ij") reaches over its neighbour, and in "lij" over the l
+    across the narrow i, while two texts drawn over each other are not neighbours in PDFium's order. Each spot is the union of the two boxes, given as stored blocks give boxes."""
+    spots = []
+    for code, other, unmapped, other_glyph in near:
+        other_ch = chr(code)
+        if glyph - other_glyph > 2 and not unmapped and other_ch.isalnum() and other_ch.casefold() != ch.casefold() and _overlap(other, box) >= LAYER:
+            spots.append(_to_stored((min(box[0], other[0]), min(box[1], other[1]), max(box[2], other[2]), max(box[3], other[3])), mediabox))
+    return spots
+
+
+def _merge(boxes) -> list:
+    """Boxes that meet, joined into one."""
+    merged = []
+    for box in sorted(boxes):
+        for n, other in enumerate(merged):
+            if box[0] <= other[2] + 2 and other[0] <= box[2] + 2 and box[1] <= other[3] + 2 and other[1] <= box[3] + 2:
+                merged[n] = (min(box[0], other[0]), min(box[1], other[1]), max(box[2], other[2]), max(box[3], other[3]))
+                break
+        else:
+            merged.append(box)
+    return merged
+
+
+def read_document(raw: bytes, not_text: dict | None = None) -> list[PageReading]:
+    """What PDFium gives of each page (see the module's text). not_text: {page number from 1: [box, ...]}, the areas
+    the stored text marks as not text, as stored blocks give boxes."""
     import pypdfium2
 
     try:
@@ -58,20 +321,17 @@ def read_pages(raw: bytes) -> list[str]:
             # A file PDFium opens can hold a page it cannot load (an entry in the list of pages that is no page): the
             # first reader passes over such an entry, so a text can be stored for a file the second reader refuses.
             try:
-                page = pdf[index]
-                try:
-                    textpage = page.get_textpage()
-                    try:
-                        pages.append(textpage.get_text_bounded())
-                    finally:
-                        textpage.close()
-                finally:
-                    page.close()
+                pages.append(_read_page(pdf, index, (not_text or {}).get(index + 1)))
             except pypdfium2.PdfiumError as exc:
                 raise SecondReadError(f"PDFium cannot read page {index + 1} of {count}: {exc}") from exc
         return pages
     finally:
         pdf.close()
+
+
+def read_pages(raw: bytes) -> list[str]:
+    """The text of each page as the second reading gives it (read_document)."""
+    return [page.text for page in read_document(raw)]
 
 
 @dataclass(frozen=True)
@@ -80,27 +340,40 @@ class PageCount:
     only_stored: int  # ... that only the stored text holds
     only_second: int  # ... that only the second reader gives
     lines: int  # stored lines long enough to look for
-    apart: int  # ... that do not stand as one run in the second reader's text
+    apart: int  # ... that do not stand as one run in the second reader's text, and lie over no spot of overlapping letters
     backwards: int  # ... of those, lines whose mirror image does
     coded: int  # stored lines that hold "(cid:12)" in place of text: the font gives no characters for its glyphs
+    layered: int = 0  # stored lines that do not stand as one run and lie over a spot of overlapping letters
 
 
-CODED = "(cid:"  # what pdfminer writes for a glyph whose font has no table of characters
+def _meets(box, spot) -> bool:
+    return box[0] <= spot[2] and spot[0] <= box[2] and box[1] <= spot[3] and spot[1] <= box[3]
 
 
-def compare_page(stored_lines: list[str], second_text: str, *, characters_only: list[str] = ()) -> PageCount:
-    """stored_lines: the printed lines of the stored blocks of one page that are looked for as runs.
-    characters_only: stored lines of the page that are compared on their characters alone (header and footer)."""
+def compare_page(stored_lines: list[str], second_text, *, characters_only: list[str] = (), boxes: list = (), spots: tuple = ()) -> PageCount:
+    """stored_lines: the printed lines of the stored blocks of one page that are looked for as runs (each cell of a table
+    row on its own, the cells held apart by a tab); boxes: the box of
+    the block of each of them (needed with spots); second_text: the second reader's text of the page, or its
+    PageReading (whose spots are then used). characters_only: stored lines of the page that are compared on their
+    characters alone (header and footer)."""
+    if isinstance(second_text, PageReading):
+        spots, second_text = second_text.spots, second_text.text
     second = letters(second_text)
-    keys = [letters(line) for line in stored_lines]
-    have, other = Counter("".join(keys) + "".join(letters(line) for line in characters_only)), Counter(second)
-    lines = apart = backwards = 0
-    for key in keys:
+    # A table row holds its cells apart by a tab (pdf:T1): each cell is looked up as its own run, as PDFium gives the
+    # cells in the file's order. A line without a tab is one cell.
+    cells = [(n, stored_letters(cell)) for n, line in enumerate(stored_lines) for cell in line.split("\t")]
+    have = Counter("".join(key for _, key in cells) + "".join(stored_letters(line) for line in characters_only))
+    other = Counter(second)
+    lines = apart = backwards = layered = 0
+    for n, key in cells:
         if len(key) < MIN_LINE:
             continue
         lines += 1
         if key not in second:
+            if spots and n < len(boxes) and any(_meets(boxes[n], spot) for spot in spots):
+                layered += 1
+                continue
             apart += 1
             backwards += key[::-1] in second
     coded = sum(1 for line in [*stored_lines, *characters_only] if CODED in line)
-    return PageCount(len(second), sum((have - other).values()), sum((other - have).values()), lines, apart, backwards, coded)
+    return PageCount(len(second), sum((have - other).values()), sum((other - have).values()), lines, apart, backwards, coded, layered)

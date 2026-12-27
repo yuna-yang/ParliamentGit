@@ -17,7 +17,10 @@ application imports a Chamber dossier page and the PDFs of its documents into im
 reads the PDF text into language columns with citable anchors (since fix item PDF-1, `pdftext-0.3`, only the letters
 painted on the page and each of them once: not text outside the page, clipped away, invisible or white on white, nor
 a letter drawn twice for a bold effect; since fix item PDF-2, `pdftext-0.4`, text printed sideways, such as a
-landscape table on a portrait page, is read in its own direction and not backwards), checks a case against expectations declared by
+landscape table on a portrait page, is read in its own direction and not backwards; since fix item PDF-7 the check of that
+text reads the file a second time with PDFium by the same principle and its own means, `pdfium-text-0.2`: only the
+letters PDFium shows to be painted, each once, glyphs without a letter left out, and no share of letters or lines
+tolerated), checks a case against expectations declared by
 an editor, reads each amendment on an amendment sheet into its own record, and serves an overview page per
 dossier, a text page per document, an amendments page and a votes page. From the plenary report it stores each
 roll call with every member's ballot, and each decision with the report's own sentences; an editor links
@@ -2210,3 +2213,56 @@ give the day after the date line. Run read-only over the 158 stored reports with
 vote-numbers 158 agree, 0 disagree, 0 not comparable; vote-totals 93 agree, 0 disagree, 61 `no-numbered-vote`, 4 the
 sources differ. 1,320 tests run on SQLite in memory and pass (38 skipped); `makemigrations --check --dry-run` finds no
 change.
+
+2026-12-27, cross-check fix item PDF-7 (the check's side of the text read from a PDF: `pdfium-text-0.2`,
+`text-rules-0.2`, `heading-count-0.2`), on branch `fix/pdfwords-check-side`, on the copy of the local database
+`var/wt/fix2.sqlite3`, reading only the snapshot archive and asking no site. Built, not merged: it waits for PDF-6,
+whose blocks of kind `not-text` it reads (its end-to-end test is tagged `waits-for-pdf6` and skipped until then). The
+25 regression dossiers of PDF-1, PDF-2 and PDF-7 (56K1243, 0714, 0912, 1244, 1778, 1821, 0659, 1923, 1225, 0013, 0289,
+0450, 0530, 0651, 1468, 1508, 1550, 1619, 1921, 1460, 0427, 0502, 1386, 1626, 1058) were first read again with
+`import_texts 56 --archive-only --from N --to N` in both scopes, `import_amendments` and `import_reports` the same way,
+so every text is on `pdftext-0.4`; then `cross_check 56 --dossier <code> --check pdf-text --check amendment-numbers`
+with the check of main and with this branch (to make the branch's rows be computed again between runs, their stored
+digest was marked out of date on the copy; derived rows only). pdf-text on those 110 documents: 70 agree, 17 within
+tolerance, 23 disagree before; 74 agree, 0 within tolerance, 36 disagree after (no tolerance is left). amendment-numbers
+on their 36 sheets: 26 agree, 10 disagree before; 33 and 3 after: the 4 sheets where PDFium's hyphen mark hid a heading
+(56K0714010, 0912008, 1244006, 1244009) and the 3 with the phantom amendment 8 in the second count (56K1243003, 006,
+010) agree; 56K0502004, 1244003 and 1550002 disagree as before. What the second reading left out on the 110
+documents: 607,577 letters outside the page, 14,417 not painted (clipped or near white, decided by rendering the page
+with and without them), 23,494 copies drawn on the same spot, and 610,499 glyphs that have no letter (coded fonts).
+Per document: 56K1243003, 006 and 010 from 1,258 letters only in PDFium to 7 (1,343 not painted, the clipped annex);
+56K1923001 from 21,039 to 4 (21,956 copies: the annex drawn twice); 56K1468001 from 221 to 0 (the white figures);
+56K1550006 from 11 to 0, now agree; 56K1460001 from 4,375 to 0 and 56K0502004 from 248 to 0, now agree; 56K1778001
+from 184,113 and 25,412 letters to 0, now agree (16 coded pages: 740 stored lines with font codes and 31,525 glyphs
+without a letter, left out of both counts); 56K1619001 from 3,453,190 and 486,021 letters to 0 (323 coded pages), still
+disagree on 3,966 table lines. No row is not comparable: every document with two text layers also differs otherwise.
+Three rules were added after a first run, each from a pattern of the run and with a test that failed before it:
+the letters PDFium gives for one glyph ("ﬀ" as two f with one box) were taken for copies and for layers (200 letters of
+56K1921001, 414 of 56K1626001); an italic "ij" or "lij" set tight was taken for two layers (spots on 4 agree rows); and
+a copy needs an overlap of 80 % of the smaller box, since the second text layer of 56K1821001, drawn 1.3 to 2 pt off,
+overlaps by 0.53 to 0.73 and is no copy (copies measure 0.97 to 1). A layer is now two letters whose boxes overlap by a
+tenth of the smaller box (the page number drawn half over the footer of 56K0659001 p. 32, which the first rule missed);
+on every page of 44 documents of agree and tolerance rows no two such letters overlap at all, and no agree row of the
+110 has a spot. The 36 rows that disagree, page by page (a read-only probe of the copy): on 1,799 pages of 29 rows only
+lines differ, no letter (columns and tables, PDF-3); on 36 pages of 16 rows a Dutch word split at a line end where the
+trema falls ("ge-" and "informeerd") carries its declared letter ("ï") in the file, which PDFium gives and the first way
+does not yet store (ActualText, PDF-5, seen in the file on 56K1923001 p. 43; 76 letters; it is the only difference of 56K1244009, 1619003, 1921001 and
+1921003); on 41 pages of 8 rows the stored text keeps letters the second reading finds not painted or drawn twice
+(1,447 letters: 56K1821001 stores its Dutch text twice, the copies within 1 pt, "AAddvviieess", and a French text
+under a white box, counted as 477 layered lines; 56K1225001 a hidden line interleaved with the heading "The roadmap:";
+56K1386001 "Variamax." where the page shows "Varia"; 56K1626001); on 3 pages of 3 rows one embedded font gives raised characters differently ("1ᵉʳ" stored as "1⁶⁶",
+"145²⁶" read by PDFium as "145²"; 10 letters; PDF-4 and PDF-6); and on 79 pages of 9 rows single letters differ that
+were not named one by one (one letter a page in the budget tables of 56K0714003, 006 and 009 and 56K0530004,
+the "3e" and "56e" of the header of 56K1243003, 006 and 010 p. 10, the subscript of "CO₂" in 56K0427001). These are
+the residuals a share used to hide; none is set as a tolerance here, as the plan leaves that to checkpoint CP-1.
+`COVER_PAGES` stays 2: in 70 documents drawn at random (seed 2027) 94 of the 5,355 body lines of pages 1 and 2 still
+do not stand as one run, in 41 documents, nearly all on the table of abbreviations. Old against new second reading on
+93 pages drawn at random from 50 documents whose row agreed (seed 2027): the same letters on every page, no spot. The
+second reading takes about 0.05 s a page (398 s for the 7,891 pages of the 110 documents; 56K1620001, 579 pages, 27.5 s
+against 2.6 s before), so computing every pdf-text row of legislature 56 again takes about 70 minutes once. Through
+Django's test client on the copy `/checks/56/` (200) states that there is no tolerance and what the second reading
+leaves out, and the row of 56K1778001 says that 16 pages are in a font that gives no letters. Not checked: PostgreSQL
+(no model or migration changed; CI runs the tests there), a browser, the whole legislature (checkpoint CP-1).
+1,354 tests run on SQLite in memory and pass (39 skipped, one of them the test that waits for PDF-6);
+`makemigrations --check --dry-run` finds no change; `openspec validate fix-pdfwords-check-side` passed before the
+change was archived.
