@@ -1,7 +1,7 @@
 """PDF-1 (pdftext-0.3): each painted letter is stored once, and only what is painted on the page."""
 from django.test import SimpleTestCase
 
-from legislation.pdftext import EXTRACTOR_VERSION, extract_blocks, painted_page
+from legislation.pdftext import extract_blocks, painted_page
 
 from .pdf_builder import pdf, show
 
@@ -36,9 +36,6 @@ def painted_text(raw, page=0):
 
 
 class OnceTests(SimpleTestCase):
-    def test_version(self):
-        self.assertEqual(EXTRACTOR_VERSION, "pdftext-0.3")
-
     def test_a_word_drawn_twice_for_a_bold_effect_is_stored_once(self):
         """56K0289005 p.1 printed "aammeennddeemmeenntteenn"; the page number in the header came out as "55"."""
         raw = pdf([BODY + [(50, 200, "Amendementen"), (50.3, 200, "Amendementen"), (500, 40, "5"), (500.4, 40, "5")]])

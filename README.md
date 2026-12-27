@@ -16,7 +16,8 @@ covers agree and a plain text search of the stored dossier page confirms the pag
 application imports a Chamber dossier page and the PDFs of its documents into immutable snapshots and records (for a dossier read in bulk, only the PDFs of the main document, the adopted texts and, with `import_amendments`, the amendment sheets),
 reads the PDF text into language columns with citable anchors (since fix item PDF-1, `pdftext-0.3`, only the letters
 painted on the page and each of them once: not text outside the page, clipped away, invisible or white on white, nor
-a letter drawn twice for a bold effect), checks a case against expectations declared by
+a letter drawn twice for a bold effect; since fix item PDF-2, `pdftext-0.4`, text printed sideways, such as a
+landscape table on a portrait page, is read in its own direction and not backwards), checks a case against expectations declared by
 an editor, reads each amendment on an amendment sheet into its own record, and serves an overview page per
 dossier, a text page per document, an amendments page and a votes page. From the plenary report it stores each
 roll call with every member's ballot, and each decision with the report's own sentences; an editor links
@@ -2121,3 +2122,50 @@ values, and none says "verified". Not checked: PostgreSQL (no model or migration
 browser. 1,304 tests run on SQLite in memory and pass (38 skipped). In `tests/test_facts_dates.py` 5 tests are new and 2
 tightened; before the change 6 of them failed, and the new mirror case (56K1236001, already the sources differ) passed; `makemigrations --check --dry-run` finds no change;
 `openspec validate --all` passes 31 of 31.
+
+2026-12-27, cross-check fix item PDF-2 (sideways text read in its own direction; `pdftext-0.4`), on branch
+`fix/pdftext-sideways`, on the copy of the local database `var/wt/fix.sqlite3`, reading only the snapshot archive and
+asking no site. The thirteen regression dossiers of PDF-2 and PDF-1 (56K0651, 0714, 0530, 0450, 1243, 1921, 0013,
+0289, 1225, 1468, 1508, 1550, 1619; 68 stored texts) were read again with `import_texts 56 --archive-only --from N
+--to N` in both scopes and `import_amendments` and `import_reports` the same way (27 minutes; 6,260 snapshots before
+and after, so no request), then `cross_check 56 --dossier <code> --check pdf-text`. All 68 texts are on `pdftext-0.4`.
+pdf-text on those dossiers: 44 agree, 4 within tolerance, 19 disagree and 1 not compared before (56K1921003, stored
+after the last check run); 46 agree, 9 within tolerance and 13 disagree after. For the whole legislature on the copy:
+2,622 agree, 808 within tolerance, 180 disagree of 3,610. Per document, lines that do not stand as one run in PDFium's
+text (several of these texts were still on `pdftext-0.2`, so a read-only probe, `var/probe/pdf2_check.py`, also read
+each with `pdftext-0.3`: the effect of PDF-2 alone is the step from 0.3 to 0.4; letter counts are the same in 0.3 and
+0.4 for every document): 56K0651001 703 of 894 (0.3: the same) to 5 of 972, now within tolerance (the Dutch and French
+of an annex heading read as one line in the turned frame); 56K0651002 567 of 567 and 56K0651004 711 of 761 to 0, now
+agree; 56K1243001 19,008 of 35,503 to 62 of 37,797 and 56K1921001 11,011 to 1, both now within tolerance; 56K1468001
+2,556 to 126 (within tolerance; its 221 letters only in PDFium are the white figures of PDF-1); 56K0530004 29,346 to
+2,208, 56K0714003 25,939 (0.3) to 5,545, 56K0714006 29,654 to 5,571, 56K0714007 2,317 to 99, 56K0714009 29,904 to
+1,783, 56K0450001 26,329 to 1,250 and 56K0450003 16,309 to 501 still disagree; 56K1243003, 006 and 010 140, 141 and
+138 to 15 each, still disagree on PDF-1's 1,258 clipped letters only in PDFium (PDF-7). No stored line of the 68
+texts reads backwards (the check's count; 0.3 gave 542 in 56K0651001 alone). What still disagrees in the turned text
+is pattern pdf:T1 of the diagnosis, now visible because the words read the right way: in 56K0714003 all 5,545 lines
+lie in turned bands of 2 to 7 columns, cells of a table row joined ("01 01 11.00.01 lim") where PDFium gives the
+file's cell order, and in 56K0530004 the 48 lines of one-column turned bands are Dutch and French headings side by
+side. That is PDF-3's pattern and was not changed here. A read-only probe (`var/probe/pdf2_backwards.py`) of the other
+45 documents the diagnosis found touched by turned text, read by the working tree (so with PDF-1's rules as well,
+their stored texts being `pdftext-0.2`): 6 agree, 13 within tolerance, 26 disagree, against 41 disagree and 4 within
+tolerance stored; in 44 of them no line matches PDFium's text only backwards, in 56K1058001 one does: on p. 44 a row of numbered check boxes ("1 2 3 4 5 x ...") that PDFium gives in the reverse cell order, a
+table and not a reversed word. Of the 49 disagree rows of pattern pdf:T2, 5 become agree and 15 within tolerance (the 14
+rows in the rebuilt dossiers measured on the copy, the other 35 by the probe); 29 still disagree, 23 of them on lines (mostly tables
+in turned bands, pdf:T1; 56K0496001's residue is upright columns) and 6 on letters only PDFium gives (PDF-1 and
+PDF-7). The plan's done line, disagree down 40 to 49, is therefore not reached by this item alone. Not in the
+diagnosis, which found every turned page at 90 degrees: 56K1058001 prints two labels upside down (180 degrees),
+which are now read the right way ("Sur proposition d'Elia" on p. 81; on p. 39 the Dutch and French labels are drawn
+on the same spot and interleave letter by letter, pattern pdf:T7). A first probe also applied the header and
+footer margins in the turned frame: 36 table rows of 56K0530004 at the page's side became "running", so turned text
+has no header or footer and the repeated titles of turned budget pages (179 in 56K0714006, 007 and 009) are body.
+PDF-1 not worse: the four stored blocks of 56K1550001 p. 123 are the same before and after (and it stays within
+tolerance, 75 lines); the amendment reader gives the same results on the nine PDF-1 dossiers as PDF-1's rebuild, and
+the counts of 56K1243003, 006 and 010 are still 16/17/16 and 25/26/25; amendment-numbers (762 agree, 42 disagree)
+and sheet-signatories (706 agree, 13 disagree, 85 not comparable) are unchanged for the legislature. 103 pages
+without turned letters (100 drawn at random from stored texts of up to 60 pages, seed 2027, and 56K1550001 p. 123,
+56K0651001 p. 7, 56K0530004 p. 5) give the same blocks, field for field, with the 0.3 copy and the working tree
+(`var/probe/pdf2_same.py`). The rotation of a block is given by the extractor and not stored. 1,266 tests run on
+SQLite in memory and pass (38 skipped); `makemigrations --check --dry-run` finds no change; `openspec validate
+fix-pdftext-sideways` passed before the change was archived, and `openspec validate --all` passes after (31). Not
+run: the full rebuild (checkpoint CP-1), `match_names`, `find_versions`, `build_change_summary`, `read_discussion` and
+the search index on the rebuilt dossiers, PostgreSQL, a browser.
