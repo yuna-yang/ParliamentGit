@@ -5,7 +5,8 @@ The stored text (pdfplumber) against a second reading of the same file with PDFi
 Left out of both counts: the areas the stored text marks as not text (blocks of kind "not-text": a passage whose font
 gives no letters, with its area), the font codes "(cid:N)" the first way stores for such glyphs, and the glyphs PDFium
 marks as having no Unicode value. A stored line that does not stand as one run where PDFium shows letters of different
-characters drawn on one spot is counted apart, as layered.
+characters drawn on one spot is counted apart, as layered: the spot must lie on the line's share of its block's height.
+Letters PDFium reads with a Unicode value inside a not-text area count as letters only the second reading gives.
 """
 from __future__ import annotations
 
@@ -50,6 +51,15 @@ def units(legislature: int, dossier: Dossier | None) -> Iterator[Unit]:
                    lambda text=text: verdict(text))
 
 
+def line_boxes(box: tuple, count: int) -> list[tuple]:
+    """The box of each of the `count` printed lines of a stored block: a stored block has one box, so each line, in
+    order from the top, gets its share of the block's height. A spot of overlapping letters then counts for the line it
+    lies on, not for every line of its block."""
+    x0, top, x1, bottom = box
+    step = (bottom - top) / count
+    return [(x0, top + n * step, x1, top + (n + 1) * step) for n in range(count)]
+
+
 def verdict(text) -> Outcome:
     raw = outcome.load_copy(text.snapshot.sha256, text.document.code_raw)
     stored = method("pdfplumber (the stored text)", text.extractor_version, {"pages": text.page_count}, shares="the stored PDF file")
@@ -61,9 +71,9 @@ def verdict(text) -> Outcome:
         if role == NOT_TEXT:
             areas[page].append(tuple(box))
         elif role == "body" and page > COVER_PAGES:
-            for line in block.split("\n"):
-                body[page].append(line)
-                boxes[page].append(tuple(box))
+            printed = block.split("\n")
+            body[page].extend(printed)
+            boxes[page].extend(line_boxes(tuple(box), len(printed)))
         else:
             edge[page].extend(block.split("\n"))
     try:
@@ -92,7 +102,9 @@ def verdict(text) -> Outcome:
                               "backwards": page.backwards, "coded": page.coded, "layered": page.layered})
     stored["answer"].update(characters=total["characters"] - total["only_second"] + total["only_stored"], lines=total["lines"])
     second["answer"].update(characters=total["characters"])
-    odd = total["only_stored"] + total["only_second"]
+    # Letters PDFium reads with a Unicode value inside an area the stored text marks as not text: the first way may have
+    # dropped readable text there, so they count as letters only the second reading gives.
+    odd = total["only_stored"] + total["only_second"] + total["readable_in_not_text"]
     detail = {"only_stored": total["only_stored"], "only_second": total["only_second"], "lines": total["lines"], "lines_apart": total["apart"],
               "lines_backwards": total["backwards"], "lines_layered": total["layered"], "lines_coded": total["coded"], "pages_coded": len(coded_pages),
               "coded_second": total["coded_second"], "not_text_blocks": sum(len(a) for a in areas.values()), "in_not_text": total["in_not_text"],
@@ -102,7 +114,7 @@ def verdict(text) -> Outcome:
     coded_note = (f" On {len(coded_pages)} page(s) a passage is in a font that gives no letters ({total['coded']} stored lines with font codes, "
                   f"{detail['not_text_blocks']} areas marked as not text, {total['coded_second']} glyphs without a letter in the second reading): it was left out of "
                   "both counts." if coded_pages else "")
-    if coded_pages and not total["characters"] and not total["stored_letters"]:
+    if coded_pages and not total["characters"] and not total["stored_letters"] and not total["readable_in_not_text"]:
         return unanswered([stored, second], "coded-font", "Every page with text is in a font that gives no letters: neither reader can read it, and nothing is "
                           "left to compare." + coded_note, detail)
     if not odd and not total["apart"]:
@@ -116,5 +128,7 @@ def verdict(text) -> Outcome:
                f"{total['apart']} of {total['lines']} stored lines do not stand as one run in the second reading"
                + (f", {total['backwards']} of them read backwards" if total["backwards"] else "")
                + (f"; {total['layered']} more where two texts are drawn over each other" if total["layered"] else "")
+               + (f"; {total['readable_in_not_text']} letter(s) or digit(s) the second reading reads in areas the stored text marks as not text"
+                  if total["readable_in_not_text"] else "")
                + f"; {len(differing)} of {len(pages)} page(s) differ." + coded_note)
     return Outcome([stored, second], TOLERANCE if within else DISAGREE, summary, odd + total["apart"], detail)

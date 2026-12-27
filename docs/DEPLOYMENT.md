@@ -292,8 +292,8 @@ is run again.
 Since fix item PDF-7 (second reading `pdfium-text-0.2`, rules `text-rules-0.2`, heading counter `heading-count-0.2`)
 every pdf-text and amendment-numbers row is out of date once and is computed again by the next `cross_check 56`. The
 second reading now renders, in colour at 72 dpi and twice, each page that holds a clipped or near-white letter, and
-asks PDFium about every character: pdf-text takes about 0.05 s a page (7,891 pages of 110 documents in 380 s on the
-work copy, about ten times the time before; 56K1620001, 579 pages, 27.5 s against 2.6 s), so all of legislature 56
+asks PDFium about every character: pdf-text takes about 0.05 s a page (7,891 pages of 110 documents in 382 s by the
+command's own count on the work copy, summed over 25 runs with `--dossier`, about ten times the time before; 56K1620001, 579 pages, 27.5 s against 2.6 s), so all of legislature 56
 (88,666 stored pages) takes about 70 minutes, once. A page is rendered in memory and nothing is written to disk.
 
 Route B differs in the first command on the laptop (add `--exclude legislation.DocumentText --exclude

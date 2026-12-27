@@ -65,23 +65,29 @@ test's cost on pages that cannot hold a hidden letter).
 
 **Contract for PDF-6.** A passage whose font gives no letters is stored as one `TextBlock` per area with
 `role = "not-text"` (8 characters, the field's length), the page, and its area in `x0`, `top`, `x1`, `bottom`: the
-coordinates of every stored block (points; x from the left edge of the MediaBox, top from its top edge; the page as
-stored, not turned by /Rotate). Its `text` is the reason ("the font of this passage gives no letters (font <name>)");
+coordinates of every stored block (points, x from the left and top from the top of the page as the first way gives it,
+turned by /Rotate: pdfplumber's frame, with its shift for a MediaBox that does not start at 0 0). Its `text` is the reason ("the font of this passage gives no letters (font <name>)");
 it is never compared as text. Nothing else about the block is read.
 
 **The check.**
 - Stored side: a `not-text` block is left out of the lines and the letters; in other blocks the codes "(cid:N)" the
   first way writes before PDF-6 are left out of the letters, and a line holding one is counted as coded (as now).
 - PDFium side: a glyph with the map-error flag is left out of the letters (`coded`). A painted character whose box
-  centre lies in a stored `not-text` area is left out too (`in_not_text`), and those that are letters without the flag
-  are counted on their own, so a coded area PDFium can read shows.
-- A page whose every non-generated PDFium character is flagged, or lies in a not-text area, or which the stored text
-  holds only as not-text or "(cid:N)", is a coded page.
+  centre lies in a stored `not-text` area is left out too (`in_not_text`); those that are letters or digits without the
+  flag (`readable_in_not_text`) count as letters only the second reading gives, so the row disagrees: the first way may
+  have dropped readable text there (review of 2026-12-27; before, they were only counted in the detail and the row
+  could agree).
+- A page with a coded passage (a stored line with "(cid:N)", a glyph PDFium flags, or a not-text area) is a coded page;
+  the count and the summary name such pages (review of 2026-12-27: the text said "every character" and the code counted
+  a page with any coded passage; the text now says what the code does).
 - A row with coded pages and nothing else to compare (no letter left on any page in either reading) is not
   comparable, reason class `coded-font`. Otherwise the rest is compared and the coded pages are named in the detail.
 
-A turned page (/Rotate other than 0) with a not-text area stops the unit with an error naming the page: the mapping of
-a top-down box onto a turned page is not tested, and no page of the archive is turned (PDF-1's scan of 6,277 files).
+A box of PDFium is placed where the stored blocks place the same letters, and a not-text area back into PDFium's page
+space, by the page's MediaBox and /Rotate as measured on pdfplumber's output (tests on four turns and three MediaBoxes,
+one of them starting at 10 20 and one at -30 -40). The first version stopped with an error on a turned page with a
+not-text area and placed spots without the turn, and with the MediaBox's origin subtracted, which pdfplumber does not do
+(review of 2026-12-27). No page of the archive is turned (PDF-1's scan of 6,277 files).
 
 ### Overlapping layers
 
@@ -96,8 +102,13 @@ over the l across the narrow i (56K1921001 p. 267, 56K1244001 p. 253), while two
 neighbours in the order of the file. Letters of two lines that touch (the descenders of a large line over a small line
 under it, 56K1386001 p. 6) and a letter hidden under a box beside a visible one (56K1243003 p. 12) are spots too; there
 the stored lines stand as runs, so nothing is counted as layered.
-A stored body line that does not stand as one run, in a block whose box meets such a spot, is counted as `layered`, not
-as apart. A row whose only differences are layered lines is not comparable, reason class `overlapping-layers`.
+A stored body line that does not stand as one run, whose share of its block's height meets such a spot, is counted as
+`layered`, not as apart. A stored block has one box and no box per line, so each printed line of a block, from the top,
+gets an equal share of its height (review of 2026-12-27: with the whole block's box, a spot on one line made every line
+of its block that does not stand as a run layered, however far from it). Two texts drawn over each other on one line are
+stored as one interleaved line, so the share holds. Measured on the 110 documents: 6 lines of 56K1821001 moved from layered to apart
+(477 to 471); 3 are its Dutch text stored twice, rightly apart, and 3 lie on layered pages with their spot 3 to 4 pt
+outside an equal share in a block whose lines are not evenly spaced (residual; it errs towards a disagreement). A row whose only differences are layered lines is not comparable, reason class `overlapping-layers`.
 Letters only: an accent drawn over its letter is no letter and does not count.
 
 ### Table cells

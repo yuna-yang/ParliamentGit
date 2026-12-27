@@ -49,14 +49,16 @@ ABOUT = {
         "methods": [
             ("pdfplumber (the stored text)", "The first way: the text stored on this site, read from the PDF with pdfplumber (pdfminer.six)."),
             ("PDFium", "The same file read again with PDFium (pypdfium2), a reader written by others. It gives only the letters PDFium's own data shows "
-             "to be painted, each once: it leaves out invisible letters, letters outside the page, letters a clip cuts off or drawn in the colour of what "
-             "lies under them (decided by rendering the page with and without them), and a copy of a letter drawn again on the same spot."),
+             "to be painted, each once: it leaves out invisible letters, letters outside the page, letters a clip cuts off or painted near white or "
+             "see-through where rendering the page without them changes no pixel, and a copy of a letter drawn again on the same spot. Other letters "
+             "are not rendered and are kept: a dark letter on a shape of its own colour, or a letter under a shape drawn after it, is given."),
         ],
         "shares": "Both read the same stored file, so this checks the reading of the file, never the file. Only letters and digits are compared, without case: "
                   "the two readers differ in spaces and in whether they join a word split at a line end. The order of the lines and blocks of a page is not compared: "
                   "each stored line is looked for anywhere in the second reading of its page, so a page whose lines or columns are stored in another order than "
                   "they are read in still agrees. A passage in a font that gives no letters (the stored text marks its area as not text, or still holds the font's "
-                  "codes “(cid:…)”, and PDFium marks its glyphs as having no letter) is left out of both counts: neither reader can read it.",
+                  "codes “(cid:…)”, and PDFium marks its glyphs as having no letter) is left out of both counts: neither reader can read it. Letters PDFium "
+                  "does read in an area marked as not text count as letters only the second reading gives.",
         "agreement": f"Agree: on every page both give the same letters and digits, and after the first {COVER_PAGES} pages every stored line of 8 characters or more "
                      f"of the body stands as one run in the second reading (the cover, the page of abbreviations and the header and footer of every page are compared "
                      f"on their characters only: the file holds headings in pieces there). "

@@ -39,7 +39,8 @@ diagnosis of legislature 56 and the reports of PDF-1 and PDF-2 name what it stil
 - The pdf-text rules (`crosscheck/rules/text.py`):
   - leave out of both counts the area of every stored block of kind `not-text` (the contract item PDF-6 stores for a
     passage whose font gives no letters) and the font codes "(cid:N)" the first way still stores before PDF-6;
-  - count a stored line that does not stand as one run, and whose block lies over a spot of overlapping letters, apart;
+  - count a stored line that does not stand as one run, and whose share of its block's height meets a spot of
+    overlapping letters, apart; count letters PDFium reads in a `not-text` area as letters only it gives;
   - look each cell of a stored table row (cells held apart by a tab, the plan's definition of pdf:T1 that PDF-3 gives
     the first way) up as its own run;
   - store a row with nothing left to compare, because every page with text is coded, as not comparable, reason class

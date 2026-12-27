@@ -44,7 +44,8 @@ line end):
   not is a line the first reader put together otherwise than the file holds it: two columns read as one line, the
   cells of a table row, or text read backwards (a stored line whose mirror image is in the second text is counted as
   such). A stored table row that holds its cells apart by a tab is looked up cell by cell, each cell its own run, as
-  PDFium gives the cells in the file's order. A line that does not stand as one run and lies over a spot of overlapping letters is counted apart, as
+  PDFium gives the cells in the file's order. A line that does not stand as one run and whose box lies over a spot of
+  overlapping letters is counted apart, as
   layered: there neither reader can give the text a person sees. Header and footer are compared on their characters
   only.
 
@@ -83,7 +84,7 @@ _CODE = re.compile(r"\(cid:\d+\)")
 _LINE_ENDS = re.compile(r"[\r\n\x02]+")
 _HYPHEN_MARK = 0x02  # PDFium's character for a hyphen at a line end
 
-Box = tuple  # (x0, top, x1, bottom): points, x from the left edge and top from the top edge of the MediaBox, as stored blocks
+Box = tuple  # (x0, top, x1, bottom): points, as stored blocks give boxes (x from the left, top from the top of the page as turned)
 
 
 class SecondReadError(ValueError):
@@ -191,13 +192,32 @@ def _differs(images, stride, rect) -> bool:
     return any(a[y * stride + 3 * x0:y * stride + 3 * x1] != b[y * stride + 3 * x0:y * stride + 3 * x1] for y in range(y0, y1))
 
 
-def _to_page(box, mediabox):
+def _turned(x, y, frame):
+    """A point of PDF page space where stored blocks place it: x from the left, top from the top of the page as the
+    first way turns it by /Rotate. Measured on pdfplumber's output (tests: four turns, three MediaBoxes); with a MediaBox
+    that does not start at 0 0 pdfplumber shifts by its origin as written here."""
+    (x0, y0, x1, y1), rotation = frame
+    width, height = x1 - x0, y1 - y0
+    return {0: (x, height - y), 90: (y, x - 2 * x0), 180: (width + 2 * x0 - x, y - 2 * y0), 270: (height + 2 * y0 - y, width - x)}[rotation]
+
+
+def _unturned(sx, top, frame):
+    """The inverse of _turned: a point as stored blocks place it, in PDF page space."""
+    (x0, y0, x1, y1), rotation = frame
+    width, height = x1 - x0, y1 - y0
+    return {0: (sx, height - top), 90: (top + 2 * x0, sx), 180: (width + 2 * x0 - sx, top + 2 * y0), 270: (width - top, height + 2 * y0 - sx)}[rotation]
+
+
+def _to_page(box, frame):
     """A box as stored blocks give it (x0, top, x1, bottom) in PDF page space (x0, y0, x1, y1)."""
-    return box[0] + mediabox[0], mediabox[3] - box[3], box[2] + mediabox[0], mediabox[3] - box[1]
+    (ax, ay), (bx, by) = _unturned(box[0], box[1], frame), _unturned(box[2], box[3], frame)
+    return min(ax, bx), min(ay, by), max(ax, bx), max(ay, by)
 
 
-def _to_stored(box, mediabox):
-    return round(box[0] - mediabox[0], 1), round(mediabox[3] - box[3], 1), round(box[2] - mediabox[0], 1), round(mediabox[3] - box[1], 1)
+def _to_stored(box, frame):
+    """A box of PDF page space (x0, y0, x1, y1) as stored blocks give boxes (x0, top, x1, bottom)."""
+    (ax, ay), (bx, by) = _turned(box[0], box[1], frame), _turned(box[2], box[3], frame)
+    return round(min(ax, bx), 1), round(min(ay, by), 1), round(max(ax, bx), 1), round(max(ay, by), 1)
 
 
 def _read_page(pdf, index, areas) -> PageReading:
@@ -205,11 +225,9 @@ def _read_page(pdf, index, areas) -> PageReading:
 
     page = pdf[index]
     try:
-        mediabox = page.get_mediabox()
-        if areas and page.get_rotation():
-            raise ValueError(f"page {index + 1} is turned by /Rotate {page.get_rotation()}: a not-text area cannot be placed on it")
+        frame = (page.get_mediabox(), page.get_rotation())  # what places a box of PDFium where stored blocks place it
         crop = page.get_cropbox()
-        areas = [_to_page(area, mediabox) for area in areas or ()]
+        areas = [_to_page(area, frame) for area in areas or ()]
         textpage = page.get_textpage()
         try:
             objects, chars = _Objects(), []
@@ -270,7 +288,7 @@ def _read_page(pdf, index, areas) -> PageReading:
                 ch = chr(code)
                 out.append("\n" if code == _HYPHEN_MARK else ch)
                 if ch.isalnum():
-                    spots.extend(_spot(ch, box, glyph, x, y, near, mediabox))
+                    spots.extend(_spot(ch, box, glyph, near, frame))
             # PDFium gives a letter beyond U+FFFF as two halves (UTF-16): joined again here
             text = "".join(out).encode("utf-16-le", "surrogatepass").decode("utf-16-le", "replace")
             return PageReading(text, dict(left_out), coded, in_area, readable, characters, tuple(_merge(spots)))
@@ -280,8 +298,8 @@ def _read_page(pdf, index, areas) -> PageReading:
         page.close()
 
 
-def _spot(ch, box, glyph, x, y, near, mediabox) -> list:
-    """The spots where the letter or digit `ch` (its box, glyph number and centre) is drawn on a letter or digit of
+def _spot(ch, box, glyph, near, frame) -> list:
+    """The spots where the letter or digit `ch` (its box and glyph number) is drawn on a letter or digit of
     another character kept before it near by: their boxes overlap by at least LAYER of the smaller. The two glyphs just
     before it are passed over: a pair set tight (an italic "ij") reaches over its neighbour, and in "lij" over the l
     across the narrow i, while two texts drawn over each other are not neighbours in PDFium's order. Each spot is the union of the two boxes, given as stored blocks give boxes."""
@@ -289,7 +307,7 @@ def _spot(ch, box, glyph, x, y, near, mediabox) -> list:
     for code, other, unmapped, other_glyph in near:
         other_ch = chr(code)
         if glyph - other_glyph > 2 and not unmapped and other_ch.isalnum() and other_ch.casefold() != ch.casefold() and _overlap(other, box) >= LAYER:
-            spots.append(_to_stored((min(box[0], other[0]), min(box[1], other[1]), max(box[2], other[2]), max(box[3], other[3])), mediabox))
+            spots.append(_to_stored((min(box[0], other[0]), min(box[1], other[1]), max(box[2], other[2]), max(box[3], other[3])), frame))
     return spots
 
 
@@ -353,7 +371,7 @@ def _meets(box, spot) -> bool:
 def compare_page(stored_lines: list[str], second_text, *, characters_only: list[str] = (), boxes: list = (), spots: tuple = ()) -> PageCount:
     """stored_lines: the printed lines of the stored blocks of one page that are looked for as runs (each cell of a table
     row on its own, the cells held apart by a tab); boxes: the box of
-    the block of each of them (needed with spots); second_text: the second reader's text of the page, or its
+    each of them as stored blocks give boxes (its share of its block: rules.text.line_boxes; needed with spots); second_text: the second reader's text of the page, or its
     PageReading (whose spots are then used). characters_only: stored lines of the page that are compared on their
     characters alone (header and footer)."""
     if isinstance(second_text, PageReading):

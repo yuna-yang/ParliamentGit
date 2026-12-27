@@ -138,6 +138,22 @@ class LayerTests(SimpleTestCase):
         self.assertTrue(page.spots, page.spots)
         self.assertEqual(width.spots, ())
 
+    def test_a_spot_on_a_turned_page_or_a_moved_media_box_lies_where_the_stored_block_lies(self):
+        # The stored blocks give a turned page as pdfplumber turns it, and a MediaBox that does not start at 0 0 as
+        # pdfplumber places it: the spot must meet the stored block of its line and of no other line.
+        for mediabox in ((0, 0, 595, 842), (10, 20, 605, 862), (-30, -40, 565, 802)):
+            for rotate in (0, 90, 180, 270):
+                with self.subTest(mediabox=mediabox, rotate=rotate):
+                    raw = pdf([[(50, 100, LINE), (300, 300, "Dossier van de commissie"), (300, 300, "1234567890 1234567890 12")]], rotate=rotate, mediabox=mediabox)
+                    page = pdfwords.read_document(raw)[0]
+                    _, blocks = extract_blocks(raw)
+                    layer = [b for b in blocks if "1" in b.text and b.role == "body"]
+                    plain = [b for b in blocks if "1" not in b.text and b.role == "body"]
+                    self.assertEqual((len(layer), len(plain)), (1, 1), [b.text for b in blocks])
+                    box = lambda b: (b.x0, b.top, b.x1, b.bottom)
+                    count = pdfwords.compare_page([layer[0].text, " ".join(reversed(plain[0].text.split(" ")))], page, boxes=[box(layer[0]), box(plain[0])])
+                    self.assertEqual((count.layered, count.apart), (1, 1), (page.spots, box(layer[0]), box(plain[0])))
+
     def test_a_kerned_pair_is_no_layer(self):
         # italic "ij" set tight: the j reaches over the i before it (56K1923003 p. 9, 56K1550006 p. 10)
         page = pdfwords.read_document(pdf([[(50, 100, LINE), b"BT /F1 10 Tf 1 0 0 1 50 300 Tm [(de bi) 150 (j zijn) 150 (j) ] TJ ET\n"]]))[0]
@@ -170,9 +186,24 @@ class NotTextAreaTests(SimpleTestCase):
         self.assertEqual(pdfwords.letters(page.text), pdfwords.letters(LINE))
         self.assertEqual((page.coded, page.in_not_text, page.readable_in_not_text), (0, 5 + ink("Leesbaar in het vak"), ink("Leesbaar in het vak")))
 
-    def test_a_turned_page_with_a_not_text_area_stops_the_reading(self):
-        with self.assertRaisesMessage(ValueError, "page 1 is turned by /Rotate 90"):
-            pdfwords.read_document(pdf([[(50, 100, LINE)]], rotate=90), not_text={1: [(0, 0, 10, 10)]})
+    def test_a_not_text_area_on_a_turned_page_or_a_moved_media_box_is_placed_as_the_stored_blocks(self):
+        # The area is given as stored blocks give boxes: on a turned page, turned as pdfplumber turns it.
+        for mediabox in ((0, 0, 595, 842), (10, 20, 605, 862)):
+            for rotate in (0, 90, 180, 270):
+                with self.subTest(mediabox=mediabox, rotate=rotate):
+                    raw = pdf([[(50, 100, LINE), coded(50, 400)]], fonts={"F2": CODED_FONT}, rotate=rotate, mediabox=mediabox)
+                    _, blocks = extract_blocks(raw)
+                    area = [(b.x0, b.top, b.x1, b.bottom) for b in blocks if pdfwords.CODED in b.text]
+                    self.assertEqual(len(area), 1, [b.text for b in blocks])
+                    page = pdfwords.read_document(raw, not_text={1: area})[0]
+                    self.assertEqual((page.in_not_text, page.coded, pdfwords.letters(page.text)), (5, 0, pdfwords.letters(LINE)))
+
+    def test_letters_a_clip_cuts_off_on_a_turned_page_are_left_out(self):
+        clip = b"q 50 700 200 50 re W n BT /F1 10 Tf 1 0 0 1 60 720 Tm (Binnen de pagina) Tj ET BT /F1 10 Tf 1 0 0 1 300 720 Tm (Buiten de pagina) Tj ET Q\n"
+        for rotate in (90, 180, 270):
+            with self.subTest(rotate=rotate):
+                page = pdfwords.read_document(pdf([[clip]], rotate=rotate))[0]
+                self.assertEqual((pdfwords.letters(page.text), page.left_out), ("binnendepagina", {"not-painted": ink("Buiten de pagina")}))
 
 
 class Stored(TestCase):
@@ -242,6 +273,34 @@ class TextRuleTests(Stored):
         layered = BODY[:10] + [(300, 400, "Dossier van de commissie"), (300, 400, "1234567890 1234567890 12")]
         out = self.verdict(self.store(COVER + [layered]))
         self.assertEqual((out.verdict, out.detail["reason_class"], out.detail["lines_layered"], out.detail["lines_apart"]), (UNANSWERED, "overlapping-layers", 1, 0), out.summary)
+
+    def test_a_spot_counts_only_for_the_line_of_the_block_it_lies_on(self):
+        # The layer is the last line of a block of eleven; the first line of the same block, far above it, has its
+        # words in another order: that line is apart, not layered, and the row disagrees.
+        layered = BODY[:10] + [(50, 230, "Dossier van de commissie"), (50, 230, "1234567890 1234567890 12")]
+
+        def swap(text):
+            block = TextBlock.objects.get(doc_text=text, page=3, role="body")
+            lines = block.text.split("\n")
+            self.assertEqual(len(lines), 11)
+            lines[0] = " ".join(reversed(lines[0].split(" ")))
+            block.text = "\n".join(lines)
+            block.save()
+        out = self.verdict(self.store(COVER + [layered], edit=swap))
+        self.assertEqual((out.verdict, out.detail["lines_apart"], out.detail["lines_layered"]), (DISAGREE, 1, 1), out.summary)
+
+    def test_letters_the_second_reader_reads_in_a_not_text_area_make_the_row_disagree(self):
+        # An area marked as not text where PDFium reads letters with a Unicode value: the first way may have dropped
+        # readable text, so the row does not agree.
+        pages = COVER + [BODY, [(50, 80, "Bijlage: impactanalyse"), (50, 300, "Leesbaar in het vak dat geen tekst zou zijn")]]
+
+        def not_text(text):
+            block = TextBlock.objects.get(doc_text=text, text__contains="Leesbaar")
+            block.role, block.text = "not-text", "the font of this passage gives no letters (font Helvetica)"
+            block.save()
+        out = self.verdict(self.store(pages, edit=not_text))
+        self.assertEqual((out.verdict, out.detail["readable_in_not_text"]), (DISAGREE, len(pdfwords.letters("Leesbaar in het vak dat geen tekst zou zijn"))), out.summary)
+        self.assertIn("marks as not text", out.summary)
 
     def test_hidden_text_is_left_out_on_both_sides_and_the_row_agrees(self):
         hidden = BODY + [b"q 40 300 500 200 re W n\n", (50, 700, "Nr. 8 van de heer Van Quickenborne"), b"Q\n"]

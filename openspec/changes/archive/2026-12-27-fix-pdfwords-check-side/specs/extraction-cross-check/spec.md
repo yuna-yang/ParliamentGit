@@ -32,12 +32,15 @@ glyph PDFium marks as having no Unicode value SHALL NOT be given as a letter. PD
 
 ### Requirement: pdf-text leaves coded passages and overlapping layers apart, with no share tolerance
 The check "pdf-text" SHALL leave out of both counts the area of every stored block of kind `not-text` (a passage whose
-font gives no letters, with its area in the coordinates of every stored block) and the font codes "(cid:N)" of the
-stored text, and SHALL leave out of the second reading the glyphs PDFium marks as having no Unicode value. A row with
-such passages and no letter left to compare on any page SHALL be not comparable, reason class `coded-font`; otherwise
-the rest SHALL be compared and the coded pages named. A stored body line that does not stand as one run and whose block
-lies over a spot where PDFium's boxes of different letters overlap by at least a tenth of the smaller box SHALL be
-counted apart, as layered;
+font gives no letters, with its area in the coordinates of every stored block: points, x from the left and top from
+the top of the page as the first way gives it, turned by /Rotate) and the font codes "(cid:N)" of the stored text, and
+SHALL leave out of the second reading the glyphs PDFium marks as having no Unicode value. Letters and digits PDFium
+reads with a Unicode value inside a `not-text` area SHALL count as letters only the second reading gives. A page with
+such a passage (a stored line with font codes, a glyph PDFium marks, or a `not-text` area) is a coded page. A row with
+coded pages and no letter left to compare on any page SHALL be not comparable, reason class `coded-font`; otherwise
+the rest SHALL be compared and the coded pages named. A stored body line that does not stand as one run and whose
+share of its block's height (each printed line of a block, from the top, an equal share) meets a spot where PDFium's
+boxes of different letters overlap by at least a tenth of the smaller box SHALL be counted apart, as layered;
 a row whose only differences are layered lines SHALL be not comparable, reason class `overlapping-layers`. A letter and
 the two glyphs just before it in PDFium's order SHALL NOT mark a spot. Each cell of a stored table row (cells held apart by a
 tab) SHALL be looked up as its own run. The share of
@@ -48,6 +51,14 @@ set.
 - **WHEN** some pages of a document are in a font that gives no letters and the stored text marks their area as not-text, and the other pages read the same in both readings
 - **THEN** the row agrees, and its detail names the coded pages and the letters left out
 
+#### Scenario: Readable letters in an area marked as not text
+- **WHEN** PDFium reads letters with a Unicode value inside the area of a stored block of kind `not-text`
+- **THEN** the row disagrees, and its summary says how many such letters the second reading reads there
+
+#### Scenario: A turned page
+- **WHEN** a page is turned by /Rotate or its MediaBox does not start at 0 0
+- **THEN** the spots of overlapping letters and the `not-text` areas are placed where the stored blocks place the same letters
+
 #### Scenario: Every page coded
 - **WHEN** every page with text is in a font that gives no letters
 - **THEN** the row is not comparable with the reason class `coded-font`
@@ -55,6 +66,10 @@ set.
 #### Scenario: Two layers of text
 - **WHEN** two texts are drawn over each other and the stored lines there do not stand as runs in the second reading, and nothing else differs
 - **THEN** the row is not comparable with the reason class `overlapping-layers`
+
+#### Scenario: A spot on one line of a long block
+- **WHEN** a stored block holds a line over two texts drawn over each other and, far above it in the same block, a line that does not stand as one run
+- **THEN** the first line is counted as layered and the other apart, and the row disagrees
 
 #### Scenario: A page number drawn half over the footer
 - **WHEN** the page number is drawn a little below the last word of the footer, so that their boxes overlap but no centre lies in the other's box
