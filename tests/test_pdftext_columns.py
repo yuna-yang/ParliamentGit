@@ -479,6 +479,19 @@ class FalseColumnTests(SimpleTestCase):
         heading = [b for b in body(pdf([items])) if b.top < 110]
         self.assertEqual(columns_of(heading), [(4, 0, "Omschrijving"), (4, 1, "Vastgelegd"), (4, 2, "Huidige aanpassing"), (4, 3, "Aangepast")])
 
+    def test_a_heading_line_that_runs_through_one_column_of_its_table(self):
+        """The heading of a table in the same band as its rows, its first cell running over the first column of
+        figures, the others set apart by spaces alike. Cut out of the band as a full-width line, it takes the gutters of
+        the band where it leaves a space, with no evidence of its own (56K0450003 p.35)."""
+        ends = (230, 300, 370, 440)
+        items = words_at(60, 100, "Omschrijving van de begrotingspost".split()) + [(e - width(h), 100, h) for e, h in zip(ends[1:], ["A1", "A2", "A3"])]
+        for i in range(6):
+            y = 112 + 12 * i
+            items += words_at(60, y, f"Post {i}".split()) + [(e - width(f"{i + 1}.20{k}"), y, f"{i + 1}.20{k}") for k, e in enumerate(ends)]
+        items += [show(60, 300 + 12 * i, f"Een regel tekst nummer {i} over de begroting van het jaar.") for i in range(4)]
+        heading = [b for b in body(pdf([items])) if b.columns == 4]
+        self.assertEqual(columns_of(heading), [(4, 0, "Omschrijving van de begrotingspost"), (4, 1, "A1"), (4, 2, "A2"), (4, 3, "A3")])
+
     def test_a_table_still_takes_its_gutter(self):
         """The table that makes the gutter is read row by row, its cells apart."""
         table = [b for b in body(pdf([gutter_table(234, 242)]))]
