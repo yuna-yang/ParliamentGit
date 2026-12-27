@@ -145,9 +145,9 @@ as before. Each set turned 90, 180 or 270 degrees SHALL be read in its own readi
 word, line, band, column, paragraph and language steps, every line as body.
 
 #### Scenario: A landscape table printed sideways
-- **WHEN** a page prints, turned 90 degrees counter-clockwise, the heading "HET ELECTORAL KIESKANTON" and a table of
+- **WHEN** a page prints, turned 90 degrees counter-clockwise, the heading "CANTON ELECTORAL KIESKANTON" and a table of
   two columns of four rows
-- **THEN** the heading is stored as "HET ELECTORAL KIESKANTON", not "NOTNAKSEIK LAROTCELE TEH", and each column of the
+- **THEN** the heading is stored as "CANTON ELECTORAL KIESKANTON", not read backwards, and each column of the
   table is a block of its own, its rows in order
 
 #### Scenario: Turned through the text matrix or the current transformation matrix, clockwise or upside down

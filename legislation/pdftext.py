@@ -28,7 +28,7 @@ its baseline in its matrix, to the nearest quarter turn). The upright ones are r
 or 270 degrees is moved into its own reading frame, where its letters stand upright, read there by the same steps (all
 its lines as body: the sheet's header and footer are upright), and its blocks follow the page's upright blocks, marked
 with their rotation and boxed where they lie on the page. A landscape table printed sideways no longer reads backwards
-("LAROTCELE TEH" for "HET ELECTORAL"), and a sideways margin label no longer mixes with the body's lines.
+("TNASOPMOC" for "COMPOSANT"), and a sideways margin label no longer mixes with the body's lines.
 
 Pure: bytes in, records out. Known limits (kept visible, not hidden): words hyphenated at a line end stay
 hyphenated; drop capitals on cover pages come out as separate fragments; scanned PDFs have no text and are refused;

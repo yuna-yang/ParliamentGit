@@ -6,8 +6,8 @@ The cross-check of the text read from each PDF (pdf-text) compares the stored te
 Its diagnosis on legislature 56 found that sideways text is stored backwards (pattern pdf:T2, 52 rows: 49 disagree,
 3 within tolerance; 61 rows touched in 55 documents, 275,267 lines). Landscape tables are printed on portrait pages
 with their letters turned 90 degrees counter-clockwise (56K0651001 pp.8-14, the table of electoral cantons). pdfplumber
-reads every letter that is not upright from top to bottom, so each word comes out reversed ("LAROTCELE TEH" for "HET
-ELECTORAL"), and the line step of `legislation/pdftext.py` then groups the turned words by their height on the page,
+reads every letter that is not upright from top to bottom, so each word comes out reversed ("TNASOPMOC" for "COMPOSANT",
+"mlasleiV" for "Vielsalm"), and the line step of `legislation/pdftext.py` then groups the turned words by their height on the page,
 which for turned text is the place along the line: cells of different rows and lines are mixed.
 
 ## What Changes

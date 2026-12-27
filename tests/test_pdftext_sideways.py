@@ -1,8 +1,9 @@
 """PDF-2 (pdftext-0.4): sideways text is read in its own reading direction.
 
 A landscape table printed on a portrait page has its letters turned 90 degrees counter-clockwise (56K0651001 pp.8-14,
-"HET ELECTORAL"). pdfplumber reads turned letters top to bottom and the line step grouped them by their height on the
-page, so the words came out backwards ("LAROTCELE TEH") and the cells of different rows were mixed. The letters of a
+the electoral cantons). pdfplumber reads turned letters top to bottom and the line step grouped them by their height on
+the page, so the words came out backwards ("TNASOPMOC" for "COMPOSANT", "mlasleiV" for "Vielsalm") and words of
+different cells were joined ("SENUMMOC NAV NOTNAKSEIK"). The letters of a
 page are now split by the direction of their matrix; each turned set is read upright in its own frame and its blocks
 follow the page's upright blocks."""
 import io
@@ -18,7 +19,7 @@ BODY = [(50, 300, "Het artikel wordt aangevuld met een lid, luidende als volgt i
         (50, 326, "Le texte du projet n'est pas modifié par la Chambre des représentants de Belgique.")]
 HEAD = [(48, 36, "DOC 56 0651/001"), (520, 36, "9")]
 # A table in the reading frame of the turned text: a heading, then two columns of four rows (fx, fy, text).
-TABLE = [(60, 100, "HET ELECTORAL KIESKANTON")] + [
+TABLE = [(60, 100, "CANTON ELECTORAL KIESKANTON")] + [
     (fx, 130 + 13 * row, text) for row, (left, right) in enumerate(
         [("Vielsalm", "Gouvy"), ("Neufchateau", "Libramont-Chevigny"), ("Bouillon", "Paliseul"), ("Virton", "Meix-devant-Virton")])
     for fx, text in ((60, left), (400, right))]
@@ -52,7 +53,7 @@ class SidewaysTests(SimpleTestCase):
                     sideways = [b for b in blocks if b.rotation]
                     self.assertEqual({b.rotation for b in sideways}, {turn})
                     self.assertEqual([(b.columns, b.column, b.text) for b in sideways], [
-                        (1, 0, "HET ELECTORAL KIESKANTON"),
+                        (1, 0, "CANTON ELECTORAL KIESKANTON"),
                         (2, 0, "Vielsalm\nNeufchateau\nBouillon\nVirton"),
                         (2, 1, "Gouvy\nLibramont-Chevigny\nPaliseul\nMeix-devant-Virton")])
                     self.assertTrue(all(b.role == "body" for b in sideways))
