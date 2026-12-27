@@ -418,6 +418,20 @@ class FalseColumnTests(SimpleTestCase):
         heading = [b for b in body(pdf([items])) if b.top >= 270]
         self.assertEqual(columns_of(heading), [(2, 0, "\n".join(nl)), (2, 1, "\n".join(fr))])
 
+    def test_two_lines_that_end_where_a_table_column_ends_stay_whole(self):
+        """56K1469001 p.100: a paragraph of two lines in the Dutch column, each with a word that ends, by chance, where
+        the figures of a table higher on the page end, an ordinary space after it."""
+        end, space = 200.0, 5.5
+        first, second = (["De", "aanpassingsfactor", "(t)", "gebruikt"], ["bij", "de"]), (["berekening", "van", "de", "btw-overdracht"], ["(t)", "is", "onder"])
+        items = gutter_table(end, end + 8) + bilingual(NL, FR, x0=60, split=289, start=306, x1=545, top=180)
+        for y, (before, after) in ((280, first), (292, second)):
+            items += words_at(end - width(" ".join(before)) - (len(before) - 1) * (space - width(" ")), y, before, space)
+            items += words_at(end + space, y, after, space)
+        items += words_at(306, 280, "Le facteur d’adaptation (t) utilisé lors du".split()) + words_at(306, 292, "calcul est basé sur le".split())
+        prose = [b for b in body(pdf([items])) if b.top >= 270]
+        self.assertEqual(columns_of(prose), [(2, 0, "De aanpassingsfactor (t) gebruikt bij de\nberekening van de btw-overdracht (t) is onder"),
+                                             (2, 1, "Le facteur d’adaptation (t) utilisé lors du\ncalcul est basé sur le")])
+
     def test_a_table_still_takes_its_gutter(self):
         """The table that makes the gutter is read row by row, its cells apart."""
         table = [b for b in body(pdf([gutter_table(234, 242)]))]

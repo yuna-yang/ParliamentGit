@@ -170,6 +170,8 @@ class _Gutter:
     at: float
     drawn: bool = False  # a drawn vertical rule runs through it
     reach: tuple[float, float] | None = None  # from the top to the bottom of the drawn rule
+    ends: float | None = None  # where the text before it ends at one x on SUPPORT lines of the page, if it does
+    starts: float | None = None  # where the text after it starts at one x on SUPPORT lines of the page, if it does
 
 
 def _em(words) -> float:
@@ -211,18 +213,20 @@ class _Unit:
     space: float  # the median space between two words of a line
 
 
-def _stands_out(line, gap: float, unit: _Unit) -> bool:
-    """The space is wide on its own (at least FLOOR em and WIDE word spaces of the page) and WIDE times the median of
-    the narrower spaces of its line. The stretched spaces of a justified line are all alike, so none of them stands
-    out (56K1469001 p.114, 56K1243008 p.50); the space between a label and its figure, or between two signatures,
-    does."""
-    if gap < max(FLOOR * unit.em, WIDE * unit.space) - 0.01:
+def _stands_out(line, at: float, unit: _Unit) -> bool:
+    """The space of the line at the cut is wide on its own (at least FLOOR em and WIDE word spaces of the page) and WIDE
+    times the spaces beside it: the one between the last two words before it and the one between the first two after
+    it. The stretched spaces of a justified line are all alike, so none of them stands out (56K1469001 p.114 and
+    p.102, 56K1243008 p.50); the space between a label and its figure, or between two signatures, does. Only the
+    spaces beside it count, as the other column of the line may be set with other spaces."""
+    gap = _gap_at(line, at)
+    if gap is None or gap < max(FLOOR * unit.em, WIDE * unit.space) - 0.01:
         return False
-    spaces = sorted(b["x0"] - a["x1"] for a, b in zip(line, line[1:]))
-    others = [s for s in spaces if s <= gap + 0.01]
-    if others:
-        others.remove(max(others))  # the space itself, one of the line's spaces
-    return not others or gap >= WIDE * statistics.median(others)
+    before = [w for w in line if w["x1"] <= at]
+    after = [w for w in line if w["x0"] >= at]
+    beside = ([before[-1]["x0"] - before[-2]["x1"]] if len(before) >= 2 else []) + (
+        [after[1]["x0"] - after[0]["x1"]] if len(after) >= 2 else [])
+    return all(gap >= WIDE * max(space, 0.0) for space in beside)
 
 
 def _one_x(xs, t: float, least: int) -> set[int]:
@@ -248,19 +252,23 @@ def _applies(g: _Gutter, lines, unit: _Unit) -> int:
     A band in which at least SUPPORT lines leave the cut free, and no more than CROSSING of its lines run through it
     (those are its full-width lines), takes it when three quarters of the lines that show it, and two at least, are
     evidence: the text after the cut starts at one x, or the text before it ends at one x (to within ALIGN em, on three
-    lines, or on all when fewer show it), or the space stands out from the other spaces of its line (_stands_out). A smaller band takes it only when no line runs
+    lines, or on all when fewer show it; not one word alone on each line that also ends, or starts, at one x), or the
+    space stands out from the other spaces of its line (_stands_out). A smaller band takes it only when no line runs
     through it and every line that shows it is evidence: its space stands out, or it lies beside an edge of the gutter
-    (at least FLOOR em wide); and the band shows it by a space that stands out on each line, by two lines beside the
-    same edge, or by a line that fills its columns to both edges. So a full-width line is not cut at one stretched space
-    of a justified line, nor a short heading at an ordinary space ("PME .10."), nor a heading whose first line touches
-    one edge and its second the other (56K1469001 p.127). A drawn rule beside every line that shows the gutter is
-    evidence enough."""
+    and is WIDE word spaces wide, or it fills its columns to both edges of a gutter both of whose edges the page aligns
+    (two justified columns; the space at least FLOOR em); and the band shows it by a space that stands out on one line
+    (a bullet whose justified line ends at the gutter, above a line set apart from the other language, 56K1469001
+    p.124), by two lines beside the same edge, or by a line that fills its columns. So a full-width line is not cut at one
+    stretched space of a justified line, nor a short heading at an ordinary space ("PME .10."), nor a heading whose
+    first line touches one edge and its second the other (56K1469001 p.127), nor two lines of prose that end by chance
+    where a table's column ends (56K1469001 p.100). A drawn rule beside every line that shows the gutter is evidence
+    enough."""
     crossing = sum(1 for line in lines if _through(line, g.at, unit))
     shown = [(line, gap) for line in lines if not _through(line, g.at, unit) and (gap := _gap_at(line, g.at)) is not None]
     if not shown:
         return 0
     t, floor = ALIGN * unit.em, FLOOR * unit.em - 0.01
-    out = {i for i, (line, gap) in enumerate(shown) if _stands_out(line, gap, unit)}
+    out = {i for i, (line, gap) in enumerate(shown) if _stands_out(line, g.at, unit)}
     ruled = _beside_rule(g, [line for line, _ in shown])
     if len(lines) - crossing >= SUPPORT:
         if crossing > CROSSING * len(lines):
@@ -268,19 +276,32 @@ def _applies(g: _Gutter, lines, unit: _Unit) -> int:
         starts = [min(w["x0"] for w in line if w["x0"] >= g.at) for line, _ in shown]
         ends = [max(w["x1"] for w in line if w["x1"] <= g.at) for line, _ in shown]
         least = min(3, len(shown))  # two edges of stretched spaces meet by chance on a short paragraph; three do not
-        evidence = out | _one_x(starts, t, least) | _one_x(ends, t, least)
+        after = [[w for w in line if w["x0"] >= g.at] for line, _ in shown]
+        before = [[w for w in line if w["x1"] <= g.at] for line, _ in shown]
+        # one word alone after the cut on each aligned line, ending at one x too, is pinned by the end of the lines: a
+        # justified column whose lines end in "de" (56K1469001 p.102); one word alone before it, starting at one x too,
+        # by their start
+        aligned = [group for group, words, other in ((_one_x(starts, t, least), after, "x1"), (_one_x(ends, t, least), before, "x0"))
+                   if not (all(len(words[i]) == 1 for i in group) and len(_one_x([words[i][0][other] for i in group], t, len(group))) == len(group))]
+        evidence = out.union(*aligned)
         return len(shown) if ruled or (len(evidence) >= 2 and 4 * len(evidence) >= 3 * len(shown)) else 0
     if crossing:
         return 0
-    right = {i for i, (line, gap) in enumerate(shown) if gap >= floor and any(abs(w["x0"] - g.right) <= t for w in line)}
-    left = {i for i, (line, gap) in enumerate(shown) if gap >= floor and any(abs(w["x1"] - g.left) <= t for w in line)}
+    wide = max(FLOOR * unit.em, WIDE * unit.space) - 0.01
+    at_right = g.right if g.starts is None else g.starts
+    at_left = g.left if g.ends is None else g.ends
+    right = {i for i, (line, gap) in enumerate(shown) if gap >= wide and any(abs(w["x0"] - at_right) <= t for w in line)}
+    left = {i for i, (line, gap) in enumerate(shown) if gap >= wide and any(abs(w["x1"] - at_left) <= t for w in line)}
+    # a line that fills its columns to both aligned edges of a gutter of two justified columns is evidence on its own:
+    # a line of two justified columns set apart as a band of its own because a dense table makes the page's pitch
+    # small (56K1468001 p.25), where the gutter is narrower than the word spaces
+    fits = {i for i, (line, gap) in enumerate(shown) if g.ends is not None and g.starts is not None and gap >= floor
+            and any(abs(w["x0"] - g.starts) <= t for w in line) and any(abs(w["x1"] - g.ends) <= t for w in line)}
     if ruled:
         return len(shown)
-    if len(out | right | left) < len(shown):
+    if len(out | right | left | fits) < len(shown):
         return 0
-    # a line that fills its columns to both edges of the gutter is evidence on its own: a line of two justified
-    # columns set apart as a band of its own because a dense table makes the page's pitch small (56K1468001 p.25)
-    return len(shown) if len(out) == len(shown) or len(right) >= 2 or len(left) >= 2 or right & left else 0
+    return len(shown) if out or len(right) >= 2 or len(left) >= 2 or fits else 0
 
 
 def _runs(g: _Gutter, lines, unit: _Unit) -> list[tuple[int, int, int]]:
@@ -295,7 +316,7 @@ def _runs(g: _Gutter, lines, unit: _Unit) -> list[tuple[int, int, int]]:
             continue
         if start is not None and (start, i) != (0, len(lines)):
             n = _applies(g, lines[start:i], unit)
-            lone = n == 1 and any((gap := _gap_at(line, g.at) or 0) >= LONE * unit.em and _stands_out(line, gap, unit)
+            lone = n == 1 and any((_gap_at(line, g.at) or 0) >= LONE * unit.em and _stands_out(line, g.at, unit)
                                   for line in lines[start:i])
             if n >= 2 or lone or (n and i - start >= SUPPORT):
                 out.append((start, i, n))
@@ -357,7 +378,8 @@ def _page_gutters(bands, unit: _Unit, rules=()) -> list[_Gutter]:
     for side, group in sorted(groups, key=lambda sg: -len(sg[1])):
         left, right = max(g[1] for g in group), min(g[2] for g in group)
         if right - left >= FLOOR * em:
-            candidates.append((len(group), _Gutter(left, right, (left + right) / 2)))
+            candidates.append((len(group), _Gutter(left, right, (left + right) / 2, ends=left if side == 1 else None,
+                                                   starts=right if side == 2 else None)))
     for x, top, bottom in rules:
         if bottom - top < 2 * em:  # a rule beside one line is a sign within the line
             continue
@@ -377,7 +399,10 @@ def _page_gutters(bands, unit: _Unit, rules=()) -> list[_Gutter]:
             at = g.at if g.drawn else m.at if m.drawn else (g.at + m.at) / 2
             reaches = [r for r in (g.reach, m.reach) if r]
             reach = (min(r[0] for r in reaches), max(r[1] for r in reaches)) if reaches else None
-            merged[k] = _Gutter(left, right, min(max(at, left), right), g.drawn or m.drawn, reach)
+            # an aligned edge stays only where it is an edge of the strip the two share
+            ends = next((e for e in (m.ends, g.ends) if e is not None and abs(e - left) <= t), None)
+            starts = next((e for e in (m.starts, g.starts) if e is not None and abs(e - right) <= t), None)
+            merged[k] = _Gutter(left, right, min(max(at, left), right), g.drawn or m.drawn, reach, ends, starts)
     return sorted((g for g in merged if g.drawn or sum(_support(g, band, unit) for band in bands) >= SUPPORT), key=lambda g: g.at)
 
 
@@ -413,11 +438,12 @@ def _own_gutters(lines, unit: _Unit, alone: bool = False) -> list[_Gutter]:
     the word space is that of these lines or of the page, the smaller (the notes at the foot of a page are set
     smaller). With SUPPORT lines or more, two lines with words on both sides of the strip and SUPPORT lines that leave
     its middle free make it a gutter, with no aligned edge needed: footnote numbers beside their notes, a table's
-    labels beside right-aligned figures. With fewer lines (rule b), at least two of its lines have words on both
-    sides, and the words after it start at one x, or those before end at one x: two lines of a signature beside its
-    translation; or, on a band of one to three lines (`alone`), the strip is LONE em wide and its space stands out from
-    the other spaces of each line that shows it (_stands_out): the heading of a slide, its source on the left and its
-    number on the right. A heading wrapped over two lines, with a 9 pt space on one of them, is no longer cut into three
+    labels beside right-aligned figures. With fewer lines (rule b), the space stands out from the other spaces of each
+    line that shows it (_stands_out), and at least two of its lines have words on both sides, and the words after it
+    start at one x, or those before end at one x: two lines of a signature beside its translation; or, on a band of one
+    to three lines (`alone`), the strip is LONE em wide: the heading of a slide, its source on the left and its number
+    on the right. Two lines of justified prose whose words end at one x by chance, beside a space no wider than the
+    others, are not cut (56K1469001 p.100). A heading wrapped over two lines, with a 9 pt space on one of them, is no longer cut into three
     columns (56K0191004 p.4), nor a justified line whose stretched spaces are all two em wide (56K1243008 p.50)."""
     space = _word_space(lines)
     if space is None:
@@ -438,8 +464,9 @@ def _own_gutters(lines, unit: _Unit, alone: bool = False) -> list[_Gutter]:
             if len(shown) >= 2 and free >= SUPPORT:
                 out.append(_Gutter(left, right, at))
             continue
-        if alone and shown and right - left >= max(LONE * unit.em, wide) and all(
-                _stands_out(line, _gap_at(line, at), unit) for line in shown):
+        if not all(_stands_out(line, at, unit) for line in shown):
+            continue  # the stretched spaces of a justified line, which two lines may put at one x by chance
+        if alone and shown and right - left >= max(LONE * unit.em, wide):
             out.append(_Gutter(left, right, at))
             continue
         if len(shown) < 2:
