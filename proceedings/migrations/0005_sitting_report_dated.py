@@ -11,7 +11,10 @@ def read_date_refusals_again(apps, schema_editor):
     request. The copy and the reason stay until that run replaces them."""
     ListedSitting = apps.get_model("proceedings", "ListedSitting")
     for listing in ListedSitting.objects.filter(refused__startswith="the report is dated ").exclude(reader_version=""):
-        listing.reader_version = f"{listing.reader_version} (old date rule)"
+        marked = f"{listing.reader_version} (old date rule)"
+        if len(marked) > 40:  # the field's length: fail loudly rather than let PostgreSQL refuse a cut or SQLite keep a long value
+            raise ValueError(f"reader version {listing.reader_version!r} of sitting {listing.number} is too long to mark")
+        listing.reader_version = marked
         listing.save(update_fields=["reader_version"])
 
 

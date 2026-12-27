@@ -2141,7 +2141,7 @@ before: 93 agree, 0 disagree, 61 not comparable (`no-numbered-vote` 60, `reader-
 after: 93 agree, 0 disagree, 61 not comparable, all `no-numbered-vote` (78 among them), 4 the sources differ (102,
 135, 146, 159). Through Django's test client on the copy `/sittings/56/78/` (200) shows "Plenary sitting 78, 28 November
 2025" and "Date printed at the top of the report: 27 November 2025", with the note that the closing line prints the
-later day. Still refused, by tests with built reports: a list date earlier than the report's date line, a closing line with another day, another weekday or another
+later day. The rebuild ran before one rule was added after a reading of the diff (a list date earlier than the report's date line is refused); the committed rule, run again over the 158 stored reports, changes no decision. Still refused, by tests with built reports: a list date earlier than the report's date line, a closing line with another day, another weekday or another
 year, two closing lines with different dates, a day the month does not have, and the listed date printed only as the
 next sitting ("Volgende vergadering vrijdag 28 november 2025"), in a speech, in a closing line without a date or inside
 a longer paragraph. Not checked: PostgreSQL (the migration adds a nullable column and updates rows by the ORM; CI runs
