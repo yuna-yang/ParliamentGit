@@ -16,7 +16,8 @@
 - [x] 1.4 Residual joined lines of the done-line probe (`var/probe/pdf3_joined.py`), each a test: rows of answers
   between questions (56K1036001 p.24), a label beside its answer under a heading (56K0569001 p.74), signatures side by
   side in each language (56K1089001 p.18), a line of codes is no figure (56K1178004 p.3); and one found by the
-  regression rebuild: justified lines alone beside a dense table (56K1468001 p.25)
+  regression rebuild: justified lines alone beside a dense table (56K1468001 p.25); and one found by reading the
+  changed paragraphs of the sample: a mark with its sign set apart (56K1619009 p.1)
 
 ## 2. The extractor
 

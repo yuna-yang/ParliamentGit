@@ -2220,38 +2220,46 @@ row by row; `pdftext-0.5`), on branch `fix/pdftext-columns`, on the copy of the 
 reading only the snapshot archive and asking no site. The 24 regression dossiers of PDF-3, PDF-2 and PDF-1 (56K0013,
 0191, 0216, 0266, 0289, 0297, 0450, 0530, 0651, 0714, 0853, 1225, 1243, 1468, 1469, 1480, 1508, 1537, 1550, 1619,
 1620, 1785, 1847, 1921; 143 stored texts) were read again with `import_texts 56 --archive-only --from N --to N` in both
-scopes and `import_amendments` and `import_reports` the same way (27 minutes; 6,260 snapshots before and after, so no
+scopes and `import_amendments` and `import_reports` the same way (23 minutes; 6,260 snapshots before and after, so no
 request; 143 texts stored, all on `pdftext-0.5`), then `cross_check 56 --dossier <code> --check pdf-text --check
-amendment-numbers`. pdf-text on those 143 texts before: 94 agree, 15 within tolerance, 23 disagree, 11 not compared;
-after: 108 agree, 13 within tolerance, 22 disagree. amendment-numbers: 45 agree and 8 disagree, before and after. For
-the whole legislature on the copy after: pdf-text 2,636 agree, 806 within tolerance, 179 disagree of 3,621. Through
-Django's test client `/d/56K1620/doc/001/` (200) no longer joins the two languages of p.481 ("Volksgezondheid en van
-de minister die de" stands alone) and `/checks/56/` (200) shows those totals.
+amendment-numbers` (143 and 53 rows computed). pdf-text on those 143 texts before: 94 agree, 15 within tolerance, 23
+disagree, 11 not compared; after: 108 agree, 13 within tolerance, 22 disagree. amendment-numbers: 45 agree and 8
+disagree, before and after; the 26 amendment sheets also read in the PDF-2 runs (`var/bulk/56K-amendments-*.jsonl`)
+keep their state and counts (214 amendments read). For the whole legislature on the copy after: pdf-text 2,636 agree,
+806 within tolerance, 179 disagree of 3,621. Through Django's test client `/d/56K1620/doc/001/` (200) no longer joins
+the two languages of p.481 ("Volksgezondheid en van de minister die de" stands alone) and `/checks/56/` (200) shows
+those totals.
 
-Per document, lines that do not stand as one run in PDFium's text: 56K1620001 p.481 (the 6 pt gutter) 58 of 58 to 0
-of 116; 56K1537001 1,516 lines, disagree, to within tolerance (2); 56K1785001 disagree (1,698) to within tolerance
-(12); 56K1480003 37 to 0, now agree; 56K1243001 62 to 5; 56K1550001 75 to 46; 56K0853007 8,154 of 9,546 to 1,048 of
-6,008; 56K1469001 7,113 to 826; 56K0216001 2,390 to 487. Worse in the check, each read: 56K0191011 agree to disagree,
-402 letters only in PDFium on its cover, which is PDF-1 (the text was still on `pdftext-0.2`; 0.4 and 0.5 give the
-same 7,571 letters); and the documents with tables, now rows with a tab between their cells, which the check does not
-split (fix item PDF-7): 56K1468001 126 lines to 303 (tolerance to disagree), 56K0266001 177 to 774, 56K0450001 1,250
-to 4,786, 56K0530004 2,208 to 4,890 and 56K0714009 1,783 to 5,041 (56K0714003 and 006 fell, 5,545 to 4,767 and 5,571
-to 5,022). Split at tabs, a read-only
-probe (`var/probe/pdf3_cmp.py`, `pdftext-0.4` against the working tree) finds 56K1468001 128 lines apart in 0.4 and 17
-in 0.5, 56K0266001 181 and 5, and on the four worst pages of each budget document fewer in 0.5 than in 0.4. Letters
-and digits are the same in 0.4 and 0.5 for every document probed (56K1243003, 0651001, 1921001, 1550001, 1468001,
-0266001).
+Per document, stored lines that do not stand as one run in PDFium's text, before and after: 56K1620001 p.481 (the
+6 pt gutter) 58 of 58 to 0 of 116, and 16,851 to 14,941 over the document, whose letters differ between the readers
+as before; 56K1537001 1,516 of 18,016 to 2 of 19,617 (disagree to within tolerance); 56K1785001 1,694 to 8 (the
+same); 56K1480003 37 to 0 (now agree); 56K1243001 62 to 5; 56K1550001 75 to 46; 56K0853007 8,154 of 9,546 to 1,048 of
+6,008; 56K1469001 7,113 to 826; 56K0216001 2,390 to 487; 56K0714003 5,545 to 4,767; 56K0714006 5,571 to 5,022.
+Worse in the check, each read: 56K0191011 agree to disagree, 402 letters only in PDFium on its cover, which is PDF-1
+(the text was still on `pdftext-0.2`; 0.4 and 0.5 give the same 7,571 letters); and documents with tables, now rows
+with a tab between their cells, which the check does not split (fix item PDF-7): 56K1468001 126 to 303 (within
+tolerance to disagree), 56K0266001 177 to 774, 56K0450001 1,250 to 4,786, 56K0450003 501 to 2,976, 56K0530004 2,208
+to 4,890, 56K0714009 1,783 to 5,041, 56K0714007 99 to 405, 56K1243004 358 to 560. Split at tabs, a read-only probe
+(`var/probe/pdf3_cmp.py`, `pdftext-0.4` against the working tree) finds 56K1468001 128 lines apart in 0.4 and 17 in
+0.5, 56K0266001 181 and 5, fewer in 0.5 on the four worst pages of 56K0450001, 0530004, 0714007, 0714009 and 1243004,
+and on those of 56K0450003 7 in 0.4 and 12 in 0.5. Letters and digits are the same in 0.4 and 0.5 for every document
+probed (56K1243003, 0651001, 1921001, 1550001, 1468001, 0266001).
 
 Justified prose with rivers does not become columns: two random samples of real pages of legislature 56 (documents
 of at most 60 pages; seeds 7 and 11, 302 and 301 pages) read with 0.4 and 0.5: the same words on every page; of the
-paragraphs of four lines or more of 0.4, 1,768 of 1,820 and 1,706 of 1,768 are still whole in one block, and every
-one that is not was read (abbreviation lists, signature blocks, member lists, tables, slides); lines apart 62 to 59
-and 77 to 37, split at tabs 5 and 8. The done line of the fix plan (no merged line) is not reached: of 2,529 lines
-that 0.4 joined across a gutter on 401 measured pages, 2,407 were still joined in 0.4 and 107 in 0.5 (probe
-`var/probe/pdf3_joined.py`); what remains is impact-analysis form lines at the top of a page, slides and diagrams,
-tables and pages with garbled fonts. Rule (a) of the plan (a gutter is 2.5 word spaces wide) is replaced by aligned
-column edges with a floor of half an em, since the 6 pt gutter of 56K1620001 p.481 is narrower than the word spaces
-of its own lines; the width rule stays for strips without an aligned edge (OpenSpec change `fix-pdftext-columns`,
-design). Not run: the full rebuild (checkpoint CP-1), PostgreSQL, a browser. 1,354 tests run on SQLite in memory and
-pass (38 skipped); the 27 tests of `tests/test_pdftext_columns.py` are new, and the first 15 of them were written
-before the code (11 failed against 0.4, the four guards passed). `makemigrations --check --dry-run` finds no change.
+paragraphs of four lines or more of 0.4, 1,770 of 1,820 and 1,706 of 1,768 are still whole in one block, and every
+one that is not was read: abbreviation lists, signature blocks, impact-analysis forms, committee member lists (the
+party codes now a column beside the names), tables and slides; lines apart 62 to 59 and 77 to 37, split at tabs 5
+and 8. The done line of the fix plan (no merged line) is not reached: of 2,529 lines that 0.4 joined across a gutter
+on 401 measured pages, 2,407 were still joined in 0.4 and 107 in 0.5 (probe `var/probe/pdf3_joined.py`); what
+remains is impact-analysis form lines at the top of a page, slides and diagrams, tables and pages with garbled fonts.
+Rule (a) of the plan (a gutter is 2.5 word spaces wide) is replaced by aligned column edges with a floor of half an
+em, since the 6 pt gutter of 56K1620001 p.481 is narrower than the word spaces of its own lines; the width rule stays
+for strips without an aligned edge (OpenSpec change `fix-pdftext-columns`, design). Three rules came from this
+verification, each with a test: a line that fills its columns to both edges of the gutter takes it alone (56K1468001
+p.25, joined by the first rebuild), a list mark with its sign apart ("002 :", 56K1619009 p.1) and a cell of more than
+three words is no figure (56K1178004 p.3); the dossiers were read again after each, the texts on the copy first given
+another version so that they would be read, and their check rows computed again. Not run: the full rebuild
+(checkpoint CP-1), PostgreSQL, a browser. 1,355 tests run on SQLite in memory and pass (38 skipped); the 28 tests
+of `tests/test_pdftext_columns.py` are new, and the first 15 of them were written before the code (11 failed against
+0.4, the four guards passed). `makemigrations --check --dry-run` finds no change.

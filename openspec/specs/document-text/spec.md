@@ -209,7 +209,7 @@ its text. The language of each column SHALL be determined as before.
 - **THEN** the question is one block and the two answers are two columns
 
 #### Scenario: A list mark and its text
-- **WHEN** a numbered or bulleted list sets each mark ("1.", "b)", "III.", "001:", "-") apart from its text
+- **WHEN** a numbered or bulleted list sets each mark ("1.", "b)", "III.", "001:", "002 :", "-") apart from its text
 - **THEN** each mark stays with its text in one block
 
 #### Scenario: Footnote numbers

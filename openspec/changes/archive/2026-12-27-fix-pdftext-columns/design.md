@@ -65,7 +65,7 @@ describes (d) as a pass per column; the recursion does the same with the same ru
 Gutters that a band takes but that no line shows apart from a stronger one are dropped (`_distinct`): the indent of a
 numbered list, promoted to the page, otherwise met the wide space between two centred titles and cut a title line
 out (56K0949009 p.1). A gutter whose left column holds nothing but list marks, on the lines that do not run through it,
-is dropped (`_without_marks`): the mark stays with its text. A footnote's bare number is no mark: the numbers keep a
+is dropped (`_without_marks`): the mark stays with its text, its sign set apart or not ("002 :", 56K1619009 p.1). A footnote's bare number is no mark: the numbers keep a
 column of their own, as the amendment reader expects.
 
 ### Rule (e): tables, by definition
