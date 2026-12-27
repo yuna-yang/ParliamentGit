@@ -14,7 +14,8 @@ full-width lines. Reading order is rebuilt from word positions (pdfplumber), nev
    gutter are full-width lines, cut out and read again with the gutters they leave free (an XY cut). A band that
    takes no gutter of the page looks for its own (a strip WIDE word spaces wide; or LONE em on a band of one to three
    lines), and each column is searched for sub-columns (footnote numbers beside their notes, the "a. | b." rows of an
-   impact-analysis form). A list mark ("1.", "b)", "-") keeps its text in its column;
+   impact-analysis form). A list mark ("1.", "b)", "-") keeps its text in its column. A band with a column of
+   figures is a table, read row by row, its cells separated by a tab;
 4. each column of a band is split into paragraphs on its own vertical gaps;
 5. the language of a block comes from function words; where one column position of a page is clearly one language,
    every block at that position takes it; a block that still cannot be told stays "und".
@@ -56,7 +57,7 @@ from collections import Counter
 from dataclasses import dataclass
 
 EXTRACTOR_VERSION = "pdftext-0.5"  # 0.2: control characters are removed from the words; 0.3: only painted letters, once;
-# 0.4: sideways text is read in its own direction; 0.5: columns measured against the page's own text
+# 0.4: sideways text is read in its own direction; 0.5: columns measured against the page's own text, tables by rows
 # Columns (rules a-f of fix item PDF-3). Lengths are in em, the median height of the page's words, or in word spaces.
 FLOOR = 0.5  # em: the narrowest gutter
 ALIGN = 0.15  # em: edges this near each other are one edge
@@ -68,6 +69,9 @@ RULE_WIDTH = 2.0  # points: a drawn line or rectangle at most this wide, and tal
 # A list mark: "1.", "12)", "3°", "001:", "a)", "b.", "III.", "(ii)", "(a)", or one sign that is no letter or figure (a dash, a bullet,
 # an arrow, the "/" of an unanswered form question). A footnote's bare number is no mark.
 _MARK = re.compile(r"^(?:\(?\d{1,3}[).°:]|\(?(?:[a-zA-Z]{1,2}|[ivxlcIVXLC]{1,6})[).]|\((?:\d{1,3}|[a-zA-Z]{1,4})\)|[^\w\s])$")
+# A figure: digits with their signs and separators ("1.208", "-343", "+66.545", "0,00", "12 %"), at least three digits
+# or a decimal separator (a two-digit number alone is as likely a mark or a footnote number).
+_FIGURE = re.compile(r"^[-+−–(]*\d[\d .,'’/%()+−–-]*$")
 PAGE_MARGIN = 2.0  # points around the CropBox inside which a letter's centre still counts as on the page
 REPEAT_TOLERANCE = 1.0  # points: the same letter drawn again within this distance (and half its width) is the same letter
 MAX_PAGES = 600
@@ -403,6 +407,11 @@ def _is_mark(cell) -> bool:
     return len(cell) == 1 and bool(_MARK.match(cell[0]["text"]))
 
 
+def _is_figure(cell) -> bool:
+    text = " ".join(w["text"] for w in cell)
+    return bool(_FIGURE.match(text)) and (sum(ch.isdigit() for ch in text) >= 3 or bool(re.search(r"\d[.,]\d", text)))
+
+
 def _without_marks(gutters, lines, unit: _Unit) -> list[_Gutter]:
     """The gutters, less those whose column on their left holds nothing but list marks ("1.", "a)", "-") on the lines
     that do not run through it: a mark and its text are one paragraph."""
@@ -451,8 +460,8 @@ def _band_cells(lines, page: list[_Gutter], unit: _Unit):
     """Yield (columns, [lines per column], table) for a band: the page's gutters the band takes (or, when it takes
     none, its own), its full-width lines cut out (each read again with the gutters it does not run through) and the
     parts between them read again; or, when the band takes no gutter as a whole, the part of it that takes one cut
-    out: an XY cut. Then each column is searched for its own sub-columns. `table` is always False: no band is read
-    as a table yet."""
+    out: an XY cut. Then each column is searched for its own sub-columns. A band one of whose columns holds figures is
+    a table (rule e, a definition): it is read row by row as one block, the cells of a row separated by a tab."""
     gutters = _without_marks(_distinct([g for g in page if _applies(g, lines, unit)], lines, unit), lines, unit)
     if not gutters:
         gutters = _without_marks([g for g in _own_gutters(lines, unit, alone=True) if _applies(g, lines, unit)], lines, unit)
@@ -480,6 +489,12 @@ def _band_cells(lines, page: list[_Gutter], unit: _Unit):
     split = [_cells(line, gutters) for line in lines]
     leaves = [leaf for c in range(len(gutters) + 1) for leaf in _sub_columns([parts[c] for parts in split], unit)]
     columns = [[cell for cell in leaf if cell] for leaf in leaves]
+    if len(columns) > 1 and any(len(figures := [cell for cell in col if _is_figure(cell)]) >= 2 and 2 * len(figures) >= len(col) for col in columns):
+        rows = [[{"text": " ".join(w["text"] for w in cell), "x0": cell[0]["x0"], "x1": cell[-1]["x1"],
+                  "top": min(w["top"] for w in cell), "bottom": max(w["bottom"] for w in cell)}
+                 for cell in (leaf[i] for leaf in leaves) if cell] for i in range(len(lines))]
+        yield 1, [rows], True
+        return
     yield len(columns), columns, False
 
 

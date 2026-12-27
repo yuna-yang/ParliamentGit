@@ -307,3 +307,44 @@ class ColumnTests(SimpleTestCase):
         rows = [("I.", "Procedure"), ("II.", "Inleidende uiteenzetting"), ("III.", "Algemene bespreking"), ("IV.", "Stemmingen")]
         items = [item for i, (n, text) in enumerate(rows) for item in ((50, 200 + 12 * i, n), *words_at(75, 200 + 12 * i, text.split()))]
         self.assertEqual(columns_of(body(pdf([items]))), [(1, 0, "\n".join(f"{n} {t}" for n, t in rows))])
+
+
+TABLE = [("Huurgelden van gebouwen", "353", "-127", "226"), ("Prestaties gedetacheerd personeel", "550", "251", "801"),
+         ("Onroerende voorheffing", "1.208", "-208", "1.000"), ("Rente op commerciële schuld", "455", "555", "1.010"),
+         ("Totaal", "2.566", "471", "3.037")]
+
+
+def table_items(place=lambda fx, fy, text: (fx, fy, text)):
+    items = []
+    for i, (label, *figures) in enumerate(TABLE):
+        y = 300 + 12 * i
+        items.append(place(60, y, label))
+        for right, figure in zip((320, 380, 440), figures):  # figures aligned on their right edge
+            items.append(place(right - width(figure), y, figure))
+    return items
+
+
+class TableTests(SimpleTestCase):
+    """A table is read row by row, by definition (plan section 6, pdf:T1): the cells of a row are separated by a tab.
+    A band is a table when one of its columns holds figures."""
+
+    def test_a_table_of_figures_is_read_row_by_row(self):
+        blocks = body(pdf([table_items()]))
+        self.assertEqual(columns_of(blocks), [(1, 0, "\n".join("\t".join(row) for row in TABLE))])
+
+    def test_a_turned_table_goes_through_the_same_steps(self):
+        raw = pdf([[(50, 100, "Le tableau suit."), *table_items(lambda fx, fy, text: turned(90, fx, fy, text))]])
+        sideways = [b for b in body(raw) if b.rotation]
+        self.assertEqual(columns_of(sideways), [(1, 0, "\n".join("\t".join(row) for row in TABLE))])
+
+    def test_two_columns_of_words_are_no_table(self):
+        """A list of names in two columns stays two columns (the electoral cantons of 56K0651001)."""
+        items = []
+        for i, (a, b) in enumerate([("Vielsalm", "Gouvy"), ("Neufchateau", "Libramont-Chevigny"), ("Bouillon", "Paliseul"), ("Virton", "Meix-devant-Virton")]):
+            items += [(60, 300 + 13 * i, a), (300, 300 + 13 * i, b)]
+        self.assertEqual(columns_of(body(pdf([items]))), [(2, 0, "Vielsalm\nNeufchateau\nBouillon\nVirton"),
+                                                          (2, 1, "Gouvy\nLibramont-Chevigny\nPaliseul\nMeix-devant-Virton")])
+
+    def test_a_page_without_columns_reads_as_before(self):
+        items = [show(50, 200 + 12 * i, f"Une ligne de texte numéro {i} dans une seule colonne de la page.") for i in range(6)]
+        self.assertEqual(columns_of(body(pdf([items]))), [(1, 0, "\n".join(f"Une ligne de texte numéro {i} dans une seule colonne de la page." for i in range(6)))])
