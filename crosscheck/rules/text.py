@@ -6,6 +6,8 @@ Left out of both counts: the areas the stored text marks as not text (blocks of 
 gives no letters, with its area), the font codes "(cid:N)" the first way stores for such glyphs, and the glyphs PDFium
 marks as having no Unicode value. A stored line that does not stand as one run where PDFium shows letters of different
 characters drawn on one spot is counted apart, as layered: the spot must lie on the line's share of its block's height.
+Letters that do not read across the page as stored (text set sideways) give no spot, only a count: there a share of a
+block's height is no line, and their lines count apart.
 Letters PDFium reads with a Unicode value inside a not-text area count as letters only the second reading gives.
 """
 from __future__ import annotations
@@ -91,7 +93,7 @@ def verdict(text) -> Outcome:
         stored_letters = sum(len(pdfwords.stored_letters(line)) for line in [*body.get(number, []), *edge.get(number, [])])
         total.update(characters=page.characters, only_stored=page.only_stored, only_second=page.only_second, lines=page.lines, apart=page.apart,
                      backwards=page.backwards, coded=page.coded, layered=page.layered, coded_second=reading.coded, in_not_text=reading.in_not_text,
-                     readable_in_not_text=reading.readable_in_not_text, stored_letters=stored_letters)
+                     readable_in_not_text=reading.readable_in_not_text, stored_letters=stored_letters, spots_sideways=reading.sideways_spots)
         left_out.update(reading.left_out)
         if page.coded or reading.coded or areas.get(number):
             coded_pages.append(number)
@@ -109,6 +111,7 @@ def verdict(text) -> Outcome:
               "lines_backwards": total["backwards"], "lines_layered": total["layered"], "lines_coded": total["coded"], "pages_coded": len(coded_pages),
               "coded_second": total["coded_second"], "not_text_blocks": sum(len(a) for a in areas.values()), "in_not_text": total["in_not_text"],
               "readable_in_not_text": total["readable_in_not_text"], "left_out": dict(sorted(left_out.items())), "pages_with_layers": spot_pages[:20],
+              "spots_sideways": total["spots_sideways"],
               "pages_differing": len(differing),
               "worst_pages": sorted(differing, key=lambda p: -(p["only_stored"] + p["only_second"] + p["apart"] + p["layered"]))[:10]}
     coded_note = (f" On {len(coded_pages)} page(s) a passage is in a font that gives no letters ({total['coded']} stored lines with font codes, "

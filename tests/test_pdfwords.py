@@ -140,11 +140,16 @@ class LayerTests(SimpleTestCase):
 
     def test_a_spot_on_a_turned_page_or_a_moved_media_box_lies_where_the_stored_block_lies(self):
         # The stored blocks give a turned page as pdfplumber turns it, and a MediaBox that does not start at 0 0 as
-        # pdfplumber places it: the spot must meet the stored block of its line and of no other line.
+        # pdfplumber places it: the spot must meet the stored block of its line and of no other line. The letters are
+        # drawn turned with the page, so that they read across it as it is shown.
+        def upright(x, y, text, rotate):
+            cos, sin = {0: (1, 0), 90: (0, 1), 180: (-1, 0), 270: (0, -1)}[rotate]
+            return b"BT /F1 10 Tf %d %d %d %d %d %d Tm (%s) Tj ET\n" % (cos, sin, -sin, cos, x, y, text.encode())
         for mediabox in ((0, 0, 595, 842), (10, 20, 605, 862), (-30, -40, 565, 802)):
             for rotate in (0, 90, 180, 270):
                 with self.subTest(mediabox=mediabox, rotate=rotate):
-                    raw = pdf([[(50, 100, LINE), (300, 300, "Dossier van de commissie"), (300, 300, "1234567890 1234567890 12")]], rotate=rotate, mediabox=mediabox)
+                    raw = pdf([[upright(150, 600, "Dit is een gewone regel", rotate), upright(350, 300, "Dossier van de commissie", rotate),
+                                upright(350, 300, "1234567890 1234567890 12", rotate)]], rotate=rotate, mediabox=mediabox)
                     page = pdfwords.read_document(raw)[0]
                     _, blocks = extract_blocks(raw)
                     layer = [b for b in blocks if "1" in b.text and b.role == "body"]
@@ -153,6 +158,23 @@ class LayerTests(SimpleTestCase):
                     box = lambda b: (b.x0, b.top, b.x1, b.bottom)
                     count = pdfwords.compare_page([layer[0].text, " ".join(reversed(plain[0].text.split(" ")))], page, boxes=[box(layer[0]), box(plain[0])])
                     self.assertEqual((count.layered, count.apart), (1, 1), (page.spots, box(layer[0]), box(plain[0])))
+
+    def test_overlapping_letters_that_do_not_read_across_the_stored_page_mark_no_spot(self):
+        # Text set sideways (or a page turned while its text is not): the stored lines of a block lie side by side, so a
+        # share of the block's height is no line. Such letters drawn over each other are counted, and mark no spot: the
+        # lines there count apart, towards a disagreement.
+        def side(x, text):
+            return b"BT /F1 10 Tf 0 1 -1 0 %d 300 Tm (%s) Tj ET\n" % (x, text.encode())
+        items = [(50, 100, LINE)] + [side(300 + 12 * n, f"Regel {n} van de tabel die zijwaarts staat") for n in range(6)]
+        raw = pdf([items + [side(372, "Dossier van de commissie"), side(372, "1234567890 1234567890 12")]])
+        page = pdfwords.read_document(raw)[0]
+        self.assertEqual((page.spots, page.sideways_spots > 0), ((), True))
+        block = [b for b in extract_blocks(raw)[1] if "Regel" in b.text][0]
+        lines = block.text.split("\n")
+        self.assertEqual(len(lines), 7)
+        lines[5] = " ".join(reversed(lines[5].split(" ")))
+        count = pdfwords.compare_page(lines, page, boxes=text_rules.line_boxes((block.x0, block.top, block.x1, block.bottom), len(lines)))
+        self.assertEqual((count.layered, count.apart), (0, 2))
 
     def test_a_kerned_pair_is_no_layer(self):
         # italic "ij" set tight: the j reaches over the i before it (56K1923003 p. 9, 56K1550006 p. 10)
@@ -197,6 +219,13 @@ class NotTextAreaTests(SimpleTestCase):
                     self.assertEqual(len(area), 1, [b.text for b in blocks])
                     page = pdfwords.read_document(raw, not_text={1: area})[0]
                     self.assertEqual((page.in_not_text, page.coded, pdfwords.letters(page.text)), (5, 0, pdfwords.letters(LINE)))
+
+    def test_a_not_text_area_of_text_set_sideways_is_placed_as_the_stored_blocks(self):
+        raw = pdf([[(50, 100, LINE), b"BT /F2 10 Tf 0 1 -1 0 300 300 Tm <005A002F0004017D018C> Tj ET\n"]], fonts={"F2": CODED_FONT})
+        area = [(b.x0, b.top, b.x1, b.bottom) for b in extract_blocks(raw)[1] if pdfwords.CODED in b.text]
+        self.assertEqual(len(area), 1)
+        page = pdfwords.read_document(raw, not_text={1: area})[0]
+        self.assertEqual((page.in_not_text, page.coded, pdfwords.letters(page.text)), (5, 0, pdfwords.letters(LINE)))
 
     def test_letters_a_clip_cuts_off_on_a_turned_page_are_left_out(self):
         clip = b"q 50 700 200 50 re W n BT /F1 10 Tf 1 0 0 1 60 720 Tm (Binnen de pagina) Tj ET BT /F1 10 Tf 1 0 0 1 300 720 Tm (Buiten de pagina) Tj ET Q\n"

@@ -363,7 +363,9 @@ such a passage (a stored line with font codes, a glyph PDFium marks, or a `not-t
 coded pages and no letter left to compare on any page SHALL be not comparable, reason class `coded-font`; otherwise
 the rest SHALL be compared and the coded pages named. A stored body line that does not stand as one run and whose
 share of its block's height (each printed line of a block, from the top, an equal share) meets a spot where PDFium's
-boxes of different letters overlap by at least a tenth of the smaller box SHALL be counted apart, as layered;
+boxes of different letters overlap by at least a tenth of the smaller box SHALL be counted apart, as layered; a pair
+of letters of which one does not read across the page as stored (its baseline, turned by /Rotate, more than 1 degree
+off the page's width) SHALL mark no spot and SHALL be counted;
 a row whose only differences are layered lines SHALL be not comparable, reason class `overlapping-layers`. A letter and
 the two glyphs just before it in PDFium's order SHALL NOT mark a spot. Each cell of a stored table row (cells held apart by a
 tab) SHALL be looked up as its own run. The share of
@@ -393,6 +395,10 @@ set.
 #### Scenario: A spot on one line of a long block
 - **WHEN** a stored block holds a line over two texts drawn over each other and, far above it in the same block, a line that does not stand as one run
 - **THEN** the first line is counted as layered and the other apart, and the row disagrees
+
+#### Scenario: Two texts drawn over each other in text set sideways
+- **WHEN** a block of text set sideways holds a line over two texts drawn over each other and a line beside it that does not stand as one run
+- **THEN** no spot is given for those letters, they are counted, and both lines are counted apart
 
 #### Scenario: A page number drawn half over the footer
 - **WHEN** the page number is drawn a little below the last word of the footer, so that their boxes overlap but no centre lies in the other's box

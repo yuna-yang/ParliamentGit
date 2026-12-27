@@ -107,8 +107,17 @@ A stored body line that does not stand as one run, whose share of its block's he
 gets an equal share of its height (review of 2026-12-27: with the whole block's box, a spot on one line made every line
 of its block that does not stand as a run layered, however far from it). Two texts drawn over each other on one line are
 stored as one interleaved line, so the share holds. Measured on the 110 documents: 6 lines of 56K1821001 moved from layered to apart
-(477 to 471); 3 are its Dutch text stored twice, rightly apart, and 3 lie on layered pages with their spot 3 to 4 pt
-outside an equal share in a block whose lines are not evenly spaced (residual; it errs towards a disagreement). A row whose only differences are layered lines is not comparable, reason class `overlapping-layers`.
+(477 to 471); 3 are its Dutch text stored twice, rightly apart, and 3 lie on layered pages with their spot just
+outside the line's equal share: 2 on p. 170 by 3 to 4 pt in a block whose lines are not evenly spaced, 1 on p. 171
+whose nearest spot is on the next line (residual; it errs towards a disagreement). The same uneven spacing can put a
+spot in the share of a neighbouring line, which would count that line as layered (towards not comparable): the 471 layered
+lines of 56K1821001 were not checked line by line for it, so it is not excluded.
+Text set sideways on an upright page (landscape tables) is stored with the lines of a block side by side, so a share
+of the block's height is no line (a probe with six sideways lines: a spot on the last line fell in the shares of the
+lines before it). A spot is therefore given only where both letters read across the page as stored: PDFium's matrix of
+the character (`FPDFText_GetMatrix`: text matrix and every transformation in force), turned by /Rotate, within
+`ACROSS` (1 degree) of the page's width, either way. Other pairs are counted (`sideways_spots`, `spots_sideways` in the
+detail) and give no spot, so the lines there count apart. On the 110 documents: 0 such pairs. A row whose only differences are layered lines is not comparable, reason class `overlapping-layers`.
 Letters only: an accent drawn over its letter is no letter and does not count.
 
 ### Table cells

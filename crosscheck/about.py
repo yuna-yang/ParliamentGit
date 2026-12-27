@@ -51,7 +51,8 @@ ABOUT = {
             ("PDFium", "The same file read again with PDFium (pypdfium2), a reader written by others. It gives only the letters PDFium's own data shows "
              "to be painted, each once: it leaves out invisible letters, letters outside the page, letters a clip cuts off or painted near white or "
              "see-through where rendering the page without them changes no pixel, and a copy of a letter drawn again on the same spot. Other letters "
-             "are not rendered and are kept: a dark letter on a shape of its own colour, or a letter under a shape drawn after it, is given."),
+             "are not rendered and are kept: an opaque letter in any colour but near white is given, on a shape of its own colour or under a shape "
+             "drawn after it too."),
         ],
         "shares": "Both read the same stored file, so this checks the reading of the file, never the file. Only letters and digits are compared, without case: "
                   "the two readers differ in spaces and in whether they join a word split at a line end. The order of the lines and blocks of a page is not compared: "

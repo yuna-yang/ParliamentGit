@@ -2249,7 +2249,7 @@ trema falls ("ge-" and "informeerd") carries its declared letter ("ï") in the f
 does not yet store (ActualText, PDF-5, seen in the file on 56K1923001 p. 43; 76 letters; it is the only difference of 56K1244009, 1619003, 1921001 and
 1921003); on 41 pages of 8 rows the stored text keeps letters the second reading finds not painted or drawn twice
 (1,447 letters: 56K1821001 stores its Dutch text twice, the copies within 1 pt, "AAddvviieess", and a French text
-under a white box, counted as 471 layered lines; 56K1225001 a hidden line interleaved with the heading "The roadmap:";
+under a white box, counted as 477 layered lines; 56K1225001 a hidden line interleaved with the heading "The roadmap:";
 56K1386001 "Variamax." where the page shows "Varia"; 56K1626001); on 3 pages of 3 rows one embedded font gives raised characters differently ("1ᵉʳ" stored as "1⁶⁶",
 "145²⁶" read by PDFium as "145²"; 10 letters; PDF-4 and PDF-6); and on 79 pages of 9 rows single letters differ that
 were not named one by one (one letter a page in the budget tables of 56K0714003, 006 and 009 and 56K0530004,
@@ -2258,8 +2258,7 @@ the residuals a share used to hide; none is set as a tolerance here, as the plan
 `COVER_PAGES` stays 2: in 70 documents drawn at random (seed 2027) 94 of the 5,355 body lines of pages 1 and 2 still
 do not stand as one run, in 41 documents, nearly all on the table of abbreviations. Old against new second reading on
 93 pages drawn at random from 50 documents whose row agreed (seed 2027): the same letters on every page, no spot. The
-second reading takes about 0.05 s a page (382 s for the 7,891 pages of the 110 documents, the command's own count
-summed over the 25 runs; 56K1620001, 579 pages, 27.5 s
+second reading takes about 0.05 s a page (398 s for the 7,891 pages of the 110 documents; 56K1620001, 579 pages, 27.5 s
 against 2.6 s before), so computing every pdf-text row of legislature 56 again takes about 70 minutes once. Through
 Django's test client on the copy `/checks/56/` (200) states that there is no tolerance and what the second reading
 leaves out, and the row of 56K1778001 says that 16 pages are in a font that gives no letters. Not checked: PostgreSQL
@@ -2269,17 +2268,21 @@ leaves out, and the row of 56K1778001 says that 16 pages are in a font that give
 change was archived.
 
 2026-12-27, PDF-7 after review, same branch and copy. Four rules were corrected, each with a test written first that
-failed before the change: (1) a spot of overlapping letters counted for every line of its stored block, however far
+failed before the change (the figures of the entry above are those of its run; this run's follow): (1) a spot of overlapping letters counted for every line of its stored block, however far
 from it; a stored block has one box, so each printed line now gets its share of the block's height, from the top, and
 a spot counts only for the line whose share it meets; (2) and (3) spots and not-text areas were placed without the
 page's /Rotate, and with the MediaBox's origin subtracted where pdfplumber does not subtract it; both are now placed
 where the stored blocks place the same letters, measured on pdfplumber's output for four turns and three MediaBoxes,
 and a turned page with a not-text area no longer stops the check with an error; (4) letters PDFium reads with a Unicode
 value inside a not-text area were only counted in the detail; they now count as letters only the second reading gives,
-so such a row disagrees and says so. The checks page now says which letters are rendered (clipped, near white or
+so such a row disagrees and says so. A probe of text set sideways on an upright page (the landscape tables) showed
+that there the stored lines of a block lie side by side, so a share of the block's height is no line; letters that do
+not read across the page as stored (PDFium's matrix of the character, turned by /Rotate, more than 1 degree off the
+page's width) now give no spot, only a count in the detail (`spots_sideways`), and their lines count apart. The checks page now says which letters are rendered (clipped, near white or
 see-through ones) and that dark letters and letters under a shape drawn later are kept. All 110 pdf-text rows of the
-25 regression dossiers were marked out of date on the copy and computed again twice with `cross_check 56 --dossier
-<code> --check pdf-text` (the same rows both times): 74 agree and 36 disagree as before; one row changed, 56K1821001,
+25 regression dossiers were marked out of date on the copy and computed again with `cross_check 56 --dossier <code>
+--check pdf-text`, three times (after the first three corrections twice, the same rows both times, and after the rule
+for sideways letters once, the same rows again, with 0 sideways spots): 74 agree and 36 disagree as before; one row changed, 56K1821001,
 from 477 to 471 layered lines and 37 to 43 apart. Of the 6 lines, 3 on p. 169 are the Dutch text stored twice
 ("AAddvviieess"), in the block of a spot but not on its line: apart, rightly. The other 3 lie on pages with two texts
 drawn over each other: 2 on p. 170 are the two texts read as one line, their spot 3 to 4 pt outside the line's equal
@@ -2287,9 +2290,15 @@ share in a block whose lines are not evenly spaced, and 1 on p. 171 differs by a
 does not give there (whose layer it is was not established), its nearest spot on the next line. A named residual: an
 equal share misses a spot by a few points where a block's lines are not evenly spaced, and the miss counts a line apart,
 towards a disagreement, never towards a row not comparable. Over
-the 110 documents 479 lines are counted as layered. pdf-text took 382 s by the command's own count (410 s wall time
-for the 25 runs). The first measurement was quoted as 398 s here and 380 s in docs/DEPLOYMENT.md, which run gave which
-was not recorded; both now give the 382 s of this run. amendment-numbers was not run again: the text the second
+the 110 documents 479 lines are counted as layered. The same uneven spacing can also put a spot in the share of the
+line next to its own, which would count that line as layered (towards a row not comparable): the 471 lines of
+56K1821001 still counted as layered were not checked line by line for it, so it is not excluded. pdf-text took 382 s by the command's own count before the rule for
+sideways letters and 469 s after it, summed over the 25 runs (497 s wall time); the matrix asked of each letter costs
+about a tenth (56K1921001, 284 pages, read twice each way: 13.4 and 13.5 s against 12.0 and 12.1 s), the rest is the
+load of the machine, shared with other work. So pdf-text takes about 0.06 s a page and all of legislature 56 (88,666
+pages) about 90 minutes, once. The first measurement was quoted as 398 s in the entry above and 380 s in
+docs/DEPLOYMENT.md, which run gave which was not recorded; docs/DEPLOYMENT.md now gives the 469 s of the last run.
+amendment-numbers was not run again: the text the second
 reading gives is unchanged by these corrections (they place spots and areas only). Through Django's test client on the
-copy `/checks/56/` (200) gives the new wording. 1,358 tests run on SQLite in memory and pass (39 skipped, one of them
+copy `/checks/56/` (200) gives the new wording. 1,360 tests run on SQLite in memory and pass (39 skipped, one of them
 the test that waits for PDF-6); `makemigrations --check --dry-run` finds no change; `openspec validate --all` passes.
