@@ -199,6 +199,22 @@ class ColumnTests(SimpleTestCase):
         self.assertEqual(columns_of(body(pdf([items + [rule]]))), [(2, 0, "\n".join(left)), (2, 1, "\n".join(right))])
         self.assertEqual(columns_of(body(pdf([items]))), [(1, 0, "\n".join(f"{a} {b}" for a, b in zip(left, right)))])
 
+    def test_a_drawn_rule_that_starts_under_the_headings_of_its_columns(self):
+        """56K0289001 p.53: a coordination of articles, the article's heading over each column, the rule between the
+        columns drawn from the line under the headings; the right column holds one word, "Opgeheven", 8.5 pt from the
+        left one, whose word spaces are 3.84 pt. The headings stand apart by their wide space; every other line that
+        shows the gutter lies beside the rule."""
+        space = 3.84
+        left = ["Indien een magistraat bij een periodieke", "de beoordeling onvoldoende heeft verkregen,", "leidt dit gedurende zes maanden tot de",
+                "inhouding van de laatste driejaarlijkse", "verhoging bedoeld in de artikelen 360", "en 360bis, dit onverminderd de",
+                "tuchtrechtelijke gevolgen.", "De magistraat wordt daarvan op de", "hoogte gebracht door de korpschef."]
+        first = 293.6 - width(left[0]) - left[0].count(" ") * (space - width(" "))
+        items = words_at(136.4, 88, "Art. 360quater".split(), space) + words_at(386, 88, "Art. 360quater".split(), space)
+        for i, line in enumerate(left):
+            items += words_at(first if i == 0 else 52.7, 105 + 13 * i, line.split(), space)
+        items += [(302.1, 105, "Opgeheven"), b"0.5 w 297.9 740 m 297.9 580 l S\n"]  # from y = 102 to 262 from the top
+        self.assertEqual(columns_of(body(pdf([items]))), [(2, 0, "\n".join(["Art. 360quater"] + left)), (2, 1, "Art. 360quater\nOpgeheven")])
+
     def test_three_language_columns_stay_columns(self):
         """56K1480003 p.11: French, Dutch and German side by side, justified, with narrow gutters."""
         fr = ["Le texte de la loi est remplacé", "par la disposition suivante qui", "entre en vigueur le jour de sa", "publication au Moniteur."]

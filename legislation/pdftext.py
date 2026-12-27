@@ -295,15 +295,18 @@ def _applies(g: _Gutter, lines, unit: _Unit) -> int:
     p.124), by two lines beside the same edge, or by a line that fills its columns. So a full-width line is not cut at one
     stretched space of a justified line, nor a short heading at an ordinary space ("PME .10."), nor a heading whose
     first line touches one edge and its second the other (56K1469001 p.127), nor two lines of prose that end by chance
-    where a table's column ends (56K1469001 p.100). A drawn rule beside every line that shows the gutter is evidence
-    enough."""
+    where a table's column ends (56K1469001 p.100). A drawn rule beside every line that shows the gutter, but those
+    whose space stands out, is evidence enough."""
     crossing = sum(1 for line in lines if _through(line, g.at, unit))
     shown = [(line, gap) for line in lines if not _through(line, g.at, unit) and (gap := _gap_at(line, g.at)) is not None]
     if not shown:
         return 0
     t, floor = ALIGN * unit.em, FLOOR * unit.em - 0.01
     out = {i for i, (line, gap) in enumerate(shown) if _stands_out(line, g.at, unit)}
-    ruled = _beside_rule(g, [line for line, _ in shown])
+    # a drawn rule beside every line that shows the gutter and does not stand out: the heading of each column of a
+    # coordination of articles above the rule, which starts under it (56K0289001 p.53)
+    near = [line for i, (line, _) in enumerate(shown) if i not in out]
+    ruled = bool(near) and _beside_rule(g, near)
     if len(lines) - crossing >= SUPPORT:
         if crossing > CROSSING * len(lines):
             return 0
@@ -622,9 +625,10 @@ def _band_cells(lines, page: list[_Gutter], unit: _Unit, given: list[_Gutter] | 
         lone = [_Gutter(left, right, (left + right) / 2)
                 for left, right in _free_strips(lines, max(1, int(CROSSING * len(lines)))) if right - left >= LONE * unit.em]
         # the run that most lines show is cut out first: the rows of a form at its gutter before a list number beside
-        # its text on one line (56K1156001 p.15)
-        runs = [(n, e - s, -s, s, e) for g in [*page, *lone] for s, e, n in _runs(g, lines, unit)
-                if _without_marks([g], lines[s:e], unit)]
+        # its text on one line (56K1156001 p.15); of runs shown alike, the first gutter's, from the left (the cells of a
+        # form's row of boxes under the line above it, 56K1550001 p.80)
+        runs = [(n, -k, s, e) for k, (s, e, n) in enumerate((s, e, n) for g in [*page, *lone] for s, e, n in _runs(g, lines, unit)
+                                                           if _without_marks([g], lines[s:e], unit))]
         if runs:
             *_, s, e = max(runs)
             for part in (lines[:s], lines[s:e], lines[e:]):

@@ -185,12 +185,13 @@ to within 0.15 em, or through which a drawn vertical rule runs. A band SHALL tak
 own lines show it, as a wide space there that stands out from the spaces beside it on its line (two and a half times
 as wide, or one and a half times beside an edge that the page aligns) or that is no stretched space (not one of three
 spaces alike in a row, as those of a justified line are), as edges that line up on three of its lines, as a line that
-fills its columns to both aligned edges, or as a drawn rule beside them. The lines of a band that run through a
-gutter SHALL be read as full-width lines, each taking the band's gutters where it leaves a space, and the rest of the
-band read again; a single line of a band that takes no gutter SHALL show one by a space of two em, one and a half
-times as wide as the spaces beside it. Each column SHALL be searched for sub-columns. Inside each column of a band of
-one to three lines, a space of at least two em SHALL divide it, whether or not the band takes a gutter of the page,
-unless the column's line is justified (its spaces all alike). A list mark SHALL stay with its text. The language of each column SHALL be determined as before.
+fills its columns to both aligned edges, or as a drawn rule beside those of its lines whose space does not stand
+out. The lines of a band that run through a gutter SHALL be read as full-width lines, each taking the band's gutters
+where it leaves a space, and the rest of the band read again; a single line of a band that takes no gutter SHALL show
+one by a space of two em, one and a half times as wide as the spaces beside it. Each column SHALL be searched for
+sub-columns. Inside each column of a band of one to three lines, a space of at least two em SHALL divide it, whether
+or not the band takes a gutter of the page, unless the column's line is justified (its spaces all alike). A list mark
+SHALL stay with its text. The language of each column SHALL be determined as before.
 
 #### Scenario: A gutter narrower than the word spaces of its lines
 - **WHEN** a page prints two justified columns 6 pt apart, whose lines have word spaces of 7.9 to 20 pt
@@ -220,6 +221,11 @@ unless the column's line is justified (its spaces all alike). A list mark SHALL 
 #### Scenario: Footnote numbers
 - **WHEN** the notes at the foot of a page set each number apart from its note
 - **THEN** the numbers stand in a column of their own beside the notes, as before
+
+#### Scenario: A drawn rule under the headings of its columns
+- **WHEN** a coordination of articles prints the article's heading over each column and draws the rule between the
+  columns from the line under the headings, the right column holding one word 8.5 pt from the left one
+- **THEN** the two columns are two blocks, each with its heading
 
 #### Scenario: A drawn rule and two lines
 - **WHEN** a page has only two lines of text in two languages and a rule drawn down its middle
