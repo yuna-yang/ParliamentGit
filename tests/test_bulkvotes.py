@@ -158,7 +158,7 @@ class BulkVoteTests(BulkVoteBase):
         report = self.run_votes(site)
         self.assertEqual((report.counts["refused"], report.counts["read"], RollCall.objects.count()), (3, 0, 0))
         reasons = dict(ListedSitting.objects.values_list("number", "refused"))
-        self.assertEqual(reasons[80], "the report is dated 2025-12-04, the list gives 2025-12-05 for sitting 80")
+        self.assertEqual(reasons[80], "the report is dated 2025-12-04, the list gives 2025-12-05 for sitting 80; no closing line of it prints a date")
         self.assertEqual(reasons[79], "the report names CRIV 56 PLEN 080, not sitting 79 of legislature 56")
         self.assertIn("almost no text", reasons[78])
         self.assertEqual(Sitting.objects.count(), 3, "the sitting is stored with the copy, so the page can say why it has no votes")

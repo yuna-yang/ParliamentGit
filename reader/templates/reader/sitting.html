@@ -7,6 +7,7 @@
 <dl class="ms">
   {% if listing %}<dt>Day and part of the day, as the Chamber lists it</dt><dd lang="nl">{{ listing.day_printed|default:"–" }}</dd>
   <dt>State of the report, as the Chamber lists it</dt><dd lang="nl">{{ listing.status_printed }}</dd>{% endif %}
+  {% if sitting.report_dated %}<dt>Date printed at the top of the report</dt><dd><time datetime="{{ sitting.report_dated|date:'Y-m-d' }}">{{ sitting.report_dated|date:"j F Y" }}</time> <span class="small">· the report's closing line prints the later day, the date the Chamber lists the sitting under</span></dd>{% endif %}
   {% if sitting.part_printed %}<dt>Part of the day, as the report prints it</dt><dd lang="nl">{{ sitting.part_printed }}</dd>{% endif %}
   <dt>On this site</dt><dd>{{ state.words }}</dd>
   {% if report_href %}<dt>Official report</dt><dd><a href="{{ report_href }}">{{ report_href }}</a>{% if sitting %} <span class="small">copy taken on {{ sitting.snapshot.retrieved_at|date:"j F Y" }}, SHA-256 {{ sitting.snapshot.sha256|slice:":12" }}…</span>{% endif %}</dd>{% endif %}

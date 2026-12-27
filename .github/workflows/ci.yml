@@ -86,6 +86,11 @@ jobs:
             echo "SITE_URL=https://localhost"
             echo "DJANGO_ALLOWED_HOSTS=localhost"
             echo "DJANGO_CSRF_TRUSTED_ORIGINS=https://localhost"
+            # A hosted runner now and then has port 443 taken before this step ("address already in use", twice in
+            # December 2026), so the proxy publishes on 8080 and 8443 here; inside the stack it still listens on 80
+            # and 443, as on a server.
+            echo "HTTP_PORT=8080"
+            echo "HTTPS_PORT=8443"
           } > .env
           # Container logs go to the journal on a server. A runner without it uses files, and says so.
           if ! docker run --rm --log-driver journald postgres:16 true; then
@@ -100,12 +105,14 @@ jobs:
             echo "the stack file was accepted without POSTGRES_PASSWORD"; exit 1
           fi
           grep POSTGRES_PASSWORD refusal.txt
+      - name: Ports in use before the production stack starts
+        run: sudo ss -ltnp | grep -E ':(80|443|8080|8443) ' || echo "none of 80, 443, 8080, 8443 is in use"
       - name: Start the production stack
         run: docker compose up -d --build --wait
       - name: The production stack passes the smoke test over TLS
-        run: sh docs/deploy/smoke-test.sh https://localhost --insecure
+        run: sh docs/deploy/smoke-test.sh https://localhost:8443 --insecure
       - name: Plain http is sent to https
-        run: test "$(curl --silent --output /dev/null --write-out '%{http_code} %{redirect_url}' http://localhost/search/)" = "308 https://localhost/search/"
+        run: test "$(curl --silent --output /dev/null --write-out '%{http_code} %{redirect_url}' http://localhost:8080/search/)" = "308 https://localhost/search/"
       - name: The database is not reachable from outside the stack
         run: |
           test -z "$(docker port "$(docker compose ps --quiet db)")"

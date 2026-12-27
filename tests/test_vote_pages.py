@@ -185,7 +185,7 @@ class SittingPageTests(Base):
         rows = [(80, "donderdag PM", "5 december 2025", "voorlopige versie")]
         self.run_votes(VoteSite(rows, {80: standard()}))
         text = self.html("/sittings/56/80/")
-        self.assertIn("was not taken for its report, and no vote was read from it: the report is dated 2025-12-04, the list gives 2025-12-05 for sitting 80.", text)
+        self.assertIn("was not taken for its report, and no vote was read from it: the report is dated 2025-12-04, the list gives 2025-12-05 for sitting 80; no closing line of it prints a date.", text)
         self.assertNotIn("<article", text)
         self.run_votes(VoteSite([(77, "donderdag Avond", "2 mei 2024", DEFINITIVE)], {77: rb.report()}, legislature=55), legislature=55)
         import_case(case().manifest(), offline=True)
