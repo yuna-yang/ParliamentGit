@@ -320,6 +320,24 @@ class ColumnTests(SimpleTestCase):
         self.assertEqual(rows, [(2, c, f"{'ab'[c]}. Geen {'formaliteit' if c == 0 else 'nieuwe last'} {i}") for i in range(3) for c in (0, 1)])
         self.assertIn((1, 0, "2. Welke documenten moet elke betrokken doelgroep verschaffen?"), columns_of(blocks))
 
+    def test_a_row_of_answers_whose_second_mark_stands_apart_from_its_text(self):
+        """56K1958001 p.79: under each question one row, "a. ... doit" and "b. Réglementation en projet : idem", the
+        answer under "a." going on for two lines. The space before "b." is 28 pt, the one after it 14 pt: not 2.5 times
+        as wide, but clearly wider (1.5 times), and two em; each row shows the gutter on its own."""
+        items, a = [], "a. Réglementation actuelle : le bénéficiaire doit".split()
+        end = 132.2 + width(" ".join(a))
+        for i, question in enumerate(["Quels documents chaque groupe concerné doit-il fournir ?", "Comment s’effectue la récolte des informations ?",
+                                      "Quelle est la périodicité des formalités ?", "Quelles mesures sont prises pour alléger la charge ?"]):
+            y = 100 + 60 * i
+            items += words_at(114.5, y, f"{i + 2}. {question}".split()) + words_at(132.2, y + 15, a)
+            items += [(end + 28, y + 15, "b."), *words_at(end + 28 + width("b.") + 14, y + 15, "Réglementation en projet : idem".split())]
+            items += words_at(149.4, y + 27, "faire lire électroniquement sa carte".split()) + words_at(149.4, y + 39, "par l’infirmier à domicile.".split())
+        blocks = body(pdf([items]))
+        self.assertEqual([b.text for b in blocks if b.column == 1], ["b. Réglementation en projet : idem"] * 4)
+        self.assertFalse([b.text for b in blocks if "doit b." in b.text])
+        self.assertTrue(all(b.text.endswith("doit\nfaire lire électroniquement sa carte\npar l’infirmier à domicile.")
+                            for b in blocks if "actuelle" in b.text))
+
     def test_a_label_beside_its_answer_under_a_heading(self):
         """56K0569001 p.74: a heading across the form, and under it a label of two lines with its answer 23 pt to the
         right of its first line. The heading runs through the strip; the lines under it are cut from it and divided."""

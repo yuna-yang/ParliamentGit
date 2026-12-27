@@ -257,7 +257,7 @@ def _applies(g: _Gutter, lines, unit: _Unit) -> int:
     one line that shows it: "a. ... b." over the answer under "a.", 56K1550001 p.85), are evidence: the text after
     the cut starts at one x, or the text before it ends at one x (to within ALIGN em, on three lines, or on all when
     fewer show it; not one word alone on each line that also ends, or starts, at one x), or the space stands out from
-    the spaces beside it (_stands_out). A smaller band takes it only when no line runs
+    the spaces beside it (_stands_out), or the line fills its columns to both aligned edges of the gutter (_fits). A smaller band takes it only when no line runs
     through it and every line that shows it is evidence: its space stands out, or it lies beside an edge of the gutter
     and is WIDE word spaces wide, or it fills its columns to both edges of a gutter both of whose edges the page aligns
     (two justified columns; the space at least FLOOR em); and the band shows it by a space that stands out on one line,
@@ -288,7 +288,7 @@ def _applies(g: _Gutter, lines, unit: _Unit) -> int:
         # by their start
         aligned = [group for group, words, other in ((_one_x(starts, t, least), after, "x1"), (_one_x(ends, t, least), before, "x0"))
                    if not (all(len(words[i]) == 1 for i in group) and len(_one_x([words[i][0][other] for i in group], t, len(group))) == len(group))]
-        evidence = out.union(*aligned)
+        evidence = out.union(*aligned) | {i for i, (line, _) in enumerate(shown) if _fits(g, line, unit)}
         return len(shown) if ruled or (len(evidence) >= min(2, len(shown)) and 4 * len(evidence) >= 3 * len(shown)) else 0
     if crossing:
         return 0
@@ -304,8 +304,7 @@ def _applies(g: _Gutter, lines, unit: _Unit) -> int:
     # a line that fills its columns to both aligned edges of a gutter of two justified columns is evidence on its own:
     # a line of two justified columns set apart as a band of its own because a dense table makes the page's pitch
     # small (56K1468001 p.25), where the gutter is narrower than the word spaces
-    fits = {i for i, (line, gap) in enumerate(shown) if g.ends is not None and g.starts is not None and gap >= floor
-            and any(abs(w["x0"] - g.starts) <= t for w in line) and any(abs(w["x1"] - g.ends) <= t for w in line)}
+    fits = {i for i, (line, _) in enumerate(shown) if _fits(g, line, unit)}
     if ruled:
         return len(shown)
     if len(out | right | left | fits) < len(shown):
@@ -316,7 +315,8 @@ def _applies(g: _Gutter, lines, unit: _Unit) -> int:
 def _runs(g: _Gutter, lines, unit: _Unit) -> list[tuple[int, int, int]]:
     """The parts of a band that does not take the gutter as a whole, but whose consecutive lines leave it free and take
     it: (first line, end, lines that show it). A part of fewer than SUPPORT lines needs two lines that show it, or one
-    whose space there is LONE em wide and stands out from the other spaces of its line. This is the horizontal cut of an XY cut: a full-width question above "a. | b."
+    whose space there is LONE em wide and CLEAR times as wide as the spaces beside it ("a. ... doit  b. ..." under a
+    question of a form, 56K1958001 p.79). This is the horizontal cut of an XY cut: a full-width question above "a. | b."
     rows of a form (56K1550001 p.85), each row of answers alone between two questions (56K1036001 p.24)."""
     out, start = [], None
     for i, line in enumerate([*lines, None]):
@@ -325,7 +325,7 @@ def _runs(g: _Gutter, lines, unit: _Unit) -> list[tuple[int, int, int]]:
             continue
         if start is not None and (start, i) != (0, len(lines)):
             n = _applies(g, lines[start:i], unit)
-            lone = n == 1 and any((_gap_at(line, g.at) or 0) >= LONE * unit.em and _stands_out(line, g.at, unit)
+            lone = n == 1 and any((_gap_at(line, g.at) or 0) >= LONE * unit.em and _stands_out(line, g.at, unit, CLEAR)
                                   for line in lines[start:i])
             if n >= 2 or lone or (n and i - start >= SUPPORT):
                 out.append((start, i, n))
@@ -333,24 +333,37 @@ def _runs(g: _Gutter, lines, unit: _Unit) -> list[tuple[int, int, int]]:
     return out
 
 
-def _support(g: _Gutter, band, unit: _Unit) -> int:
-    """How many lines of the band are evidence for the gutter: all the lines that show it in the band, or in a part of
-    it, that takes it with SUPPORT lines or more that leave it free (the "a. | b." rows of a form and the paragraphs
-    under them, 56K1550001 p.85); in a smaller band or part that takes it, only the lines whose space there is at least
-    WIDE word spaces of the page and lies beside an edge of the gutter. Edges that line up by chance on a few lines of
+def _fits(g: _Gutter, line, unit: _Unit) -> bool:
+    """The line fills its columns to both aligned edges of a gutter of two justified columns (both its edges aligned on
+    the page), with a space of FLOOR em at least."""
+    t, gap = ALIGN * unit.em, _gap_at(line, g.at)
+    return (g.ends is not None and g.starts is not None and gap is not None and gap >= FLOOR * unit.em - 0.01
+            and any(abs(w["x0"] - g.starts) <= t for w in line) and any(abs(w["x1"] - g.ends) <= t for w in line))
+
+
+def _support(g: _Gutter, band, unit: _Unit) -> tuple[int, int, bool]:
+    """The lines of the band that are evidence for the gutter: (count, lines that fit it, whether a part of SUPPORT
+    free lines or more takes it). All the lines that show it count in the band, or in a part of it, that takes it with
+    SUPPORT lines or more that leave it free (the "a. | b." rows of a form and the paragraphs under them, 56K1550001
+    p.85); in a smaller band or part that takes it, only the lines whose space there is at least WIDE word spaces of
+    the page and lies beside an edge of the gutter. The lines of a smaller part that fill its columns to both aligned
+    edges (_fits) are counted apart: they support a gutter that a larger part takes (two justified columns 6 pt apart
+    whose left one has only a few lines on the page, 56K1379001 p.163). Edges that line up by chance on a few lines of
     justified prose, at its stretched spaces, are no gutter; nor is a strip that only happens to lie inside the wide
-    space of centred titles: four identical vote sentences, one under each article heading, put their words at one x
+    space of centred titles, or the edges of four identical vote sentences, one under each article heading
     (56K1243008 p.50)."""
     wide, t = max(FLOOR * unit.em, WIDE * unit.space), ALIGN * unit.em
 
-    def evidence(lines) -> int:
+    def evidence(lines) -> tuple[int, int, bool]:
         if sum(1 for line in lines if not _through(line, g.at, unit)) >= SUPPORT:
-            return sum(1 for line in lines if not _through(line, g.at, unit) and _gap_at(line, g.at) is not None)
-        return sum(1 for line in lines if (gap := _gap_at(line, g.at)) is not None and gap >= wide and not _through(line, g.at, unit)
-                   and (any(abs(w["x0"] - g.right) <= t for w in line) or any(abs(w["x1"] - g.left) <= t for w in line)))
-    if _applies(g, band, unit):
-        return evidence(band)
-    return sum(evidence(band[s:e]) for s, e, _ in _runs(g, band, unit))
+            return sum(1 for line in lines if not _through(line, g.at, unit) and _gap_at(line, g.at) is not None), 0, True
+        free = [line for line in lines if not _through(line, g.at, unit)]
+        return (sum(1 for line in free if (gap := _gap_at(line, g.at)) is not None and gap >= wide and (
+                    any(abs(w["x0"] - g.right) <= t for w in line) or any(abs(w["x1"] - g.left) <= t for w in line))),
+                sum(1 for line in free if _fits(g, line, unit)), False)
+    parts = [band] if _applies(g, band, unit) else [band[s:e] for s, e, _ in _runs(g, band, unit)]
+    found = [evidence(part) for part in parts]
+    return sum(f[0] for f in found), sum(f[1] for f in found), any(f[2] for f in found)
 
 
 def _chains(items, key, step: float):
@@ -412,7 +425,10 @@ def _page_gutters(bands, unit: _Unit, rules=()) -> list[_Gutter]:
             ends = next((e for e in (m.ends, g.ends) if e is not None and abs(e - left) <= t), None)
             starts = next((e for e in (m.starts, g.starts) if e is not None and abs(e - right) <= t), None)
             merged[k] = _Gutter(left, right, min(max(at, left), right), g.drawn or m.drawn, reach, ends, starts)
-    return sorted((g for g in merged if g.drawn or sum(_support(g, band, unit) for band in bands) >= SUPPORT), key=lambda g: g.at)
+    def supported(g) -> bool:
+        found = [_support(g, band, unit) for band in bands]
+        return sum(f[0] for f in found) + (sum(f[1] for f in found) if any(f[2] for f in found) else 0) >= SUPPORT
+    return sorted((g for g in merged if g.drawn or supported(g)), key=lambda g: g.at)
 
 
 def _free_strips(lines, allowed: int) -> list[tuple[float, float]]:
@@ -573,14 +589,16 @@ def _band_cells(lines, page: list[_Gutter], unit: _Unit):
         # beside its answer under the full-width heading of a form, 56K0569001 p.74)
         lone = [_Gutter(left, right, (left + right) / 2)
                 for left, right in _free_strips(lines, max(1, int(CROSSING * len(lines)))) if right - left >= LONE * unit.em]
-        for g in [*page, *lone]:
-            runs = [(s, e) for s, e, _ in _runs(g, lines, unit) if _without_marks([g], lines[s:e], unit)]
-            if runs:
-                s, e = runs[0]
-                for part in (lines[:s], lines[s:e], lines[e:]):
-                    if part:
-                        yield from _band_cells(part, page, unit)
-                return
+        # the run that most lines show is cut out first: the rows of a form at its gutter before a list number beside
+        # its text on one line (56K1156001 p.15)
+        runs = [(n, e - s, -s, s, e) for g in [*page, *lone] for s, e, n in _runs(g, lines, unit)
+                if _without_marks([g], lines[s:e], unit)]
+        if runs:
+            *_, s, e = max(runs)
+            for part in (lines[:s], lines[s:e], lines[e:]):
+                if part:
+                    yield from _band_cells(part, page, unit)
+            return
         yield 1, [lines], [False]
         return
     crossing = [i for i, line in enumerate(lines) if any(_through(line, g.at, unit) for g in gutters)]

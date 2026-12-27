@@ -181,11 +181,15 @@ second reading of the cross-check SHALL NOT share these rules.
 The extractor SHALL measure the gutters between columns against the page's own text, in em (the median height of its
 words) and in word spaces, never against a fixed width. A gutter of a page SHALL be a strip at least half an em wide
 that at least four lines leave free and where the text after it starts at one x, or the text before it ends at one x,
-to within 0.15 em, or through which a drawn vertical rule runs. A band of one to three lines SHALL take the page's
-gutters, and one of its own only when two of its lines line up beside it, or, when it takes no gutter of the page,
-when the space is at least two em wide. The lines of a band that run through a gutter SHALL be read as full-width
-lines, and the rest of the band read again; each column SHALL be searched for sub-columns. A list mark SHALL stay with
-its text. The language of each column SHALL be determined as before.
+to within 0.15 em, or through which a drawn vertical rule runs. A band SHALL take a gutter of the page only where its
+own lines show it, as a space there that stands out from the spaces beside it on its line (two and a half times as
+wide, or one and a half times beside an edge that the page aligns), as edges that line up on three of its lines, as
+a line that fills its columns to both aligned edges, or as a drawn rule beside them. The lines of a band that run
+through a gutter SHALL be read as full-width lines, and the rest of the band read again; a single line of a band that
+takes no gutter SHALL show one by a space of two em, one and a half times as wide as the spaces beside it. Each column
+SHALL be searched for sub-columns. Inside each column of a band of one to three lines, a space of at least two em that
+stands out from the spaces beside it (two and a half times as wide) SHALL divide it, whether or not the band takes a
+gutter of the page. A list mark SHALL stay with its text. The language of each column SHALL be determined as before.
 
 #### Scenario: A gutter narrower than the word spaces of its lines
 - **WHEN** a page prints two justified columns 6 pt apart, whose lines have word spaces of 7.9 to 20 pt
@@ -229,14 +233,31 @@ its text. The language of each column SHALL be determined as before.
 - **WHEN** a form prints questions across the page, each followed by one row of two answers "a." and "b."
 - **THEN** each question is one block of one column and each answer is a column of its own
 
+#### Scenario: A row of answers whose second mark stands apart from its text
+- **WHEN** under each question of a form one row prints "a. ... doit" and, 28 pt further, "b." with its text 14 pt
+  after it, the answer under "a." going on for two lines
+- **THEN** each row is split into its two answers, the lines under "a." staying with it
+
 #### Scenario: Signatures side by side in each language
 - **WHEN** a short band in two language columns prints two signatures on one line of each, two em or more apart
 - **THEN** each signature is a column of its own
 
+#### Scenario: Justified prose under the gutter of a table
+- **WHEN** a paragraph, or a heading of three lines, in one language column has stretched spaces where a table higher
+  on the page has a gutter
+- **THEN** it is stored as one block of its column
+
+#### Scenario: A justified line with spaces of two em
+- **WHEN** a paragraph of two lines has a first line justified with spaces of two em or more over the end of the second
+- **THEN** it is stored as one block, in a page of two language columns as on a page of one
+
 ### Requirement: Tables read row by row
-A band one of whose columns holds at least two figures, making up at least half of its cells, SHALL be stored as one
-block of one column, read row by row, the cells of a row separated by a tab. A figure SHALL be a cell of at most three
-words. Turned tables SHALL go through the same steps. A band whose columns hold words SHALL stay columns.
+The columns of one language of a band, one of which holds at least two figures making up at least half of its cells,
+SHALL be stored as one block, read row by row, the cells of a row separated by a tab. A figure SHALL be a cell of at
+most three words. The columns of a band SHALL be grouped by language first: a column whose language is told opens a
+group; a column that cannot be told goes with the language column on its left, or on its right when the band begins
+with such a column. A table SHALL never join two languages in one row. Turned tables SHALL go through the same steps.
+A band whose columns hold words SHALL stay columns.
 
 #### Scenario: A table of figures
 - **WHEN** a page prints a table of labels beside three columns of amounts aligned on their right edge
@@ -249,3 +270,11 @@ words. Turned tables SHALL go through the same steps. A band whose columns hold 
 #### Scenario: Lines listing codes
 - **WHEN** an amendment in two languages lists numeric codes, four or more to a line
 - **THEN** two columns of prose are stored, not a table
+
+#### Scenario: Contents in two languages side by side
+- **WHEN** a page prints the contents in Dutch and in French side by side, each entry with its page number
+- **THEN** two blocks are stored, one per language, each row an entry and its page number separated by a tab
+
+#### Scenario: A table with a label in each language
+- **WHEN** a table prints a Dutch label, an amount and a French label on each row
+- **THEN** the Dutch labels and the amounts are one block read row by row, and the French labels a block of their own
