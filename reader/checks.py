@@ -77,8 +77,9 @@ def answer_cells(check: CrossCheck) -> list[dict]:
             text = f"{answer['pages']} pages" + (f", {answer['characters']} letters and digits" if "characters" in answer else "") + (
                 f", {answer['lines']} lines looked for" if "lines" in answer else "")
         elif check.kind == "document-facts":
-            names = (("number", "number"), ("date", "date"), ("date_nl", "date in Dutch"), ("date_fr", "date in French"))
-            text = ", ".join(f"{label} {answer[key]}" for key, label in names if answer.get(key)) or "nothing found"
+            names = (("number", "number"), ("date", "date"), ("distributed", "distributed"), ("date_nl", "date in Dutch"), ("date_fr", "date in French"))
+            text = (", ".join(f"{label} {answer[key]}" for key, label in names if answer.get(key))
+                    + ("; marked as replacing the document distributed before" if answer.get("replacement") else "")) or "nothing found"
         elif check.kind == "page-rules":  # a rule that could not be tested has no answer: its reason is shown as "not tested"
             text = "holds" if answer["holds"] else f"does not hold: {answer['detail']}"
         elif check.kind == "change-counts":
