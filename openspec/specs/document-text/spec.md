@@ -152,7 +152,7 @@ word, line, band, column, paragraph and language steps, every line as body.
 
 #### Scenario: Turned through the text matrix or the current transformation matrix, clockwise or upside down
 - **WHEN** the same table is turned with `Tm` or with `cm`, by 90, 180 or 270 degrees
-- **THEN** the same blocks are stored, marked with that rotation
+- **THEN** the same blocks are stored, and the extractor gives each of them with that rotation
 
 #### Scenario: A sideways label in the margin
 - **WHEN** a label turned 90 or 270 degrees stands in the margin level with upright body text
@@ -165,11 +165,12 @@ word, line, band, column, paragraph and language steps, every line as body.
 
 #### Scenario: Italic and mirrored letters
 - **WHEN** a page prints a slanted (italic) line and a mirrored word
-- **THEN** both are read with the upright letters, and no block is marked turned
+- **THEN** both are read with the upright letters, and the extractor gives no block as turned
 
 ### Requirement: Place and order of sideways blocks
 The blocks of a turned set SHALL follow the page's upright blocks, header and footer included, with band numbers
-continuing after them. Each SHALL carry its rotation, and its box SHALL be the box of its letters on the page. The
+continuing after them. Each block the extractor gives SHALL carry its rotation; the rotation is not stored, since a
+stored text block has no field for it. Its box SHALL be the box of its letters on the page. The
 second reading of the cross-check SHALL NOT share these rules.
 
 #### Scenario: The place of a turned block

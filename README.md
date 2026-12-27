@@ -2053,5 +2053,6 @@ without turned letters (100 drawn at random from stored texts of up to 60 pages,
 56K0651001 p. 7, 56K0530004 p. 5) give the same blocks, field for field, with the 0.3 copy and the working tree
 (`var/probe/pdf2_same.py`). The rotation of a block is given by the extractor and not stored. 1,266 tests run on
 SQLite in memory and pass (38 skipped); `makemigrations --check --dry-run` finds no change; `openspec validate
-fix-pdftext-sideways` passes. Not run: the full rebuild (checkpoint CP-1), `match_names`, `find_versions`,
-`build_change_summary`, `read_discussion` and the search index on the rebuilt dossiers, PostgreSQL, a browser.
+fix-pdftext-sideways` passed before the change was archived, and `openspec validate --all` passes after (31). Not
+run: the full rebuild (checkpoint CP-1), `match_names`, `find_versions`, `build_change_summary`, `read_discussion` and
+the search index on the rebuilt dossiers, PostgreSQL, a browser.
