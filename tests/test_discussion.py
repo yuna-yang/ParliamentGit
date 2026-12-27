@@ -262,7 +262,7 @@ class PageTests(DiscussionBase):
         self.assertIn('id="art-2"', html)
         self.assertIn("Vote sentence as printed:", html)
         self.assertIn("Artikel 2 wordt aangenomen met 9 tegen 4 stemmen en 1 onthouding.", html)
-        self.assertIn("Vote sentences printed under no article heading", html)
+        self.assertIn("Vote sentences listed under no article heading", html)
         self.assertIn('id="not-read"', html)
         self.assertIn("found by software", html)
         for phrase in AFFIRMATIVE:
@@ -327,12 +327,21 @@ class OtherPartVoteTests(DiscussionBase):
         self.assertIn("Committee report, another part", html)
         self.assertIn("De amendementen nrs. 4 tot 6 worden ingetrokken.", html)
 
-    def test_a_report_with_votes_and_no_heading_is_not_listed_as_not_read(self):
+    def test_a_report_whose_vote_on_the_whole_is_stored_is_not_listed_as_not_read(self):
+        votes = (("L'ensemble de la proposition est adopté par 10 voix contre 4.", "Het gehele voorstel wordt aangenomen met 10 tegen 4 stemmen."),)
+        self.load(self.site(rapport=report(heading=None, discussion=votes)))
+        html = self.client.get("/d/56K7/discussion/").content.decode()
+        self.assertIn("Het gehele voorstel wordt aangenomen met 10 tegen 4 stemmen.", html)
+        self.assertNotIn("no part of the report is headed", html.split('id="not-read"')[1])
+        self.assertEqual(discussion.state(DiscussionReading.objects.get(kind="report"))["state"], "read")
+
+    def test_a_withdrawal_alone_does_not_hide_an_unrecognised_voting_heading(self):
         votes = (("Les amendements nos 4 à 6 sont retirés.", "De amendementen nrs. 4 tot 6 worden ingetrokken."),)
         self.load(self.site(rapport=report(heading=None, discussion=votes)))
         html = self.client.get("/d/56K7/discussion/").content.decode()
         self.assertIn("De amendementen nrs. 4 tot 6 worden ingetrokken.", html)
-        self.assertNotIn("no part of the report is headed", html.split('id="not-read"')[1])
+        self.assertIn("no part of the report is headed", html.split('id="not-read"')[1])
+        self.assertEqual(discussion.state(DiscussionReading.objects.get(kind="report"))["state"], "part")
 
 
     def test_a_voting_part_that_prints_no_article_heading_is_not_listed_as_not_read(self):
@@ -341,6 +350,61 @@ class OtherPartVoteTests(DiscussionBase):
         self.assertTrue(VoteSentence.objects.filter(sentence="Considerans A wordt eenparig aangenomen.").exists())
         not_read = self.client.get("/d/56K7/discussion/").content.decode().split('id="not-read"')[1]
         self.assertNotIn("prints no article heading", not_read)
+
+
+CODE_ARTICLES = (
+    ("Art. 2", "Art. 2"),
+    ("Cet article insère le livre 7.", "Dit artikel voegt boek 7 in."),
+    ("Art. 7.1.1", "Art. 7.1.1"),
+    ("L'article 7.1.1 est adopté à l'unanimité.", "Artikel 7.1.1 wordt eenparig aangenomen."),
+    ("L'ensemble de l'article 2 est adopté par 10 voix contre 4.", "Het geheel van artikel 2 wordt aangenomen met 10 tegen 4 stemmen."),
+)
+
+
+class DottedPassageTests(DiscussionBase):
+    """The comparison reads whole article numbers: a passage under numbers with dots is listed and shown beside nothing,
+    and every place that names a numbering says so."""
+
+    def setUp(self):
+        super().setUp()
+        self.load(self.site(rapport=report(discussion=CODE_ARTICLES)))
+        self.dotted = Passage.objects.get(section__kind="article-discussion", language="nl", articles=["7.1.1"])
+        self.whole = Passage.objects.get(section__kind="article-discussion", language="nl", articles=["2"])
+
+    def test_the_vote_on_article_2_is_under_no_article(self):
+        self.assertIsNone(VoteSentence.objects.get(sentence="Het geheel van artikel 2 wordt aangenomen met 10 tegen 4 stemmen.").passage)
+        self.assertEqual(VoteSentence.objects.get(sentence="Artikel 7.1.1 wordt eenparig aangenomen.").passage, self.dotted)
+
+    def test_the_counts_do_not_take_a_dotted_passage_as_shown(self):
+        reading = DiscussionReading.objects.get(kind="report")
+        found = discussion.state(reading)
+        self.assertEqual((found["passages"], found["shown"], found["listed_only"]), (4, 2, 2))
+        self.assertIn(discussion.DOTTED_NOTE, found["reasons"])
+        figures = {f["key"]: f["value"] for f in __import__("reader.changes", fromlist=["coverage"]).coverage(56)}
+        listed = Passage.objects.filter(section__basis_document__isnull=True).count() + 2
+        self.assertEqual(figures["passages_listed_only"], listed)
+
+    def test_the_pages_say_listed_only_and_group_the_dotted_numbers_apart(self):
+        html = self.client.get("/d/56K7/discussion/").content.decode()
+        part = html.split('id="numbering"')[1].split("</section>")[0]
+        self.assertIn("2 of its 4 passages shown beside changes of the text in document 001", part)
+        self.assertLess(html.index('id="art-3"') if 'id="art-3"' in html else html.index('id="art-2"'), html.index('id="dotted"'))
+        self.assertLess(html.index('id="dotted"'), html.index('id="art-7_1_1"'))
+        self.assertIn("listed only", html.split('id="art-7_1_1"')[1].split("</section>")[0])
+        self.assertNotIn("listed only", html.split('id="art-2"')[1].split("</section>")[0].split("Committee report")[1])
+        dotted = self.client.get(f"/d/56K7/discussion/003/{self.dotted.ref}/").content.decode()
+        self.assertIn("shown beside no change", dotted)
+        self.assertNotIn("shown beside no change", self.client.get(f"/d/56K7/discussion/003/{self.whole.ref}/").content.decode())
+
+    def test_the_api_and_the_file_name_no_numbering_document(self):
+        rows = self.client.get("/api/v1/dossiers/56K7/passages/?page_size=100").json()["results"]
+        found = {(r["articles"][0], r["numbering"], r["numbering_document"]) for r in rows if r["part"] == "article-discussion"}
+        self.assertEqual(found, {("2", "document", "56K0007001"), ("7.1.1", "uncertain", None)})
+        response = self.client.get("/downloads/passages.csv")
+        csv_rows = list(csv.DictReader(io.StringIO(b"".join(response.streaming_content).decode("utf-8-sig"))))
+        dotted = [r for r in csv_rows if r["articles"] == "7.1.1"]
+        self.assertEqual({(r["numbering"], r["numbering_document"]) for r in dotted}, {("uncertain", "")})
+        self.assertTrue(all(discussion.DOTTED_NOTE in r["numbering_note"] for r in dotted))
 
 
 class SwitchedOffTests(DiscussionBase):

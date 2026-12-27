@@ -15,7 +15,9 @@ A report (VERSLAG / RAPPORT) is prose in two columns. What this reader takes fro
   to the article numbers its heading prints and to nothing else;
 * in those same parts: the sentences that state a vote ("Artikel 5 wordt eenparig aangenomen.", "Verzoek 3 wordt
   eenparig aangenomen.", "L'article 5 est adopté à l'unanimité."). A sentence is kept as printed, with the block it
-  stands in. No outcome is derived from it: the record is the sentence, never a status of an article or an amendment;
+  stands in. No outcome is derived from it: the record is the sentence, never a status of an article or an amendment.
+  It is filed under the passage it is printed in, except when it names articles and the dotted heading of that passage
+  prints none of them;
 * outside those parts: only a sentence that prints a result of the vote (unanimity, a count, a vote by name) or a
   withdrawal of numbered amendments, and that is not quoted. A sentence of the discussion that speaks of adopting or
   rejecting something is no vote of the committee.
@@ -30,7 +32,8 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass, field
 
-from .passages import DIVISION, Found, find_passages, heading_lines, read_heading
+from .passages import (ARTICLE_NUMBER, DIVISION, Found, Heading, article_key, find_passages, heading_lines, is_dotted, number_order,
+                       read_heading)
 
 REPORTS_VERSION = "reports-0.3"
 
@@ -169,6 +172,10 @@ _STATED = {"nl": re.compile(r"^(?:Met [^.]{1,80}? )?(?:[Dd]e commissie\b[^.]{0,8
 _NOT_NAMED = re.compile(r"(?i:\b(?:artikel|article|art\.)\s*\d[\d./]*(?:,?\s*§\s*\d+)?\s*(?:van (?:het|dit) (?:Kamer)?reglement|van het Reglement van de Kamer|du Règlement|Rgt\b))|"
                         r"\bArt\.\s*\d\S*(?:\s+(?:à|tot|en|et)\s+\d\S*)?(?:\s*\([^)]*\))?\s+(?=(?:De|Het|Les?|La)\s|L')")
 _ADVICE_WORD = re.compile(r"\b(?:advies uit|avis (?:favorable|défavorable))\b")
+# The article numbers a sentence names ("de artikelen 9.1.20 en 9.1.21", "l'article 7.2.2"), for _elsewhere.
+_NAMED = re.compile(rf"\b(?:artikel(?:en)?|articles?|art\.)\s*({ARTICLE_NUMBER}(?![\d°])(?:\s*(?:,|en|et|tot en met|tot|à|[-–])\s*"
+                    rf"(?:(?:art\.|artikel|article)\s*)?{ARTICLE_NUMBER}(?![\d°]))*)", re.IGNORECASE)
+_ONE_NUMBER = re.compile(ARTICLE_NUMBER, re.IGNORECASE)
 _NAMES = (("amendment", re.compile(r"\b(?:sub|sous-)?amendement", re.IGNORECASE)), ("article", re.compile(r"\b(?:artikel|article|art\.)", re.IGNORECASE)))
 ARTICLE, AMENDMENT, TEXT, UNNAMED = "article", "amendment", "text", "unnamed"
 VOTE_KINDS = [(ARTICLE, "names an article first"), (AMENDMENT, "names an amendment first"), (TEXT, "names the text as a whole, another part of it or another thing voted on"),
@@ -214,6 +221,7 @@ class Vote:
     sentence: str  # as printed, on one line
     kind: str  # article | amendment | text | unnamed: what the sentence names first; nothing about the result
     line: int = 0  # the stored line of the block where the stretch that holds the sentence starts (stretches end at article headings)
+    named: tuple = ()  # the article keys the sentence names
 
 
 def read_vote(sentence: str, language: str) -> str | None:
@@ -258,10 +266,35 @@ def read_vote(sentence: str, language: str) -> str | None:
     return first[1] if first else TEXT
 
 
+def named_articles(sentence: str) -> tuple:
+    """The keys of the articles a sentence names, without those of the Chamber's Rules."""
+    lists = _NAMED.findall(_NOT_NAMED.sub(" ", sentence))
+    return tuple(dict.fromkeys(article_key(number) for found in lists for number in _ONE_NUMBER.findall(found) if number[0].isdigit() or "." in number))
+
+
+def _elsewhere(heading: Heading, named: tuple) -> bool:
+    """The sentence names articles, and the dotted heading before it prints none of them: the report printed a heading in
+    between that was not read, or the sentence speaks of the article of the bill that inserts the dotted ones. Headings
+    with whole numbers are not tested."""
+    if not named or not any(is_dotted(key) for key in heading.articles):
+        return False
+    if any(key in heading.articles for key in named):
+        return False
+    if not heading.ends_only:
+        return True
+    low, high = min(map(number_order, heading.articles)), max(map(number_order, heading.articles))
+    return not any(is_dotted(key) and low <= number_order(key) <= high for key in named)
+
+
+def prints_result(sentence: str) -> bool:
+    """The sentence prints a result of a vote: unanimity, a count, a vote by name."""
+    return bool(_FORMULA.search(sentence))
+
+
 def of_record(sentence: str) -> bool:
     """The sentence prints a result of a vote, or a withdrawal of numbered amendments: what a sentence outside the
     voting parts needs to be taken as an act of the committee."""
-    return bool(_FORMULA.search(sentence) or (_WITHDRAWN.search(sentence) and _NUMBERED.search(sentence)))
+    return bool(prints_result(sentence) or (_WITHDRAWN.search(sentence) and _NUMBERED.search(sentence)))
 
 
 def _quoted(before: str) -> bool:
@@ -293,7 +326,7 @@ def block_votes(index: int, block, heading_rows: int = 0, strict: bool = False) 
                 continue
             read = next(((language, kind) for language in languages if (kind := read_vote(whole, language)) is not None), None)
             if read is not None:
-                out.append(Vote(index, read[0], sentence.replace(_BROKEN, ""), read[1], start))
+                out.append(Vote(index, read[0], sentence.replace(_BROKEN, ""), read[1], start, named_articles(whole)))
     return out
 
 
@@ -439,9 +472,12 @@ def read_report(blocks: list) -> Reading:
         for index in range(part.start, part.end + 1):
             for vote in block_votes(index, blocks[index], heading_rows.get(index, 0)):
                 # The passage the sentence stands in: the last one of its language that holds the block from its heading on.
-                # A sentence about the text as a whole, its title or a chapter stands under no article, wherever it is printed.
+                # A sentence about the text as a whole, its title or a chapter stands under no article, wherever it is printed, and
+                # so does one that names an article the dotted heading of that passage does not print.
                 held = None if vote.kind == TEXT else next((first + k for k in range(len(found) - 1, -1, -1)
                                                              if found[k].language in (vote.language, "und") and _holds(found[k], index, vote.line)), None)
+                if held is not None and _elsewhere(out.passages[held][1].heading, vote.named):
+                    held = None
                 out.votes.append((n, held, vote))
     outside = sum(len(heading_lines(blocks[i], dotted=True)) for i in body if i < stop and i not in inside)
     if outside:

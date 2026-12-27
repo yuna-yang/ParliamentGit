@@ -194,6 +194,7 @@ def coverage(legislature: int) -> list[dict]:
     # headings. "Read" means a passage under an article heading is stored; what a reader refused is counted apart.
     from legislation.discussion import report_q
     from legislation.models import DiscussedCount, DiscussionReading, Passage, VoteSentence
+    from legislation.passages import in_comparison
 
     in_dossier = Passage.objects.filter(section__reading__doc_text__document__dossier=OuterRef("pk"))
     reports = Document.objects.filter(report_q(), dossier__legislature=legislature, body=F("dossier__chamber"))
@@ -221,8 +222,9 @@ def coverage(legislature: int) -> list[dict]:
          dossiers.filter(Exists(in_dossier.filter(section__reading__kind="report"))).count()),
         ("passages", "Passages printed under an article heading, in Dutch and French together (commentary, opinion and reports)", passages.count()),
         ("passages_listed_only", "Of those, passages listed on the dossier's Discussion page and shown beside no change, because the text whose article numbers "
-                                 "they follow is not established",
-         passages.filter(section__basis_document__isnull=True).count()),
+                                 "they follow is not established or their heading prints numbers with dots only",
+         passages.filter(section__basis_document__isnull=True).count()
+         + sum(not in_comparison(keys) for keys in passages.filter(section__basis_document__isnull=False).values_list("articles", flat=True))),
         ("vote_sentences", "Sentences of committee reports that print a vote of the committee, kept as printed (no result is derived from them)",
          VoteSentence.objects.filter(section__reading__doc_text__document__dossier__legislature=legislature).count()),
     ]

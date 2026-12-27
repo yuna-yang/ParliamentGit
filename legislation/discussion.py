@@ -34,7 +34,7 @@ from sources.models import Document
 from . import reports, sections
 from .bulktexts import ADOPTED_PREFIXES, main_rank
 from .models import DISCUSSION_ORIGIN, DiscussionReading, DocumentSection, Passage, TextBlock, VoteSentence
-from .passages import PASSAGES_VERSION, Found, find_passages, numbered_articles
+from .passages import PASSAGES_VERSION, Found, find_passages, in_comparison, numbered_articles
 from .pdftext import flow
 
 BASIS_VERSION = "basis-0.2"  # the rules below on whose article numbers a part follows; raise it when they change
@@ -223,6 +223,25 @@ def _store_report(doc: Document, text, blocks: list) -> DiscussionReading:
     return reading
 
 
+DOTTED_NOTE = ("The heading prints only numbers with dots: the comparison of versions reads whole article numbers, and this software does not establish "
+               "whose article such a number is (the text's own, or one the text inserts into a code).")
+
+
+def numbering_of(section: DocumentSection, articles: list) -> tuple:
+    """Whose article numbers one passage of a part follows, as every page and file says it: (numbering, the document
+    whose versions it is shown beside or None, what that rests on). As the part's, except that a passage under numbers
+    with dots alone is shown beside nothing."""
+    if section.basis_document_id and not in_comparison(articles):
+        return "uncertain", None, f"{section.basis_note} {DOTTED_NOTE}"
+    return section.numbering, section.basis_document if section.basis_document_id else None, section.basis_note
+
+
+def found_the_vote(votes) -> bool:
+    """A report with no part headed as its votes stores only sentences of record. A result on the text or on another thing
+    voted on shows that its vote was found; withdrawals of amendments, or votes on single amendments, show no such thing."""
+    return any(vote.kind == reports.TEXT and reports.prints_result(vote.sentence) for vote in votes)
+
+
 STATES = ("read", "part", "none", "refused")
 # Notes that say article headings or vote sentences of the document itself were left unread. A heading behind the signature of a report
 # (an annex, a note of the legal service) is outside what this reader reads by design, and is no such note.
@@ -232,18 +251,22 @@ UNREAD_NOTES = ("outside", "votes-outside")
 def state(reading: DiscussionReading) -> dict:
     """What a stored reading amounts to, for the logs and the counts: {state, passages, votes, shown, listed_only, reasons}.
     state: "read" (passages under article headings or vote sentences were found and nothing was left out), "part"
-    (article headings elsewhere in the document were not read; "votes-outside" is a note of readers before reports-0.3),
+    (article headings elsewhere in the document were not read, or no part is headed as the votes and no vote on the text was
+    found among the sentences stored; "votes-outside" is a note of readers before reports-0.3),
     "none" (the document prints neither in what this reader reads), "refused" (the reader could not read it). shown: passages that may stand beside a change;
-    listed_only: the others, whose numbering is not established."""
+    listed_only: the others, whose numbering is not established or whose heading prints numbers with dots only."""
     passages = Passage.objects.filter(section__reading=reading)
     total = passages.count()
-    shown = passages.filter(section__basis_document__isnull=False).count()
+    based = list(passages.filter(section__basis_document__isnull=False).values_list("articles", flat=True))
+    shown = sum(map(in_comparison, based))
     reasons = ([reading.refused] if reading.refused else []) + [note["message"] for note in reading.notes]
     reasons += [s.basis_note for s in reading.sections.filter(basis_document__isnull=True).exclude(numbering="") if s.passages.exists()]
-    unread = any(note["key"] in UNREAD_NOTES for note in reading.notes)
-    votes = VoteSentence.objects.filter(section__reading=reading).count()
+    if shown < len(based):
+        reasons.append(DOTTED_NOTE)
+    votes = list(VoteSentence.objects.filter(section__reading=reading).only("kind", "sentence"))
+    unread = any(note["key"] in UNREAD_NOTES or (note["key"] == "no-discussion" and votes and not found_the_vote(votes)) for note in reading.notes)
     return {"state": "refused" if reading.refused else "part" if unread else "read" if total or votes else "none", "passages": total, "shown": shown,
-            "listed_only": total - shown, "votes": votes, "reasons": reasons}
+            "listed_only": total - shown, "votes": len(votes), "reasons": reasons}
 
 
 def passage_blocks(passage: Passage) -> list[dict]:

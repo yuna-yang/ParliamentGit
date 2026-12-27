@@ -454,7 +454,8 @@ out; `range_ends_only` is true when it prints a range between numbers that are n
 are listed; `"unique"` is "Enig artikel" / "Article unique"). `numbering` says whose article numbers they are:
 `document` (those of `numbering_document`), `preliminary-draft` (those of the preliminary draft printed in the same
 document, never translated) or `uncertain`; `numbering_document` is the document whose versions the passage is shown
-beside on the site, and null when it is shown beside none (always for the opinion); `numbering_note` says why. `blocks` is the passage as
+beside on the site, and null when it is shown beside none (always for the opinion, and for a heading that prints
+numbers with dots only, whose `numbering` is `uncertain`); `numbering_note` says why. `blocks` is the passage as
 printed, block by block, with the stored line ends; `vote_sentences` are the sentences in it that print a vote of the
 committee. Order: document number, then the order of the headings. Nothing in an entry says that a passage led to a
 change of the text. `GET /api/v1/dossiers/56K1845/passages/?page_size=1` on 2026-12-26, after the review (copy of the

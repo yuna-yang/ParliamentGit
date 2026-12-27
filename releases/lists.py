@@ -15,7 +15,7 @@ from django.db.models.functions import Cast
 from django.http import Http404, JsonResponse
 from django.views.decorators.http import require_GET
 
-from legislation.discussion import passage_blocks
+from legislation.discussion import numbering_of, passage_blocks
 from legislation.models import Passage, VoteSentence
 from people.roster import lookup
 from proceedings.models import Ballot, RollCall, Sitting, VoteQuestion
@@ -177,11 +177,12 @@ def dossier_passages(request, code: str):
 
     def entry(p) -> dict:
         section, document = p.section, p.section.reading.doc_text.document
+        numbering, basis, note = numbering_of(section, p.articles)
         return {
             "document": document.number, "document_code": document.code_raw, "document_type": document.type_label, "part": section.kind,
             "part_heading": section.heading, "reading": section.reading.reading, "language": p.language, "heading": p.heading, "articles": p.articles,
-            "range_ends_only": p.ends_only, "numbering": section.numbering,
-            "numbering_document": section.basis_document.code_raw if section.basis_document_id else None, "numbering_note": section.basis_note,
+            "range_ends_only": p.ends_only, "numbering": numbering,
+            "numbering_document": basis.code_raw if basis else None, "numbering_note": note,
             "page_from": p.page, "page_to": p.to_page, "anchor": p.anchor, "line": p.line,
             "blocks": [{"anchor": b["anchor"], "page": b["page"], "text": b["text"]} for b in passage_blocks(p)],
             "vote_sentences": [_sentence_entry(v) for v in p.vote_sentences.all()],

@@ -209,8 +209,68 @@ class DottedArticleTests(SimpleTestCase):
         self.assertEqual(passages.read_heading("Art. 7.1.1", dotted=True).articles, ("7.1.1",))
 
     def test_dotted_numbers_sort_and_link_apart(self):
-        self.assertEqual(sorted(["111", "2.1", "1.11", "1.2"], key=article_sort), ["1.2", "1.11", "2.1", "111"])
+        self.assertEqual(sorted(["111", "2.1", "XIV.1", "1.11", "unique", "1.2", "7"], key=article_sort),
+                         ["7", "111", "unique", "1.2", "1.11", "2.1", "XIV.1"], "numbers with dots are a group of their own, behind the whole numbers")
         self.assertNotEqual(article_id("1.11"), article_id("111"))
+
+
+ARTICLES_PART = ("nl", "III. — ARTIKELSGEWIJZE BESPREKING EN STEMMINGEN")
+
+
+def placed(found) -> list:
+    """(the sentence, the heading of the passage it is filed under or None) of every vote."""
+    return [(vote.sentence, found.passages[k][1].heading.printed if k is not None else None) for _, k, vote in found.votes]
+
+
+class DottedPlacementTests(SimpleTestCase):
+    """A report on a code: the votes and the headings are both printed with dotted numbers, and a heading in an unusual
+    form is missed. A vote that names an article the heading before it does not print is filed under no article."""
+
+    def test_a_vote_on_the_bills_article_is_not_filed_under_an_inserted_one(self):
+        found = read(ARTICLES_PART, ("nl", "Art. 2"), ("nl", "Art. 7.1.1\nArtikel 7.1.1 wordt eenparig aangenomen."),
+                     ("nl", "Het geheel van het aldus geamendeerde artikel 2 wordt aangenomen met 10 stemmen en 2 onthoudingen."))
+        self.assertEqual(placed(found), [("Artikel 7.1.1 wordt eenparig aangenomen.", "Art. 7.1.1"),
+                                         ("Het geheel van het aldus geamendeerde artikel 2 wordt aangenomen met 10 stemmen en 2 onthoudingen.", None)])
+
+    def test_another_dotted_number_is_not_filed_under_this_one(self):
+        found = read(ARTICLES_PART, ("nl", "Art. 9.1.11\nOver dit artikel worden geen opmerkingen gemaakt."),
+                     ("nl", "Amendement nr. 5 en het aldus geamendeerde arti-\nkel 9.1.19 worden achtereenvolgens aangenomen met 11 stemmen."),
+                     ("nl", "De artikelen 9.1.20 en 9.1.21 worden aangenomen met 11 stemmen."),
+                     ("nl", "Dit artikel wordt aangenomen met 11 stemmen."))
+        self.assertEqual([heading for _, heading in placed(found)], [None, None, "Art. 9.1.11"], "a sentence that names no number stays where it is printed")
+
+    def test_a_range_holds_the_numbers_between_its_ends_and_one_named_number_is_enough(self):
+        found = read(ARTICLES_PART, ("nl", "Art. 1.1 tot 1.4\nArtikel 1.2 wordt aangenomen met 11 tegen 4 stemmen."),
+                     ("nl", "De artikelen 1.3 en 1.4 worden aangenomen met 10 tegen 4 stemmen."),
+                     ("nl", "Artikel 1.5 wordt aangenomen met 10 tegen 4 stemmen."),
+                     ("nl", "Amendement nr. 1 tot wijziging van artikel 1.2 en artikel 2 wordt verworpen met 10 stemmen."))
+        self.assertEqual([heading for _, heading in placed(found)], ["Art. 1.1 tot 1.4", "Art. 1.1 tot 1.4", None, "Art. 1.1 tot 1.4"])
+
+    def test_whole_number_headings_keep_a_sentence_where_it_is_printed(self):
+        found = read(ARTICLES_PART, ("nl", "Art. 4\nArtikel 3 wordt eenparig aangenomen."))
+        self.assertEqual([heading for _, heading in placed(found)], ["Art. 4"])
+
+    def test_headings_with_a_wrapped_title_or_two_titled_articles(self):
+        for text, articles, ends in (
+                ("Art. 9.1.19. Opzegging van de borgtocht\nvoor onbepaalde duur", ("9.1.19",), False),
+                ("Art. 7.4.38. Overlijden, ontbinding, insolvabiliteit of\nhandelingsonbekwaamheid van de lasthebber", ("7.4.38",), False),
+                ("Art. 7.2.2. Qualification: vente ou contrat de service", ("7.2.2",), False),
+                ("Art. 9.1.20. (Omvang van de dekking) en art. 9.1.21.\n(Pluraliteit van borgen)", ("9.1.20", "9.1.21"), False),
+                ("Art. 9.1.4. (Naissance) à 9.1.7. (Interprétation)", ("9.1.4", "9.1.7"), True),
+                ("Art. 9.1.38. (Recht op terugvordering van de zekerheids-\nsteller) tot art. 9.1.41. (Rechten van de zekerheidssteller\nvan de autonome garantie na nakoming)",
+                 ("9.1.38", "9.1.41"), True)):
+            with self.subTest(text=text):
+                found = passages.heading_lines(SimpleNamespace(text=text), dotted=True)
+                self.assertEqual([(line, heading.articles, heading.ends_only) for line, heading in found], [(0, articles, ends)])
+                self.assertEqual(passages.heading_lines(SimpleNamespace(text=text)), [], "the readers of main documents keep to whole numbers")
+
+    def test_the_first_lines_of_a_quoted_article_are_no_heading(self):
+        for text in ("Art. 7.2.3. De koper betaalt de prijs op de plaats\nen op het tijdstip die",
+                     "Art. 7.2.3. De verkoper levert het goed\naan de koper.",
+                     "Art. 7.2.3. De verkoper levert het goed,\nmet toebehoren",
+                     "Artikel 7.2.3 van het Burgerlijk Wetboek regelt\nde levering van het goed"):
+            with self.subTest(text=text):
+                self.assertEqual(passages.heading_lines(SimpleNamespace(text=text), dotted=True), [])
 
 
 class OutsideTests(SimpleTestCase):

@@ -19,6 +19,7 @@ from django.db.models import IntegerField
 from django.db.models.functions import Cast
 
 from crosscheck.models import CONFLICT, UNANSWERED, CrossCheck
+from legislation.discussion import numbering_of
 from legislation.models import Amendment, DocumentText, Passage, TextStage, VoteSentence
 from people.models import Person, PrintedName, RegisterLine, RosterName
 from proceedings.models import Ballot, Decision, Intervention, RollCall, VoteQuestion
@@ -612,11 +613,12 @@ TABLES = (
             Column("range_ends_only", "“true” when the heading prints a range between numbers that are not whole (5/1 to 5/4): only its first and last number are listed.",
                    lambda p: p.ends_only),
             Column("numbering", "Whose article numbers the heading follows: document (the document named in numbering_document), preliminary-draft (the preliminary "
-                   "draft printed in the same document, whose numbers can differ from the bill's; they are never translated), uncertain (not established).",
-                   lambda p: p.section.numbering),
+                   "draft printed in the same document, whose numbers can differ from the bill's; they are never translated), uncertain (not established; also for "
+                   "a heading of a report that prints numbers with dots only).",
+                   lambda p: numbering_of(p.section, p.articles)[0]),
             Column("numbering_document", "Code of the document whose versions of the text the passage is shown beside on this site; empty when it is shown beside none.",
-                   lambda p: p.section.basis_document.code_raw if p.section.basis_document_id else ""),
-            Column("numbering_note", "What the numbering was taken from, or why it is not established.", lambda p: p.section.basis_note),
+                   lambda p: document.code_raw if (document := numbering_of(p.section, p.articles)[1]) else ""),
+            Column("numbering_note", "What the numbering was taken from, or why it is not established.", lambda p: numbering_of(p.section, p.articles)[2]),
             Column("page", "Page of the PDF the heading stands on.", lambda p: p.page),
             Column("to_page", "Page of the PDF the passage ends on.", lambda p: p.to_page),
             Column("anchor", "Anchor of the block of the heading in the stored text of the document.", lambda p: p.anchor),
