@@ -9,13 +9,15 @@ full-width lines. Reading order is rebuilt from word positions (pdfplumber), nev
    words) and in word spaces, never against a fixed width: a gutter of the page is a strip at least FLOOR em wide
    that SUPPORT lines or more leave free, where the text after it starts at one x or the text before it ends at one x
    (to within ALIGN em), or a drawn vertical rule runs through it; a river of wide spaces in justified prose drifts
-   and is no gutter. A band takes each gutter of the page that its lines leave free (all but CROSSING of them on a
-   band of SUPPORT lines or more; all, with a real space there, on a smaller band); the lines that run through a
-   gutter are full-width lines, cut out and read again with the gutters they leave free (an XY cut). A band that
-   takes no gutter of the page looks for its own (a strip WIDE word spaces wide; or LONE em on a band of one to three
-   lines), and each column is searched for sub-columns (footnote numbers beside their notes, the "a. | b." rows of an
-   impact-analysis form). A list mark ("1.", "b)", "-") keeps its text in its column. A band with a column of
-   figures is a table, read row by row, its cells separated by a tab;
+   and is no gutter. A band takes a gutter of the page only where its own lines show it (_applies): edges that line
+   up on three of its lines, spaces that stand out from the spaces beside them (the stretched spaces of a justified
+   line are all alike), or a drawn rule beside them; all but CROSSING of its lines leave it free on a band of
+   SUPPORT lines or more, all on a smaller one. The lines that run through a gutter are full-width lines, cut out and
+   read again with the gutters they leave free (an XY cut). A band that takes no gutter of the page looks for its own
+   (a strip WIDE word spaces wide; or LONE em, standing out, on a band of one to three lines), and each column is
+   searched for sub-columns (footnote numbers beside their notes, the "a. | b." rows of an impact-analysis form). A
+   list mark ("1.", "b)", "-") keeps its text in its column. The columns of one language one of which holds figures
+   are a table, read row by row, its cells separated by a tab; the columns of another language stay apart;
 4. each column of a band is split into paragraphs on its own vertical gaps;
 5. the language of a block comes from function words; where one column position of a page is clearly one language,
    every block at that position takes it; a block that still cannot be told stays "und".
@@ -65,6 +67,7 @@ WIDE = 2.5  # word spaces: a free strip this wide divides columns without an ali
 SUPPORT = 4  # lines: a gutter is measured on at least this many
 CROSSING = 0.25  # share of a band's lines that may run through a gutter: they are its full-width lines
 LONE = 2.0  # em: a space this wide on a band of one to three lines that takes no gutter of the page is a gutter
+CLEAR = 1.5  # a space this many times as wide as the spaces beside it, at an aligned edge of a gutter, shows it
 RULE_WIDTH = 2.0  # points: a drawn line or rectangle at most this wide, and taller than wide, is a vertical rule
 # A list mark: "1.", "12)", "3°", "001:", "a)", "b.", "III.", "(ii)", "(a)", or one sign that is no letter or figure (a dash, a bullet,
 # an arrow, the "/" of an unanswered form question). A footnote's bare number is no mark.
@@ -213,10 +216,10 @@ class _Unit:
     space: float  # the median space between two words of a line
 
 
-def _stands_out(line, at: float, unit: _Unit) -> bool:
+def _stands_out(line, at: float, unit: _Unit, factor: float = WIDE) -> bool:
     """The space of the line at the cut is wide on its own (at least FLOOR em and WIDE word spaces of the page) and WIDE
-    times the spaces beside it: the one between the last two words before it and the one between the first two after
-    it. The stretched spaces of a justified line are all alike, so none of them stands out (56K1469001 p.114 and
+    times the spaces beside it (or `factor` times): the one between the last two words before it and the one between
+    the first two after it. The stretched spaces of a justified line are all alike, so none of them stands out (56K1469001 p.114 and
     p.102, 56K1243008 p.50); the space between a label and its figure, or between two signatures, does. Only the
     spaces beside it count, as the other column of the line may be set with other spaces."""
     gap = _gap_at(line, at)
@@ -226,7 +229,7 @@ def _stands_out(line, at: float, unit: _Unit) -> bool:
     after = [w for w in line if w["x0"] >= at]
     beside = ([before[-1]["x0"] - before[-2]["x1"]] if len(before) >= 2 else []) + (
         [after[1]["x0"] - after[0]["x1"]] if len(after) >= 2 else [])
-    return all(gap >= WIDE * max(space, 0.0) for space in beside)
+    return all(gap >= factor * max(space, 0.0) for space in beside)
 
 
 def _one_x(xs, t: float, least: int) -> set[int]:
@@ -250,13 +253,15 @@ def _applies(g: _Gutter, lines, unit: _Unit) -> int:
     of the prose beside it, whose stretched spaces happen to lie there (56K1469001 p.114).
 
     A band in which at least SUPPORT lines leave the cut free, and no more than CROSSING of its lines run through it
-    (those are its full-width lines), takes it when three quarters of the lines that show it, and two at least, are
-    evidence: the text after the cut starts at one x, or the text before it ends at one x (to within ALIGN em, on three
-    lines, or on all when fewer show it; not one word alone on each line that also ends, or starts, at one x), or the
-    space stands out from the other spaces of its line (_stands_out). A smaller band takes it only when no line runs
+    (those are its full-width lines), takes it when three quarters of the lines that show it, and two at least (or the
+    one line that shows it: "a. ... b." over the answer under "a.", 56K1550001 p.85), are evidence: the text after
+    the cut starts at one x, or the text before it ends at one x (to within ALIGN em, on three lines, or on all when
+    fewer show it; not one word alone on each line that also ends, or starts, at one x), or the space stands out from
+    the spaces beside it (_stands_out). A smaller band takes it only when no line runs
     through it and every line that shows it is evidence: its space stands out, or it lies beside an edge of the gutter
     and is WIDE word spaces wide, or it fills its columns to both edges of a gutter both of whose edges the page aligns
-    (two justified columns; the space at least FLOOR em); and the band shows it by a space that stands out on one line
+    (two justified columns; the space at least FLOOR em); and the band shows it by a space that stands out on one line,
+    by a space CLEAR times as wide as those beside it at an edge the page aligns
     (a bullet whose justified line ends at the gutter, above a line set apart from the other language, 56K1469001
     p.124), by two lines beside the same edge, or by a line that fills its columns. So a full-width line is not cut at one
     stretched space of a justified line, nor a short heading at an ordinary space ("PME .10."), nor a heading whose
@@ -284,7 +289,7 @@ def _applies(g: _Gutter, lines, unit: _Unit) -> int:
         aligned = [group for group, words, other in ((_one_x(starts, t, least), after, "x1"), (_one_x(ends, t, least), before, "x0"))
                    if not (all(len(words[i]) == 1 for i in group) and len(_one_x([words[i][0][other] for i in group], t, len(group))) == len(group))]
         evidence = out.union(*aligned)
-        return len(shown) if ruled or (len(evidence) >= 2 and 4 * len(evidence) >= 3 * len(shown)) else 0
+        return len(shown) if ruled or (len(evidence) >= min(2, len(shown)) and 4 * len(evidence) >= 3 * len(shown)) else 0
     if crossing:
         return 0
     wide = max(FLOOR * unit.em, WIDE * unit.space) - 0.01
@@ -292,6 +297,10 @@ def _applies(g: _Gutter, lines, unit: _Unit) -> int:
     at_left = g.left if g.ends is None else g.ends
     right = {i for i, (line, gap) in enumerate(shown) if gap >= wide and any(abs(w["x0"] - at_right) <= t for w in line)}
     left = {i for i, (line, gap) in enumerate(shown) if gap >= wide and any(abs(w["x1"] - at_left) <= t for w in line)}
+    # beside an edge that the page aligns, with a space clearly wider than those beside it: the colophon of a bill,
+    # each line a band of its own in small type (56K1734001 p.2)
+    edge = {i for i in (right if g.starts is not None else set()) | (left if g.ends is not None else set())
+            if _stands_out(shown[i][0], g.at, unit, CLEAR)}
     # a line that fills its columns to both aligned edges of a gutter of two justified columns is evidence on its own:
     # a line of two justified columns set apart as a band of its own because a dense table makes the page's pitch
     # small (56K1468001 p.25), where the gutter is narrower than the word spaces
@@ -301,7 +310,7 @@ def _applies(g: _Gutter, lines, unit: _Unit) -> int:
         return len(shown)
     if len(out | right | left | fits) < len(shown):
         return 0
-    return len(shown) if out or len(right) >= 2 or len(left) >= 2 or fits else 0
+    return len(shown) if out or edge or len(right) >= 2 or len(left) >= 2 or fits else 0
 
 
 def _runs(g: _Gutter, lines, unit: _Unit) -> list[tuple[int, int, int]]:
@@ -325,23 +334,23 @@ def _runs(g: _Gutter, lines, unit: _Unit) -> list[tuple[int, int, int]]:
 
 
 def _support(g: _Gutter, band, unit: _Unit) -> int:
-    """How many lines of the band are evidence for the gutter: all the lines that show it when the band takes it as a
-    whole and has SUPPORT lines or more that leave it free; otherwise only the lines, in the band or in a part of it
-    that takes it, whose space there is at least WIDE word spaces of the page and lies beside an edge of the gutter.
-    Edges that line up by chance on a few lines of justified prose, at its stretched spaces, are no gutter; nor is a
-    strip that only happens to lie inside the wide space of centred titles: four identical vote sentences, one under
-    each article heading, put their words at one x (56K1243008 p.50)."""
+    """How many lines of the band are evidence for the gutter: all the lines that show it in the band, or in a part of
+    it, that takes it with SUPPORT lines or more that leave it free (the "a. | b." rows of a form and the paragraphs
+    under them, 56K1550001 p.85); in a smaller band or part that takes it, only the lines whose space there is at least
+    WIDE word spaces of the page and lies beside an edge of the gutter. Edges that line up by chance on a few lines of
+    justified prose, at its stretched spaces, are no gutter; nor is a strip that only happens to lie inside the wide
+    space of centred titles: four identical vote sentences, one under each article heading, put their words at one x
+    (56K1243008 p.50)."""
     wide, t = max(FLOOR * unit.em, WIDE * unit.space), ALIGN * unit.em
 
-    def evidence(line) -> bool:
-        gap = _gap_at(line, g.at)
-        return gap is not None and gap >= wide and not _through(line, g.at, unit) and (
-            any(abs(w["x0"] - g.right) <= t for w in line) or any(abs(w["x1"] - g.left) <= t for w in line))
+    def evidence(lines) -> int:
+        if sum(1 for line in lines if not _through(line, g.at, unit)) >= SUPPORT:
+            return sum(1 for line in lines if not _through(line, g.at, unit) and _gap_at(line, g.at) is not None)
+        return sum(1 for line in lines if (gap := _gap_at(line, g.at)) is not None and gap >= wide and not _through(line, g.at, unit)
+                   and (any(abs(w["x0"] - g.right) <= t for w in line) or any(abs(w["x1"] - g.left) <= t for w in line)))
     if _applies(g, band, unit):
-        if sum(1 for line in band if not _through(line, g.at, unit)) >= SUPPORT:
-            return sum(1 for line in band if not _through(line, g.at, unit) and _gap_at(line, g.at) is not None)
-        return sum(1 for line in band if evidence(line))
-    return sum(1 for s, e, _ in _runs(g, band, unit) for line in band[s:e] if evidence(line))
+        return evidence(band)
+    return sum(evidence(band[s:e]) for s, e, _ in _runs(g, band, unit))
 
 
 def _chains(items, key, step: float):
