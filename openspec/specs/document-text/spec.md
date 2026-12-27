@@ -176,3 +176,116 @@ second reading of the cross-check SHALL NOT share these rules.
 #### Scenario: The place of a turned block
 - **WHEN** a turned line is stored
 - **THEN** its box is the box of its letters on the page
+
+### Requirement: Columns measured against the page's own text
+The extractor SHALL measure the gutters between columns against the page's own text, in em (the median height of its
+words) and in word spaces, never against a fixed width. A gutter of a page SHALL be a strip at least half an em wide
+that at least four lines leave free and where the text after it starts at one x, or the text before it ends at one x,
+to within 0.15 em, or through which a drawn vertical rule runs. A band SHALL take a gutter of the page only where its
+own lines show it, as a wide space there that stands out from the spaces beside it on its line (two and a half times
+as wide, or one and a half times beside an edge that the page aligns) or that is no stretched space (not one of three
+spaces alike in a row, as those of a justified line are), as edges that line up on three of its lines, as a line that
+fills its columns to both aligned edges, or as a drawn rule beside those of its lines whose space does not stand
+out. The lines of a band that run through a gutter SHALL be read as full-width lines, each taking the band's gutters
+where it leaves a space, and the rest of the band read again; a single line of a band that takes no gutter SHALL show
+one by a space of two em, one and a half times as wide as the spaces beside it. Each column SHALL be searched for
+sub-columns. Inside each column of a band of one to three lines, a space of at least two em SHALL divide it, whether
+or not the band takes a gutter of the page, unless the column's line is justified (its spaces all alike). A list mark
+SHALL stay with its text. The language of each column SHALL be determined as before.
+
+#### Scenario: A gutter narrower than the word spaces of its lines
+- **WHEN** a page prints two justified columns 6 pt apart, whose lines have word spaces of 7.9 to 20 pt
+- **THEN** each column is a block of its own, labelled with its language
+
+#### Scenario: Justified prose with a river of wide spaces
+- **WHEN** a paragraph of justified prose has wide spaces near one place on four or five of its lines, drifting from
+  line to line
+- **THEN** it is stored as one block of one column
+
+#### Scenario: A heading wrapped over two lines
+- **WHEN** a band of two lines has a 9 pt space in the middle of one of them and the page's gutter elsewhere
+- **THEN** the band is cut at the page's gutter only
+
+#### Scenario: A line that runs close to the gutter
+- **WHEN** the longest lines of a ragged left column end 6 pt before the right column
+- **THEN** they are split at the gutter, not read as full-width lines
+
+#### Scenario: Sub-columns inside a column
+- **WHEN** a form prints a question across its column and under it the answers "a." and "b." side by side
+- **THEN** the question is one block and the two answers are two columns
+
+#### Scenario: A list mark and its text
+- **WHEN** a numbered or bulleted list sets each mark ("1.", "b)", "III.", "001:", "002 :", "-") apart from its text
+- **THEN** each mark stays with its text in one block
+
+#### Scenario: Footnote numbers
+- **WHEN** the notes at the foot of a page set each number apart from its note
+- **THEN** the numbers stand in a column of their own beside the notes, as before
+
+#### Scenario: A drawn rule under the headings of its columns
+- **WHEN** a coordination of articles prints the article's heading over each column and draws the rule between the
+  columns from the line under the headings, the right column holding one word 8.5 pt from the left one
+- **THEN** the two columns are two blocks, each with its heading
+
+#### Scenario: A drawn rule and two lines
+- **WHEN** a page has only two lines of text in two languages and a rule drawn down its middle
+- **THEN** the two languages are two columns
+
+#### Scenario: Justified lines alone above a dense table
+- **WHEN** each line of two justified language columns is a band of its own, because a table below with rows closer
+  together sets the page's line pitch
+- **THEN** each line is split at the gutter into its two languages
+
+#### Scenario: Rows of answers between questions
+- **WHEN** a form prints questions across the page, each followed by one row of two answers "a." and "b."
+- **THEN** each question is one block of one column and each answer is a column of its own
+
+#### Scenario: A row of answers whose second mark stands apart from its text
+- **WHEN** under each question of a form one row prints "a. ... doit" and, 28 pt further, "b." with its text 14 pt
+  after it, the answer under "a." going on for two lines
+- **THEN** each row is split into its two answers, the lines under "a." staying with it
+
+#### Scenario: Signatures side by side in each language
+- **WHEN** a short band in two language columns prints two signatures on one line of each, two em or more apart
+- **THEN** each signature is a column of its own
+
+#### Scenario: Justified prose under the gutter of a table
+- **WHEN** a paragraph, or a heading of three lines, in one language column has stretched spaces where a table higher
+  on the page has a gutter
+- **THEN** it is stored as one block of its column
+
+#### Scenario: The heading of a table
+- **WHEN** the cells of a table's heading are set apart by spaces alike, and the words of a cell by ordinary spaces
+- **THEN** each cell of the heading is a column of its own
+
+#### Scenario: A justified line with spaces of two em
+- **WHEN** a paragraph of two lines has a first line justified with spaces of two em or more over the end of the second
+- **THEN** it is stored as one block, in a page of two language columns as on a page of one
+
+### Requirement: Tables read row by row
+The columns of one language of a band, one of which holds at least two figures making up at least half of its cells,
+SHALL be stored as one block, read row by row, the cells of a row separated by a tab. A figure SHALL be a cell of at
+most three words. The columns of a band SHALL be grouped by language first: a column whose language is told opens a
+group; a column that cannot be told goes with the language column on its left, or on its right when the band begins
+with such a column. A table SHALL never join two languages in one row. Turned tables SHALL go through the same steps.
+A band whose columns hold words SHALL stay columns.
+
+#### Scenario: A table of figures
+- **WHEN** a page prints a table of labels beside three columns of amounts aligned on their right edge
+- **THEN** one block is stored whose lines are the rows, each cell separated by a tab
+
+#### Scenario: Two columns of names
+- **WHEN** a page prints a list of names in two columns
+- **THEN** two columns are stored
+
+#### Scenario: Lines listing codes
+- **WHEN** an amendment in two languages lists numeric codes, four or more to a line
+- **THEN** two columns of prose are stored, not a table
+
+#### Scenario: Contents in two languages side by side
+- **WHEN** a page prints the contents in Dutch and in French side by side, each entry with its page number
+- **THEN** two blocks are stored, one per language, each row an entry and its page number separated by a tab
+
+#### Scenario: A table with a label in each language
+- **WHEN** a table prints a Dutch label, an amount and a French label on each row
+- **THEN** the Dutch labels and the amounts are one block read row by row, and the French labels a block of their own

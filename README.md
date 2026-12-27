@@ -17,9 +17,13 @@ application imports a Chamber dossier page and the PDFs of its documents into im
 reads the PDF text into language columns with citable anchors (since fix item PDF-1, `pdftext-0.3`, only the letters
 painted on the page and each of them once: not text outside the page, clipped away, invisible or white on white, nor
 a letter drawn twice for a bold effect; since fix item PDF-2, `pdftext-0.4`, text printed sideways, such as a
-landscape table on a portrait page, is read in its own direction and not backwards), checks a case against expectations declared by
-an editor, reads each amendment on an amendment sheet into its own record, and serves an overview page per
-dossier, a text page per document, an amendments page and a votes page. From the plenary report it stores each
+landscape table on a portrait page, is read in its own direction and not backwards; since fix item PDF-3, `pdftext-0.5`,
+the gutters between columns are measured against the page's own text, in em and word spaces, from the aligned edges
+of its columns or a drawn rule, so two columns 6 pt apart are no longer read as one line and the stretched spaces of
+justified prose are no gutter, a band takes a gutter of the page only where its own lines show it, and a band with a
+column of figures is a table, read row by row with a tab between its cells, within each language), checks a case
+against expectations declared by an editor, reads each amendment on an amendment sheet into its own record, and
+serves an overview page per dossier, a text page per document, an amendments page and a votes page. From the plenary report it stores each
 roll call with every member's ballot, and each decision with the report's own sentences; an editor links
 decisions to amendments in the manifest.
 
@@ -2210,3 +2214,100 @@ give the day after the date line. Run read-only over the 158 stored reports with
 vote-numbers 158 agree, 0 disagree, 0 not comparable; vote-totals 93 agree, 0 disagree, 61 `no-numbered-vote`, 4 the
 sources differ. 1,320 tests run on SQLite in memory and pass (38 skipped); `makemigrations --check --dry-run` finds no
 change.
+
+2026-12-27, cross-check fix item PDF-3 (columns measured against the page's own text, not a fixed 8 pt; tables read
+row by row; `pdftext-0.5`), on branch `fix/pdftext-columns`, on the copy of the local database `var/wt/fix.sqlite3`,
+reading only the snapshot archive and asking no site. The 24 regression dossiers of PDF-3, PDF-2 and PDF-1 (56K0013,
+0191, 0216, 0266, 0289, 0297, 0450, 0530, 0651, 0714, 0853, 1225, 1243, 1468, 1469, 1480, 1508, 1537, 1550, 1619,
+1620, 1785, 1847, 1921; 143 stored texts) were read again with `import_texts 56 --archive-only --from N --to N` in both
+scopes and `import_amendments` and `import_reports` the same way (23 minutes; 6,260 snapshots before and after, so no
+request; 143 texts stored, all on `pdftext-0.5`), then `cross_check 56 --dossier <code> --check pdf-text --check
+amendment-numbers` (143 and 53 rows computed). pdf-text on those 143 texts before: 94 agree, 15 within tolerance, 23
+disagree, 11 not compared; after: 108 agree, 13 within tolerance, 22 disagree. amendment-numbers: 45 agree and 8
+disagree, before and after; the 26 amendment sheets also read in the PDF-2 runs (`var/bulk/56K-amendments-*.jsonl`)
+keep their state and counts (214 amendments read). For the whole legislature on the copy after: pdf-text 2,636 agree,
+806 within tolerance, 179 disagree of 3,621. Through Django's test client `/d/56K1620/doc/001/` (200) no longer joins
+the two languages of p.481 ("Volksgezondheid en van de minister die de" stands alone) and `/checks/56/` (200) shows
+those totals.
+
+Per document, stored lines that do not stand as one run in PDFium's text, before and after: 56K1620001 p.481 (the
+6 pt gutter) 58 of 58 to 0 of 116, and 16,851 to 14,941 over the document, whose letters differ between the readers
+as before; 56K1537001 1,516 of 18,016 to 2 of 19,617 (disagree to within tolerance); 56K1785001 1,694 to 8 (the
+same); 56K1480003 37 to 0 (now agree); 56K1243001 62 to 5; 56K1550001 75 to 46; 56K0853007 8,154 of 9,546 to 1,048 of
+6,008; 56K1469001 7,113 to 826; 56K0216001 2,390 to 487; 56K0714003 5,545 to 4,767; 56K0714006 5,571 to 5,022.
+Worse in the check, each read: 56K0191011 agree to disagree, 402 letters only in PDFium on its cover, which is PDF-1
+(the text was still on `pdftext-0.2`; 0.4 and 0.5 give the same 7,571 letters); and documents with tables, now rows
+with a tab between their cells, which the check does not split (fix item PDF-7): 56K1468001 126 to 303 (within
+tolerance to disagree), 56K0266001 177 to 774, 56K0450001 1,250 to 4,786, 56K0450003 501 to 2,976, 56K0530004 2,208
+to 4,890, 56K0714009 1,783 to 5,041, 56K0714007 99 to 405, 56K1243004 358 to 560. Split at tabs, a read-only probe
+(`var/probe/pdf3_cmp.py`, `pdftext-0.4` against the working tree) finds 56K1468001 128 lines apart in 0.4 and 17 in
+0.5, 56K0266001 181 and 5, fewer in 0.5 on the four worst pages of 56K0450001, 0530004, 0714007, 0714009 and 1243004,
+and on those of 56K0450003 7 in 0.4 and 12 in 0.5. Letters and digits are the same in 0.4 and 0.5 for every document
+probed (56K1243003, 0651001, 1921001, 1550001, 1468001, 0266001).
+
+Justified prose with rivers does not become columns: two random samples of real pages of legislature 56 (documents
+of at most 60 pages; seeds 7 and 11, 302 and 301 pages) read with 0.4 and 0.5: the same words on every page; of the
+paragraphs of four lines or more of 0.4, 1,770 of 1,820 and 1,706 of 1,768 are still whole in one block, and every
+one that is not was read: abbreviation lists, signature blocks, impact-analysis forms, committee member lists (the
+party codes now a column beside the names), tables and slides; lines apart 62 to 59 and 77 to 37, split at tabs 5
+and 8. The done line of the fix plan (no merged line) is not reached. The diagnosis of the cross-check listed 2,529
+lines joined across a gutter on 401 pages; it was made on texts stored before PDF-1, so they are not all lines that
+0.4 joins. A read-only probe (`var/probe/pdf3_joined2.py`, replacing the exact string match of `pdf3_joined.py`)
+finds each listed line again among the painted lines of its page and asks whether the two words on each side of the
+gutter stand together in one block: 278 are not found and 480 have no space at the listed place; of the 1,771
+measured, 0.4 joins 1,696 and the final 0.5 joins 114 and reads 20 more as one table row with a tab between the two
+sides. What remains is impact-analysis form lines at the top of a page, slides and diagrams, tables, table titles
+and pages with garbled fonts.
+Rule (a) of the plan (a gutter is 2.5 word spaces wide) is replaced by aligned column edges with a floor of half an
+em, since the 6 pt gutter of 56K1620001 p.481 is narrower than the word spaces of its own lines; the width rule stays
+for strips without an aligned edge (OpenSpec change `fix-pdftext-columns`, design). Three rules came from this
+verification, each with a test: a line that fills its columns to both edges of the gutter takes it alone (56K1468001
+p.25, joined by the first rebuild), a list mark with its sign apart ("002 :", 56K1619009 p.1) and a cell of more than
+three words is no figure (56K1178004 p.3); the dossiers were read again after each, the texts on the copy first given
+another version so that they would be read, and their check rows computed again. Not run: the full rebuild
+(checkpoint CP-1), PostgreSQL, a browser. 1,355 tests run on SQLite in memory and pass (38 skipped); the 28 tests
+of `tests/test_pdftext_columns.py` are new, and the first 15 of them were written before the code (11 failed against
+0.4, the four guards passed). `makemigrations --check --dry-run` finds no change.
+
+2026-12-27, review of PDF-3, on the same branch and copy, archive only. The figures above are those of the first version
+of `pdftext-0.5`; the review changed the reader under the same version, since no text it stored has been merged. What
+the review found and what changed, with 13 new tests of `tests/test_pdftext_columns.py` (41 in that file): 8 fail on the
+reader before the review, and 5 pass on it, guards of the table's own gutter and of four rules the review broke on its
+way and mended, each of which fails without its mending (three rules found while verifying are checked on their real
+pages only, no synthetic page reproducing them: a single clear space at an aligned edge in the colophon of 56K1734001
+p.2, lines that fill both edges as support for 56K1379001 p.163, and of runs shown alike the first from the left on
+56K1550001 p.80): a band takes a gutter of the page only where its own lines show it, so the stretched spaces of a
+justified paragraph or heading under a table's gutter are no longer columns (56K1469001 p.114 and p.127, and the vote
+sentences of 56K1243008 p.50, whose report gives 154 vote sentences again, 150 in the first version, while 56K1243004
+keeps 156); a space shows the gutter when it is at least 2.5 times as wide as the spaces beside it, or 1.5 times beside
+an edge the page aligns, or when it is not one of three spaces alike in a row (the heading of a table, whose cells are
+set apart by spaces alike, 56K0450003 p.35, 56K0014001 p.85); a drawn rule is evidence beside every line but those whose
+space stands out (a coordination of articles whose rule starts under the headings, 56K0289001 p.53); a line cut out of a
+band takes the band's gutters where it leaves a space; and a table is read row by row within each language, never across
+two (contents in two languages with page numbers over 99, 56K1468001 p.4; footnotes numbered 100 or more; a bilingual
+table with a label in each language). The spec text on a short band now says what the code does (a space of two em
+inside a column divides it unless the column's line is justified). Read with the final reader, the 24 regression
+dossiers again (`import_texts`, `import_amendments` and `import_reports` with `--archive-only --from N --to N`, 25
+minutes, 6,260 snapshots before and after, the 143 texts first given another version on the copy so that they would be
+read), then `cross_check 56 --dossier <code> --check pdf-text --check amendment-numbers` with the rows of those dossiers
+first marked out of date (143 and 53 computed): pdf-text 108 agree, 13 within tolerance, 22 disagree, as with the first
+version; amendment-numbers 45 and 8; amendments read 312 and not read 50, as in the first version, and passages under an
+article heading 726. Of the 143 texts, 15 have fewer lines apart than with the first version and 3 more: 56K1243003, 006
+and 010, one document, 10 to 12 of 1,638. Lines apart, first version to final: 56K1620001 14,941 to 14,802; 56K1469001
+826 to 675; 56K0853007 1,048 to 809; 56K0216001 487 to 326; 56K1468001 303 to 191; 56K0714003 4,767 to 4,024; 56K0714006
+5,022 to 4,201; 56K0450003 2,976 to 2,883; 56K0530004 4,890 to 4,596; 56K0714009 5,041 to 4,736; 56K1550001 46 and
+56K1537001 2, unchanged. Table rows that hold at least three Dutch and three French function words fell from 3,996 to
+1,845 in those dossiers; but of those 1,845, 1,229 are now labelled Dutch (30 before) and 266 left undetermined (3,292
+before), so most rows that still mix the two languages now carry one language's label. Letters and digits are still the
+same in 0.4 and 0.5 for the six documents probed. For the whole legislature on the copy: pdf-text 2,636 agree, 806
+within tolerance, 179 disagree; `/d/56K1620/doc/001/` (200) and `/checks/56/` (200) as above. Read-only probes, the
+reader before the review against the final one: of the paragraphs of 0.4 still whole in one block, 56K1243008 short
+paragraphs (two or three lines) 219 to 223 of 223, 56K1469001 pages 100 to 128 long paragraphs 225 to 237 of 282 and
+short ones 95 to 103 of 116; the two samples above give the same counts as before the review; a third sample (seed 23,
+200 pages of documents of at most 60 pages) 1,180 to 1,181 of 1,214, and a sample of longer documents (seed 23, 201
+pages of documents of 61 pages or more) 1,292 of 1,340 before and after, lines apart 113 to 108, split at tabs 15 to 13.
+Lines joined on the measured lines of the done line: 111 before the review, 114 after, with 50 and 20 table rows; newly
+joined are a table of figures (56K0444001 p.8), a heading in capitals 3 pt apart (56K0912001 p.10, narrower than the
+floor of half an em), two cells of a table (56K0450001 p.31) and a table title in two languages read as part of its
+table (56K1469001 p.93); one line is no longer joined (56K0716001 p.27). 1,368 tests run on SQLite in memory and pass
+(38 skipped); `makemigrations --check --dry-run` finds no change; `openspec validate --all` passes.
