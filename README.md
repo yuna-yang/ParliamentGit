@@ -2148,3 +2148,18 @@ a longer paragraph. Not checked: PostgreSQL (the migration adds a nullable colum
 the tests there), a browser. 1,314 tests run on SQLite in memory and pass (38 skipped); the 10 tests of
 `tests/test_bulkvotes_date.py` are new, and the first 9 of them gave 11 failures and 3 errors before the change (subtests counted); two tests changed on purpose, as the reason of a
 refused mismatch now says that no closing line prints a date. `makemigrations --check --dry-run` finds no change.
+
+2026-12-27, VOT-5 after review, same branch, copy and archive, no request. Four changes, each with a test that failed
+before it: a closing line that prints no year is read in the year of the report's own date line (the next year when
+that would put it before the date line), never the year of the list, so a report dated "Donderdag 27 november 2014"
+that closes on "vrijdag 28 november" is refused (28 November 2014 was a Friday too); closing lines are compared by the
+date they give, so "vrijdag 28 november" and "vrijdag 28 november 2025" agree; a list date earlier than the date line
+now names the closing date the report prints; and a case file that takes over a sitting read in bulk gives it the
+date line of its report and clears `report_dated` (same copy or a republished one). A closing year the report prints
+is taken as printed, with no bound on the length of a sitting: in the 158 stored reports all 18 dated closing lines
+give the day after the date line. Run read-only over the 158 stored reports with the final rule (a script through
+`manage.py shell`): 158 taken, 0 refused, only 78 with a second date. `import_votes 56 --archive-only`: 0 requests,
+158 fresh, 0 refused, 0 waiting, exit 0; `cross_check 56 --check vote-numbers --check vote-totals`: 158 current;
+vote-numbers 158 agree, 0 disagree, 0 not comparable; vote-totals 93 agree, 0 disagree, 61 `no-numbered-vote`, 4 the
+sources differ. 1,320 tests run on SQLite in memory and pass (38 skipped); `makemigrations --check --dry-run` finds no
+change.

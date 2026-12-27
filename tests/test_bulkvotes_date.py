@@ -10,9 +10,12 @@ from django.apps import apps
 
 from proceedings.models import ListedSitting, RollCall, Sitting
 from proceedings.votereader import READER_VERSION
+from sources.importer import import_case
 
+from . import report_builder as rb
 from .report_builder import nl
 from .test_bulkvotes import DEFINITIVE, BulkVoteBase, VoteSite
+from .test_votes import case
 from .vote_fixtures import report56
 
 ROW = (78, "vrijdag AM", "28 november 2025", DEFINITIVE)
@@ -29,8 +32,8 @@ def resumed(*closing, date_line="Donderdag 27 november 2025"):
 
 
 class ClosingLineTests(BulkVoteBase):
-    def read(self, report):
-        site = VoteSite([ROW], {78: report})
+    def read(self, report, row=ROW):
+        site = VoteSite([row], {78: report})
         out = self.run_votes(site)
         return out, ListedSitting.objects.get(number=78), Sitting.objects.get(number=78)
 
@@ -51,22 +54,51 @@ class ClosingLineTests(BulkVoteBase):
 
     def test_a_closing_line_that_does_not_print_the_listed_date_is_refused(self):
         cases = {
-            "another day": ("De vergadering wordt gesloten op zaterdag 29 november om 01.10 uur.", "zaterdag 29 november"),
-            "a weekday that is not the listed date's": ("De vergadering wordt gesloten op donderdag 28 november om 13.42 uur.", "donderdag 28 november"),
-            "another year": ("De vergadering wordt gesloten op vrijdag 28 november 2026 om 13.42 uur.", "vrijdag 28 november 2026"),
+            "another day": ("De vergadering wordt gesloten op zaterdag 29 november om 01.10 uur.", "zaterdag 29 november” (2025-11-29 in the year of its date line)"),
+            "a weekday that is not the listed date's": ("De vergadering wordt gesloten op donderdag 28 november om 13.42 uur.",
+                                                        "donderdag 28 november” (2025-11-28 in the year of its date line)"),
+            "another year": ("De vergadering wordt gesloten op vrijdag 28 november 2026 om 13.42 uur.", "vrijdag 28 november 2026”"),
         }
         for case, (line, printed) in cases.items():
             with self.subTest(case):
                 report, listing, sitting = self.read(resumed(line))
                 self.assertEqual((report.counts["refused"], report.counts["read"]), (1, 0))
                 self.assertEqual(listing.refused, "the report is dated 2025-11-27, the list gives 2025-11-28 for sitting 78; "
-                                                  f"its closing line prints “{printed}”, not the listed date")
+                                                  f"its closing line prints “{printed}, not the listed date")
                 self.assertIsNone(sitting.report_dated)
 
+    def test_a_yearless_closing_line_is_read_in_the_year_of_the_date_line(self):
+        # 28 November 2014 was a Friday too: weekday, day and month alone would take a report dated eleven years before the list.
+        _, listing, sitting = self.read(resumed(CLOSED_ON_THE_LISTED_DAY, date_line="Donderdag 27 november 2014"))
+        self.assertEqual(listing.refused, "the report is dated 2014-11-27, the list gives 2025-11-28 for sitting 78; "
+                                          "its closing line prints “vrijdag 28 november” (2014-11-28 in the year of its date line), not the listed date")
+        self.assertIsNone(sitting.report_dated)
+
+    def test_a_yearless_closing_line_before_the_date_line_is_read_in_the_next_year(self):
+        row = (78, "donderdag AM", "1 januari 2026", DEFINITIVE)
+        _, listing, sitting = self.read(resumed("De vergadering wordt gesloten op donderdag 1 januari om 01.10 uur.", date_line="Woensdag 31 december 2025"), row)
+        self.assertEqual((listing.refused, sitting.held_on, sitting.report_dated), ("", date(2026, 1, 1), date(2025, 12, 31)))
+
+    def test_a_closing_year_the_report_prints_is_taken_as_printed(self):
+        # The report states that year itself: no bound on the length of a sitting is assumed.
+        _, listing, sitting = self.read(resumed("De vergadering wordt gesloten vrijdag 28 november 2025 om 13.42 uur.", date_line="Donderdag 27 november 2014"))
+        self.assertEqual((listing.refused, sitting.report_dated), ("", date(2014, 11, 27)))
+
+    def test_closing_lines_that_print_one_date_with_and_without_the_year_are_read(self):
+        _, listing, sitting = self.read(resumed(CLOSED_ON_THE_LISTED_DAY, "De vergadering wordt gesloten vrijdag 28 november 2025 om 13.42 uur."))
+        self.assertEqual((listing.refused, sitting.report_dated), ("", date(2025, 11, 27)))
+
     def test_a_list_date_before_the_date_line_is_refused_whatever_the_closing_line_prints(self):
-        _, listing, _ = self.read(resumed("De vergadering wordt gesloten op vrijdag 28 november om 13.42 uur.", date_line="Zaterdag 29 november 2025"))
-        self.assertEqual(listing.refused, "the report is dated 2025-11-29, the list gives 2025-11-28 for sitting 78; "
-                                          "the list gives an earlier day than the report's date line")
+        cases = {
+            "a closing line that prints the listed date": (resumed(CLOSED_ON_THE_LISTED_DAY, date_line="Zaterdag 29 november 2025"),
+                                                           " (its closing line prints “vrijdag 28 november”)"),
+            "no dated closing line": (resumed(date_line="Zaterdag 29 november 2025"), ""),
+        }
+        for case, (file, named) in cases.items():
+            with self.subTest(case):
+                _, listing, _ = self.read(file)
+                self.assertEqual(listing.refused, "the report is dated 2025-11-29, the list gives 2025-11-28 for sitting 78; "
+                                                  f"the list gives an earlier day than the report's date line{named}")
 
     def test_two_closing_lines_that_print_different_dates_are_refused(self):
         _, listing, _ = self.read(resumed("De vergadering wordt gesloten op donderdag 27 november om 23.59 uur.", CLOSED_ON_THE_LISTED_DAY))
@@ -118,3 +150,25 @@ class RereadAfterMigrationTests(BulkVoteBase):
         self.assertEqual((site.requested, report.counts["read"], report.waiting), ([], 1, 1), "79 was refused for another reason: it waits for a request")
         self.assertEqual([n for n, _ in report.stored_refused], [79])
         self.assertEqual(Sitting.objects.get(number=78).report_dated, date(2025, 11, 27))
+
+
+class CaseFileTakeoverTests(BulkVoteBase):
+    """A case file that takes over a sitting read in bulk makes it an editor's sitting: its date is the date line of the
+    report the case file reads, and no second date is kept from the bulk reading."""
+
+    def taken_over(self, report):
+        self.run_votes(VoteSite([(77, "donderdag Avond", "2 mei 2024", DEFINITIVE)], {77: rb.report()}, legislature=55), legislature=55)
+        # As the bulk step stores a report dated the day before the list, its closing line printing the listed day.
+        Sitting.objects.filter(number=77).update(held_on=date(2024, 5, 3), report_dated=date(2024, 5, 2))
+        ListedSitting.objects.filter(number=77).update(held_on=date(2024, 5, 3))
+        result = import_case(case(report=report).manifest(), offline=True)
+        self.assertTrue(any("had been read in bulk: its" in m for m in result.messages), result.messages)
+        return Sitting.objects.get(number=77)
+
+    def test_the_same_copy_of_the_report(self):
+        sitting = self.taken_over(None)
+        self.assertEqual((sitting.held_on, sitting.report_dated), (date(2024, 5, 2), None))
+
+    def test_a_republished_copy_of_the_report(self):
+        sitting = self.taken_over(rb.report(tail="<!-- republished -->"))
+        self.assertEqual((sitting.held_on, sitting.report_dated), (date(2024, 5, 2), None))

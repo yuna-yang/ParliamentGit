@@ -53,6 +53,10 @@ def _apply(rec, spec, snapshot, ctx: Context) -> None:
         # then leaves the sitting alone. Mixing the two would put unchecked rows under an editor's name.
         removed = sitting.roll_calls.filter(origin="software").delete()[0]
         bulk.update(sitting=None, reader_version="", read_status_printed="", refused="", notes=[], markers=0, read_at=None)
+        # The date of a case file's sitting is the date line of its report; the list's date and the second date the bulk
+        # step kept beside it (a report closed on the later, listed day) go with the bulk reading.
+        sitting.held_on, sitting.report_dated = rec.held_on, None
+        sitting.save(update_fields=["held_on", "report_dated"])
         ctx.result.messages.append(f"sitting {sitting.number} had been read in bulk: its {removed} software record(s) were removed; "
                                    "the sitting now holds only the votes of case files")
     if not created and sitting.snapshot_id != snapshot.id:
@@ -70,7 +74,7 @@ def _apply(rec, spec, snapshot, ctx: Context) -> None:
         sitting.roll_calls.all().delete()
         sitting.decisions.all().delete()
         sitting.interventions.all().delete()
-        sitting.held_on, sitting.part_printed, sitting.snapshot = rec.held_on, rec.part_printed, snapshot
+        sitting.held_on, sitting.part_printed, sitting.snapshot, sitting.report_dated = rec.held_on, rec.part_printed, snapshot, None
         sitting.save()
         if others:
             ctx.result.messages.append(f"sitting {sitting.number} changed at the source; re-import dossier(s) {sorted(others)} too")

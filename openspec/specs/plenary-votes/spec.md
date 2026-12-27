@@ -98,8 +98,12 @@ The Votes page of a dossier SHALL also show, under a heading of their own and af
 - **THEN** the page says that no plenary votes are stored and how many of the listed sittings have been read
 
 ### Requirement: An editor's import takes over a sitting read in bulk
-When the roll calls of a case file are imported for a sitting that was read in bulk, the system SHALL remove the votes, questions and ballots read by software for that sitting, mark the sitting as not read in bulk, store the editor's roll calls, and report the removal in the import's messages. The bulk step SHALL then leave the sitting alone.
+When the roll calls of a case file are imported for a sitting that was read in bulk, the system SHALL remove the votes, questions and ballots read by software for that sitting, mark the sitting as not read in bulk, store the editor's roll calls, and report the removal in the import's messages. The sitting SHALL then take the date its report prints at its top, and keep no second date from the bulk reading. The bulk step SHALL then leave the sitting alone.
 
 #### Scenario: Case file imported after the bulk step
 - **WHEN** a sitting holds five votes read in bulk and a case file with one roll call of that sitting is imported
 - **THEN** the sitting holds that one roll call with origin "editor", the import says that five software records were removed, and the next bulk run counts the sitting as an editor's
+
+#### Scenario: Case file imported for a sitting read in bulk under the list's later day
+- **WHEN** a sitting read in bulk is stored under the list's date 2024-05-03 with its report's date 2024-05-02 beside it, and a case file reads that report, the same copy or a republished one
+- **THEN** the sitting is dated 2024-05-02 and holds no second date
