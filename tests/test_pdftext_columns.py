@@ -1,0 +1,309 @@
+"""PDF-3 (pdftext-0.5): columns are measured against the page's own text, not against a fixed 8 pt.
+
+Up to pdftext-0.4 a gutter was a strip of at least 8 pt, counted on whole-point bins, in which word spaces narrower
+than 8 pt were bridged, and any band of one to three lines took every gap of 8 pt as a gutter. Two columns with a
+6 pt gutter were read as one line ("Volksgezondheid en van de minister die de Economische Volksgezondheid en van de
+minister die de Economische", 56K1620001 p.481), a line that ran close to the gutter was taken as a full-width line
+(56K0266001 p.11), and a heading wrapped over two lines was cut into three columns (56K0191004 p.4)."""
+from django.test import SimpleTestCase
+
+from legislation.pdftext import EXTRACTOR_VERSION, extract_blocks
+
+from .pdf_builder import justified, pdf, show, turned, width, words_at
+
+NL = ["Volksgezondheid en van de minister die de", "Economische Zaken onder zijn bevoegdheid",
+      "heeft, bepalen welke informatie door de", "minister tot wiens bevoegdheid de",
+      "Volksgezondheid behoort, moet worden", "meegedeeld aan de Commissie."]
+FR = ["Santé publique et du ministre qui a les", "Affaires économiques dans ses attributions,",
+      "déterminer quelles informations doivent", "être communiquées par le ministre qui a",
+      "la Santé publique dans ses attributions", "à la Commission."]
+
+
+def body(raw, page=1):
+    return [b for b in extract_blocks(raw)[1] if b.role == "body" and b.page == page]
+
+
+def columns_of(blocks):
+    """(columns, column, text) of each block."""
+    return [(b.columns, b.column, b.text) for b in blocks]
+
+
+def bilingual(left, right, x0=68.6, split=289.7, start=295.75, x1=516.8, top=120, pitch=12):
+    """Two justified columns (the last line of each ragged), the left one ending at `split`, the right one starting at
+    `start`."""
+    items = []
+    for i, (a, b) in enumerate(zip(left, right)):
+        y = top + i * pitch
+        last = i == len(left) - 1
+        items += words_at(x0, y, a.split()) if last else justified(x0, split, y, a)
+        items += words_at(start, y, b.split()) if last else justified(start, x1, y, b)
+    return items
+
+
+class ColumnTests(SimpleTestCase):
+    def test_version(self):
+        self.assertEqual(EXTRACTOR_VERSION, "pdftext-0.5")
+
+    def test_a_gutter_narrower_than_the_word_spaces_of_its_lines(self):
+        """56K1620001 p.481: justified columns 6 pt apart, with word spaces of 7.9 to 20 pt on the same lines. No width
+        rule finds that gutter; the right column starts at one x on every line and the left one ends at one x."""
+        blocks = body(pdf([bilingual(NL, FR)]))
+        self.assertEqual(columns_of(blocks), [(2, 0, "\n".join(NL)), (2, 1, "\n".join(FR))])
+        self.assertEqual([b.language for b in blocks], ["nl", "fr"])  # the language of each new column (f)
+
+    def test_a_line_that_runs_close_to_the_gutter_is_split_too(self):
+        """56K0266001 p.11: a ragged left column whose longest lines end 6 pt from the right column. Those lines were
+        taken as full-width lines across the gutter, so the two languages were read as one line."""
+        left = ["1. Het Internationaal Monetair Fonds stelt voor", "dat de quota's van de lidstaten",
+                "ingevolge de bepalingen van deze", "worden verhoogd tot de bedragen die voorkomen",
+                "naast hun naam in bijlage 1", "die bij deze Resolutie gevoegd is."]
+        right = ["1. Le Fonds monétaire international propose,", "que, sous réserve des dispositions",
+                 "de la présente résolution, les quotes-parts", "des membres du Fonds soient",
+                 "augmentées à concurrence des montants", "proposés en regard de leur nom."]
+        start = 300.0
+        items = []
+        for i, (a, b) in enumerate(zip(left, right)):
+            y = 160 + 11 * i
+            close = i in (0, 3)  # these end 6 pt before the right column
+            items += justified(70, start - 6, y, a) if close else words_at(70, y, a.split())
+            items += words_at(start, y, b.split())
+        self.assertLess(max(70 + width(a) for i, a in enumerate(left) if i not in (0, 3)), start - 8)
+        blocks = body(pdf([items]))
+        self.assertEqual(columns_of(blocks), [(2, 0, "\n".join(left)), (2, 1, "\n".join(right))])
+
+    def test_justified_prose_with_rivers_stays_one_column(self):
+        """A river is a chain of wide word spaces that runs down a justified paragraph. Free on every line of a short
+        paragraph, 9 pt wide, but drifting by 2.5 pt a line and narrower than 2.5 word spaces: no column."""
+        halves = [("Le texte de la loi est complété par un alinéa qui", "précise les conditions dans lesquelles"),
+                  ("le Roi peut fixer les modalités de la procédure", "selon laquelle la demande est introduite"),
+                  ("auprès du service compétent de la Commission qui", "statue dans un délai de trente jours"),
+                  ("à compter de la réception de la demande complète", "et notifie sa décision au demandeur par"),
+                  ("lettre recommandée avec accusé de réception dans", "les formes prévues par le présent arrêté.")]
+        items = []
+        for i, (a, b) in enumerate(halves):
+            drift = 2.5 * i
+            a_end, b_start = 296 - drift, 305 + drift  # the strip 296 to 305 is free on every line
+            items += justified(50, a_end, 200 + 12 * i, a) + justified(b_start, 545, 200 + 12 * i, b)
+        paragraph = [f"{a} {b}" for a, b in halves]
+        self.assertEqual(columns_of(body(pdf([items]))), [(1, 0, "\n".join(paragraph))])
+
+    def test_a_river_on_a_few_lines_of_a_long_paragraph_stays_one_column(self):
+        """Four lines of twelve have a space of 10 pt or more at about the same place, drifting by 2.5 pt a line as a
+        river does; the other eight lines run through it."""
+        lines = ["La présente loi règle une matière visée à l'article 74 de la Constitution et entre en vigueur le jour de sa",
+                 "publication au Moniteur belge, sauf pour les dispositions dont le Roi fixe la date d'entrée en vigueur par un arrêté",
+                 "délibéré en Conseil des ministres, et au plus tard le premier jour du sixième mois qui suit celui de cette publication.",
+                 "Le Roi peut, par un arrêté délibéré en Conseil des ministres, modifier les dispositions légales en vigueur pour les",
+                 "mettre en concordance avec les dispositions de la présente loi et",
+                 "coordonner ces dispositions avec celles qui les auraient expressément",
+                 "ou implicitement modifiées avant la coordination. Les arrêtés pris",
+                 "en vertu de cet article cessent de produire leurs effets s'ils",
+                 "n'ont pas été confirmés par la loi dans les douze mois qui suivent leur publication au Moniteur belge. Le ministre",
+                 "qui a la Justice dans ses attributions fait rapport chaque année à la Chambre des représentants sur l'application",
+                 "de la présente loi et sur les arrêtés pris en exécution de celle-ci, ainsi que sur les mesures prises par les services",
+                 "compétents pour assurer le respect des obligations qui en découlent pour les entreprises concernées."]
+        items = []
+        for i, line in enumerate(lines):
+            if 4 <= i <= 7:  # the river: these lines are set in two halves, 10 pt apart
+                words, drift = line.split(), 2.5 * (i - 4)
+                half = len(words) // 2
+                items += justified(50, 296 + drift, 200 + 12 * i, " ".join(words[:half])) + justified(306 + drift, 545, 200 + 12 * i, " ".join(words[half:]))
+            else:
+                items += justified(50, 545, 200 + 12 * i, line)
+        self.assertEqual(columns_of(body(pdf([items]))), [(1, 0, "\n".join(lines))])
+
+    def test_a_short_band_takes_the_page_gutter_only(self):
+        """56K0191004 p.4: an amendment heading wrapped over two lines, with a wide space in the middle of the Dutch
+        line. A band of one to three lines no longer gets gutters of its own: it takes the page's, measured on the
+        lines of its columns. Centred headings in each column are split at the page's gutter too."""
+        heading = words_at(49.8, 198, "Nr. 7 van mevrouw Gabriëls".split())
+        end = 49.8 + width("Nr. 7 van mevrouw Gabriëls")
+        heading += words_at(end + 9.0, 198, "en de heer".split()) + words_at(306.5, 198, "N° 7 de Mme Gabriëls et M. Van Quickenborne".split())
+        heading += words_at(48.2, 210, "Van Quickenborne".split())
+        article = [(138.6, 234, "Art. 3 (nieuw)"), (391.0, 234, "Art. 3 (nouveau)")]
+        text = bilingual(["In artikel 19, eerste lid, van dezelfde wet", "laatstelijk gewijzigd bij wet van",
+                          "6 december 2022, worden de volgende", "wijzigingen aangebracht in de tekst",
+                          "van de bepaling onder 1°."],
+                         ["Dans l'article 19, alinéa 1er, de la même", "loi, modifié en dernier lieu par la loi",
+                          "du 6 décembre 2022, les modifications", "suivantes sont apportées dans le texte",
+                          "de la disposition sous 1°."], x0=48.2, split=289.2, start=306.1, x1=547.1, top=282)
+        blocks = body(pdf([heading + article + text]))
+        self.assertEqual(columns_of(blocks[:4]), [
+            (2, 0, "Nr. 7 van mevrouw Gabriëls en de heer\nVan Quickenborne"),
+            (2, 1, "N° 7 de Mme Gabriëls et M. Van Quickenborne"),
+            (2, 0, "Art. 3 (nieuw)"), (2, 1, "Art. 3 (nouveau)")])
+        self.assertEqual({b.columns for b in blocks}, {2})
+
+    def test_two_short_aligned_columns_alone_on_a_page(self):
+        """A band of fewer than four lines on a page with nothing else to measure: its own gutter, if the strip is
+        wider than 2.5 word spaces and the right column starts at one x on at least two lines."""
+        items = words_at(60, 300, "Donné à Bruxelles, le 3 juin 2025".split()) + words_at(320, 300, "Gegeven te Brussel, 3 juni 2025".split())
+        items += words_at(60, 312, "PHILIPPE".split()) + words_at(320, 312, "FILIP".split())
+        self.assertEqual(columns_of(body(pdf([items]))), [
+            (2, 0, "Donné à Bruxelles, le 3 juin 2025\nPHILIPPE"), (2, 1, "Gegeven te Brussel, 3 juni 2025\nFILIP")])
+
+    def test_sub_columns_inside_a_column(self):
+        """56K1550001 p.85 and 56K1847001 p.23: in an impact-analysis form, the rows "a. | b." and the paragraphs
+        beside them stand in two sub-columns under a full-width question. The arrow and number marks stay with their
+        text."""
+        items = []
+        for i, line in enumerate(["Impact sur le développement des petites et moyennes entreprises et sur leur",
+                                  "charge administrative, telle que mesurée par le formulaire de la loi du",
+                                  "15 décembre 2013, dont les questions sont reprises ci-dessous dans",
+                                  "l'ordre du formulaire."]):
+            items += words_at(60, 60 + 12 * i, line.split())
+        items += words_at(60, 120, "2. Quels documents et informations chaque groupe doit-il fournir ?".split())
+        left = ["S'il y a des formalités dans la", "réglementation actuelle*, répondez", "aux questions 2a à 4a."]
+        right = ["S'il y a des formalités dans la", "réglementation en projet**, répondez", "aux questions 2b à 4b."]
+        for i, (a, b) in enumerate(zip(left, right)):
+            y = 152 + 12 * i
+            if i == 0:  # the arrows of the form, here a dash: a mark that stays with its text
+                items += [(62, y, "-"), (300, y, "-")]
+            items += words_at(75, y, a.split()) + words_at(315, y, b.split())
+        for k, y in enumerate((242, 306, 370)):
+            items += words_at(60, y - 32, f"{k + 3}. Comment s'effectue la récolte des informations, par groupe ?".split())
+            items += [(75, y, "a."), (92, y, "Formulaire"), (300.5, y, "b.")]
+        blocks = body(pdf([items]))
+        two = [(b.column, b.text) for b in blocks if b.columns == 2]
+        self.assertEqual(two[:2], [(0, "- " + "\n".join(left)), (1, "- " + "\n".join(right))])
+        self.assertEqual(two[2:4], [(0, "a. Formulaire"), (1, "b.")])
+        full = [b.text for b in blocks if b.columns == 1]
+        self.assertIn("2. Quels documents et informations chaque groupe doit-il fournir ?", full)
+
+    def test_a_list_mark_stays_with_its_text(self):
+        """A number in a hanging indent is not a column: "1." and its words are one paragraph."""
+        items = []
+        points = [["Le Roi fixe les conditions dans lesquelles la demande est", "introduite auprès du service compétent de",
+                   "l'administration, qui en accuse réception dans les huit", "jours ouvrables."],
+                  ["La Commission statue dans un délai de trente jours à compter", "de la réception de la demande complète."]]
+        y = 200
+        for k, lines in enumerate(points):
+            items.append((50, y, f"{k + 1}."))
+            for line in lines:
+                items += words_at(70, y, line.split())
+                y += 12
+            y += 20
+        texts = [b.text for b in body(pdf([items]))]
+        self.assertEqual(texts, [f"{k + 1}. " + "\n".join(lines) for k, lines in enumerate(points)])
+
+    def test_a_drawn_rule_is_evidence_of_a_gutter(self):
+        """Centred lines leave no aligned edge, and a strip of 6 pt is narrower than 2.5 word spaces: only the rule
+        drawn in it makes it a gutter."""
+        left = ["Recettes", "Recettes courantes", "Recettes de capital", "Total des recettes"]
+        right = ["Ontvangsten", "Lopende ontvangsten", "Kapitaalontvangsten", "Totaal ontvangsten"]
+        items = []
+        for i, (a, b) in enumerate(zip(left, right)):
+            y = 300 + 12 * i
+            items += [(294 - width(a) - 10 * (i % 2), y, a), (300 + 10 * (i % 2), y, b)]
+        rule = b"0.5 w 297 560 m 297 500 l S\n"  # from y = 282 to 342 from the top
+        self.assertEqual(columns_of(body(pdf([items + [rule]]))), [(2, 0, "\n".join(left)), (2, 1, "\n".join(right))])
+        self.assertEqual(columns_of(body(pdf([items]))), [(1, 0, "\n".join(f"{a} {b}" for a, b in zip(left, right)))])
+
+    def test_three_language_columns_stay_columns(self):
+        """56K1480003 p.11: French, Dutch and German side by side, justified, with narrow gutters."""
+        fr = ["Le texte de la loi est remplacé", "par la disposition suivante qui", "entre en vigueur le jour de sa", "publication au Moniteur."]
+        nl = ["De tekst van de wet wordt", "vervangen door de volgende", "bepaling die in werking treedt", "op de dag van de publicatie."]
+        de = ["Der Text des Gesetzes wird", "durch die folgende Bestimmung", "ersetzt, die am Tag ihrer", "Veröffentlichung gilt."]
+        items = []
+        for i, row in enumerate(zip(fr, nl, de)):
+            for (x0, x1), text in zip(((50, 209), (215, 374), (380, 545)), row):
+                items += words_at(x0, 400 + 12 * i, text.split()) if i == 3 else justified(x0, x1, 400 + 12 * i, text)
+        blocks = body(pdf([items]))
+        self.assertEqual([(b.columns, b.column, b.language) for b in blocks], [(3, 0, "fr"), (3, 1, "nl"), (3, 2, "de")])
+        self.assertEqual([b.text for b in blocks], ["\n".join(fr), "\n".join(nl), "\n".join(de)])
+
+
+    def test_footnote_numbers_stand_apart_from_their_notes(self):
+        """56K0354001 p.4: the notes at the foot of two language columns, each number 11 pt before its note and the
+        second line of a note under its text. The number keeps a column of its own, as the amendment reader expects."""
+        items = bilingual(NL, FR, x0=50, split=289, start=306, x1=545)
+        notes = [("3", "Artikel 9, Code van medische deontologie.", "Article 9, Code de déontologie médicale."),
+                 ("4", "De Morgen, 22 oktober 2014, blz. 6.", "De Morgen, 22 octobre 2014, p. 6."),
+                 ("5", "Art. 9 van de wet van 20 februari 1939 op de", "Article 9 de la loi du 20 février 1939 sur la")]
+        for i, (mark, nl, fr) in enumerate(notes):
+            y = 300 + 10 * i
+            items += [(50, y, mark), *words_at(66.6, y, nl.split()), (306, y, mark), *words_at(322.6, y, fr.split())]
+        items += [*words_at(66.6, 330, "bescherming van de titel.".split()), *words_at(322.6, 330, "protection du titre.".split())]
+        foot = [b for b in body(pdf([items])) if b.top >= 290]
+        self.assertEqual({(b.columns, b.column) for b in foot}, {(4, 0), (4, 1), (4, 2), (4, 3)})
+        self.assertEqual([b.text for b in foot if b.column == 0], ["3\n4\n5"])
+        self.assertTrue(next(b.text for b in foot if b.column == 1).startswith("Artikel 9, Code"))
+
+    def test_a_list_indent_met_in_the_space_between_two_titles_cuts_nothing(self):
+        """56K0949009 p.1: the numbered list of the documents of a dossier ("001: Wetsvoorstel.") makes a gutter at
+        the indent of its text, on more than four lines. A centred title above it, in two columns, has that indent in
+        the wide space between its languages on most lines, and one French line starts before it. The indent divides
+        nothing there: the title stays one paragraph in each column, and the list keeps its numbers with their text."""
+        nl = ["betreffende het versturen", "van een sensibiliseringsbrief", "inzake de veiligheid waarvoor",
+              "de toegang tot bepaalde gegevens"]
+        fr = ["relative à l’envoi", "d’une lettre de sensibilisation", "aux enjeux sécuritaires pour lesquels",
+              "du Registre national des personnes"]
+        items = []
+        for i, (a, b) in enumerate(zip(nl, fr)):
+            y = 200 + 14 * i
+            items += words_at(170 - width(a) / 2, y, a.split()) + words_at(425 - width(b) / 2, y, b.split())
+        docs = [("001:", "Wetsvoorstel.", "Proposition de loi."), ("002:", "Advies.", "Avis."),
+                ("003:", "Amendementen.", "Amendements."), ("004:", "Verslag.", "Rapport."), ("005:", "Tekst.", "Texte.")]
+        for i, (n, a, b) in enumerate(docs):
+            y = 300 + 12 * i
+            items += [(50, y, n), (72, y, a), (306, y, n), (328, y, b)]
+        blocks = body(pdf([items]))
+        self.assertEqual(columns_of(blocks), [(2, 0, "\n".join(nl)), (2, 1, "\n".join(fr)),
+                                              (2, 0, "\n".join(f"{n} {a}" for n, a, _ in docs)),
+                                              (2, 1, "\n".join(f"{n} {b}" for n, _, b in docs))])
+
+    def test_a_drawn_rule_divides_two_lines_alone_on_a_page(self):
+        """56K1914006 p.28: the justification of an amendment, a heading and one line in each language, then the
+        signatures; a rule is drawn down the middle of the page. Two lines are too few to show a gutter by its
+        edges, but text is never set across a drawn rule."""
+        items = [(124.8, 198, "VERANTWOORDING"), (393.9, 198, "JUSTIFICATION"),
+                 *words_at(59.5, 221, "Zie de verantwoording bij amendement nr. 32.".split()),
+                 *words_at(317.5, 221, "Voir la justification de l’amendement n° 32.".split()),
+                 *(item for i in range(4) for item in words_at(334.5, 244 + 12 * i, f"Lid {i} (Partij)".split())),
+                 b"0.5 w 297.6 680 m 297.6 400 l S\n"]
+        blocks = body(pdf([items]))
+        self.assertEqual(columns_of(blocks)[:4], [(2, 0, "VERANTWOORDING"), (2, 1, "JUSTIFICATION"),
+                                                  (2, 0, "Zie de verantwoording bij amendement nr. 32."),
+                                                  (2, 1, "Voir la justification de l’amendement n° 32.")])
+
+    def test_a_short_band_whose_second_column_starts_before_the_page_gutter_edge(self):
+        """The colophon of every bill (56K1734001 p.2): two one-line paragraphs whose French text starts 4 pt before
+        the edge of the columns below it. The cut lies in the middle of the gutter, so the line still shows it."""
+        items = [*words_at(56.9, 137, "De regering heeft dit wetsontwerp op".split()),
+                 *words_at(302.1, 137, "Le gouvernement a déposé ce projet de loi le".split()),
+                 *words_at(56.9, 149, "15 september 2026 ingediend.".split()), *words_at(302.1, 149, "15 septembre 2026.".split())]
+        items += bilingual(NL, FR, x0=56.9, split=289, start=306.2, x1=540, top=300)
+        blocks = body(pdf([items]))
+        self.assertEqual(columns_of(blocks)[:2], [(2, 0, "De regering heeft dit wetsontwerp op\n15 september 2026 ingediend."),
+                                                  (2, 1, "Le gouvernement a déposé ce projet de loi le\n15 septembre 2026.")])
+
+    def test_an_ordinary_space_at_a_gutter_is_no_gap(self):
+        """56K1847001 p.23: the questions of an impact-analysis form, a mark ("-", "2.") before the text of each, and an
+        answer typed under them whose first word ends just before the indent. A space of one word space at the cut does
+        not show the gutter: the answer is one line, and the marks stay with their text."""
+        lines = [("-", "Indien er kmo’s betrokken zijn, beantwoord dan vraag 2."), ("2.", "Identificeer de positieve en negatieve impact."),
+                 ("-", "Indien er een negatieve impact is, beantwoord vraag 3."), ("3.", "Is deze impact verhoudingsgewijs zwaarder?"),
+                 ("4.", "Staat deze impact in verhouding tot het doel?")]
+        items = []
+        for i, (mark, text) in enumerate(lines):
+            items += [(115, 200 + 12 * i, mark), *words_at(131, 200 + 12 * i, text.split())]
+        answer = "De versterkte solidariteitsbijdrage betreft de kmo’s niet"
+        items += words_at(113.5, 260, answer.split())
+        self.assertEqual(columns_of(body(pdf([items]))), [(1, 0, "\n".join([f"{m} {t}" for m, t in lines] + [answer]))])
+
+    def test_a_wide_space_on_a_line_alone_divides_it(self):
+        """56K1621001 p.40: the slides of an annex, each headed by one line with its source on the left and its
+        number on the right, and no gutter on the page. A space of two em or more on a band of one to three lines
+        that takes no gutter of the page divides it; the space of a heading wrapped over two lines (9 pt) does not."""
+        items = [(60, 100, "NIRAS"), *words_at(480, 100, "SLIDE 37".split()),
+                 *(show(60, 130 + 12 * i, f"Een regel tekst nummer {i} op de dia over de berging.") for i in range(5)),
+                 *words_at(60, 220, "Nr. 7 van mevrouw Gabriëls".split()), *words_at(60 + width("Nr. 7 van mevrouw Gabriëls") + 9, 220, "en de heer".split())]
+        blocks = body(pdf([items]))
+        self.assertEqual(columns_of(blocks)[:2], [(2, 0, "NIRAS"), (2, 1, "SLIDE 37")])
+        self.assertEqual(columns_of(blocks)[-1], (1, 0, "Nr. 7 van mevrouw Gabriëls en de heer"))
+
+    def test_roman_numbers_are_list_marks(self):
+        """56K1501006 p.3: a table of contents numbered "I." to "IV.", the text 25 pt after the number."""
+        rows = [("I.", "Procedure"), ("II.", "Inleidende uiteenzetting"), ("III.", "Algemene bespreking"), ("IV.", "Stemmingen")]
+        items = [item for i, (n, text) in enumerate(rows) for item in ((50, 200 + 12 * i, n), *words_at(75, 200 + 12 * i, text.split()))]
+        self.assertEqual(columns_of(body(pdf([items]))), [(1, 0, "\n".join(f"{n} {t}" for n, t in rows))])

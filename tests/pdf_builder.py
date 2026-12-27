@@ -78,6 +78,33 @@ def pdf(pages, bookmarks=(), keywords="", cropbox=None, forms=None, rotate=None)
     return bytes(out)
 
 
+def width(text, size=10) -> float:
+    """The printed width of a text in the builder's font (Helvetica, pdfminer's own metrics), in points."""
+    from pdfminer.fontmetrics import FONT_METRICS
+
+    widths = FONT_METRICS["Helvetica"][1]
+    return sum(widths.get(ch, 556) for ch in text) * size / 1000
+
+
+def words_at(x, y, words, space=None):
+    """Items for the words of one line, each shown on its own: the first at x, then one space (or `space` points)
+    between them."""
+    items = []
+    for word in words:
+        items.append((x, y, word))
+        x += width(word) + (width(" ") if space is None else space)
+    return items
+
+
+def justified(x0, x1, y, text):
+    """Items for one justified line: its words spread so that the first starts at x0 and the last ends at x1."""
+    words = text.split()
+    if len(words) == 1:
+        return [(x0, y, words[0])]
+    space = (x1 - x0 - sum(width(w) for w in words)) / (len(words) - 1)
+    return words_at(x0, y, words, space)
+
+
 def two_columns(left, right, top=120, pitch=13, gap_after=()):
     """Lines for a French (left) / Dutch (right) page; gap_after = indexes after which a paragraph gap follows."""
     lines, y = [], top

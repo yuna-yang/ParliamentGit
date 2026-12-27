@@ -5,8 +5,16 @@ full-width lines. Reading order is rebuilt from word positions (pdfplumber), nev
 
 1. words -> lines (same baseline); top and bottom margins are "running" text (page headers and footers);
 2. lines -> bands, cut where the vertical gap is clearly larger than the line pitch;
-3. inside a band, a gutter is a vertical strip at least GUTTER_MIN wide that (almost) no line crosses; lines that do
-   cross it are full-width lines and split the band;
+3. columns are measured against the page's own text (_page_gutters, _band_cells), in em (the median height of its
+   words) and in word spaces, never against a fixed width: a gutter of the page is a strip at least FLOOR em wide
+   that SUPPORT lines or more leave free, where the text after it starts at one x or the text before it ends at one x
+   (to within ALIGN em), or a drawn vertical rule runs through it; a river of wide spaces in justified prose drifts
+   and is no gutter. A band takes each gutter of the page that its lines leave free (all but CROSSING of them on a
+   band of SUPPORT lines or more; all, with a real space there, on a smaller band); the lines that run through a
+   gutter are full-width lines, cut out and read again with the gutters they leave free (an XY cut). A band that
+   takes no gutter of the page looks for its own (a strip WIDE word spaces wide; or LONE em on a band of one to three
+   lines), and each column is searched for sub-columns (footnote numbers beside their notes, the "a. | b." rows of an
+   impact-analysis form). A list mark ("1.", "b)", "-") keeps its text in its column;
 4. each column of a band is split into paragraphs on its own vertical gaps;
 5. the language of a block comes from function words; where one column position of a page is clearly one language,
    every block at that position takes it; a block that still cannot be told stays "und".
@@ -47,9 +55,19 @@ import statistics
 from collections import Counter
 from dataclasses import dataclass
 
-EXTRACTOR_VERSION = "pdftext-0.4"  # 0.2: control characters are removed from the words; 0.3: only painted letters, once;
-# 0.4: sideways text is read in its own direction
-GUTTER_MIN = 8.0  # points
+EXTRACTOR_VERSION = "pdftext-0.5"  # 0.2: control characters are removed from the words; 0.3: only painted letters, once;
+# 0.4: sideways text is read in its own direction; 0.5: columns measured against the page's own text
+# Columns (rules a-f of fix item PDF-3). Lengths are in em, the median height of the page's words, or in word spaces.
+FLOOR = 0.5  # em: the narrowest gutter
+ALIGN = 0.15  # em: edges this near each other are one edge
+WIDE = 2.5  # word spaces: a free strip this wide divides columns without an aligned edge
+SUPPORT = 4  # lines: a gutter is measured on at least this many
+CROSSING = 0.25  # share of a band's lines that may run through a gutter: they are its full-width lines
+LONE = 2.0  # em: a space this wide on a band of one to three lines that takes no gutter of the page is a gutter
+RULE_WIDTH = 2.0  # points: a drawn line or rectangle at most this wide, and taller than wide, is a vertical rule
+# A list mark: "1.", "12)", "3°", "001:", "a)", "b.", "III.", "(ii)", "(a)", or one sign that is no letter or figure (a dash, a bullet,
+# an arrow, the "/" of an unanswered form question). A footnote's bare number is no mark.
+_MARK = re.compile(r"^(?:\(?\d{1,3}[).°:]|\(?(?:[a-zA-Z]{1,2}|[ivxlcIVXLC]{1,6})[).]|\((?:\d{1,3}|[a-zA-Z]{1,4})\)|[^\w\s])$")
 PAGE_MARGIN = 2.0  # points around the CropBox inside which a letter's centre still counts as on the page
 REPEAT_TOLERANCE = 1.0  # points: the same letter drawn again within this distance (and half its width) is the same letter
 MAX_PAGES = 600
@@ -139,73 +157,330 @@ def _lines(words) -> list[list[dict]]:
     return [sorted(line, key=lambda w: w["x0"]) for line in lines]
 
 
-def _gutters(lines, tolerate: float) -> tuple[list[tuple[float, float]], list[int]]:
-    """Gutters of a band and the indexes of lines that cross one (full-width lines)."""
-    lo = min(w["x0"] for line in lines for w in line)
-    hi = max(w["x1"] for line in lines for w in line)
-    width = int(hi - lo) + 2
-    if width < 4 * GUTTER_MIN:
-        return [], []
-    cover = [0] * width
-    spans = []
+@dataclass(frozen=True)
+class _Gutter:
+    """A strip between two columns: from where the text on its left ends to where the text on its right starts, and
+    where a line is cut (`at`): at the edge the column beside it is aligned on, at a drawn rule, or in the middle."""
+    left: float
+    right: float
+    at: float
+    drawn: bool = False  # a drawn vertical rule runs through it
+
+
+def _em(words) -> float:
+    """The page's own unit: the median height of its words (pdfplumber gives a word the height of its type)."""
+    return statistics.median(w["bottom"] - w["top"] for w in words)
+
+
+def _word_space(lines) -> float | None:
+    """The median space between two words of a line in these lines."""
+    gaps = [b["x0"] - a["x1"] for line in lines for a, b in zip(line, line[1:])]
+    return statistics.median(gaps) if gaps else None
+
+
+def _crosses(line, at: float) -> bool:
+    """A word of the line runs through the cut: the line is a full-width line there (rule c)."""
+    return any(w["x0"] < at < w["x1"] for w in line)
+
+
+def _gap_at(line, at: float) -> float | None:
+    """The space of the line at the cut, when it has words on both sides of it (and none through it)."""
+    left = [w["x1"] for w in line if w["x1"] <= at]
+    right = [w["x0"] for w in line if w["x0"] >= at]
+    if not left or not right or _crosses(line, at):
+        return None
+    return min(right) - max(left)
+
+
+def _through(line, at: float, unit: "_Unit") -> bool:
+    """The line runs through the cut: a word of it does, or it has words on both sides less than FLOOR em apart (an
+    ordinary space of a full-width line is no gutter)."""
+    gap = _gap_at(line, at)
+    return _crosses(line, at) or (gap is not None and gap < FLOOR * unit.em - 0.01)
+
+
+@dataclass(frozen=True)
+class _Unit:
+    """The measures of a page's own text (of one reading direction)."""
+    em: float  # the median height of its words: pdfplumber gives a word the height of its type
+    space: float  # the median space between two words of a line
+
+
+def _applies(g: _Gutter, lines, unit: _Unit) -> int:
+    """How many lines of the band show the gutter (words on both sides, none through it), or 0 when the band does not
+    take it. A band in which at least SUPPORT lines leave the cut free takes it unless more than CROSSING of its lines
+    run through it (those are its full-width lines). A smaller band takes it only when no line runs through it and each
+    line with words on both sides leaves a real space there: at least FLOOR em and WIDE word spaces of the page, or at
+    least FLOOR em beside an edge of the gutter, on two lines or more. So a full-width line is not cut at one stretched
+    space of a justified line, nor a short heading at an ordinary space ("PME .10.")."""
+    crossing = sum(1 for line in lines if _through(line, g.at, unit))
+    shown = [(line, gap) for line in lines if not _through(line, g.at, unit) and (gap := _gap_at(line, g.at)) is not None]
+    if not shown:
+        return 0
+    if len(lines) - crossing >= SUPPORT:
+        return len(shown) if crossing <= CROSSING * len(lines) else 0
+    if crossing:
+        return 0
+    t, wide = ALIGN * unit.em, max(FLOOR * unit.em, WIDE * unit.space)
+    if all(gap >= wide for _, gap in shown):
+        return len(shown)
+    beside = [gap for line, gap in shown if gap >= FLOOR * unit.em - 0.01 and (
+        any(abs(w["x0"] - g.right) <= t for w in line) or any(abs(w["x1"] - g.left) <= t for w in line))]
+    return len(shown) if len(beside) >= 2 and all(gap >= wide or gap in beside for _, gap in shown) else 0
+
+
+def _runs(g: _Gutter, lines, unit: _Unit) -> list[tuple[int, int, int]]:
+    """The parts of a band that does not take the gutter as a whole, but whose consecutive lines leave it free and take
+    it: (first line, end, lines that show it). A part of fewer than SUPPORT lines needs two lines that show it. This is
+    the horizontal cut of an XY cut: a full-width question above "a. | b." rows of a form (56K1550001 p.85)."""
+    out, start = [], None
+    for i, line in enumerate([*lines, None]):
+        if line is not None and not _through(line, g.at, unit):
+            start = i if start is None else start
+            continue
+        if start is not None and (start, i) != (0, len(lines)):
+            n = _applies(g, lines[start:i], unit)
+            if n >= 2 or (n and i - start >= SUPPORT):
+                out.append((start, i, n))
+        start = None
+    return out
+
+
+def _support(g: _Gutter, band, unit: _Unit) -> int:
+    """How many lines of the band are evidence for the gutter: all the lines that show it when the band takes it as a
+    whole and has SUPPORT lines or more that leave it free; otherwise only the lines, in the band or in a part of it
+    that takes it, whose space there is at least WIDE word spaces of the page. Edges that line up by chance on a few
+    lines of justified prose, at its stretched spaces, are no gutter."""
+    wide = max(FLOOR * unit.em, WIDE * unit.space)
+    if _applies(g, band, unit):
+        gaps = [gap for line in band if not _through(line, g.at, unit) and (gap := _gap_at(line, g.at)) is not None]
+        if sum(1 for line in band if not _through(line, g.at, unit)) >= SUPPORT:
+            return len(gaps)
+        return sum(1 for gap in gaps if gap >= wide)
+    return sum(1 for s, e, _ in _runs(g, band, unit) for line in band[s:e] if (_gap_at(line, g.at) or 0) >= wide)
+
+
+def _chains(items, key, step: float):
+    """Items sorted by key, grouped where each key lies within `step` of the one before (and the group spans at most
+    two steps)."""
+    group: list = []
+    for item in sorted(items, key=key):
+        if group and (key(item) - key(group[-1]) > step or key(item) - key(group[0]) > 2 * step):
+            yield group
+            group = []
+        group.append(item)
+    if group:
+        yield group
+
+
+def _page_gutters(bands, unit: _Unit, rules=()) -> list[_Gutter]:
+    """The gutters of a page (of one reading direction), measured against its own text (rules a, b, d).
+
+    A gutter is a strip at least FLOOR em wide, on float coordinates, that the lines it divides leave free, on at least
+    SUPPORT lines of the page counted over the bands that take it, and with evidence that it divides columns: the
+    words after it start at one x (a column aligned on its left edge), or the words before it end at one x (a justified
+    column, figures aligned on their right), to within ALIGN em; or a drawn vertical rule runs through it. A strip as
+    narrow as 6 pt between justified columns whose word spaces are wider is found this way (56K1620001 p.481), and a
+    river of wide spaces in justified prose is not, as its edges drift. Every gutter of the page is tried on every band
+    and on every part of a band left after its full-width lines are cut out, so a column's own sub-columns are found too
+    (the "a. | b." rows of an impact-analysis form)."""
+    lines = [line for band in bands for line in band]
+    em = unit.em
+    gaps = [(i, a["x1"], b["x0"]) for i, line in enumerate(lines) for a, b in zip(line, line[1:]) if b["x0"] - a["x1"] >= FLOOR * em]
+    t = ALIGN * em
+    groups = [(side, group) for side in (1, 2)  # 1: the text before ends at one x; 2: the text after starts at one x
+              for group in _chains(gaps, lambda g: g[side], t) if len({g[0] for g in group}) >= SUPPORT]
+    candidates = []  # (lines that show it, gutter)
+    for side, group in sorted(groups, key=lambda sg: -len(sg[1])):
+        # a space that spans a stronger gutter beside this one is evidence for that one: an indented first line of a
+        # right column, whose space reaches over the gutter, is no evidence of a cut at its indent
+        group = [g for g in group if not any(g[1] <= c.left and c.right <= g[2] for _, c in candidates)]
+        if len({g[0] for g in group}) < SUPPORT:
+            continue
+        left, right = max(g[1] for g in group), min(g[2] for g in group)
+        if right - left >= FLOOR * em:
+            candidates.append((len(group), _Gutter(left, right, (left + right) / 2)))
+    for x, top, bottom in rules:
+        if bottom - top < 2 * em:  # a rule beside one line is a sign within the line
+            continue
+        beside = [i for i, line in enumerate(lines) if line[0]["top"] < bottom and max(w["bottom"] for w in line) > top]
+        group = [g for g in gaps if g[1] < x < g[2] and g[0] in beside]
+        if group and sum(1 for i in beside if _crosses(lines[i], x)) <= CROSSING * len(beside):
+            candidates.append((len(group), _Gutter(max(g[1] for g in group), min(g[2] for g in group), x, True)))
+    merged: list[_Gutter] = []
+    for _, g in sorted(candidates, key=lambda c: -c[0]):
+        k = next((k for k, m in enumerate(merged) if g.left < m.right and m.left < g.right), None)
+        if k is None:
+            merged.append(g)
+            continue
+        m = merged[k]
+        left, right = max(g.left, m.left), min(g.right, m.right)
+        if right - left >= FLOOR * em:  # both edges aligned, or an edge and a rule: the strip they share
+            at = g.at if g.drawn else m.at if m.drawn else (g.at + m.at) / 2
+            merged[k] = _Gutter(left, right, min(max(at, left), right), g.drawn or m.drawn)
+    return sorted((g for g in merged if g.drawn or sum(_support(g, band, unit) for band in bands) >= SUPPORT), key=lambda g: g.at)
+
+
+def _free_strips(lines, allowed: int) -> list[tuple[float, float]]:
+    """The strips inside a band that at most `allowed` of its lines touch, on float coordinates."""
+    events = []
     for line in lines:
-        seen = set()
-        for i, w in enumerate(line):
-            a, b = int(w["x0"] - lo), int(w["x1"] - lo)
-            # a normal word space belongs to the text run: bridge gaps narrower than the gutter minimum
-            if i and w["x0"] - line[i - 1]["x1"] < GUTTER_MIN:
-                a = int(line[i - 1]["x1"] - lo)
-            seen.update(range(a, min(b, width - 1) + 1))
-        spans.append(seen)
-        for x in seen:
-            cover[x] += 1
-    allowed = int(tolerate * len(lines))
-    gutters, start = [], None
-    for x in range(width):
-        free = cover[x] <= allowed
-        if free and start is None:
+        spans: list[list[float]] = []
+        for w in line:  # the words of a line as runs of ink, so that a line counts once where it touches
+            if spans and w["x0"] <= spans[-1][1]:
+                spans[-1][1] = max(spans[-1][1], w["x1"])
+            else:
+                spans.append([w["x0"], w["x1"]])
+        for a, b in spans:
+            events += [(a, 1), (b, -1)]
+    events.sort()
+    strips, depth, start = [], 0, None
+    lo, hi = events[0][0], events[-1][0]
+    for x, step in events:
+        depth += step
+        if depth <= allowed and start is None:
             start = x
-        if not free and start is not None:
-            if x - start >= GUTTER_MIN:
-                gutters.append((lo + start, lo + x))
+        elif depth > allowed and start is not None:
+            if lo < start and x > start:
+                strips.append((start, x))
             start = None
-    crossing = [i for i, seen in enumerate(spans) if any(any(int(a - lo) < x < int(b - lo) for x in seen) for a, b in gutters)]
-    return gutters, crossing
+    return [(a, b) for a, b in strips if b < hi]
 
 
-def _split_columns(line, gutters):
+def _own_gutters(lines, unit: _Unit, alone: bool = False) -> list[_Gutter]:
+    """Gutters a band, or a column of a band, finds by itself, besides the page's. A strip is free on every line, or,
+    on a band of SUPPORT lines or more, on all but CROSSING of them, and at least WIDE word spaces wide (and FLOOR em);
+    the word space is that of these lines or of the page, the smaller (the notes at the foot of a page are set
+    smaller). With SUPPORT lines or more, two lines with words on both sides of the strip and SUPPORT lines that leave
+    its middle free make it a gutter, with no aligned edge needed: footnote numbers beside their notes, a table's
+    labels beside right-aligned figures. With fewer lines (rule b), at least two of its lines have words on both
+    sides, and the words after it start at one x, or those before end at one x: two lines of a signature beside its
+    translation; or, on a band that takes no gutter of the page (`alone`), the strip is LONE em wide: the heading of a
+    slide, its source on the left and its number on the right. A heading wrapped over two lines, with a 9 pt space on
+    one of them, is no longer cut into three columns (56K0191004 p.4)."""
+    space = _word_space(lines)
+    if space is None:
+        return []
+    wide, t = max(FLOOR * unit.em, WIDE * min(space, unit.space or space)), ALIGN * unit.em
+    out = []
+    long = len(lines) >= SUPPORT
+    strips = set(_free_strips(lines, 0))  # free on every line; on a long band also on all but CROSSING of its lines
+    if long:
+        strips |= set(_free_strips(lines, int(CROSSING * len(lines))))
+    for left, right in sorted(strips):
+        if right - left < wide:
+            continue
+        at = (left + right) / 2
+        shown = [line for line in lines if _gap_at(line, at) is not None]
+        if long:
+            free = sum(1 for line in lines if not _crosses(line, at))
+            if len(shown) >= 2 and free >= SUPPORT:
+                out.append(_Gutter(left, right, at))
+            continue
+        if alone and shown and right - left >= max(LONE * unit.em, wide):
+            out.append(_Gutter(left, right, at))
+            continue
+        if len(shown) < 2:
+            continue
+        ends = [max(w["x1"] for w in line if w["x1"] <= at) for line in shown]
+        starts = [min(w["x0"] for w in line if w["x0"] >= at) for line in shown]
+        if max(starts) - min(starts) <= t:
+            out.append(_Gutter(left, right, min(starts) - t))
+        elif max(ends) - min(ends) <= t:
+            out.append(_Gutter(left, right, max(ends) + t))
+    return out
+
+
+def _cells(line, gutters):
+    """The words of a line in the columns the gutters make: a word goes right of a cut when it starts at or after it."""
     cells = [[] for _ in range(len(gutters) + 1)]
     for w in line:
-        mid = (w["x0"] + w["x1"]) / 2
-        cells[sum(1 for a, b in gutters if mid >= b or mid > (a + b) / 2)].append(w)
+        cells[sum(1 for g in gutters if w["x0"] >= g.at)].append(w)
     return cells
 
 
-def _band_cells(lines):
-    """Yield (columns, [lines per column]) for a band, splitting out full-width lines recursively."""
-    gutters, crossing = _gutters(lines, tolerate=0.0)
-    if not gutters and len(lines) >= 4:
-        gutters, crossing = _gutters(lines, tolerate=0.25)
-        if gutters and crossing:
-            start = 0
-            for i in crossing + [len(lines)]:
-                if lines[start:i]:
-                    yield from _band_cells(lines[start:i])
-                if i < len(lines):
-                    yield 1, [[lines[i]]]
-                start = i + 1
-            return
-        if crossing:
-            gutters = []
+def _is_mark(cell) -> bool:
+    return len(cell) == 1 and bool(_MARK.match(cell[0]["text"]))
+
+
+def _without_marks(gutters, lines, unit: _Unit) -> list[_Gutter]:
+    """The gutters, less those whose column on their left holds nothing but list marks ("1.", "a)", "-") on the lines
+    that do not run through it: a mark and its text are one paragraph."""
+    gutters = sorted(gutters, key=lambda g: g.at)
+    out = []
+    for k, g in enumerate(gutters):
+        start = gutters[k - 1].at if k else float("-inf")
+        cells = [[w for w in line if start <= w["x0"] < g.at] for line in lines if not _through(line, g.at, unit)]
+        if not all(_is_mark(cell) for cell in cells if cell):
+            out.append(g)
+    return out
+
+
+def _distinct(gutters, lines, unit: _Unit) -> list[_Gutter]:
+    """The gutters of a band less those that no line shows apart from a stronger one: where every space at the cut also
+    holds the cut of a gutter shown on more lines, the cut divides nothing (the indent of a numbered list, promoted
+    to the page, met in the wide space between two centred titles, 56K0949009 p.1)."""
+    def gap(line, at):
+        left = [w["x1"] for w in line if w["x1"] <= at]
+        right = [w["x0"] for w in line if w["x0"] >= at]
+        return (max(left), min(right)) if left and right and not _through(line, at, unit) else None
+    kept: list[_Gutter] = []
+    for g in sorted(gutters, key=lambda g: -_applies(g, lines, unit)):
+        spaces = [sp for line in lines if (sp := gap(line, g.at))]
+        if any(not any(a < k.at < b for k in kept) for a, b in spaces):
+            kept.append(g)
+    return sorted(kept, key=lambda g: g.at)
+
+
+def _sub_columns(cells, unit: _Unit) -> list[list[list[dict]]]:
+    """A column (its words on each line of the band, possibly none) and the sub-columns it holds, searched for its own
+    gutters (rule d): the "a. | b." rows of an impact-analysis form beside a question. Each sub-column is searched
+    again. A gutter of a column is taken only where no line of the column runs through it."""
+    lines = [cell for cell in cells if cell]
+    if not lines:
+        return [cells]
+    gutters = _without_marks([g for g in _own_gutters(lines, unit) if _applies(g, lines, unit)
+                              and not any(_through(line, g.at, unit) for line in lines)], lines, unit)
     if not gutters:
-        yield 1, [lines]
+        return [cells]
+    split = [_cells(cell, gutters) for cell in cells]
+    return [leaf for c in range(len(gutters) + 1) for leaf in _sub_columns([parts[c] for parts in split], unit)]
+
+
+def _band_cells(lines, page: list[_Gutter], unit: _Unit):
+    """Yield (columns, [lines per column], table) for a band: the page's gutters the band takes (or, when it takes
+    none, its own), its full-width lines cut out (each read again with the gutters it does not run through) and the
+    parts between them read again; or, when the band takes no gutter as a whole, the part of it that takes one cut
+    out: an XY cut. Then each column is searched for its own sub-columns. `table` is always False: no band is read
+    as a table yet."""
+    gutters = _without_marks(_distinct([g for g in page if _applies(g, lines, unit)], lines, unit), lines, unit)
+    if not gutters:
+        gutters = _without_marks([g for g in _own_gutters(lines, unit, alone=True) if _applies(g, lines, unit)], lines, unit)
+    if not gutters:
+        for g in page:
+            runs = [(s, e) for s, e, _ in _runs(g, lines, unit) if _without_marks([g], lines[s:e], unit)]
+            if runs:
+                s, e = runs[0]
+                for part in (lines[:s], lines[s:e], lines[e:]):
+                    if part:
+                        yield from _band_cells(part, page, unit)
+                return
+        yield 1, [lines], False
         return
-    columns = [[] for _ in range(len(gutters) + 1)]
-    for line in lines:
-        for c, cell in enumerate(_split_columns(line, gutters)):
-            if cell:
-                columns[c].append(cell)
-    yield len(columns), columns
+    crossing = [i for i, line in enumerate(lines) if any(_through(line, g.at, unit) for g in gutters)]
+    if crossing:
+        start = 0
+        for i in crossing + [len(lines)]:
+            if lines[start:i]:
+                yield from _band_cells(lines[start:i], page, unit)
+            if i < len(lines):
+                yield from _band_cells([lines[i]], [g for g in page if not _through(lines[i], g.at, unit)], unit)
+            start = i + 1
+        return
+    split = [_cells(line, gutters) for line in lines]
+    leaves = [leaf for c in range(len(gutters) + 1) for leaf in _sub_columns([parts[c] for parts in split], unit)]
+    columns = [[cell for cell in leaf if cell] for leaf in leaves]
+    yield len(columns), columns, False
 
 
 def _paragraphs(col_lines, pitch):
@@ -218,8 +493,9 @@ def _paragraphs(col_lines, pitch):
     yield para
 
 
-def _block(page_no, band, column, columns, role, para, turn=0, page_box=None) -> BlockRec:
-    text = "\n".join(" ".join(w["text"] for w in line) for line in para)
+def _block(page_no, band, column, columns, role, para, turn=0, page_box=None, sep=" ") -> BlockRec:
+    """A block from its lines; `sep` joins the items of a line: words, or the cells of a table row (a tab)."""
+    text = "\n".join(sep.join(w["text"] for w in line) for line in para)
     words = [w for line in para for w in line]
     box = min(w["x0"] for w in words), min(w["top"] for w in words), max(w["x1"] for w in words), max(w["bottom"] for w in words)
     if turn:
@@ -227,11 +503,12 @@ def _block(page_no, band, column, columns, role, para, turn=0, page_box=None) ->
     return BlockRec(page_no, band, column, columns, "und", role, text, *(round(v, 1) for v in box), rotation=turn)
 
 
-def _page_blocks(page_no, words, height, band=0, turn=0, page_box=None) -> list[BlockRec]:
+def _page_blocks(page_no, words, height, band=0, turn=0, page_box=None, rules=()) -> list[BlockRec]:
     """The blocks of one set of a page's words, all read in the same direction. `height` is the height of the page:
     lines in its top and bottom margins are running text; None: the set has no header or footer, every line is body.
     `band` is the last band number already given on the page. For turned words (`turn` degrees counter-clockwise, read
-    in their own frame) the boxes are turned back onto the page, `page_box`."""
+    in their own frame) the boxes are turned back onto the page, `page_box`. `rules`: the vertical rules drawn in the
+    same frame, (x, top, bottom)."""
     blocks: list[BlockRec] = []
     lines = _lines(words)
     margin = (lambda ln: False) if height is None else (lambda ln: ln[0]["top"] < 0.075 * height or ln[0]["top"] > 0.92 * height)
@@ -248,13 +525,15 @@ def _page_blocks(page_no, words, height, band=0, turn=0, page_box=None) -> list[
                 cur = []
             cur.append(line)
         bands.append(cur)
+        unit = _Unit(_em([w for line in body for w in line]), _word_space(body) or 0.0)
+        gutters = _page_gutters(bands, unit, rules)
         for band_lines in bands:
-            for columns, cols in _band_cells(band_lines):
+            for columns, cols, table in _band_cells(band_lines, gutters, unit):
                 band += 1
                 for c, col_lines in enumerate(cols):
                     if col_lines:
                         for para in _paragraphs(col_lines, pitch):
-                            blocks.append(_block(page_no, band, c, columns, "body", para, turn, page_box))
+                            blocks.append(_block(page_no, band, c, columns, "body", para, turn, page_box, "\t" if table else " "))
     for line in running:
         band += 1
         blocks.append(_block(page_no, band, 0, 1, "running", [line], turn, page_box))
@@ -568,24 +847,38 @@ def _words(chars) -> list[dict]:
     return words
 
 
-def page_text(page_no, chars, page_box) -> list[BlockRec]:
+def _rules(boxes) -> list[tuple[float, float, float]]:
+    """The vertical rules among drawn boxes (x0, top, x1, bottom): at most RULE_WIDTH wide and taller than wide, as
+    (x, top, bottom)."""
+    return [((x0 + x1) / 2, top, bottom) for x0, top, x1, bottom in boxes if x1 - x0 <= RULE_WIDTH and bottom - top > x1 - x0]
+
+
+def drawn_boxes(page) -> list[tuple[float, float, float, float]]:
+    """The boxes of the lines and rectangles drawn on a pdfplumber page."""
+    return [(o["x0"], o["top"], o["x1"], o["bottom"]) for o in page.lines + page.rects]
+
+
+def page_text(page_no, chars, page_box, drawn=()) -> list[BlockRec]:
     """The blocks of one page from its painted chars. The chars are split by how far they are turned (turn_of). The
     upright ones are read as they always were. Each turned set is read in its own frame (_turned), where its letters
     stand upright, through the same line, band, column and paragraph steps, all as body (header and footer are the
     upright ones); its blocks are marked with their rotation, keep their box on the page, and follow the page's upright
     blocks (header and footer included), the bands numbered on.
-    So a turned margin label or table no longer mixes with the upright lines, and its words no longer read backwards."""
+    So a turned margin label or table no longer mixes with the upright lines, and its words no longer read backwards.
+    drawn: the boxes of the page's drawn lines and rectangles (drawn_boxes); its vertical rules are evidence of a
+    gutter, turned with each set into its frame."""
     sets: dict[int, list[dict]] = {}
     for c in chars:
         sets.setdefault(turn_of(c), []).append(c)
     px0, pt0, px1, pt1 = page_box
-    blocks = _page_blocks(page_no, _words(sets.pop(0, [])), pt1 - pt0)
+    blocks = _page_blocks(page_no, _words(sets.pop(0, [])), pt1 - pt0, rules=_rules(drawn))
     for turn in sorted(sets):
         frame = [{**c, "x0": x0, "top": top, "x1": x1, "bottom": bottom, "doctop": top, "upright": True}
                  for c in sets[turn] for x0, top, x1, bottom in [_turned((c["x0"], c["top"], c["x1"], c["bottom"]), turn, page_box)]]
         # No header or footer: those of the printed sheet are upright. The frame's margins are the sheet's sides, where
         # a landscape table runs to within 30 pt of the edge (56K0530004: 36 table rows there were taken as running).
-        blocks += _page_blocks(page_no, _words(frame), None, max((b.band for b in blocks), default=0), turn, page_box)
+        blocks += _page_blocks(page_no, _words(frame), None, max((b.band for b in blocks), default=0), turn, page_box,
+                               _rules([_turned(box, turn, page_box) for box in drawn]))
     return blocks
 
 
@@ -601,7 +894,7 @@ def extract_blocks(raw: bytes) -> tuple[int, list[BlockRec]]:
             blocks: list[BlockRec] = []
             for i, page in enumerate(pages, start=1):
                 seen, _ = painted_page(pdf, page)
-                blocks.extend(page_text(i, seen.chars, tuple(float(v) for v in page.bbox)))
+                blocks.extend(page_text(i, seen.chars, tuple(float(v) for v in page.bbox), drawn_boxes(seen)))
                 page.flush_cache()
             count = len(pages)
     except PdfTextError:

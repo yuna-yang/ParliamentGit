@@ -10,7 +10,7 @@ import io
 
 from django.test import SimpleTestCase
 
-from legislation.pdftext import EXTRACTOR_VERSION, extract_blocks
+from legislation.pdftext import extract_blocks
 
 from .pdf_builder import pdf, show, turned
 
@@ -42,9 +42,6 @@ def page_chars(raw):
 
 
 class SidewaysTests(SimpleTestCase):
-    def test_version(self):
-        self.assertEqual(EXTRACTOR_VERSION, "pdftext-0.4")
-
     def test_a_turned_table_reads_in_its_own_direction_in_rows_and_columns(self):
         for turn in (90, 180, 270):
             for via in ("Tm", "cm"):
