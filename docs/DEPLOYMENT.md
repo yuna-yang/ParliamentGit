@@ -738,7 +738,7 @@ request, as the run treats it, and no longer as read from the archive.
 
 The extractors `pdftext-0.3` (fix item PDF-1: only the letters painted on the page, each once), `pdftext-0.4` (fix
 item PDF-2: sideways text read in its own direction) and `pdftext-0.5` (fix item PDF-3: columns measured against the
-page's own text, tables read row by row) are such changes:
+page's own text, tables read row by row within each language) are such changes:
 every stored text of a dossier read in bulk is then out of date. Its rebuild is the whole sequence above, then
 `match_names 56`, `find_versions 56`, `build_change_summary 56`, `read_discussion 56`, `build_search_index --rebuild`
 and `cross_check 56`: a text stored again drops the readings made of the old one (the parts of a main document are gone
