@@ -360,6 +360,19 @@ class ColumnTests(SimpleTestCase):
         items = [item for i, line in enumerate(codes) for x in (50, 306) for item in words_at(x, 200 + 12 * i, line.split())]
         self.assertEqual(columns_of(body(pdf([items]))), [(2, 0, "\n".join(codes)), (2, 1, "\n".join(codes))])
 
+    def test_a_mark_with_its_sign_set_apart(self):
+        """56K1619009 p.1: the list of documents on a cover, in two languages, numbered "001:", and once "002 :" with a
+        space before the colon. The mark stays with its text, the sign apart or not."""
+        rows = [("001:", "Projet de loi."), ("002 :", "Amendements."), ("003:", "Rapport de la première lecture."),
+                ("004:", "Articles adoptés en première lecture.")]
+        items = []
+        for i, (mark, text) in enumerate(rows):
+            y = 400 + 12 * i
+            items += [*words_at(50, y, f"00{i + 1}: Stuk nummer {i + 1}.".split()), *words_at(306, y, mark.split()),
+                      *words_at(336, y, text.split())]
+        blocks = body(pdf([items]))
+        self.assertEqual([b.text for b in blocks if b.column == 1], ["\n".join(f"{m} {t}" for m, t in rows)])
+
     def test_roman_numbers_are_list_marks(self):
         """56K1501006 p.3: a table of contents numbered "I." to "IV.", the text 25 pt after the number."""
         rows = [("I.", "Procedure"), ("II.", "Inleidende uiteenzetting"), ("III.", "Algemene bespreking"), ("IV.", "Stemmingen")]

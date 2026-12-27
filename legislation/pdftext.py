@@ -405,7 +405,9 @@ def _cells(line, gutters):
 
 
 def _is_mark(cell) -> bool:
-    return len(cell) == 1 and bool(_MARK.match(cell[0]["text"]))
+    """A list mark alone in its cell, its sign possibly set apart ("002 :" in the list of documents of a cover,
+    56K1619009 p.1)."""
+    return 1 <= len(cell) <= 2 and bool(_MARK.match("".join(w["text"] for w in cell)))
 
 
 def _is_figure(cell) -> bool:
