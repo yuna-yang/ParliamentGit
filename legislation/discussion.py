@@ -206,9 +206,13 @@ def _store_report(doc: Document, text, blocks: list) -> DiscussionReading:
     rows, stored = {}, {}
     count = 0
     for order, part in enumerate(found.parts):
-        discussed = part.kind in (reports.ARTICLES, reports.VOTES)
-        rows[order] = _section(reading, order, part.kind, part.title, blocks, part.start, part.end, basis if discussed else NO_PASSAGES)
         own = [(n, passage) for n, (index, passage) in enumerate(found.passages) if index == order]
+        if part.kind not in (reports.ARTICLES, reports.VOTES) or (not part.follows and not own):
+            said = NO_PASSAGES
+        else:
+            said = basis if part.follows else ("uncertain", None, "The heading of this part does not say that it discusses the articles of a text: "
+                                                                  "which text the article numbers printed in it follow is not established.")
+        rows[order] = _section(reading, order, part.kind, part.title, blocks, part.start, part.end, said)
         for (n, _), row in zip(own, _passages(rows[order], [p for _, p in own], blocks, count)):
             stored[n] = row
         count += len(own)
@@ -227,9 +231,9 @@ UNREAD_NOTES = ("outside", "votes-outside")
 
 def state(reading: DiscussionReading) -> dict:
     """What a stored reading amounts to, for the logs and the counts: {state, passages, votes, shown, listed_only, reasons}.
-    state: "read" (passages under article headings were found and nothing was left out), "part" (article headings or
-    vote sentences elsewhere in the document were not read), "none" (the document prints no article heading in a
-    part this reader reads), "refused" (the reader could not read it). shown: passages that may stand beside a change;
+    state: "read" (passages under article headings or vote sentences were found and nothing was left out), "part"
+    (article headings elsewhere in the document were not read; "votes-outside" is a note of readers before reports-0.3),
+    "none" (the document prints neither in what this reader reads), "refused" (the reader could not read it). shown: passages that may stand beside a change;
     listed_only: the others, whose numbering is not established."""
     passages = Passage.objects.filter(section__reading=reading)
     total = passages.count()
@@ -237,8 +241,9 @@ def state(reading: DiscussionReading) -> dict:
     reasons = ([reading.refused] if reading.refused else []) + [note["message"] for note in reading.notes]
     reasons += [s.basis_note for s in reading.sections.filter(basis_document__isnull=True).exclude(numbering="") if s.passages.exists()]
     unread = any(note["key"] in UNREAD_NOTES for note in reading.notes)
-    return {"state": "refused" if reading.refused else "part" if unread else "read" if total else "none", "passages": total, "shown": shown,
-            "listed_only": total - shown, "votes": VoteSentence.objects.filter(section__reading=reading).count(), "reasons": reasons}
+    votes = VoteSentence.objects.filter(section__reading=reading).count()
+    return {"state": "refused" if reading.refused else "part" if unread else "read" if total or votes else "none", "passages": total, "shown": shown,
+            "listed_only": total - shown, "votes": votes, "reasons": reasons}
 
 
 def passage_blocks(passage: Passage) -> list[dict]:

@@ -235,7 +235,7 @@ def read_report_document(doc: Document, policy: FetchPolicy, refetch_unreadable:
 
 
 def _note(found: dict) -> str:
-    words = {"read": "article headings read", "part": "read in part", "none": "no article heading to read", "refused": "the discussion of the articles could not be read"}
+    words = {"read": "read", "part": "read in part", "none": "no article heading and no vote to read", "refused": "the discussion of the articles could not be read"}
     return (f"{words[found['state']]}: {found['passages']} passage(s), {found['votes']} vote sentence(s)"
             + (f", {found['listed_only']} passage(s) whose numbering is not established" if found["listed_only"] else "")
             + ("; " + "; ".join(found["reasons"][:3]) if found["reasons"] else ""))

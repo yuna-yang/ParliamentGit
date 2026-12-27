@@ -2311,3 +2311,20 @@ joined are a table of figures (56K0444001 p.8), a heading in capitals 3 pt apart
 floor of half an em), two cells of a table (56K0450001 p.31) and a table title in two languages read as part of its
 table (56K1469001 p.93); one line is no longer joined (56K0716001 p.27). 1,368 tests run on SQLite in memory and pass
 (38 skipped); `makemigrations --check --dry-run` finds no change; `openspec validate --all` passes.
+
+2026-12-27, work item REP-1 (committee reports read in full), on the copy `var/wt/fix2.sqlite3`, from the stored texts
+(485 reports in `pdftext-0.2`, 16 in `pdftext-0.4`; none was rebuilt), no request to any site. `read_discussion 56
+--no-counts` read the 501 reports again with `reports-0.3` in 5 min 4 s, and `read_discussion 56` then counted 351
+dossiers (702 counts, none left out). Before (`reports-0.2`) and after: read 393 to 469, read in part 61 to 1, no article
+heading and no vote 42 to 31, refused 5 to 0; passages under an article heading 10,880 to 11,529; vote sentences 14,746
+to 17,835. Of the sentences stored before, four are stored no longer, each a sentence that speaks of voting and records
+no vote (56K1325003, 56K1403005 twice, 56K1535005), and seven of 56K1399006 are now stored without the heading lines
+that stood glued in front of them; no passage is lost (six end earlier, at a heading that is now read). 40 newly stored sentences, drawn with a fixed seed, were compared with the stored text of their page: none wrong.
+Still read in part: 56K1403002, where the minister's replies in the general discussion are printed under article
+headings and nothing marks where they end. Of the 31 with nothing to read, 25 are one-page referral reports and 6 print
+no voting part; one of the 6 (56K1737004) prints the committee's opinion across two pages, and that sentence is not
+read. Not recognised: a vote printed in the active voice ("De commissie heeft het verzoek ... verworpen"; mostly
+requests for hearings or opinions), except the opinion on a budget section; a withdrawal said inside a sentence about
+something else or announced by a speaker; a sentence cut by a block, column or page; the letter-spaced lines of the old
+extractor. A report's approval of its own text is not taken as a vote. 1,392 tests run on SQLite in memory and pass (38
+skipped).

@@ -211,7 +211,7 @@ class ReadDiscussionTests(DiscussionBase):
             call_command("read_discussion", "56", stdout=out)
         text = out.getvalue()
         self.assertIn("main documents of bills (sections-0.2 passages-0.1 basis-0.2): 1 read in this run", text)
-        self.assertIn("committee reports (reports-0.2 passages-0.1 basis-0.2): 0 read in this run, 1 already current", text)
+        self.assertIn("committee reports (reports-0.3 passages-0.1 basis-0.2): 0 read in this run, 1 already current", text)
         nl = DiscussedCount.objects.get(language="nl")
         self.assertEqual((nl.changed, nl.with_passage, nl.not_counted), (1, 1, ""))
         self.assertIn("Dutch: 1 of 1 reworded or removed paragraphs have a passage shown beside them", text)
@@ -316,6 +316,16 @@ class PageTests(DiscussionBase):
         DiscussionReading.objects.filter(kind="main").update(read_at=DiscussedCount.objects.get(language="nl").computed_at + timedelta(seconds=1))
         now = figures()
         self.assertEqual((now["discussed_nl"], now["discussed_waiting"]), (0, 1), "a document read again after the count makes the count wait")
+
+
+class OtherPartVoteTests(DiscussionBase):
+    def test_a_vote_of_record_under_another_part_is_listed_with_that_part(self):
+        self.load(self.site(rapport=report(general=(("Les amendements nos 4 à 6 sont retirés.", "De amendementen nrs. 4 tot 6 worden ingetrokken."),))))
+        vote = VoteSentence.objects.get(sentence="De amendementen nrs. 4 tot 6 worden ingetrokken.")
+        self.assertEqual((vote.section.kind, vote.section.numbering, vote.passage), ("other", "", None))
+        html = self.client.get("/d/56K7/discussion/").content.decode()
+        self.assertIn("Committee report, another part", html)
+        self.assertIn("De amendementen nrs. 4 tot 6 worden ingetrokken.", html)
 
 
 class SwitchedOffTests(DiscussionBase):

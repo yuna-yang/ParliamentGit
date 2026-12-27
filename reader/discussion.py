@@ -8,6 +8,7 @@ printed under this article number", and nothing here says that a passage led to 
 """
 from __future__ import annotations
 
+import re
 from collections import defaultdict
 
 from django.conf import settings
@@ -56,13 +57,17 @@ def pdf_page(document, page: int) -> str:
 
 def article_sort(key: str) -> tuple:
     """Order of article keys as printed: 2, 2/1, 2bis, 3 ...; the article without a number last."""
-    digits = "".join(ch for ch in key.split("/")[0] if ch.isdigit())
-    return (int(digits) if digits else 10**9, key)
+    numbers = [int(n) for n in re.findall(r"\d+", key.split("/")[0])]  # "7.1.1" sorts after "7" and before "8"
+    book = re.match(r"[IVXL]+(?=\.)", key)  # "XIV.1": article 1 of book XIV
+    if book:
+        values = [{"I": 1, "V": 5, "X": 10, "L": 50}[c] for c in book.group()]
+        numbers.insert(0, sum(-v if v < max(values[n:]) else v for n, v in enumerate(values)))
+    return (tuple(numbers) or (10**9,), key)
 
 
 def article_id(key: str) -> str:
     """The id of an article's section on the Discussion page: one per key ("4/1" -> "art-4-1", "41" -> "art-41")."""
-    return "art-" + slugify(key.replace("/", "-"))
+    return "art-" + slugify(key.replace("/", "-").replace(".", "_"))  # "1.11" and "111" are two articles
 
 
 def words(passage: Passage, key: str) -> str:
@@ -189,12 +194,12 @@ def discussion(request, code: str):
         for section in doc.reading.sections.all():
             passages = list(section.passages.all())
             votes = list(section.vote_sentences.all())
-            if section.kind not in SOURCES:
+            if section.kind not in SOURCES and not (section.kind == "other" and votes):  # another part of a report that prints a vote
                 continue
             section.document = doc
             section.shown_beside = section.basis_document_id is not None
             section.passage_count, section.vote_count = len(passages), len(votes)
-            section.title = SOURCE_TITLES[section.kind]
+            section.title = SOURCE_TITLES.get(section.kind, "Committee report, another part")
             section.pdf = pdf_page(doc, section.page)
             sections.append(section)
             held = defaultdict(list)
@@ -216,7 +221,7 @@ def discussion(request, code: str):
         "noted": [d for d in documents if d.reading is not None and d.reading.notes],
         "without_text": [d for d in documents if not d.has_text],
         "unread": [d for d in documents if d.has_text and d.reading is None],
-        "empty": [s for s in sections if not s.passage_count],
+        "empty": [s for s in sections if not s.passage_count and s.kind != "other"],
         "reader_versions": sorted({r.reader_version for r in readings}),
         "has_comparison": dossier.text_stages.filter(order__gte=1).exists(),
     })
