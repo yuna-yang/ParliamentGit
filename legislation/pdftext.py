@@ -230,7 +230,11 @@ def _applies(g: _Gutter, lines, unit: _Unit) -> int:
         return len(shown)
     beside = [gap for line, gap in shown if gap >= FLOOR * unit.em - 0.01 and (
         any(abs(w["x0"] - g.right) <= t for w in line) or any(abs(w["x1"] - g.left) <= t for w in line))]
-    return len(shown) if len(beside) >= 2 and all(gap >= wide or gap in beside for _, gap in shown) else 0
+    # a line that fills its columns to both edges of the gutter is evidence on its own: a line of two justified
+    # columns set apart as a band of its own because a dense table makes the page's pitch small (56K1468001 p.25)
+    fits = [line for line, gap in shown if gap >= FLOOR * unit.em - 0.01
+            and any(abs(w["x0"] - g.right) <= t for w in line) and any(abs(w["x1"] - g.left) <= t for w in line)]
+    return len(shown) if (len(beside) >= 2 or fits) and all(gap >= wide or gap in beside for _, gap in shown) else 0
 
 
 def _runs(g: _Gutter, lines, unit: _Unit) -> list[tuple[int, int, int]]:

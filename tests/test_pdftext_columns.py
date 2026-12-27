@@ -340,6 +340,18 @@ class ColumnTests(SimpleTestCase):
         self.assertEqual(columns_of(signatures), [(4, 0, "De griffier,"), (4, 1, "De voorzitter,"),
                                                   (4, 2, "Le greffier,"), (4, 3, "Le président,")])
 
+    def test_justified_lines_alone_beside_a_dense_table(self):
+        """56K1468001 p.25: two justified columns of a budget report, 14 pt from line to line, above a table whose rows
+        are 9 pt apart. The table sets the page's pitch, so each line of prose is a band of its own. A line that fills
+        its columns to both edges of the gutter takes it on its own."""
+        items = bilingual(NL, FR, pitch=14)
+        for i in range(12):
+            y = 220 + 9 * i
+            items += [(60, y, f"Post {i}"), (320 - width(f"{i}5"), y, f"{i}5"), (380 - width(f"{i}7"), y, f"{i}7")]
+        prose = [b for b in body(pdf([items])) if b.top < 210]
+        self.assertEqual(columns_of(prose)[:2], [(2, 0, NL[0]), (2, 1, FR[0])])
+        self.assertTrue(all(b.columns == 2 for b in prose))
+
     def test_a_line_of_codes_is_no_figure(self):
         """56K1178004 p.3: an amendment in two languages listing NACE codes, four or more to a line. A cell of more than
         three words is no figure, so the band stays prose in two columns, not a table."""
