@@ -13,8 +13,12 @@ so a table turned with `cm` (as landscape tables usually are) counts as much as 
 - A letter with a negative determinant is mirrored: its "up" is not a quarter turn of its baseline's, so the frames
   below do not fit it. It stays with the upright letters, read as before. None was found in the probes (56K0651001,
   56K1243001: 0 mirrored letters); the diagnosis's "mirrored words" of 56K1243001 are reversed words of turned text.
-- No letter off a quarter turn by more than 1 degree was found in the probed documents. A letter at another angle goes
-  to the nearest quarter (45 degrees exactly goes to 0, by Python's rounding).
+- No letter off a quarter turn by more than 1 degree was found in the two documents counted (56K0651001,
+  56K1243001). A letter at another angle goes to the nearest quarter (45 degrees exactly goes to 0, by Python's
+  rounding).
+- The diagnosis found every turned page of legislature 56 at 90 degrees. The probes found 180 degrees too: two labels
+  of 56K1058001 (pp. 39 and 81) are printed upside down. pdfplumber counted them upright, so they were read from right
+  to left; they now read "Sur proposition d'Elia".
 
 ## Reading frames
 
