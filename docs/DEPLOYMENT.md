@@ -658,6 +658,15 @@ read; the run still ends with its error for the refused file of sitting 78). Exp
 checks read those fields (fix item VOT-2): vote-numbers 155 agree, 2 disagree (60, 81), 1 not comparable; vote-totals
 85 agree, 12 disagree and 61 not comparable.
 
+After the upgrade that brings fix item VOT-5 (a report dated another day than the list is read when its own closing
+line prints the listed date), `migrate` adds the date printed at the top of a report beside the date of the sitting
+(migration 0005) and marks the sittings refused for a mismatch of dates as read under the earlier rule (their reader
+version gets the suffix " (old date rule)"). `import_votes 56 --archive-only` then reads those reports again from the
+archive with no request, and leaves every other sitting as it is (1 second on the work copy, 27 December 2026: sitting
+78 read with 0 votes, 157 up to date, the run ends without its error); then `match_names 56` and the vote checks above.
+Expected on legislature 56: vote-numbers 158 agree; vote-totals 93 agree, 0 disagree, 61 not comparable
+(`no-numbered-vote`), 4 the sources differ.
+
 After the upgrade that brings the vote checks `sittings-rules-0.3` with the second reading `vote-count-0.3` (fix item
 VOT-2: each vote compared place by place, annulled votes, votes not read, reports without annex, "the sources differ"), only
 `cross_check 56 --check vote-numbers --check vote-totals` is run, without a request (158 rows of each computed again,

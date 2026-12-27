@@ -14,7 +14,9 @@ the votes still stored as not read are counted at the end of every run (stored_p
 """
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass, field
+from datetime import date
 from typing import Callable
 
 from django.db import DatabaseError, InterfaceError, OperationalError, transaction
@@ -27,9 +29,9 @@ from sources.manifest import SourceSpec
 from sources.models import SourceSnapshot
 
 from .models import Ballot, ListedSitting, Member, RollCall, Sitting, VoteQuestion, VoteReference
-from .report import DEFAULT_ENCODING, ReportParseError
+from .report import _MONTHS_NL, DEFAULT_ENCODING, ReportParseError
 from .sittinglist import LIST_URL, SittingListError, parse_sitting_list
-from .votereader import CHOICES, READER_VERSION, SittingVotes, read_votes
+from .votereader import CHOICES, READER_VERSION, SittingVotes, paragraphs, read_votes
 
 JURISDICTION, CHAMBER = "BE", "K"
 LIST_KIND, REPORT_KIND = "plenary-list", "plenary-report"
@@ -271,15 +273,54 @@ def _run(report: VoteReport, legislature: int, first: int, last: int, *, limit: 
     return False
 
 
-def _refusal(listing: ListedSitting, found: SittingVotes) -> str:
+_WEEKDAYS_NL = ("maandag", "dinsdag", "woensdag", "donderdag", "vrijdag", "zaterdag", "zondag")  # date.weekday() order
+# The closing line of a report, as a whole paragraph: "De vergadering wordt gesloten op vrijdag 28 november om 13.42 uur."
+# In the 158 reports of legislature 56 it prints a date in 18 (with and without "op"; s78 without the year), and the
+# next sitting in "De vergadering wordt gesloten. Volgende vergadering …", which this pattern does not take.
+_CLOSING_NL = re.compile(r"^De vergadering wordt gesloten (?:op )?(" + "|".join(_WEEKDAYS_NL) + r") (\d{1,2}) ([a-z]+)(?: (\d{4}))? om \d{1,2}[.:]\d{2} uur\.?$",
+                         re.I)
+
+
+def _closing_mismatch(listing: ListedSitting, raw: bytes, encoding: str) -> str:
+    """Why the closing line of a report dated another day does not print the listed date; empty when it does. Its
+    weekday, day and month must be the listed date's and a printed year the listed year: nothing is filled in."""
+    printed = []
+    for p in paragraphs(raw, encoding):
+        m = _CLOSING_NL.match(p.text) if p.role == "para" else None
+        if m:
+            printed.append(m)
+    if not printed:
+        return "no closing line of it prints a date"
+    words = [" ".join(g for g in m.groups() if g).lower() for m in printed]
+    if len(set(words)) > 1:
+        return f"its closing lines print different dates ({', '.join(f'“{w}”' for w in words)})"
+    weekday, day, month, year = printed[0].groups()
+    number = _MONTHS_NL.get(month.lower())
+    try:
+        date(int(year) if year else listing.held_on.year, number or 0, int(day))  # the year only checks that the day exists
+    except ValueError:
+        return f"its closing line prints “{words[0]}”, which is not a date"
+    on = listing.held_on
+    if (weekday.lower(), int(day), number, int(year) if year else on.year) != (_WEEKDAYS_NL[on.weekday()], on.day, on.month, on.year):
+        return f"its closing line prints “{words[0]}”, not the listed date"
+    return ""
+
+
+def _refusal(listing: ListedSitting, found: SittingVotes, raw: bytes, encoding: str) -> str:
     """Why a file that reads as a report is not taken for the report of this sitting; empty when it is. Every report
     prints the date of its sitting (17 of 17 measured): a page without one is an answer of another kind, however long,
-    and must not be stored as a sitting without votes."""
+    and must not be stored as a sitting without votes. A report dated another day than the list gives is taken when
+    its own closing line prints the listed date: a sitting closed on a later day, which the Chamber lists
+    under that day (sitting 78 of legislature 56)."""
     if found.held_on is None:
         return (f"the file prints no date line of a sitting (such as “Donderdag 4 december 2025”) where a plenary report prints one: "
                 f"not taken for the report of sitting {listing.number}")
     if found.held_on != listing.held_on:
-        return f"the report is dated {found.held_on.isoformat()}, the list gives {listing.held_on.isoformat()} for sitting {listing.number}"
+        # A sitting closes on the day it opened or later: a list that gives an earlier day than the report is not explained.
+        closing = (_closing_mismatch(listing, raw, encoding) if listing.held_on > found.held_on
+                   else "the list gives an earlier day than the report's date line")
+        if closing:
+            return f"the report is dated {found.held_on.isoformat()}, the list gives {listing.held_on.isoformat()} for sitting {listing.number}; {closing}"
     named = [number for legislature, number in found.criv if legislature == listing.legislature]
     if found.criv and listing.number not in named:
         return (f"the report names {', '.join(f'CRIV {legislature} PLEN {number:03d}' for legislature, number in found.criv)}, "
@@ -302,7 +343,7 @@ def read_sitting(listing: ListedSitting, policy: FetchPolicy, *, use_archive: bo
         refused, found = "", None
         try:
             found = read_votes(raw, encoding=snapshot.encoding or DEFAULT_ENCODING)
-            refused = _refusal(listing, found)
+            refused = _refusal(listing, found, raw, snapshot.encoding or DEFAULT_ENCODING)
         except ReportParseError as exc:
             refused = str(exc)
         with transaction.atomic():
@@ -334,7 +375,9 @@ def store_sitting(listing: ListedSitting, snapshot: SourceSnapshot, found: Sitti
     transaction. found is None for a refused file: the sitting is then stored with the copy and no vote."""
     sitting, _ = Sitting.objects.update_or_create(
         jurisdiction=listing.jurisdiction, chamber=listing.chamber, legislature=listing.legislature, number=listing.number,
-        defaults=dict(held_on=listing.held_on, part_printed=found.part_printed if found else "", snapshot=snapshot))
+        defaults=dict(held_on=listing.held_on, part_printed=found.part_printed if found else "", snapshot=snapshot,
+                      # A report taken although dated another day (its closing line prints the listed one) keeps its own date.
+                      report_dated=found.held_on if found and found.held_on != listing.held_on else None))
     sitting.roll_calls.filter(origin="software").delete()
     out = {"read": 0, "annulled": 0, "no_quorum": 0, "conflicts": 0, "names_not_printed": 0, "not_read": [], "questions": 0, "questions_not_read": 0,
            "ballots": 0, "notes": list(found.notes) if found else []}

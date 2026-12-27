@@ -10,7 +10,10 @@ class Sitting(models.Model):
     chamber = models.CharField(max_length=8)
     legislature = models.PositiveSmallIntegerField()
     number = models.PositiveIntegerField(help_text="Number of the report, e.g. 304 for CRIV 55 PLEN 304")
-    held_on = models.DateField(help_text="Date printed at the top of the report")
+    held_on = models.DateField(help_text="Date of the sitting: printed at the top of the report of a case file; for a sitting read in bulk, the "
+                                         "date the Chamber's list gives, which the report prints at its top or in its closing line")
+    report_dated = models.DateField(null=True, blank=True, help_text="Date printed at the top of the report when it is not the date of the sitting: "
+                                                                     "the report's closing line prints the later day the Chamber lists the sitting under")
     part_printed = models.CharField(max_length=40, blank=True, default="", help_text="e.g. Avond, Namiddag")
     snapshot = models.ForeignKey(SourceSnapshot, on_delete=models.PROTECT, related_name="+")
 

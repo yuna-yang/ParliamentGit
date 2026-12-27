@@ -423,7 +423,8 @@ TABLES = (
         columns=(
             Column("legislature", "Number of the legislature.", lambda r: r[0].sitting.legislature),
             Column("sitting", "Number of the plenary sitting (of its integral report).", lambda r: r[0].sitting.number),
-            Column("held_on", "Date of the sitting as the Chamber's list of sittings gives it; the date line of the report, when it prints one, is the same (ISO date).",
+            Column("held_on", ("Date of the sitting as the Chamber's list of sittings gives it (ISO date). The report prints it at its top, or, for a sitting closed "
+                    "on a later day, at its top the earlier day and in its closing line the listed day; the page of the sitting shows both."),
                    lambda r: r[0].sitting.held_on),
             Column("vote", "Number of the vote within the sitting, as printed. With legislature and sitting it joins to the ballots file.", lambda r: r[0].number),
             Column("form", "“named”: a vote by name, with a list of names. “count”: an electronic count: the report prints how many members answered yes and no names.",
@@ -487,7 +488,7 @@ TABLES = (
             Column("legislature", "Number of the legislature.", lambda r: r[0].legislature),
             Column("sitting", "Number of the plenary sitting.", lambda r: r[0].sitting),
             Column("held_on", "Date of the sitting (ISO date): printed at the top of the report; for a sitting read in bulk, the date in the Chamber's list of "
-                   "sittings, which a report that prints a date must match to be read.", lambda r: r[0].held_on),
+                   "sittings, which the report must print at its top or in its closing line to be read.", lambda r: r[0].held_on),
             Column("vote", "Number of the roll call within the sitting.", lambda r: r[0].vote),
             Column("name_printed", "The name as printed in the annex (family name first).", lambda r: r[0].name_printed),
             Column("choice", "“yes”, “no” or “abstain”, by the list the name is printed in.", lambda r: r[0].choice),
