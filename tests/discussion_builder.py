@@ -24,22 +24,27 @@ OPINION_HEADING = ("AVIS DU CONSEIL D'ÉTAT N° 77.763/2 DU 17 JUIN 2025", "ADVI
 FOUR_ARTICLE_DRAFT = (*DRAFT, ("Le ministre fait rapport au Parlement chaque année.", "De minister brengt elk jaar verslag uit aan het Parlement."))
 
 
-def bill(dossier="0007", draft=DRAFT, articles=ARTICLES, opinion=OPINION, commentary=COMMENTARY, bookmarks=True, opinion_bookmark=5) -> bytes:
+TITLE = ("portant exécution du plan de relance", "houdende de uitvoering van het herstelplan")
+COMMENTARY_HEADING = ("COMMENTAIRE DES ARTICLES", "TOELICHTING BIJ DE ARTIKELEN")
+
+
+def bill(dossier="0007", draft=DRAFT, articles=ARTICLES, opinion=OPINION, commentary=COMMENTARY, bookmarks=True, opinion_bookmark=5,
+         title=TITLE, commentary_heading=COMMENTARY_HEADING, annex=()) -> bytes:
     """Eight pages: cover, abbreviations, the memorandum (general part), the commentary on the articles, the
     preliminary draft, the opinion, and the bill on pages 7 and 8. opinion_bookmark: the page (from 0) the file's
-    bookmark puts the opinion on."""
+    bookmark puts the opinion on. title: the title on the cover; annex: printed after the signature of the bill."""
     text = text_pairs(articles)
     pages = [
-        lines(("PROJET DE LOI", "WETSONTWERP"), ("portant exécution du plan de relance", "houdende de uitvoering van het herstelplan"), ("24 novembre 2023", "24 november 2023")),
+        lines(("PROJET DE LOI", "WETSONTWERP"), title, ("24 novembre 2023", "24 november 2023")),
         lines(("Abréviations dans la numérotation des publications", "Afkortingen bij de nummering van de publicaties")),
         lines(("EXPOSÉ DES MOTIFS", "MEMORIE VAN TOELICHTING"), ("EXPOSÉ GÉNÉRAL", "ALGEMENE TOELICHTING"),
               ("Le présent projet relève un plafond qui n'a plus été adapté depuis des années.", "Dit ontwerp verhoogt een plafond dat al jaren niet meer is aangepast.")),
-        lines(("COMMENTAIRE DES ARTICLES", "TOELICHTING BIJ DE ARTIKELEN"), *commentary),
+        lines(commentary_heading, *commentary),
         lines(("AVANT-PROJET DE LOI", "VOORONTWERP VAN WET"), *text_pairs(draft)),
         lines(OPINION_HEADING, *opinion),
         lines(("PROJET DE LOI", "WETSONTWERP"), ("PHILIPPE,", "FILIP,"), ("Roi des Belges,", "Koning der Belgen,"),
               ("À tous, présents et à venir, Salut.", "Aan allen die nu zijn en hierna wezen zullen, Onze Groet."), *text[:6]),
-        lines(*text[6:], ("Donné à Bruxelles, le 18 mai 2026", "Gegeven te Brussel, 18 mei 2026"), ("PHILIPPE", "FILIP")),
+        lines(*text[6:], ("Donné à Bruxelles, le 18 mai 2026", "Gegeven te Brussel, 18 mei 2026"), ("PHILIPPE", "FILIP"), *annex),
     ]
     code = f"56K{dossier}001"
     marks = [(f"{code}(W{dossier}_MEM)", 0), (f"{code}(W{dossier}_AVP)", 4), (f"{code}(W{dossier}_RVS)", opinion_bookmark), (f"{code}(W{dossier}_PRJ)", 6)] if bookmarks else ()

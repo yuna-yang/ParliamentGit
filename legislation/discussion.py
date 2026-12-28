@@ -8,7 +8,9 @@ and decides one thing more: the numbering basis of a part.
 
 A passage is tied to the article numbers its heading prints. Those numbers are the numbers of one particular text:
 
-* the commentary on the articles speaks of the bill printed in the same document;
+* the commentary on the articles speaks of the bill printed in the same document, unless it is about the articles of
+  an agreement that the bill approves: its heading names the agreement, or the bill approves one, the heading names no
+  bill, and a passage prints an article number that the bill's own text does not reach;
 * the Council of State gives its opinion on the preliminary draft, whose articles can be numbered otherwise than the
   bill's. The numbers of the opinion are never translated and never set beside the bill's: its passages are listed
   for the dossier with the words "numbers of the preliminary draft", and shown beside no change. The basis note says
@@ -34,10 +36,11 @@ from sources.models import Document
 from . import reports, sections
 from .bulktexts import ADOPTED_PREFIXES, main_rank
 from .models import DISCUSSION_ORIGIN, DiscussionReading, DocumentSection, Passage, TextBlock, VoteSentence
-from .passages import PASSAGES_VERSION, Found, find_passages, in_comparison, numbered_articles
+from .passages import PASSAGES_VERSION, Found, find_passages, heading_lines, in_comparison, numbered_articles
 from .pdftext import flow
+from .stagefinder import GIVEN
 
-BASIS_VERSION = "basis-0.2"  # the rules below on whose article numbers a part follows; raise it when they change
+BASIS_VERSION = "basis-0.3"  # the rules below on whose article numbers a part follows; raise it when they change
 MAIN_VERSION = f"{sections.SECTIONS_VERSION} {PASSAGES_VERSION} {BASIS_VERSION}"
 REPORT_VERSION = f"{reports.REPORTS_VERSION} {PASSAGES_VERSION} {BASIS_VERSION}"
 REPORT_PREFIXES = ("VERSLAG", "AANVULLEND VERSLAG")
@@ -46,6 +49,14 @@ PLAIN_REPORT = "VERSLAG"
 _PAGE_READING = (("first", re.compile(r"EERSTE\s+LEZING|PREMI[ÈE]RE\s+LECTURE", re.IGNORECASE)),
                  ("second", re.compile(r"TWEEDE\s+LEZING|DEUXI[ÈE]ME\s+LECTURE", re.IGNORECASE)))
 SECTION_NAMES = dict(sections.KINDS) | dict(reports.SECTION_KINDS)
+# The heading of a commentary can say which text it speaks of; the bill is looked for first.
+_NAMES_BILL = re.compile(r"\b(?:wetsontwerp|wetsvoorstel|projet de loi|proposition de loi)\b", re.IGNORECASE)
+_NAMES_AGREEMENT = re.compile(r"(?:akkoord|verdrag|overeenkomst|protocol|handvest)\b|\b(?:accord|convention|traité|protocole|charte)\b", re.IGNORECASE)
+# The title on the cover of a bill that approves an agreement, matched at the start of its block: a bill that only
+# amends a law "houdende instemming met ..." opens otherwise.
+_APPROVES = re.compile(r"(?:(?:wetsontwerp|wetsvoorstel|projet de loi|proposition de loi) )?"
+                       r"(?:houdende (?:instemming|goedkeuring van (?:het |de )?(?:samenwerkingsakkoord|akkoord|verdrag|overeenkomst|protocol))|"
+                       r"portant (?:assentiment|approbation de (?:l['’]|la )?(?:accord|convention|traité|protocole)))\b")
 
 
 def is_report(doc: Document) -> bool:
@@ -119,21 +130,59 @@ def _store_main(doc: Document, text, blocks: list) -> DiscussionReading:
     count = 0
     for order, part in enumerate(found.sections):
         passages, basis = [], NO_PASSAGES
+        heading = " / ".join(" ".join(flow(blocks[i].text).split()) for i in part.headings)
         if part.kind in (sections.COMMENTARY, sections.OPINION):
             passages = find_passages(blocks, part.start, part.end)
-            basis = commentary_basis(doc, kinds) if part.kind == sections.COMMENTARY else opinion_basis(blocks, found.sections, kinds)
-        heading = " / ".join(" ".join(flow(blocks[i].text).split()) for i in part.headings)
+            basis = (commentary_basis(doc, kinds, heading, passages, blocks, found.sections) if part.kind == sections.COMMENTARY
+                     else opinion_basis(blocks, found.sections, kinds))
         row = _section(reading, order, part.kind, heading, blocks, part.start, part.end, basis)
         _passages(row, passages, blocks, count)
         count += len(passages)
     return reading
 
 
-def commentary_basis(doc: Document, kinds: Counter) -> tuple:
+def approves_an_agreement(blocks: list) -> bool:
+    """The title printed on the cover says that the bill gives assent to, or approves, an agreement."""
+    return any(_APPROVES.match(" ".join(flow(b.text).split()).casefold()) for b in blocks if b.page == 1)
+
+
+def last_own_article(blocks: list) -> int:
+    """The highest article number that the headings of a bill's own text print: per language, those up to the block
+    with the line the bill is given on ("Gegeven te ...", "Donné à ..."); what is printed behind it, such as the
+    agreement the bill approves, is not counted. The lower of the two languages; 0 when a language prints no such line."""
+    found = []
+    for language in ("nl", "fr"):
+        own = [b for b in blocks if b.language == language]
+        given = next((i for i, b in enumerate(own) if GIVEN.search(flow(b.text))), None)
+        if own and given is None:
+            return 0
+        if own:
+            found.append(max((int(n.group()) for b in own[:given + 1] for _, h in heading_lines(b) for a in h.articles if (n := re.match(r"\d+", a))), default=0))
+    return min(found, default=0)
+
+
+def commentary_basis(doc: Document, kinds: Counter, heading: str, passages: list, blocks: list, parts: list) -> tuple:
+    """Whose article numbers a commentary follows: the bill's, or none that is established."""
     if kinds[sections.COMMENTARY] != 1 or kinds[sections.BILL] != 1:
         return ("uncertain", None, f"The document prints {kinds[sections.COMMENTARY]} commentaries on the articles and {kinds[sections.BILL]} heading(s) of a bill "
                                    "after its first page: which text a commentary speaks of is not established.")
-    return "document", doc, "The commentary speaks of the articles of the bill printed in this document."
+    said = "The commentary speaks of the articles of the bill printed in this document."
+    if _NAMES_BILL.search(heading):
+        return "document", doc, said
+    if _NAMES_AGREEMENT.search(heading):
+        return "uncertain", None, "The heading of the commentary names an agreement, not the bill: its article numbers are not taken as those of the bill."
+    if not approves_an_agreement(blocks):
+        return "document", doc, said
+    bill = next(p for p in parts if p.kind == sections.BILL)
+    last = last_own_article(blocks[bill.start:bill.end + 1])
+    printed = max((int(n.group()) for p in passages for a in p.heading.articles if (n := re.match(r"\d+", a))), default=0)
+    if not passages or last and printed <= last:
+        return "document", doc, said
+    unsettled = "whether the commentary speaks of the articles of the bill or of the agreement is not established."
+    if not last:
+        return "uncertain", None, f"The bill approves an agreement and where its own articles end was not found: {unsettled}"
+    return ("uncertain", None, f"The bill approves an agreement. The commentary prints a heading for article {printed} and the bill's own text ends at "
+                               f"article {last}: {unsettled}")
 
 
 def opinion_basis(blocks: list, parts: list, kinds: Counter) -> tuple:

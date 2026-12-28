@@ -57,7 +57,8 @@ said of the title of the text; `manage.py import_reports 56` fetches the committ
 comparison and reads their article-by-article discussion and the sentences that print a vote of the committee, as
 printed. A passage is tied to an article **only by the heading it stands under**, never by its wording, and is shown
 beside a changed paragraph only when its numbers are those of the earlier version compared: the commentary those of
-its own bill; a report those of the main document, or of the articles adopted at first reading for a report of the
+its own bill, unless it is about the articles of an agreement the bill approves (its heading names the agreement, or it
+prints an article number beyond the bill's own articles), in which case it is listed only; a report those of the main document, or of the articles adopted at first reading for a report of the
 second reading. The opinion of the Council of State speaks in the numbers of the preliminary draft, which are never
 set beside the bill's: it is listed only, with a note saying whether the draft and the bill print the same number of
 articles divided alike. Every other passage is listed on the dossier's Discussion page (`/d/<code>/discussion/`) and
