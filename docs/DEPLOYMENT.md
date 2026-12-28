@@ -701,8 +701,8 @@ per 5 s", 3 listed as larger than 8192 kB. A database that holds none of the tri
 (504 less the 3 too large; about 94 minutes by the plan's own 11.3 s per report): the plan counts a report as in the
 archive only when the last copy the database holds for its address is a PDF. **That run has not been made anywhere**: 20 reports were read as a
 trial (README, "Verified").
-`read_discussion` reads a report again, from the stored text and without a request, whenever its reader version changed (`reports-0.5`
-and `passages-0.2` since the fix of two heading forms after work item REP-2; main documents are read again too).
+`read_discussion` reads a report again, from the stored text and without a request, whenever its reader version changed (`reports-0.6`
+and `passages-0.3` since the reading of headings that repeat "art."; main documents are read again too).
 Run `read_discussion 56` again afterwards so that the counts of the overview include the new reports (the pages
 themselves read the passages when they are asked for). The nightly refresh does not read reports, and does not read
 a main document it stores or stores again for its passages: a text stored again drops its reading, so its passages
