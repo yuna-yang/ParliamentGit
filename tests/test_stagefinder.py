@@ -229,6 +229,23 @@ class MainDocumentTests(SimpleTestCase):
             find_in_main(blocks(*long), "WETSVOORSTEL - KAMER")
 
 
+class AccountsAnnexTests(SimpleTestCase):
+    """A general accounts bill prints its tables behind a heading "TABELLEN" / "TABLEAUX" of its own, with no word of an
+    annex (56K0216 document 003 p.6, 56K1736 document 003 p.6)."""
+
+    def test_an_adopted_text_ends_before_the_heading_of_its_tables(self):
+        bl = blocks(*COVER, (3, "nl", "Artikel 1"), (3, "fr", "Article 1er"), (3, "nl", "De rekening staat in de tabel A."),
+                    (3, "fr", "Le compte est repris dans le tableau A."), (6, "und", "TABELLEN"), (6, "und", "TABLEAUX"),
+                    (6, "und", "Tabel A"), (7, "nl", "Samenvatting van de balans en de rekening van het jaar."))
+        self.assertEqual(span(find_in_adopted(bl, 56, "216", "3"), bl),
+                         ["Artikel 1", "Article 1er", "De rekening staat in de tabel A.", "Le compte est repris dans le tableau A."])
+
+    def test_the_word_in_a_sentence_or_in_ordinary_case_is_text(self):
+        bl = blocks(*COVER, (3, "nl", "Artikel 1"), (3, "fr", "Article 1er"), (3, "nl", "TABELLEN met de cijfers gaan hierbij."),
+                    (3, "nl", "Tabellen"), (3, "nl", "Deze wet treedt in werking."))
+        self.assertEqual(len(span(find_in_adopted(bl, 56, "216", "3"), bl)), 5)
+
+
 class AdoptedTextTests(SimpleTestCase):
     def find(self, bl, number="004"):
         return find_in_adopted(bl, 56, "288", number)

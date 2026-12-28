@@ -21,7 +21,9 @@ landscape table on a portrait page, is read in its own direction and not backwar
 the gutters between columns are measured against the page's own text, in em and word spaces, from the aligned edges
 of its columns or a drawn rule, so two columns 6 pt apart are no longer read as one line and the stretched spaces of
 justified prose are no gutter, a band takes a gutter of the page only where its own lines show it, and a band with a
-column of figures is a table, read row by row with a tab between its cells, within each language), checks a case
+column of figures is a table, read row by row with a tab between its cells, within each language; since fix item
+PDF-4, `pdftext-0.6`, a word joins the line whose letters it overlaps, so subscripts and footnote calls stay in their
+line, and a paragraph ends at a blank line measured for its type size), checks a case
 against expectations declared by an editor, reads each amendment on an amendment sheet into its own record, and
 serves an overview page per dossier, a text page per document, an amendments page and a votes page. From the plenary report it stores each
 roll call with every member's ballot, and each decision with the report's own sentences; an editor links
@@ -2387,3 +2389,93 @@ move from the article before to the heading that names them. The new passages ar
 and compared by the model, not by the owner. Still not read: "Art. 17/2/1", "Art 35 tot 44" (no full stop), "Art. 2 /1",
 a corrupt "Art. 131 tot 13 5", a number with its points ("Art. 2, 1° en 2°") and lists of numbers wrapped over two lines
 in commentaries (56K1754001, 56K1949001). 1,436 tests run on SQLite in memory and pass (38 skipped).
+
+2026-12-28, cross-check fix item PDF-4 (lines and paragraphs from the height of the letters; `pdftext-0.6`), on branch
+`fix/pdftext-lines` with `main` merged in, on copies of the local database, reading only the snapshot archive. 31 dossiers, the regression dossiers of this item and of the three PDF items before it
+(56K0013, 0191, 0216, 0266, 0289, 0297, 0450, 0530, 0610, 0651, 0714, 0853, 0963, 1127, 1225, 1243, 1468, 1469, 1480,
+1508, 1537, 1538, 1550, 1619, 1620, 1754, 1766, 1785, 1847, 1859, 1921; 229 stored texts), were read once with the
+code of `main` (`pdftext-0.5`, `stagefinder-0.2`) and once with this branch, on two copies, by the same commands:
+`import_texts` (both scopes), `import_reports` and `import_amendments`, each with `--archive-only --from N --to N`,
+then `match_names 56`, `read_discussion 56`, `find_versions 56`, `build_change_summary 56` and `cross_check 56
+--dossier <code>`. A script ran them and gave the import commands each reader's `extract_blocks` output from a cache;
+for four documents the stored blocks were compared with a fresh reading and are the same. After pull requests #40 and
+#41 were merged in, `read_discussion 56` was run again on both copies (`reports-0.6`, `passages-0.3`); the passage and
+vote-sentence figures below are from that run.
+
+pdf-text on the 229 texts: 166 agree, 31 within tolerance, 32 disagree before; 169, 32 and 28 after. No row has a
+worse verdict; 56K0963004, 56K0963019 and 56K1127009 now agree, 56K0963020 and 56K1127012 are within tolerance.
+14 rows have more stored lines that do not stand as one run in PDFium's text, 16 have fewer. In most of the 14 it is
+that more table rows are now one line with a tab between their cells, which the check does not split (fix item PDF-7).
+Split at tabs, a read-only probe finds, before and after: 56K0530004 474 and 447, 56K0714003 431 and 387, 56K0714006
+420 and 375, 56K0714009 421 and 378, 56K0853007 0 and 0, 56K0963030 38 and 6, 56K0216001 53 and 52, 56K0216003 54 and
+53, 56K0963001 6,474 and 6,382 (94 and 14 without the lines of fonts that give no letters), 56K1550001 46 and 40; in
+56K1619001 and 56K1620001 (one file) the added lines are such font codes (8 and 4 lines apart without them). Two rows
+rise also when split: 56K1754001 27 to 34 (on pp.86-95 a raised footnote number is now in its line of text or note,
+and PDFium gives the number a line of its own; on pp.70 and 83 the answer "Pas d'impact" of a form is now in one line
+with the label "T19." beside it) and 56K1243004 22 to 27 (a value and a label of a chart set side by side are one
+line). In 56K1468001 the check now counts one stored line as read backwards.
+
+The dating line ("Gegeven te Brussel", "Donné à Bruxelles"): in the texts of the regression dossiers 49 blocks hold
+one; 26 began with other text before, none after. A read-only probe of every page with a stored block that holds one
+(226 pages of 216 files, 447 blocks), read with both readers: 261 blocks began with other text with 0.5 (in 150
+files), none with 0.6; text follows the date in its block 53 times before and 3 times after (twice a signature on
+56K1001001 p.31, set less than an empty line below; once a comma, 56K1314001 p.39). In the stored texts 56K0963020
+pp.9-13 and 56K1127009 hold "CO2" 33 and 15 times (never with 0.5), and lines that are a number alone fell from 42 to
+6 and from 17 to 1; on 56K1754001 pp.88-95 they went from 48 to 50 (footnote numbers in a column of their own, with
+digits 0.1 pt high). Pages of footnotes set close under a full last line (56K0885001 p.7, 56K0791001 p.5, 56K0733001
+p.4, 56K1046001 p.10, 56K1842001, 56K0208001, read by the probe only) keep the body in one block and the notes apart.
+
+Downstream on the same dossiers: amendments read 579 and not read 76 before, 581 and 74 after; vote sentences 2,470
+and 2,470; passages under an article heading 3,748 and 3,808, all 60 more from the commentary on the articles of
+56K1127001 (pp.4-18), which 0.5 did not read at all. amendment-numbers: 79 agree and 10 disagree both times.
+sheet-signatories: 67 agree, 1 disagrees, 21 not comparable before; 69, 1 and 19 after. change-counts,
+document-facts, document-parts and page-rules: the same verdict counts. A detected version holds the same words as
+before, but that the dating line is no longer inside it (nor, on 56K1127001, 56K1538001 and 56K1550001, the King's
+formula or signatures), "CO 2" reads "CO2", and 56K0216003 now has one. version-bounds: 10 agree, 23 within
+tolerance, 18 disagree, 46 not comparable before; 7, 27, 18 and 45 after. Headings and the closing formula are now
+blocks of their own, so the ways start or end some blocks apart: 56K1243001, 56K1620003 and 56K1754001 go from agree
+to within tolerance (the run of numbered articles starts at "Artikel 1", 4 blocks after the chapter heading);
+56K1766001 goes from within tolerance to disagree (the wording shared with another document ends before "Kondigen
+deze wet af" and "Promulguons la présente loi", which are now 2 blocks of their own that the finder takes in).
+
+The general accounts bill 56K0216 had no version of its document 003 with 0.5: more than half of the blocks of the
+range had no determinable language, the finder's limit. Split finer, that share fell to 0.48, so the version would
+have taken in the annex tables (a measure by lines or characters would not have helped: 0.26 and 0.09 with 0.5). The
+finder (`stagefinder-0.3`) now ends a version at a heading "TABELLEN" or "TABLEAUX" alone in its block: d003 ends on
+p.5, and `/d/56K0216/compare/` holds none of the tables. Its version-bounds row disagrees, since the two other ways
+of the check do not know the heading and run on to p.35. The rule also gives the other accounts bill with such a
+heading that had no version, 56K1736003 (outside the set, stored with an older reader), one that ends on p.5 before its
+tables. Through Django's test client `/d/56K1550/doc/001/` (200)
+shows "Gegeven te Brussel, 18 mei 2026" on its own, `/d/56K0963/doc/020/` (200) holds "CO2" 33 times and `/checks/56/`
+answers 200.
+
+Outside the regression set, 300 documents drawn by a seeded sample (texts of up to 307 pages), read by the probe
+only: body blocks that start with a lower-case letter 9,356 with 0.5 and 8,681 with 0.6; lines apart, split at tabs,
+2,751 and 2,745; blocks with the dating line that began with other text 18 of 26 and none.
+
+Not reached and not run: the fix plan's targets for pdf-text are for the whole legislature (tolerance down 60 to 150,
+disagree down 5 to 10) and are unverified until the full rebuild (checkpoint CP-1); no request to the Chamber; not run
+on PostgreSQL or in a browser. Known limits of this reader:
+- A block can end inside a sentence where 0.5 kept it: the probe finds 107 such places in 17 of the regression
+  documents and 24 in 6 of the sampled ones. Most are labels of rows in budget tables printed sideways, where a row
+  that crosses a column is cut out and the label's second line falls in the next band (56K0530004, 56K0714003,
+  56K0714006, 56K0714007, 56K0714009); on forms that set answers in 8.5 pt, 14 pt apart, beside labels set closer,
+  each answer line is a block (56K1127001 p.31, 56K0963001 p.276); a numbered item of a contents page is cut after
+  its first line (56K0195004 p.38).
+- On 56K1379001 p.173 lines of the two columns of a table of articles are read by turns: once the page is cut into two
+  bands at its blank line, word ends that line up by chance are taken for a second gutter. 0.5 read the page right.
+  A count over the regression and sampled documents finds 6 blocks (6 pages) where 0.6 takes lines of two blocks of
+  0.5 by turns, the other five in table cells, and 35 blocks (34 pages) where 0.5 did so with two blocks of 0.6.
+- A paragraph set apart by less than an empty line after a justified last line runs on into the next; headings of a
+  budget table can be read across their columns (56K0530004 p.251); two rows of a list or table set less than two
+  type heights apart can share a paragraph.
+- Ragged text set double on a page whose header reaches further right than its lines is split line by line (seen on a
+  page made for the test, not in a document).
+- 56K1038003, an accounts bill whose annex opens with no heading the finder knows, would get a version that runs into
+  its tables when it is read again, with 0.5 (41% of blocks without a language) as with 0.6 (35%).
+
+1,469 tests run on SQLite in memory and pass (38 skipped), 33 of them new on this branch (31 in
+`tests/test_pdftext_lines.py`, 2 in `tests/test_stagefinder.py`); one test of PDF-3 in `tests/test_pdftext_columns.py`
+now sets its two columns 20 pt from line to line instead of 14, since justified lines closer than two type heights are
+one paragraph. `openspec validate` passes.
+

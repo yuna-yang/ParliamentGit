@@ -3,8 +3,12 @@
 Chamber documents print French, Dutch and sometimes German side by side, and mix those columns with centred and
 full-width lines. Reading order is rebuilt from word positions (pdfplumber), never from fixed page halves:
 
-1. words -> lines (same baseline); top and bottom margins are "running" text (page headers and footers);
-2. lines -> bands, cut where the vertical gap is clearly larger than the line pitch;
+1. words -> lines (_lines): a word belongs to the line whose top-to-bottom extent overlaps most of its box, so a
+   raised or lowered letter (the 2 of CO2, a footnote call) stays in its line, and one that touches a word is part of
+   that word; a word on another baseline at the place of a word already in the line is another line (rows printed over
+   each other); top and bottom margins are "running" text (page headers and footers);
+2. lines -> bands, cut at a blank line: a distance clearly larger than the pitch of the type, with white of half a
+   type height or more (_apart);
 3. columns are measured against the page's own text (_page_gutters, _band_cells), in em (the median height of its
    words) and in word spaces, never against a fixed width: a gutter of the page is a strip at least FLOOR em wide
    that SUPPORT lines or more leave free, where the text after it starts at one x or the text before it ends at one x
@@ -16,9 +20,17 @@ full-width lines. Reading order is rebuilt from word positions (pdfplumber), nev
    read again with the gutters they leave free (an XY cut). A band that takes no gutter of the page looks for its own
    (a strip WIDE word spaces wide; or LONE em, standing out, on a band of one to three lines), and each column is
    searched for sub-columns (footnote numbers beside their notes, the "a. | b." rows of an impact-analysis form). A
-   list mark ("1.", "b)", "-") keeps its text in its column. The columns of one language one of which holds figures
-   are a table, read row by row, its cells separated by a tab; the columns of another language stay apart;
-4. each column of a band is split into paragraphs on its own vertical gaps;
+   list mark ("1.", "b)", "-") keeps its text in its column. The columns of one language one of which holds figures,
+   or two of which hold nothing else (one row of a table alone between blank lines), are a table, read row by row, its
+   cells separated by a tab; the columns of another language stay apart;
+4. each column of a band is split into paragraphs at its blank lines. The pitch of a column (_pitch) is the median of
+   the smallest group of alike distances that is frequent between one line of the column and the next of the same type
+   size, else that of the page, else the height of the type. Distances are measured from the foot of a line to the foot
+   of the next (top to top where one of the two is a tall sign). A distance of a line and a whole empty line or more
+   counts only where most of the upper lines are full (running text set double), so the blank lines of a signature page
+   are never taken for its pitch; where those double distances outnumber the single ones, the pitch is theirs (a quote
+   set single on a double-spaced page). A line that ends at a margin of justified text and is followed closer than two
+   type heights by a line of its type size runs on into it, whatever the pitch;
 5. the language of a block comes from function words; where one column position of a page is clearly one language,
    every block at that position takes it; a block that still cannot be told stays "und".
 
@@ -41,11 +53,15 @@ its lines as body: the sheet's header and footer are upright), and its blocks fo
 with their rotation and boxed where they lie on the page. A landscape table printed sideways no longer reads backwards
 ("TNASOPMOC" for "COMPOSANT"), and a sideways margin label no longer mixes with the body's lines.
 
-Pure: bytes in, records out. Known limits (kept visible, not hidden): words hyphenated at a line end stay
+Pure: bytes in, records out. Known limits (kept visible, not hidden): a letter too small to be seen (0.1 pt, behind
+a footnote call in some files) is stored as a line of its own, at the end of its paragraph; words hyphenated at a line end stay
 hyphenated; drop capitals on cover pages come out as separate fragments; scanned PDFs have no text and are refused;
 a clipping path counts by its bounding box, so a letter inside the box of a curved clip but outside the curve is kept
 (a filled shape counts by its box too, and a stroked line by the box of each segment, widened by half the line width);
-a letter covered by a shape painted after it is kept; an OCR layer over a scan (render mode 3) would be dropped (none
+a letter covered by a shape painted after it is kept; ragged text set double on a page whose header reaches further
+right than its lines is split line by line; where a page sets one type size at two leadings far apart (the answers of
+an impact-analysis form beside its labels), the wider one is split line by line; a label that wraps inside a table can
+be split from its second line; an OCR layer over a scan (render mode 3) would be dropped (none
 is known in legislature 56); a mirrored letter is read with the upright ones (none is known); the rotation of a block
 is not stored (TextBlock has no field for it); a repeated title of a sideways page is stored as body.
 """
@@ -55,11 +71,27 @@ import io
 import math
 import re
 import statistics
+from bisect import bisect_left, bisect_right, insort
 from collections import Counter
 from dataclasses import dataclass
 
-EXTRACTOR_VERSION = "pdftext-0.5"  # 0.2: control characters are removed from the words; 0.3: only painted letters, once;
-# 0.4: sideways text is read in its own direction; 0.5: columns measured against the page's own text, tables by rows
+EXTRACTOR_VERSION = "pdftext-0.6"  # 0.2: control characters are removed from the words; 0.3: only painted letters, once;
+# 0.4: sideways text is read in its own direction; 0.5: columns measured against the page's own text, tables by rows;
+# 0.6: lines and paragraphs from the height of the letters
+# Lines and paragraphs (fix item PDF-4). Heights are those of the type: pdfplumber gives a word the height of its size.
+OVERLAP = 0.5  # share of a word's box that a line must cover to hold it
+LARGER = 2.5  # a line set this many times as tall as a word is not its line (a tall sign beside three small lines)
+SMALLER = 0.85  # a word this much shorter than its line is raised, lowered or set small
+TOUCHING = 0.15  # of the taller height: a smaller word this near its neighbour is part of the same word
+PARA = 1.45  # pitches: a distance from one line to the next larger than this is a blank line
+ALIKE = 1.25  # distances within this factor of each other are one pitch
+FREQUENT = 0.2  # share of a column's distances that the pitch must have, and two at least
+EMPTY = 2.0  # line heights: a distance this large holds a whole empty line, and is a pitch only in text set double
+TRIPLE = 3.0  # line heights: a distance this large is no leading
+FLUSH = 0.5  # points: line ends this near each other are one margin
+TOUCH = 0.3  # points: how near a space character stands to the word it separates
+SPECK = 1.0  # points: a line this low is no line a reader sees, and ends no paragraph
+WHITE = 0.5  # type heights: less white than this between two lines holds no blank line
 # Columns (rules a-f of fix item PDF-3). Lengths are in em, the median height of the page's words, or in word spaces.
 FLOOR = 0.5  # em: the narrowest gutter
 ALIGN = 0.15  # em: edges this near each other are one edge
@@ -153,15 +185,164 @@ def lines_of(text: str, part: str) -> str:
     return lines if flow(lines) == part else part
 
 
+def _height(word) -> float:
+    return word["bottom"] - word["top"]
+
+
+def _type(word) -> float:
+    """The height of a word's largest letter: a footnote call raised behind it makes its box taller, not its type."""
+    return word["type"]
+
+
+def _size(line) -> float:
+    """The type height of a line: that of its largest type. Small capitals, subscripts and raised figures are lower."""
+    return max(_type(w) for w in line)
+
+
+def _top(line) -> float:
+    """The top of a line's word in the largest type: a raised or lowered one does not move its line."""
+    return max(line, key=_type)["top"]
+
+
+def _foot(line) -> float:
+    """The bottom of a line's word in the largest type, a little under its baseline: what the distance from one line to
+    the next is measured from, as tops move with the size of the type."""
+    return max(line, key=_type)["bottom"]
+
+
 def _lines(words) -> list[list[dict]]:
-    words = sorted(words, key=lambda w: (w["top"], w["x0"]))
-    lines: list[list[dict]] = []
-    for w in words:
-        if lines and abs(w["top"] - lines[-1][0]["top"]) <= 3.5:
-            lines[-1].append(w)
+    """Words to lines, from top to bottom, each from left to right. The tallest words found the lines; a word belongs
+    to the line whose extent covers most of its box, and more than OVERLAP of it: so the lowered 2 of CO2 and a raised
+    footnote call stay in their line, and a figure set small stays in its row. Not a line LARGER times as tall as the
+    word. And not a line that already holds a word at the same place from left to right, where the word is smaller (two
+    small lines beside one tall word stay two) or stands on another baseline than that word (two rows printed over each
+    other stay two)."""
+    founded: list[tuple[float, float, list[dict]]] = []  # top and bottom of the founding word, and the words
+    tops: list[tuple[float, int]] = []  # (top, index into founded), sorted
+    tallest = 0.0
+    for w in sorted(words, key=lambda w: (-round(_height(w), 1), w["top"], w["x0"])):
+        height, best, most = _height(w), None, OVERLAP * _height(w)
+        for _, i in tops[bisect_left(tops, (w["top"] - tallest, 0)):bisect_left(tops, (w["bottom"], 0))]:
+            top, bottom, held = founded[i]
+            covered = min(bottom, w["bottom"]) - max(top, w["top"])
+            if covered <= most or bottom - top > LARGER * height:
+                continue
+            small = height < SMALLER * (bottom - top)
+            if any(2 * (min(o["x1"], w["x1"]) - max(o["x0"], w["x0"])) > w["x1"] - w["x0"]
+                   and (small or abs(o["bottom"] - w["bottom"]) > TOUCHING * height) for o in held):
+                continue
+            best, most = i, covered
+        if best is None:
+            insort(tops, (w["top"], len(founded)))
+            founded.append((w["top"], w["bottom"], [w]))
+            tallest = max(tallest, height)
         else:
-            lines.append([w])
-    return [sorted(line, key=lambda w: w["x0"]) for line in lines]
+            founded[best][2].append(w)
+    return [_joined(sorted(founded[i][2], key=lambda w: w["x0"])) for _, i in tops]
+
+
+def _joined(line) -> list[dict]:
+    """A line with each raised or lowered letter joined to the word it touches: "CO2", not "CO 2" (extract_words takes
+    a letter on another baseline as a word of its own). The joined word keeps the box of its taller part, and its right
+    edge is the farthest of the two."""
+    out, edge = [line[0]], _height(line[0])  # edge: the height of the part at the right end of the word being built
+    for w in line[1:]:
+        last, height = out[-1], _height(w)
+        small, large = sorted((edge, height))
+        spaced = last["space_after"] or w["space_before"]
+        if small < SMALLER * large and w["x0"] - last["x1"] < TOUCHING * large and not spaced:
+            box = w if height > _height(last) else last
+            out[-1] = {**box, "text": last["text"] + w["text"], "x0": last["x0"], "x1": max(last["x1"], w["x1"]),
+                       "type": max(_type(last), _type(w)), "space_after": w["space_after"]}
+        else:
+            out.append(w)
+        edge = height
+    return out
+
+
+def _gaps(lines, edge: float | None = None) -> list[tuple[float, float]]:
+    """(type height, distance) for each line and the next line of its own size that runs under it: two columns set on
+    other baselines do not make the distances of each other small. A distance that holds a whole empty line (EMPTY
+    heights or more, below TRIPLE) is leading only where the text is set double: most of the lines above such distances
+    are full, the first word of the next not fitting behind them under `edge`, the right edge of the page's text (its
+    header and footer included). Else it is the space between a dating line and a signature, and does not count; nor
+    does it without an edge (a column alone, whose right edge its own lines may not reach)."""
+    if not lines:
+        return []
+    ordered = sorted(lines, key=_foot)
+    space = _word_space(ordered) or 0.0
+    out, wide, full = [], [], 0
+    for i, line in enumerate(ordered):
+        size, foot = _size(line), _foot(line)
+        for below in ordered[i + 1:]:
+            gap = _foot(below) - foot
+            if gap >= TRIPLE * size:
+                break
+            if gap < 0.9 * size or abs(_size(below) - size) > 0.1 * size or not any(
+                    a["x0"] < b["x1"] and b["x0"] < a["x1"] for a in line for b in below):
+                continue
+            if gap < EMPTY * size:
+                out.append((size, gap))
+            else:
+                wide.append((size, gap))
+                full += edge is not None and _full(line, below, edge, space)
+            break
+    return out + wide if 2 * full > len(wide) else out
+
+
+def _pitch(gaps, size: float) -> float | None:
+    """The smallest frequent distance between lines of this type height: the median of the first group of distances (one
+    and those up to ALIKE times as large) that makes FREQUENT of them and two at least; or None. Where most distances of
+    the height are double ones (EMPTY heights or more, counted by _gaps only in text set double), only those are looked
+    at: the single ones are of something else on the page (a quote, a heading) and are not its leading."""
+    near = sorted((height, gap) for height, gap in gaps if abs(height - size) <= 0.1 * size)
+    double = [gap for height, gap in near if gap >= EMPTY * height]
+    near = sorted(double) if 2 * len(double) > len(near) else sorted(gap for _, gap in near)
+    for low in near:
+        group = [gap for gap in near if low <= gap <= ALIKE * low]
+        if len(group) >= max(2, FREQUENT * len(near)):
+            return statistics.median(group)
+    return None
+
+
+def _full(above, below, edge: float, space: float) -> bool:
+    """The first word of the line below would not fit behind the line above before `edge`."""
+    return above[-1]["x1"] + space + below[0]["x1"] - below[0]["x0"] > edge
+
+
+def _margins(lines) -> tuple[list[float], float]:
+    """The right margins of justified text in these lines, where three lines or more end; and half the width the lines
+    span, under which a line is a cell or a label and no line of running text."""
+    ends = sorted(line[-1]["x1"] for line in lines)
+    margins = [x for x, third in zip(ends, ends[2:]) if third - x <= FLUSH]
+    return margins, (ends[-1] - min(line[0]["x0"] for line in lines)) / 2
+
+
+def _runs_on(line, justified) -> bool:
+    """A line of justified running text that does not end its paragraph: it fills its margin and is no short cell."""
+    margins, half = justified
+    return line[-1]["x1"] - line[0]["x0"] >= half and any(abs(line[-1]["x1"] - x) <= FLUSH for x in margins)
+
+
+def _apart(above, below, justified, *measured) -> bool:
+    """A blank line lies between the two lines: they are more than PARA pitches apart, with white of WHITE type heights
+    or more between them. The pitch is that of the type of
+    the upper line (the distance to the next line is its leading): of the first set of distances (_gaps) that has one
+    (the column, then the page), else the height of the type itself. Where one line is more than LARGER times as tall
+    as the other, one of them is a tall sign and no line of the text: the pitch is that of the lower type, and the
+    distance is from top to top. A line of justified text (_runs_on, `justified`: the margins of the column or page) whose next
+    is of its type size (within a tenth) and stands less than EMPTY type heights below runs on into it: no empty line
+    fits there, however close the other type of that height on the page is set. A line of another size is a note or a
+    heading, not the running on of this one."""
+    size, tall = _size(above), max(_size(above), _size(below)) > LARGER * min(_size(above), _size(below))
+    if tall:
+        size = min(size, _size(below))
+    pitch = next((found for gaps in measured if (found := _pitch(gaps, size))), size)
+    level = _top if tall else _foot
+    distance = level(below) - level(above)
+    if not tall and distance < EMPTY * size and abs(_size(below) - size) <= 0.1 * size and _runs_on(above, justified):
+        return False
+    return distance > PARA * pitch and (tall or _top(below) - _foot(above) >= WHITE * size)
 
 
 @dataclass(frozen=True)
@@ -273,7 +454,7 @@ def _one_x(xs, t: float, least: int) -> set[int]:
 
 def _beside_rule(g: _Gutter, lines) -> bool:
     """A drawn rule of the gutter runs beside every one of these lines."""
-    return g.drawn and g.reach is not None and all(line[0]["top"] < g.reach[1] and max(w["bottom"] for w in line) > g.reach[0] for line in lines)
+    return g.drawn and g.reach is not None and all(_top(line) < g.reach[1] and max(w["bottom"] for w in line) > g.reach[0] for line in lines)
 
 
 def _applies(g: _Gutter, lines, unit: _Unit) -> int:
@@ -437,7 +618,7 @@ def _page_gutters(bands, unit: _Unit, rules=()) -> list[_Gutter]:
     for x, top, bottom in rules:
         if bottom - top < 2 * em:  # a rule beside one line is a sign within the line
             continue
-        beside = [i for i, line in enumerate(lines) if line[0]["top"] < bottom and max(w["bottom"] for w in line) > top]
+        beside = [i for i, line in enumerate(lines) if _top(line) < bottom and max(w["bottom"] for w in line) > top]
         group = [g for g in gaps if g[1] < x < g[2] and g[0] in beside]
         if group and sum(1 for i in beside if _crosses(lines[i], x)) <= CROSSING * len(beside):
             candidates.append((len(group), _Gutter(max(g[1] for g in group), min(g[2] for g in group), x, True, (top, bottom))))
@@ -654,9 +835,13 @@ def _band_cells(lines, page: list[_Gutter], unit: _Unit, given: list[_Gutter] | 
     columns, tables = [], []
     for group in _language_groups([[cell for cell in leaf if cell] for leaf in leaves]):
         cols = [[cell for cell in leaves[k] if cell] for k in group]
-        if len(cols) > 1 and any(len(figures := [cell for cell in col if _is_figure(cell)]) >= 2 and 2 * len(figures) >= len(col) for col in cols):
+        # a column of figures, or (a row of a table alone between blank lines) two columns that hold nothing else
+        if len(cols) > 1 and (
+                any(len(figures := [cell for cell in col if _is_figure(cell)]) >= 2 and 2 * len(figures) >= len(col) for col in cols)
+                or sum(1 for col in cols if col and all(_is_figure(cell) for cell in col)) >= 2):
             rows = [[{"text": " ".join(w["text"] for w in cell), "x0": cell[0]["x0"], "x1": cell[-1]["x1"],
-                      "top": min(w["top"] for w in cell), "bottom": max(w["bottom"] for w in cell)}
+                      "top": min(w["top"] for w in cell), "bottom": max(w["bottom"] for w in cell),
+                      "type": max(_type(w) for w in cell), "space_before": True, "space_after": True}
                      for cell in (leaves[k][i] for k in group) if cell] for i in range(len(lines))]
             columns.append([row for row in rows if row])
             tables.append(True)
@@ -696,14 +881,22 @@ def _left_groups(languages) -> list[list[int]]:
     return groups
 
 
-def _paragraphs(col_lines, pitch):
-    para = [col_lines[0]]
-    for prev, line in zip(col_lines, col_lines[1:]):
-        if line[0]["top"] - prev[0]["top"] > 1.45 * pitch:
-            yield para
-            para = []
+def _paragraphs(col_lines, page_gaps, edge: float):
+    """The lines of a column in paragraphs. A line lower than SPECK is stored at the end of the paragraph it lies in,
+    so that it cuts no sentence in two. `edge`: the right edge of the page's text, under which the column's own double
+    distances are counted (_gaps)."""
+    own, justified = _gaps(col_lines, edge), _margins(col_lines)
+    para, specks, above = [], [], None
+    for line in col_lines:
+        if _size(line) < SPECK:
+            specks.append(line)
+            continue
+        if above is not None and _apart(above, line, justified, own, page_gaps):
+            yield para + specks
+            para, specks = [], []
+        above = line
         para.append(line)
-    yield para
+    yield para + specks
 
 
 def _block(page_no, band, column, columns, role, para, turn=0, page_box=None, sep=" ") -> BlockRec:
@@ -724,28 +917,30 @@ def _page_blocks(page_no, words, height, band=0, turn=0, page_box=None, rules=()
     same frame, (x, top, bottom)."""
     blocks: list[BlockRec] = []
     lines = _lines(words)
-    margin = (lambda ln: False) if height is None else (lambda ln: ln[0]["top"] < 0.075 * height or ln[0]["top"] > 0.92 * height)
+    margin = (lambda ln: False) if height is None else (lambda ln: _top(ln) < 0.075 * height or _top(ln) > 0.92 * height)
     running = [ln for ln in lines if margin(ln)]
     body = [ln for ln in lines if not margin(ln)]
     if body:
-        gaps = [b[0]["top"] - a[0]["top"] for a, b in zip(body, body[1:])]
-        small = [g for g in gaps if 4 < g < 30]
-        pitch = statistics.median(small) if small else 13.0
-        bands, cur = [], [body[0]]
-        for gap, line in zip(gaps, body[1:]):
-            if gap > 1.45 * pitch:
-                bands.append(cur)
-                cur = []
+        edge = max(w["x1"] for w in words)
+        page_gaps = _gaps(body, edge)
+        justified = _margins(body)
+        unit = _Unit(_em([w for line in body for w in line]), _word_space(body) or 0.0)
+        bands, cur, above = [], [body[0]], body[0]
+        for line in body[1:]:
+            if _size(line) >= SPECK:
+                if _size(above) >= SPECK and _apart(above, line, justified, page_gaps):
+                    bands.append(cur)
+                    cur = []
+                above = line
             cur.append(line)
         bands.append(cur)
-        unit = _Unit(_em([w for line in body for w in line]), _word_space(body) or 0.0)
         gutters = _page_gutters(bands, unit, rules)
         for band_lines in bands:
             for columns, cols, tables in _band_cells(band_lines, gutters, unit):
                 band += 1
                 for c, (col_lines, table) in enumerate(zip(cols, tables)):
                     if col_lines:
-                        for para in _paragraphs(col_lines, pitch):
+                        for para in _paragraphs(col_lines, page_gaps, edge):
                             blocks.append(_block(page_no, band, c, columns, "body", para, turn, page_box, "\t" if table else " "))
     for line in running:
         band += 1
@@ -1050,11 +1245,29 @@ def _unturned(box, turn, page_box):
 
 
 def _words(chars) -> list[dict]:
+    """The words of these letters, each with the height of its type and whether a printed space stands before or after
+    it."""
     from pdfplumber.utils import extract_words
 
     words = []
-    for w in extract_words(chars, x_tolerance=2, y_tolerance=3):
+    spaces = sorted((c["x0"], c["x1"], c["top"], c["bottom"]) for c in chars if c["text"].isspace())
+    starts = [s[0] for s in spaces]
+    widest = max((x1 - x0 for x0, x1, _, _ in spaces), default=0.0)
+
+    def space_at(x, top, bottom) -> bool:
+        """A space character covers the point just at x, on a line that overlaps top to bottom."""
+        for x0, x1, t, b in spaces[bisect_left(starts, x - widest - TOUCH):bisect_right(starts, x + TOUCH)]:
+            if x0 - TOUCH <= x <= x1 + TOUCH and t < bottom and b > top:
+                return True
+        return False
+
+    for w in extract_words(chars, x_tolerance=2, y_tolerance=3, return_chars=True):
+        letters = w.pop("chars")
+        # a mirrored letter (not upright) lies on its side: its box is all there is to measure
+        w["type"] = max(c["bottom"] - c["top"] for c in letters) if w["upright"] else w["bottom"] - w["top"]
         w["text"] = _CONTROL.sub("", w["text"])  # a font may map a glyph to NUL, which PostgreSQL text refuses
+        w["space_before"] = space_at(w["x0"] - TOUCH, w["top"], w["bottom"])
+        w["space_after"] = space_at(w["x1"] + TOUCH, w["top"], w["bottom"])
         if w["text"].strip():
             words.append(w)
     return words

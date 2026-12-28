@@ -42,7 +42,7 @@ def bilingual(left, right, x0=68.6, split=289.7, start=295.75, x1=516.8, top=120
 
 class ColumnTests(SimpleTestCase):
     def test_version(self):
-        self.assertEqual(EXTRACTOR_VERSION, "pdftext-0.5")
+        self.assertEqual(EXTRACTOR_VERSION, "pdftext-0.6")
 
     def test_a_gutter_narrower_than_the_word_spaces_of_its_lines(self):
         """56K1620001 p.481: justified columns 6 pt apart, with word spaces of 7.9 to 20 pt on the same lines. No width
@@ -375,10 +375,11 @@ class ColumnTests(SimpleTestCase):
                                                   (4, 2, "Le greffier,"), (4, 3, "Le président,")])
 
     def test_justified_lines_alone_beside_a_dense_table(self):
-        """56K1468001 p.25: two justified columns of a budget report, 14 pt from line to line, above a table whose rows
-        are 9 pt apart. The table sets the page's pitch, so each line of prose is a band of its own. A line that fills
-        its columns to both edges of the gutter takes it on its own."""
-        items = bilingual(NL, FR, pitch=14)
+        """56K1468001 p.25: two justified columns of a budget report above a table whose rows are 9 pt apart. The table
+        sets the page's pitch, so lines of prose two type heights apart are each a band of their own. A line that fills
+        its columns to both edges of the gutter takes it on its own. (At the report's own 14 pt the full lines run on
+        into each other since pdftext-0.6, see test_pdftext_lines.)"""
+        items = bilingual(NL, FR, pitch=20)
         for i in range(12):
             y = 220 + 9 * i
             items += [(60, y, f"Post {i}"), (320 - width(f"{i}5"), y, f"{i}5"), (380 - width(f"{i}7"), y, f"{i}7")]

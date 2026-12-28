@@ -232,8 +232,8 @@ SHALL stay with its text. The language of each column SHALL be determined as bef
 - **THEN** the two languages are two columns
 
 #### Scenario: Justified lines alone above a dense table
-- **WHEN** each line of two justified language columns is a band of its own, because a table below with rows closer
-  together sets the page's line pitch
+- **WHEN** each line of two justified language columns is a band of its own: the lines stand two type heights or more
+  apart and a table below has rows closer together
 - **THEN** each line is split at the gutter into its two languages
 
 #### Scenario: Rows of answers between questions
@@ -264,7 +264,7 @@ SHALL stay with its text. The language of each column SHALL be determined as bef
 
 ### Requirement: Tables read row by row
 The columns of one language of a band, one of which holds at least two figures making up at least half of its cells,
-SHALL be stored as one block, read row by row, the cells of a row separated by a tab. A figure SHALL be a cell of at
+or two of which hold nothing but figures, SHALL be stored as one block, read row by row, the cells of a row separated by a tab. A figure SHALL be a cell of at
 most three words. The columns of a band SHALL be grouped by language first: a column whose language is told opens a
 group; a column that cannot be told goes with the language column on its left, or on its right when the band begins
 with such a column. A table SHALL never join two languages in one row. Turned tables SHALL go through the same steps.
@@ -289,3 +289,115 @@ A band whose columns hold words SHALL stay columns.
 #### Scenario: A table with a label in each language
 - **WHEN** a table prints a Dutch label, an amount and a French label on each row
 - **THEN** the Dutch labels and the amounts are one block read row by row, and the French labels a block of their own
+
+#### Scenario: One row of a table between blank lines
+- **WHEN** the rows of a table stand a blank line apart, each with a label and two amounts
+- **THEN** each row is stored as one block, its cells separated by a tab
+
+### Requirement: Lines from the height of the letters
+The extractor SHALL put a word in the line whose extent from top to bottom covers most of the word's box and more than
+half of it, the tallest words founding the lines. A smaller word that touches its neighbour (nearer than 0.15 of the
+taller height, with no printed space) SHALL be stored as part of that word.
+
+#### Scenario: A subscript
+- **WHEN** a page prints "CO2-uitstoot" with the 2 set small and lowered
+- **THEN** the line holds "CO2-uitstoot" and no line holds the 2 alone
+
+#### Scenario: A raised footnote call
+- **WHEN** a footnote number is set small and raised after a word
+- **THEN** it is stored in the line of that word
+
+#### Scenario: Small figures in a table
+- **WHEN** a row prints a label in 10 pt and its amounts smaller, lower on the line
+- **THEN** label and amounts are one row
+
+### Requirement: Words that are not one line
+A word SHALL NOT join a line more than two and a half times as tall as itself. A word SHALL NOT join a line that
+already holds a word at its place from left to right, where it is smaller than the line or stands on another baseline
+than that word (more than 0.15 of its height away).
+
+#### Scenario: A tall sign beside small lines
+- **WHEN** a sign three times as tall stands beside two or three lines of small type
+- **THEN** the lines stay separate lines
+
+#### Scenario: Two rows printed over each other
+- **WHEN** two rows of words stand 4 pt apart and their words cross from left to right
+- **THEN** they are two lines, the words of each in their order
+
+### Requirement: Paragraphs and bands end at a blank line
+The extractor SHALL end a paragraph, and a band, where the distance from one line to the next is more than 1.45 times
+the pitch of lines of the upper line's type height. Distances SHALL be measured from the foot of the line's largest
+type, except where one of the two lines is more than 2.5 times as tall as the other (a tall sign): then from top to
+top. A raised or lowered sign SHALL NOT enlarge a line's type height.
+
+#### Scenario: A signature page
+- **WHEN** a page prints an article, then after one blank line "Gegeven te Brussel, 2 mei 2026", then after one blank
+  line the signatures
+- **THEN** the dating line is a block that begins with "Gegeven te Brussel" and holds no line of the article or the
+  signatures
+
+#### Scenario: A page of short lines each a blank line apart
+- **WHEN** every line of a page stands a blank line from the next and the lines do not reach the right edge of the page
+- **THEN** each line is a paragraph of its own
+
+#### Scenario: A double-spaced page
+- **WHEN** a page prints running text with a distance of 2.4 type heights between its lines, the lines full
+- **THEN** each paragraph is one block, not one block per line
+
+#### Scenario: A raised footnote call behind a word
+- **WHEN** a footnote call is raised behind the last word of one line of a paragraph
+- **THEN** the paragraph stays one block
+
+#### Scenario: Notes in small type
+- **WHEN** a page prints body text in 10 pt and below it notes in 8 pt set closer
+- **THEN** the lines of a paragraph of the body stay one block
+
+### Requirement: A blank line needs white
+No paragraph and no band SHALL end where less than half a type height of white lies between two lines. White is not
+asked of a sign two and a half times as tall as the line beside it.
+
+#### Scenario: Headings set closer than their type
+- **WHEN** lines of 6 pt type are set 5.5 pt apart and the next line leaves 2.5 pt of white
+- **THEN** they are one block
+
+### Requirement: A line too low to be seen
+A line lower than one point SHALL end no paragraph and SHALL be stored at the end of the paragraph it lies in; one
+above the first paragraph of its column is stored at the end of that paragraph.
+
+#### Scenario: A letter too small to be seen
+- **WHEN** a 0.1 pt digit lies between two lines of a paragraph
+- **THEN** the two lines follow each other in the block and the digit is its last line
+
+#### Scenario: A letter too small to be seen above a paragraph
+- **WHEN** a 0.1 pt digit lies above the first line of a column
+- **THEN** the first block of the column begins with that line and the digit is its last line
+
+### Requirement: A full line closely followed runs on
+A line of justified text whose next line is of its type size (within a tenth) and stands less than two type heights
+below SHALL run on into it, whatever the pitch, since no empty line fits between them. A line is one of justified text when three lines or more of its column or
+page end where it ends (within 0.5 pt) and it spans at least half the width those lines span.
+
+#### Scenario: Small type set wide above closely set footnotes
+- **WHEN** a quoted text in 6.8 pt is set 12.3 pt from line to line above footnotes in 6.8 pt set 8.2 pt apart
+- **THEN** the lines of the quoted text stay one block
+
+#### Scenario: Footnotes close under a full last line
+- **WHEN** 8 pt footnotes start 18.6 pt below the full last line of two columns of 10 pt text
+- **THEN** the footnotes start a band of their own and the body of each column stays one block
+
+### Requirement: The pitch of a type height
+The pitch SHALL be the median of the first group of alike distances, from the smallest up, that makes a fifth of the
+distances between lines of that type height running under each other, and two at least, where a group is one distance
+and those up to 1.25 times as large: measured in the column, else on the page, else the type height itself. A distance
+SHALL be measured from the foot of one line to the foot of the next, and from top to top where one of the two lines is
+more than 2.5 times as tall as the other (a tall sign). A distance of two type heights or more SHALL count towards a
+pitch only where most of the lines above such distances are full, and a distance of three type heights or more never.
+Where such double distances outnumber the single ones of a type height, the pitch SHALL be taken from them alone.
+
+#### Scenario: Mostly blank lines
+- **WHEN** most distances on a page are blank lines and two lines of a wrapped title stand one pitch apart
+- **THEN** the blank lines end paragraphs
+
+#### Scenario: A single-spaced quote on a double-spaced page
+- **WHEN** two justified paragraphs of four lines set 24 pt apart are followed by a quote of four lines set 12 pt apart
+- **THEN** each paragraph and the quote are one block, not one block per line

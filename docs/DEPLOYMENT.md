@@ -738,8 +738,9 @@ dry runs of `import_amendments` and `import_reports` count an address whose last
 request, as the run treats it, and no longer as read from the archive.
 
 The extractors `pdftext-0.3` (fix item PDF-1: only the letters painted on the page, each once), `pdftext-0.4` (fix
-item PDF-2: sideways text read in its own direction) and `pdftext-0.5` (fix item PDF-3: columns measured against the
-page's own text, tables read row by row within each language) are such changes:
+item PDF-2: sideways text read in its own direction), `pdftext-0.5` (fix item PDF-3: columns measured against the
+page's own text, tables read row by row within each language) and `pdftext-0.6` (fix item PDF-4: lines and paragraphs
+from the height of the letters) are such changes:
 every stored text of a dossier read in bulk is then out of date. Its rebuild is the whole sequence above, then
 `match_names 56`, `find_versions 56`, `build_change_summary 56`, `read_discussion 56`, `build_search_index --rebuild`
 and `cross_check 56`: a text stored again drops the readings made of the old one (the parts of a main document are gone
@@ -832,7 +833,9 @@ of `/overview/56/`. Since `stagefinder-0.2` the finder itself ends a version at 
 gets past it: a heading that opens with the word and continues otherwise ("Bijlage B bij de wet ...", "Bijlage
 Europees formulier") after the last article, and any such heading before the date that closes a members' bill.
 With the versions stored on 2026-12-25 this held back no dossier of legislature 56. An annex without such a
-heading is not recognised and is counted as text.
+heading is not recognised and is counted as text. Since `stagefinder-0.3` a block that holds only "TABELLEN" or
+"TABLEAUX" also starts an annex (the tables of a general accounts bill); after that upgrade run `find_versions 56`,
+`build_change_summary 56`, `read_discussion 56` and `cross_check 56`.
 
 The counts are part of the working-copy JSON of a dossier (`change_summary`) and of no release: running the
 command, or losing the counts when versions are stored again, never makes a dossier publishable as changed.

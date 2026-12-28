@@ -11,7 +11,7 @@ from dataclasses import dataclass, replace
 
 from .pdftext import flow
 
-FINDER_VERSION = "stagefinder-0.2"
+FINDER_VERSION = "stagefinder-0.3"  # 0.3: the heading of the tables of an accounts bill starts an annex
 
 # Type label of the main document (as printed on the Dutch page) -> the heading that opens the bill's text inside it.
 MAIN_KINDS = {
@@ -46,9 +46,11 @@ DATE_AND_KING = re.compile(rf"\b[^\s,.\d][^,.\d]{{1,30}},\s*(?:le\s+)?{_DAY}\.?\
 DATE_AND_NAMES = re.compile(rf"(?<=[.;:”\"»]\s){_DAY}(?:\s+(?:[^()]{{2,60}}\([^()]{{1,25}}\)\s*)+)?$")
 CLOSING_WITHIN = 7  # the second language's closing line follows the first within this many blocks
 TAIL_BLOCKS = 4  # the King's line stands in the last blocks of a government bill's version
-# On the text as printed. A cooperation agreement a bill assents to is printed after the adopted text without the word.
+# On the text as printed. A cooperation agreement a bill assents to is printed after the adopted text without the word, and
+# the tables of a general accounts bill under a heading "TABELLEN" / "TABLEAUX" that stands alone in its block.
 ANNEX = re.compile(r"^(?:BIJLAGEN?|ANNEXES?)\b|^(?:Bijlagen?|Annexes?)(?:\s+(?:\d+|[IVX]+)\b|\s+(?:bij|au|aux|à la)\b|\s*$)"
-                   r"|^(?:Samenwerkingsakkoord tussen|Accord de coopération entre)\b|^(?:Gezien om gevoegd te worden|Vu pour être annexé)\b")
+                   r"|^(?:Samenwerkingsakkoord tussen|Accord de coopération entre)\b|^(?:Gezien om gevoegd te worden|Vu pour être annexé)\b"
+                   r"|^(?:TABELLEN|TABLEAUX)$")
 # Printed on the cover of a document that holds only some articles of the bill (one committee's part of a programme
 # law), or a bill the committee split off under its own title: neither is a version of the whole text.
 PART = re.compile(r"\(\s*art\.?\s*\(?\s*(\d+)\s*(?:tot|à)\s*(\d+)")

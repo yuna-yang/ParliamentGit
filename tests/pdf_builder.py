@@ -10,6 +10,11 @@ def show(x, y, text) -> bytes:
     return b"BT /F1 10 Tf 1 0 0 1 %s %s Tm (%s) Tj ET\n" % (_num(x), _num(842 - y), _esc(text))
 
 
+def sized(x, y, text, size) -> bytes:
+    """Operators that show one line at (x, y from the top) in its own text object, in `size` pt type."""
+    return b"BT /F1 %s Tf 1 0 0 1 %s %s Tm (%s) Tj ET\n" % (_num(size), _num(x), _num(842 - y), _esc(text))
+
+
 _TURNS = {90: (0, 1, -1, 0), 180: (-1, 0, 0, -1), 270: (0, -1, 1, 0)}  # text matrices turned counter-clockwise
 
 
