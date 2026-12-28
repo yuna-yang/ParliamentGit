@@ -291,7 +291,7 @@ class ReportTests(SimpleTestCase):
 
     def test_a_vote_sentence_before_an_article_heading_in_the_same_block_is_kept_under_its_own_passage(self):
         block = B("b0", 5, "nl", "Artikel 2 wordt eenparig aangenomen.\nArt. 3\nOver dit artikel worden geen opmerkingen gemaakt.\nArtikel 3 wordt eenparig aangenomen.")
-        self.assertEqual([(v.line, v.sentence) for v in reports.block_votes(0, block)],
+        self.assertEqual([(v.line, v.sentence) for v in reports.block_votes([block], 0, 1, set())],
                          [(0, "Artikel 2 wordt eenparig aangenomen."), (2, "Artikel 3 wordt eenparig aangenomen.")])  # line: where its stretch starts
         rows = blocks((1, "nl", "VERSLAG"), (2, "nl", "III. — STEMMINGEN"), (2, "nl", "Art. 2\nOver dit artikel worden geen opmerkingen gemaakt."), (2, "nl", block.text),
                       (2, "nl", "Art. 4\nArtikel 4 wordt eenparig aangenomen.\nArt. 5\nArtikel 5 wordt eenparig aangenomen."), (2, "nl", "De rapporteur,"))
@@ -338,4 +338,4 @@ class ReportTests(SimpleTestCase):
                          ["M. Tester présente l'amendement n° 150, qui vise à supprimer l'article 57, § 1.", "L'amendement n° 150 est rejeté."])
 
     def test_modules_state_their_versions(self):
-        self.assertEqual((passages.PASSAGES_VERSION, sections.SECTIONS_VERSION, reports.REPORTS_VERSION), ("passages-0.1", "sections-0.2", "reports-0.3"))
+        self.assertEqual((passages.PASSAGES_VERSION, sections.SECTIONS_VERSION, reports.REPORTS_VERSION), ("passages-0.1", "sections-0.2", "reports-0.4"))

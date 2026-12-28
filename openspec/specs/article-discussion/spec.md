@@ -72,9 +72,11 @@ A paragraph of a version SHALL stand under the article whose heading opens it or
 ### Requirement: A committee report is read for its discussion of the articles and its vote sentences
 The system SHALL read from a stored committee report the reading its first page names (first, second, or none when it names neither or both), its parts under Roman numerals in capitals, the passages of the parts headed as the article-by-article discussion or as a voting part, and the sentences that print a vote of the committee on an article, an amendment, the text or another thing voted on, kept as printed with what they name first.
 
-Part headings SHALL be recognised from the components of the title in Dutch or French: the discussion of the articles ("artikelsgewijze" or "artikelgewijze bespreking", "bespreking van de artikelen", with or without the votes, joined by "en" or a dash; a bare "bespreking en stemmingen"); the votes ("stemmingen"); and a voting part of another object, a title that opens with a word for discussion or vote and names a vote, or the meeting under article 82.1 of the Rules. A numeral MAY stand without its dash only before a recognised title, so initials of a name never open a part. Two headings with the same numeral within three blocks SHALL be one part. Article headings in a voting part of another object SHALL follow no established numbering.
+Part headings SHALL be recognised from the components of the title in Dutch or French: the discussion of the articles ("artikelsgewijze" or "artikelgewijze bespreking", "bespreking van de artikelen", with or without the votes, joined by "en" or a dash; a bare "bespreking en stemmingen"); the votes ("stemmingen"); and a voting part of another object, a title that opens with a word for discussion or vote and names a vote, or the meeting under article 82.1 of the Rules. A numeral MAY stand without its dash only before a recognised title, so initials of a name never open a part. Two headings with the same numeral within three blocks SHALL be one part. Article headings in a voting part of another object SHALL follow no established numbering. Within a part headed as a discussion that is not itself recognised as the article-by-article discussion, a lettered subdivision ("B. Antwoorden van de minister") that prints article headings and is closed by the next lettered heading SHALL be a part of the article-by-article discussion of its own; one that no lettered heading closes SHALL be left as it was and its headings counted as not read.
 
-A vote sentence SHALL start (after a connector or an item label) with what is voted on, or with the verb after such a connector, and state adoption, rejection, withdrawal or approval of it. A sentence with a modal verb or a condition before the participle, a clause between the verb and the participle, or the statement only inside quotation marks, SHALL NOT be a vote sentence; except that in a sentence about an amendment that prints its result, which describes the amendment at length before its verb, a clause counts only between the last verb and the participle, and a modal verb or a condition only from 30 characters before that verb. A past tense SHALL count only with a printed count or a vote by name, without a year and without a mention of another reading or of the plenary. The committee's opinion on a part of a bill, printed with its count ("De commissie brengt ... een gunstig advies uit"), SHALL be a vote sentence.
+A vote sentence in the passive SHALL start (after a connector or an item label) with what is voted on, or with the verb after such a connector, and state adoption, rejection, withdrawal or approval of it. A sentence with a modal verb or a condition before the participle, a clause between the verb and the participle, or the statement only inside quotation marks, SHALL NOT be a vote sentence; except that in a sentence about an amendment that prints its result, which describes the amendment at length before its verb, a clause counts only between the last verb and the participle, and a modal verb or a condition only from 30 characters before that verb. A past tense SHALL count only with a printed count or a vote by name, without a year and without a mention of another reading or of the plenary. The committee's opinion on a part of a bill, printed with its count ("De commissie brengt ... een gunstig advies uit"), SHALL be a vote sentence.
+
+Beside the passive form, the following SHALL be vote sentences, and nothing else: a withdrawal of numbered amendments that the report states in another sentence (the mover withdraws, decides or announces to withdraw, or answers that the amendment is withdrawn), never a wish, a question, a condition or a future; the committee's own decision in the active voice on a request, a proposal, a list or a minister's position, with the committee as subject and a printed result, never on a report, a bill or an article, and never reported as somebody's words; a further request ("Een tweede verzoek ... werd verworpen met 10 stemmen tegen 3.") with its count; and, in a discussion or voting part, a sentence that prints the verb and the count but lacks its participle. A word of the closed list of results that the stored text letter-spaces SHALL be read as that word. A sentence that the end of a block leaves open SHALL be read on in the next blocks of its language, and the joined sentence SHALL be kept only when it reads as a vote sentence.
 
 Outside the discussion and the voting parts, a sentence SHALL be kept only when it prints a result of the vote (unanimity, a count, a vote by name) or a withdrawal of numbered amendments, and is not quoted; it SHALL be stored under the part it stands in, or, before the first heading, under a part without a heading, and under no article.
 
@@ -119,6 +121,30 @@ Sentences SHALL be read in the stretches between article headings, so that a vot
 #### Scenario: Votes under another heading
 - **WHEN** a report prints no article heading and its votes stand under "III. — BESPREKING VAN EN STEMMING OVER DE CONSIDERANSEN EN DE VERZOEKEN"
 - **THEN** that part is a voting part, its vote sentences are stored under no article, and the reading counts as read
+
+#### Scenario: A sentence cut by the end of a block
+- **WHEN** a Dutch block ends on "Amendement nr. 2 wordt aangenomen met 10 stemmen", a French block follows, and the next Dutch block is "tegen 3."
+- **THEN** one sentence "Amendement nr. 2 wordt aangenomen met 10 stemmen tegen 3." is stored
+
+#### Scenario: A withdrawal said in another sentence
+- **WHEN** a report prints "De heer Tester trekt vervolgens zijn amendement nr. 4 in."
+- **THEN** it is stored as a vote sentence that names an amendment
+
+#### Scenario: A wish to withdraw
+- **WHEN** a report prints "De heer Tester wenst amendement nr. 4 in te trekken."
+- **THEN** it is stored nowhere
+
+#### Scenario: The committee in the active voice
+- **WHEN** a voting part prints "De commissie verwerpt het verzoek met 10 tegen 3 stemmen."
+- **THEN** it is stored as a vote sentence
+
+#### Scenario: Approval of the report
+- **WHEN** a report prints "De commissie heeft het verslag goedgekeurd met 12 stemmen."
+- **THEN** it is stored nowhere
+
+#### Scenario: Replies inside the general discussion
+- **WHEN** the general discussion prints article headings under "B. Antwoorden van de minister", closed by "C. Replieken van de leden"
+- **THEN** the passages under those headings are stored as article-by-article discussion and the report counts as read
 
 ### Requirement: The committee reports are brought in by a bounded, resumable command
 A command taking a legislature SHALL obtain the PDF of every document the dossier page lists as a committee report (VERSLAG, AANVULLEND VERSLAG) of the dossiers that have a comparison, through the bounded fetcher at its pace, from the archive when a copy is there, store its text and read it, one document per transaction, with a JSONL log line per report. `--dry-run` SHALL print how many reports are listed, up to date, to read without a request and to ask of the site, and how long that takes, and SHALL request and write nothing. A report up to date SHALL be skipped; a report whose stored text was read by an older reader SHALL be read again without a request. Dossiers with a case file SHALL NOT be touched. The command SHALL end with an error when a request failed, a file could not be read, or a report's discussion was refused or read in part.
