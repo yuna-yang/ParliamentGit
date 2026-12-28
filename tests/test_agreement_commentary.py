@@ -48,6 +48,10 @@ class AgreementCommentaryTests(DiscussionBase):
         section, _ = self.stored(title=APPROVES, commentary=(*COMMENTARY, *FIFTH), annex=ANNEX)
         self.assert_listed_only(section, "article 5", "ends at article 4")
 
+    def test_an_approving_bill_whose_own_end_is_not_found_is_listed_only(self):
+        section, _ = self.stored(title=APPROVES, given=("Le ministre,", "De minister,"))
+        self.assert_listed_only(section, "was not found")
+
     def test_an_approving_bills_commentary_within_its_own_articles_keeps_the_bills_numbers(self):
         section, _ = self.stored(title=APPROVES, annex=ANNEX)
         self.assert_beside(section)

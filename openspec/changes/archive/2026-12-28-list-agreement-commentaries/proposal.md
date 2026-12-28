@@ -16,4 +16,6 @@ of them hold passages.
 ## Impact
 - Capability: article-discussion. Code: `legislation/discussion.py`. No model change, no migration, no new request.
 - Not covered: a generally headed commentary on an agreement whose articles read stay within the bill's own count; a part
-  that holds the commentary on an agreement and then the one on the bill is listed only as a whole (56K1618001).
+  that holds the commentary on an agreement and then the one on the bill is listed only as a whole (56K1618001); the
+  eleventh commentary (56K1486001) prints headings with a colon that are not read, so it holds no passage and its part
+  keeps the numbering `document`.

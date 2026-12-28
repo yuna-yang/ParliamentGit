@@ -29,10 +29,12 @@ COMMENTARY_HEADING = ("COMMENTAIRE DES ARTICLES", "TOELICHTING BIJ DE ARTIKELEN"
 
 
 def bill(dossier="0007", draft=DRAFT, articles=ARTICLES, opinion=OPINION, commentary=COMMENTARY, bookmarks=True, opinion_bookmark=5,
-         title=TITLE, commentary_heading=COMMENTARY_HEADING, annex=()) -> bytes:
+         title=TITLE, commentary_heading=COMMENTARY_HEADING, annex=(),
+         given=("Donné à Bruxelles, le 18 mai 2026", "Gegeven te Brussel, 18 mei 2026")) -> bytes:
     """Eight pages: cover, abbreviations, the memorandum (general part), the commentary on the articles, the
     preliminary draft, the opinion, and the bill on pages 7 and 8. opinion_bookmark: the page (from 0) the file's
-    bookmark puts the opinion on. title: the title on the cover; annex: printed after the signature of the bill."""
+    bookmark puts the opinion on. title: the title on the cover; annex: printed after the signature of the bill; given: the line the
+    bill is given on."""
     text = text_pairs(articles)
     pages = [
         lines(("PROJET DE LOI", "WETSONTWERP"), title, ("24 novembre 2023", "24 november 2023")),
@@ -44,7 +46,7 @@ def bill(dossier="0007", draft=DRAFT, articles=ARTICLES, opinion=OPINION, commen
         lines(OPINION_HEADING, *opinion),
         lines(("PROJET DE LOI", "WETSONTWERP"), ("PHILIPPE,", "FILIP,"), ("Roi des Belges,", "Koning der Belgen,"),
               ("À tous, présents et à venir, Salut.", "Aan allen die nu zijn en hierna wezen zullen, Onze Groet."), *text[:6]),
-        lines(*text[6:], ("Donné à Bruxelles, le 18 mai 2026", "Gegeven te Brussel, 18 mei 2026"), ("PHILIPPE", "FILIP"), *annex),
+        lines(*text[6:], given, ("PHILIPPE", "FILIP"), *annex),
     ]
     code = f"56K{dossier}001"
     marks = [(f"{code}(W{dossier}_MEM)", 0), (f"{code}(W{dossier}_AVP)", 4), (f"{code}(W{dossier}_RVS)", opinion_bookmark), (f"{code}(W{dossier}_PRJ)", 6)] if bookmarks else ()

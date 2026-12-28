@@ -2564,3 +2564,16 @@ in a browser; the partly painted sequences of the documents outside the 529 were
 
 1,509 tests run on SQLite in memory and pass (38 skipped), 40 of them new (`tests/test_pdftext_actualtext.py`).
 `makemigrations --check --dry-run`: no changes. `openspec validate` passes.
+
+2026-12-29, commentaries on an agreement's articles (`basis-0.3`), on two copies of the local database, from the same
+stored texts, no request to any site. Of the 591 commentaries that had the bill's numbering, 11 are about the articles
+of an agreement the bill approves; nine of them hold passages. `read_discussion 56` read all 1,698 main documents and 501
+reports before (`basis-0.2`, `main` with `passages-0.4` and `reports-0.7`) and after: 10 commentaries (400 passages) move
+to "not established" (56K0619001, 1000001, 1130001, 1207001, 1319001, 1320001, 1618001, 1636001, 1702001, 1822001);
+commentary passages with the bill's numbering 12,618 to 12,218, listed only 1,918 to 2,318; passages, vote sentences and
+reports unchanged. Reworded or removed paragraphs with a passage beside them: Dutch 8,789 to 8,789 of 10,496, French
+8,495 to 8,494 of 10,205 (one paragraph of 56K0619; in the other dossiers a committee report's passage stands beside the
+paragraph too, or no paragraph had one). The eleventh, 56K1486001, holds no passage (its headings "Artikel 1:" are not
+read) and keeps the numbering `document`. 56K1618001 is listed only as a whole, including its four passages on the bill's
+own articles. Classified by the model from the printed text, not by the owner. 1,527 tests run on SQLite in memory and
+pass (38 skipped).
