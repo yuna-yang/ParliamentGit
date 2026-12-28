@@ -19,6 +19,7 @@ from django.db.models import IntegerField
 from django.db.models.functions import Cast
 
 from crosscheck.models import CONFLICT, UNANSWERED, CrossCheck
+from legislation.discussion import numbering_of
 from legislation.models import Amendment, DocumentText, Passage, TextStage, VoteSentence
 from people.models import Person, PrintedName, RegisterLine, RosterName
 from proceedings.models import Ballot, Decision, Intervention, RollCall, VoteQuestion
@@ -612,11 +613,12 @@ TABLES = (
             Column("range_ends_only", "“true” when the heading prints a range between numbers that are not whole (5/1 to 5/4): only its first and last number are listed.",
                    lambda p: p.ends_only),
             Column("numbering", "Whose article numbers the heading follows: document (the document named in numbering_document), preliminary-draft (the preliminary "
-                   "draft printed in the same document, whose numbers can differ from the bill's; they are never translated), uncertain (not established).",
-                   lambda p: p.section.numbering),
+                   "draft printed in the same document, whose numbers can differ from the bill's; they are never translated), uncertain (not established; also for "
+                   "a heading of a report that prints numbers with dots only).",
+                   lambda p: numbering_of(p.section, p.articles)[0]),
             Column("numbering_document", "Code of the document whose versions of the text the passage is shown beside on this site; empty when it is shown beside none.",
-                   lambda p: p.section.basis_document.code_raw if p.section.basis_document_id else ""),
-            Column("numbering_note", "What the numbering was taken from, or why it is not established.", lambda p: p.section.basis_note),
+                   lambda p: document.code_raw if (document := numbering_of(p.section, p.articles)[1]) else ""),
+            Column("numbering_note", "What the numbering was taken from, or why it is not established.", lambda p: numbering_of(p.section, p.articles)[2]),
             Column("page", "Page of the PDF the heading stands on.", lambda p: p.page),
             Column("to_page", "Page of the PDF the passage ends on.", lambda p: p.to_page),
             Column("anchor", "Anchor of the block of the heading in the stored text of the document.", lambda p: p.anchor),
@@ -631,7 +633,7 @@ TABLES = (
     ),
     Table(
         name="committee_votes", title="Sentences of committee reports that print a vote",
-        row_is="One row per sentence of a committee report that prints a vote of the committee on an article, an amendment or the text, exactly as printed. "
+        row_is="One row per sentence of a committee report that prints a vote of the committee on an article, an amendment, the text or another thing voted on, exactly as printed. "
                "The sentence is the whole record: no result is derived from it for an article or an amendment, and no member's vote is in it.",
         rows=_vote_sentences, count=VoteSentence.objects.count,
         columns=(
@@ -640,12 +642,13 @@ TABLES = (
             Column("reading", "first or second, as the first page of the report prints; empty when it prints neither.", lambda v: v.section.reading.reading),
             Column("language", "nl or fr.", lambda v: v.language),
             Column("sentence", "The sentence as printed, on one line; a hyphen at the end of a printed line is kept.", lambda v: v.sentence),
-            Column("names_first", "What the sentence names first: article, amendment, text (the text as a whole, its title or a division) or unnamed (it speaks of what "
+            Column("names_first", "What the sentence names first: article, amendment, text (the text as a whole, another part of it or another thing voted on) or unnamed (it speaks of what "
                    "the sentence before it names). A reading aid; it says nothing about the result.", lambda v: v.kind),
-            Column("under_heading", "The article heading the sentence is printed under, as printed; empty when it stands under none or names the text as a whole.",
+            Column("under_heading", "The article heading the sentence is printed under, as printed; empty when it stands under none, names the text as a whole, or names "
+                   "articles that the heading with dotted numbers before it does not print.",
                    lambda v: v.passage.heading if v.passage_id else ""),
             Column("under_articles", "The article numbers that heading names, separated by “; ”. They are numbers of the text the report discusses "
-                   "(see the passages file), not of every version.", lambda v: "; ".join(v.passage.articles) if v.passage_id else ""),
+                   "(see the passages file), not of every version; empty when under_heading is.", lambda v: "; ".join(v.passage.articles) if v.passage_id else ""),
             Column("page", "Page of the PDF the sentence stands on.", lambda v: v.page),
             Column("anchor", "Anchor of the block the sentence stands in, in the stored text of the report.", lambda v: v.anchor),
             Column("reader_version", "Versions of the software that read the report.", lambda v: v.section.reading.reader_version),
