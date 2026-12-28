@@ -833,7 +833,9 @@ of `/overview/56/`. Since `stagefinder-0.2` the finder itself ends a version at 
 gets past it: a heading that opens with the word and continues otherwise ("Bijlage B bij de wet ...", "Bijlage
 Europees formulier") after the last article, and any such heading before the date that closes a members' bill.
 With the versions stored on 2026-12-25 this held back no dossier of legislature 56. An annex without such a
-heading is not recognised and is counted as text.
+heading is not recognised and is counted as text. Since `stagefinder-0.3` a block that holds only "TABELLEN" or
+"TABLEAUX" also starts an annex (the tables of a general accounts bill); after that upgrade run `find_versions 56`,
+`build_change_summary 56`, `read_discussion 56` and `cross_check 56`.
 
 The counts are part of the working-copy JSON of a dossier (`change_summary`) and of no release: running the
 command, or losing the counts when versions are stored again, never makes a dossier publishable as changed.

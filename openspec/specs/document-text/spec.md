@@ -327,7 +327,8 @@ than that word (more than 0.15 of its height away).
 ### Requirement: Paragraphs and bands end at a blank line
 The extractor SHALL end a paragraph, and a band, where the distance from one line to the next is more than 1.45 times
 the pitch of lines of the upper line's type height. Distances SHALL be measured from the foot of the line's largest
-type. A raised or lowered sign SHALL NOT enlarge a line's type height.
+type, except where one of the two lines is more than 2.5 times as tall as the other (a tall sign): then from top to
+top. A raised or lowered sign SHALL NOT enlarge a line's type height.
 
 #### Scenario: A signature page
 - **WHEN** a page prints an article, then after one blank line "Gegeven te Brussel, 2 mei 2026", then after one blank
@@ -360,27 +361,43 @@ asked of a sign two and a half times as tall as the line beside it.
 - **THEN** they are one block
 
 ### Requirement: A line too low to be seen
-A line lower than one point SHALL end no paragraph and SHALL be stored at the end of the paragraph it lies in.
+A line lower than one point SHALL end no paragraph and SHALL be stored at the end of the paragraph it lies in; one
+above the first paragraph of its column is stored at the end of that paragraph.
 
 #### Scenario: A letter too small to be seen
 - **WHEN** a 0.1 pt digit lies between two lines of a paragraph
 - **THEN** the two lines follow each other in the block and the digit is its last line
 
+#### Scenario: A letter too small to be seen above a paragraph
+- **WHEN** a 0.1 pt digit lies above the first line of a column
+- **THEN** the first block of the column begins with that line and the digit is its last line
+
 ### Requirement: A full line closely followed runs on
-A line of justified text whose next line stands less than two type heights below SHALL run on into it, whatever the
-pitch, since no empty line fits between them. A line is one of justified text when three lines or more of its column or
+A line of justified text whose next line is of its type size (within a tenth) and stands less than two type heights
+below SHALL run on into it, whatever the pitch, since no empty line fits between them. A line is one of justified text when three lines or more of its column or
 page end where it ends (within 0.5 pt) and it spans at least half the width those lines span.
 
 #### Scenario: Small type set wide above closely set footnotes
 - **WHEN** a quoted text in 6.8 pt is set 12.3 pt from line to line above footnotes in 6.8 pt set 8.2 pt apart
 - **THEN** the lines of the quoted text stay one block
 
+#### Scenario: Footnotes close under a full last line
+- **WHEN** 8 pt footnotes start 18.6 pt below the full last line of two columns of 10 pt text
+- **THEN** the footnotes start a band of their own and the body of each column stays one block
+
 ### Requirement: The pitch of a type height
-The pitch SHALL be the smallest distance that, with those up to 1.25 times as large, makes a fifth of the distances
-between lines of that type height running under each other, and two at least: measured in the column, else on the page,
-else the type height itself. A distance of two type heights or more SHALL count towards a pitch only where most of the
-lines above such distances are full, and a distance of three type heights or more never.
+The pitch SHALL be the median of the first group of alike distances, from the smallest up, that makes a fifth of the
+distances between lines of that type height running under each other, and two at least, where a group is one distance
+and those up to 1.25 times as large: measured in the column, else on the page, else the type height itself. A distance
+SHALL be measured from the foot of one line to the foot of the next, and from top to top where one of the two lines is
+more than 2.5 times as tall as the other (a tall sign). A distance of two type heights or more SHALL count towards a
+pitch only where most of the lines above such distances are full, and a distance of three type heights or more never.
+Where such double distances outnumber the single ones of a type height, the pitch SHALL be taken from them alone.
 
 #### Scenario: Mostly blank lines
 - **WHEN** most distances on a page are blank lines and two lines of a wrapped title stand one pitch apart
 - **THEN** the blank lines end paragraphs
+
+#### Scenario: A single-spaced quote on a double-spaced page
+- **WHEN** two justified paragraphs of four lines set 24 pt apart are followed by a quote of four lines set 12 pt apart
+- **THEN** each paragraph and the quote are one block, not one block per line

@@ -43,10 +43,14 @@ A members' bill or resolution SHALL end before the date and signatures that clos
 - **THEN** the version's last paragraph ends with "1 september 2025."
 
 ### Requirement: Annexes are left out
-The version found in an adopted text SHALL end where its annexes start, as the version found in a bill ends before the King's signature and the annexes after it. An annex starts at a heading "Bijlage" or "Annexe" in any letter case, alone, numbered or followed by "bij" or "au", at "Gezien om gevoegd te worden", or at a cooperation agreement printed after the text.
+The version found in an adopted text SHALL end where its annexes start, as the version found in a bill ends before the King's signature and the annexes after it. An annex starts at a heading "Bijlage" or "Annexe" in any letter case, alone, numbered or followed by "bij" or "au", at "Gezien om gevoegd te worden", at a cooperation agreement printed after the text, or at a heading "TABELLEN" or "TABLEAUX" in capitals that stands alone in its block (the tables of a general accounts bill).
 
 #### Scenario: Annex to an adopted text
 - **WHEN** an adopted text prints "BIJLAGE BIJ HET WETSONTWERP" after its last article
+- **THEN** the version ends with the last article
+
+#### Scenario: The tables of an accounts bill
+- **WHEN** an adopted text prints the blocks "TABELLEN" and "TABLEAUX" after its last article, with tables of figures behind them
 - **THEN** the version ends with the last article
 
 #### Scenario: Heading in ordinary case

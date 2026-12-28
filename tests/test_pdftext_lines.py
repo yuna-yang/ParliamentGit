@@ -83,6 +83,10 @@ class LineTests(SimpleTestCase):
         self.assertEqual(texts(items), ["de dringende redenen die de minister aanvoert\nzijn niet van aard om de termijn te verkorten.\n"
                                         "Het advies wordt daarom niet gevraagd.\n4"])
 
+    def test_a_speck_above_the_first_line_of_a_column_is_stored_at_the_end_of_its_paragraph(self):
+        items = [sized(48, 96, "7", 0.1), (48, 108, "alpha beta gamma"), (48, 120, "delta epsilon zeta")]
+        self.assertEqual(texts(items), ["alpha beta gamma\ndelta epsilon zeta\n7"])
+
     def test_small_figures_stay_in_their_row(self):
         items = []
         for i, (label, figure) in enumerate((("Huurgelden van de gebouwen", "1.353"), ("Erelonen van de deskundigen", "2.877"))):
@@ -168,6 +172,16 @@ class PitchTests(SimpleTestCase):
         items += paragraph(160, FULL, 24) + paragraph(280, FULL, 24) + paragraph(400, FULL, 24)
         self.assertEqual([t.count("\n") + 1 for t in texts(items)], [3, 4, 4, 4])
 
+    def test_a_single_spaced_quote_does_not_set_the_pitch_of_a_double_spaced_page(self):
+        # the quote's three distances are a quarter of all of them: enough to be frequent, not to be the leading
+        items = paragraph(120, FULL, 24) + paragraph(240, FULL, 24) + paragraph(360, FULL, 12, x0=76, x1=519)
+        self.assertEqual([t.count("\n") + 1 for t in texts(items)], [4, 4, 4])
+
+    def test_a_single_spaced_quote_in_the_band_of_double_spaced_text(self):
+        # the quote follows at the leading of the text, with no blank line: it splits no line off the paragraph above
+        items = paragraph(120, FULL, 24) + paragraph(240, FULL, 24) + paragraph(336, FULL, 12, x0=76, x1=519)
+        self.assertEqual([t.count("\n") + 1 for t in texts(items)], [4, 8])
+
     def test_small_type_set_wide_keeps_its_paragraphs(self):
         # 56K1754001 p.279: 8 pt type 15.3 pt apart, 30.7 between paragraphs
         items = paragraph(120, FULL, 15.3, size=8) + paragraph(120 + 3 * 15.3 + 30.7, FULL, 15.3, size=8)
@@ -240,3 +254,33 @@ class PitchTests(SimpleTestCase):
     def test_words_of_one_line_shown_one_by_one(self):
         self.assertEqual(texts(words_at(48, 120, ["De", "wet"]) + justified(48, 547, 132, "treedt in werking.")),
                          ["De wet\ntreedt in werking."])
+
+def notes_column(x, y, number, lines):
+    """A footnote in 8 pt: its number at x, its text 14.4 pt further right, 9.6 pt from line to line."""
+    return [sized(x, y, number, 8)] + [sized(x + 14.4, y + 9.6 * i, line, 8) for i, line in enumerate(lines)]
+
+
+class FootnoteTests(SimpleTestCase):
+    """A change of type size is no running on: footnotes less than two type heights below the body start a band of
+    their own."""
+
+    def test_footnotes_close_under_a_full_last_line_do_not_cut_the_body_apart(self):
+        # 56K0885001 p.7, 56K1508001 p.4: two columns, the last body line of each full, 8 pt notes 18.6 pt below (under
+        # two type heights); the body's indent is where the text of the notes starts, so in one band the gutter between
+        # a note's number and its text cuts the body lines that cross it out one by one
+        dutch = ["De Kamer van volksvertegenwoordigers handelt in", "overeenstemming met het Kieswetboek aangezien het",
+                 "onderzoek van de geloofsbrieven altijd plaatsvindt op", "grond van feitelijke en juridische overwegingen die"]
+        french = ["La Chambre des representants respecte la regle du", "Code electoral des lors que la verification des",
+                  "pouvoirs repose toujours sur des considerations de", "fait et de droit et jamais sur des raisons qui"]
+        items = []
+        for x0, x1, lines, x in ((48, 290, dutch, 62.4), (309, 547, french, 323.4)):
+            items += justified(x, x1, 120, lines[0])
+            items += [item for i, line in enumerate(lines[1:], start=1) for item in justified(x0, x1, 120 + 12 * i, line)]
+        for x in (48, 309):
+            items += notes_column(x, 175, "5", ["Bijzondere wet van 7 april 2023 tot", "wijziging van de bijzondere wet van", "hervorming der instellingen en tot", "wijziging van de bijzondere wet met", "betrekking tot de instellingen van",
+                                              "8 augustus 1980 tot hervorming van"])
+            items += notes_column(x, 175 + 6 * 9.6, "6", ["Wijziging van het Reglement van het",
+                                                        "Vlaams Parlement aangenomen in de", "plenaire vergadering van tien mei", "en gepubliceerd in het verslag over", "de zitting van het jaar daarna als", "bijlage drie bij het reglement."])
+            items += notes_column(x, 175 + 12 * 9.6, "7", ["Wet van 31 december 1983 tot", "hervorming der instellingen."])
+        body = [b.text for b in blocks(HEAD + items) if b.top < 165]
+        self.assertEqual(body, ["\n".join(dutch), "\n".join(french)])

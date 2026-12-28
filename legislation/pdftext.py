@@ -23,12 +23,14 @@ full-width lines. Reading order is rebuilt from word positions (pdfplumber), nev
    list mark ("1.", "b)", "-") keeps its text in its column. The columns of one language one of which holds figures,
    or two of which hold nothing else (one row of a table alone between blank lines), are a table, read row by row, its
    cells separated by a tab; the columns of another language stay apart;
-4. each column of a band is split into paragraphs at its blank lines. The pitch of a column (_pitch) is the smallest
-   distance that is frequent between one line of the column and the next of the same type size, else that of the page,
-   else the height of the type; a distance of a line and a whole empty line or more counts only where the upper line is
-   full (running text set double), so the blank lines of a signature page are never taken for its pitch. A line that
-   ends at a margin of justified text and is followed closer than two type heights runs on into the next, whatever the
-   pitch;
+4. each column of a band is split into paragraphs at its blank lines. The pitch of a column (_pitch) is the median of
+   the smallest group of alike distances that is frequent between one line of the column and the next of the same type
+   size, else that of the page, else the height of the type. Distances are measured from the foot of a line to the foot
+   of the next (top to top where one of the two is a tall sign). A distance of a line and a whole empty line or more
+   counts only where most of the upper lines are full (running text set double), so the blank lines of a signature page
+   are never taken for its pitch; where those double distances outnumber the single ones, the pitch is theirs (a quote
+   set single on a double-spaced page). A line that ends at a margin of justified text and is followed closer than two
+   type heights by a line of its type size runs on into it, whatever the pitch;
 5. the language of a block comes from function words; where one column position of a page is clearly one language,
    every block at that position takes it; a block that still cannot be told stays "und".
 
@@ -56,7 +58,10 @@ a footnote call in some files) is stored as a line of its own, at the end of its
 hyphenated; drop capitals on cover pages come out as separate fragments; scanned PDFs have no text and are refused;
 a clipping path counts by its bounding box, so a letter inside the box of a curved clip but outside the curve is kept
 (a filled shape counts by its box too, and a stroked line by the box of each segment, widened by half the line width);
-a letter covered by a shape painted after it is kept; an OCR layer over a scan (render mode 3) would be dropped (none
+a letter covered by a shape painted after it is kept; ragged text set double on a page whose header reaches further
+right than its lines is split line by line; where a page sets one type size at two leadings far apart (the answers of
+an impact-analysis form beside its labels), the wider one is split line by line; a label that wraps inside a table can
+be split from its second line; an OCR layer over a scan (render mode 3) would be dropped (none
 is known in legislature 56); a mirrored letter is read with the upright ones (none is known); the rotation of a block
 is not stored (TextBlock has no field for it); a repeated title of a sideways page is stored as body.
 """
@@ -286,9 +291,13 @@ def _gaps(lines, edge: float | None = None) -> list[tuple[float, float]]:
 
 
 def _pitch(gaps, size: float) -> float | None:
-    """The smallest frequent distance between lines of this type height: the first one that, with those up to ALIKE
-    times as large, makes FREQUENT of the distances and two at least; or None."""
-    near = sorted(gap for height, gap in gaps if abs(height - size) <= 0.1 * size)
+    """The smallest frequent distance between lines of this type height: the median of the first group of distances (one
+    and those up to ALIKE times as large) that makes FREQUENT of them and two at least; or None. Where most distances of
+    the height are double ones (EMPTY heights or more, counted by _gaps only in text set double), only those are looked
+    at: the single ones are of something else on the page (a quote, a heading) and are not its leading."""
+    near = sorted((height, gap) for height, gap in gaps if abs(height - size) <= 0.1 * size)
+    double = [gap for height, gap in near if gap >= EMPTY * height]
+    near = sorted(double) if 2 * len(double) > len(near) else sorted(gap for _, gap in near)
     for low in near:
         group = [gap for gap in near if low <= gap <= ALIKE * low]
         if len(group) >= max(2, FREQUENT * len(near)):
@@ -322,15 +331,16 @@ def _apart(above, below, justified, *measured) -> bool:
     (the column, then the page), else the height of the type itself. Where one line is more than LARGER times as tall
     as the other, one of them is a tall sign and no line of the text: the pitch is that of the lower type, and the
     distance is from top to top. A line of justified text (_runs_on, `justified`: the margins of the column or page) whose next
-    stands less than EMPTY type heights below runs on into it: no empty line fits there, however close the other type of
-    that height on the page is set."""
+    is of its type size (within a tenth) and stands less than EMPTY type heights below runs on into it: no empty line
+    fits there, however close the other type of that height on the page is set. A line of another size is a note or a
+    heading, not the running on of this one."""
     size, tall = _size(above), max(_size(above), _size(below)) > LARGER * min(_size(above), _size(below))
     if tall:
         size = min(size, _size(below))
     pitch = next((found for gaps in measured if (found := _pitch(gaps, size))), size)
     level = _top if tall else _foot
     distance = level(below) - level(above)
-    if not tall and distance < EMPTY * size and _runs_on(above, justified):
+    if not tall and distance < EMPTY * size and abs(_size(below) - size) <= 0.1 * size and _runs_on(above, justified):
         return False
     return distance > PARA * pitch and (tall or _top(below) - _foot(above) >= WHITE * size)
 
@@ -871,16 +881,17 @@ def _left_groups(languages) -> list[list[int]]:
     return groups
 
 
-def _paragraphs(col_lines, page_gaps):
+def _paragraphs(col_lines, page_gaps, edge: float):
     """The lines of a column in paragraphs. A line lower than SPECK is stored at the end of the paragraph it lies in,
-    so that it cuts no sentence in two."""
-    own, justified = _gaps(col_lines), _margins(col_lines)
-    para, specks, above = [col_lines[0]], [], col_lines[0]
-    for line in col_lines[1:]:
+    so that it cuts no sentence in two. `edge`: the right edge of the page's text, under which the column's own double
+    distances are counted (_gaps)."""
+    own, justified = _gaps(col_lines, edge), _margins(col_lines)
+    para, specks, above = [], [], None
+    for line in col_lines:
         if _size(line) < SPECK:
             specks.append(line)
             continue
-        if _size(above) >= SPECK and _apart(above, line, justified, own, page_gaps):
+        if above is not None and _apart(above, line, justified, own, page_gaps):
             yield para + specks
             para, specks = [], []
         above = line
@@ -929,7 +940,7 @@ def _page_blocks(page_no, words, height, band=0, turn=0, page_box=None, rules=()
                 band += 1
                 for c, (col_lines, table) in enumerate(zip(cols, tables)):
                     if col_lines:
-                        for para in _paragraphs(col_lines, page_gaps):
+                        for para in _paragraphs(col_lines, page_gaps, edge):
                             blocks.append(_block(page_no, band, c, columns, "body", para, turn, page_box, "\t" if table else " "))
     for line in running:
         band += 1
