@@ -2321,18 +2321,22 @@ dossiers, the regression dossiers of this item and of the three PDF items before
 1620, 1754, 1766, 1785, 1847, 1859, 1921; 229 stored texts), were read again with `import_texts` (both scopes),
 `import_reports` and `import_amendments`, each with `--archive-only --from N --to N`, and `cross_check 56 --dossier
 <code> --check pdf-text`; then `match_names 56`, `read_discussion 56`, `find_versions 56`, `build_change_summary 56` and
-`cross_check 56` for each of those dossiers (two dossiers again, their first run having found the database locked by
-a reading probe). Against the same dossiers read with `pdftext-0.5`:
+`cross_check 56` for each of those dossiers (56K0191 and 56K0216 again: their first run stopped with "database is
+locked", the second ran through). Against the same dossiers read with `pdftext-0.5`:
 
 pdf-text on the 229 texts: 166 agree, 31 within tolerance, 32 disagree before; 169, 32 and 28 after. No row has a
 worse verdict; 56K0963004, 56K0963019 and 56K1127009 now agree, 56K0963020 and 56K1127012 are within tolerance.
 14 rows have more stored lines that do not stand as one run in PDFium's text. In most it is that more table rows are
 now one line with a tab between their cells, which the check does not split (fix item PDF-7): split at tabs, a
 read-only probe finds 56K0530004 474 lines apart before and 449 after, 56K0714003 431 and 390, 56K0714006 420 and 378,
-56K0714009 421 and 379, 56K0853007 0 and 0, 56K0963030 38 and 6, 56K0216001 53 and 52; in 56K1619001 and 56K1620001
-(one file) the added lines are font codes neither reader can read (8 and 4 lines apart without them). Two rows rise
-also when split: 56K1754001 27 to 34 (a raised footnote number is now in the first line of its note; PDFium gives it a
-line of its own) and 56K1243004 22 to 27 (labels of a chart beside the values of its axis are one line).
+56K0714009 421 and 379, 56K0853007 0 and 0, 56K0963030 38 and 6, 56K0216001 53 and 52, 56K0216003 54 and 53,
+56K0963001 6,474 and 6,382 (most of them in fonts that give no letters; not counted without those), 56K1550001 46 and
+40; in 56K1619001 and 56K1620001 (one file) the added lines are font codes neither reader can read (8 and 4 lines
+apart without them). Two rows rise also when split: 56K1754001 27 to 34 (on pp.86-95 a raised footnote number is now
+in the first line of its note, and PDFium gives the number a line of its own; on pp.70 and 83 the answer "Pas
+d'impact" of a form is now in one line with the label "T19." beside it) and 56K1243004 22 to 27 (labels of a chart
+beside the values of its axis are one line). In 56K1468001 the check now counts one line as read backwards: the row
+"2025, 2026" of a table head on p.144, which the page prints in that order and PDFium gives in the other.
 
 The dating line ("Gegeven te Brussel", "Donné à Bruxelles"): in the stored texts of the regression dossiers 18 blocks,
 12 began with other text before and none after. A read-only probe of every stored block that holds one (445 blocks, 215
@@ -2342,7 +2346,7 @@ less than an empty line below). On the regression pages, in the stored texts: 56
 "CO2" 33 and 15 times (never with 0.5), and lines of a number alone fell from 42 to 6 and from 16 to 0; on
 56K1754001 pp.88-95 they stay 50: footnote numbers in a column of their own and digits 0.1 pt high behind them.
 
-Downstream on the same dossiers: amendments read 579 and not read 76 before, 581 and 74 after; vote sentences 2,328
+Downstream on the same dossiers, with the report reader of this branch (`reports-0.2`): amendments read 579 and not read 76 before, 581 and 74 after; vote sentences 2,328
 and 2,329; passages under an article heading in the documents that had them before, 1,857 and 1,857;
 amendment-numbers 79 agree and 10 disagree before and after. version-bounds: 10 agree, 23 within tolerance, 17
 disagree, 47 not comparable before; 7, 27, 18 and 45 after. Headings and the closing formula are now blocks of their
