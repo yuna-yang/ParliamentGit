@@ -210,8 +210,8 @@ class ReadDiscussionTests(DiscussionBase):
         with mock.patch("sources.importer.fetch", side_effect=AssertionError("read_discussion asks the official site for nothing")):
             call_command("read_discussion", "56", stdout=out)
         text = out.getvalue()
-        self.assertIn("main documents of bills (sections-0.2 passages-0.1 basis-0.2): 1 read in this run", text)
-        self.assertIn("committee reports (reports-0.4 passages-0.1 basis-0.2): 0 read in this run, 1 already current", text)
+        self.assertIn("main documents of bills (sections-0.2 passages-0.3 basis-0.2): 1 read in this run", text)
+        self.assertIn("committee reports (reports-0.6 passages-0.3 basis-0.2): 0 read in this run, 1 already current", text)
         nl = DiscussedCount.objects.get(language="nl")
         self.assertEqual((nl.changed, nl.with_passage, nl.not_counted), (1, 1, ""))
         self.assertIn("Dutch: 1 of 1 reworded or removed paragraphs have a passage shown beside them", text)

@@ -338,4 +338,4 @@ class ReportTests(SimpleTestCase):
                          ["M. Tester présente l'amendement n° 150, qui vise à supprimer l'article 57, § 1.", "L'amendement n° 150 est rejeté."])
 
     def test_modules_state_their_versions(self):
-        self.assertEqual((passages.PASSAGES_VERSION, sections.SECTIONS_VERSION, reports.REPORTS_VERSION), ("passages-0.1", "sections-0.2", "reports-0.4"))
+        self.assertEqual((passages.PASSAGES_VERSION, sections.SECTIONS_VERSION, reports.REPORTS_VERSION), ("passages-0.3", "sections-0.2", "reports-0.6"))

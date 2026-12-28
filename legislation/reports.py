@@ -36,10 +36,10 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass, field, replace
 
-from .passages import (ARTICLE_NUMBER, DIVISION, Found, Heading, article_key, find_passages, heading_lines, is_dotted, number_order,
-                       read_heading)
+from .passages import (ARTICLE_NUMBER, DIVISION, Found, Heading, article_key, cut_lines, find_passages, heading_lines, is_dotted,
+                       number_order, read_heading)
 
-REPORTS_VERSION = "reports-0.4"
+REPORTS_VERSION = "reports-0.6"
 
 ARTICLES, VOTES, OTHER = "article-discussion", "votes", "other"
 SECTION_KINDS = [(ARTICLES, "article-by-article discussion"), (VOTES, "votes"), (OTHER, "other part of the report")]
@@ -452,15 +452,15 @@ _COUNT_GOES_ON = re.compile(r"(?:tegen|contre|met|par|bij|stemmen|voix|onthoudin
 
 def _continued(blocks: list, index: int, stop: int, language: str):
     """The next block that can carry on a sentence left open at the end of block `index`: (its index, the lines before
-    its first article heading), or None. Text in two columns stands as a Dutch and a French block in turn, so the next
-    block is the next one of the same language (or of undetermined language) before the report ends. It carries the
+    its first article heading or title line), or None. Text in two columns stands as a Dutch and a French block in turn,
+    so the next block is the next one of the same language (or of undetermined language) before the report ends. It carries the
     sentence on only when it starts in lower case or with a count, and with no heading."""
     for following in range(index + 1, min(stop, index + CONTINUED_WITHIN + 1)):
         block = blocks[following]
         if block.language != language and "und" not in (block.language, language):
             continue
         rows = _rows(block)
-        cuts = [n for n, _ in heading_lines(block, dotted=True)]
+        cuts = cut_lines(block, dotted=True)
         head = rows[:cuts[0]] if cuts else rows
         if not head or not _CARRIES_ON.match(head[0].translate(_SPACES)) or part_heading(block) is not None:
             return None
@@ -469,10 +469,10 @@ def _continued(blocks: list, index: int, stop: int, language: str):
 
 
 def block_votes(blocks: list, index: int, stop: int, eaten: set, heading_rows: int = 0, strict: bool = False) -> list[Vote]:
-    """The vote sentences that start in one block, read stretch by stretch: the lines before its first article heading,
-    and the lines after each one up to the next. No sentence runs across a heading, and a heading is no part of a
-    sentence: neither an article heading nor the heading of a part of the report (on the block's first heading_rows
-    lines). A sentence cut at the end of the block is read on into the blocks that carry it on (_continued); eaten holds
+    """The vote sentences that start in one block, read stretch by stretch: the lines before its first article heading
+    or title line, and the lines after each one up to the next. No sentence runs across such a line, and it is no part of
+    a sentence: neither an article heading, a title line nor the heading of a part of the report (on the block's first
+    heading_rows lines). A sentence cut at the end of the block is read on into the blocks that carry it on (_continued); eaten holds
     the blocks whose first sentence was read that way, and is added to. A block of undetermined language is read in
     Dutch, then in French. strict, for a block outside the voting parts: only sentences of record (of_record), and none
     inside a quotation that is still open."""
@@ -481,7 +481,7 @@ def block_votes(blocks: list, index: int, stop: int, eaten: set, heading_rows: i
     if not languages:
         return []
     rows = _rows(block)
-    cuts = [n for n, _ in heading_lines(block, dotted=True)]
+    cuts = cut_lines(block, dotted=True)
     out = []
 
     def read_one(sentence: str, before: str, line: int):
