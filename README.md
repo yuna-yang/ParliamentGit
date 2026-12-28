@@ -2513,15 +2513,18 @@ them had a letter on both sides, mostly in the middle of a word ("éten dues" is
 addresses and before the dots of contents pages. In the 300 sampled: 299 differ, 10,277 changes (6,256 spaces, nearly
 all in web addresses, 2,997 case, 725 hyphens, 258 spaces that are a dot, 30 trema letters, 8 accents composed, 3
 others). PDFium holds the two sides of a removed space joined at 1,987 places of the 229 texts and 4,577 of the sample
-and spaced at none; 458 and 1,627 stand at a dot or a line end, and for 9 and 52 the probe found neither form.
+and spaced at none; 458 and 1,627 stand at a dot or a line end, and for 9 and 52 the probe found neither form. The
+breakdowns of the removed spaces come from separate probes, which align the two texts block by block and count 2,454
+in the 229 texts, not 2,451.
 
 Downstream on the 31 dossiers: amendments read 581 and not read 74, vote sentences 2,470 and passages under an article
 heading 3,808, the same before and after; so are the verdicts of amendment-numbers, sheet-signatories, document-facts,
 document-parts, page-rules and version-bounds and the 78 detected versions. Of 10,370 stored parts of amendments, 14
 differ, two by more than case, spaces, dots and kind of hyphen ("financiële" in a justification, 56K0963028 and
-56K0963031). Three of the 44 paragraph comparisons count differently, since headings in small capitals now match
-(56K0610, French: 383 to 388 paragraphs unchanged, 108 to 106 reworded; Dutch 385 to 390; 56K1859 Dutch 291 to 292);
-change-counts goes from 23 agree and 13 within tolerance to 24 and 12.
+56K0963031). Three of the 44 paragraph comparisons count differently. In 56K0610 headings in small capitals now match
+(French: 383 to 388 paragraphs unchanged, 108 to 106 reworded; Dutch: 385 to 390 unchanged); in 56K1859 (Dutch, 291 to
+292 unchanged) a paragraph matches whose word, broken at a line end, had lost its trema. change-counts goes from 23
+agree and 13 within tolerance to 24 and 12.
 
 Not reached and not run: the fix plan's target for pdf-text is for the whole legislature (within tolerance down 50 to
 120) and is unverified until the full rebuild (checkpoint CP-1); not run on PostgreSQL (no schema or query changes) or
