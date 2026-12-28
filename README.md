@@ -21,7 +21,9 @@ landscape table on a portrait page, is read in its own direction and not backwar
 the gutters between columns are measured against the page's own text, in em and word spaces, from the aligned edges
 of its columns or a drawn rule, so two columns 6 pt apart are no longer read as one line and the stretched spaces of
 justified prose are no gutter, a band takes a gutter of the page only where its own lines show it, and a band with a
-column of figures is a table, read row by row with a tab between its cells, within each language), checks a case
+column of figures is a table, read row by row with a tab between its cells, within each language; since fix item
+PDF-4, `pdftext-0.6`, a word joins the line whose letters it overlaps, so subscripts and footnote calls stay in their
+line, and a paragraph ends at a blank line measured for its type size), checks a case
 against expectations declared by an editor, reads each amendment on an amendment sheet into its own record, and
 serves an overview page per dossier, a text page per document, an amendments page and a votes page. From the plenary report it stores each
 roll call with every member's ballot, and each decision with the report's own sentences; an editor links
@@ -2311,3 +2313,51 @@ joined are a table of figures (56K0444001 p.8), a heading in capitals 3 pt apart
 floor of half an em), two cells of a table (56K0450001 p.31) and a table title in two languages read as part of its
 table (56K1469001 p.93); one line is no longer joined (56K0716001 p.27). 1,368 tests run on SQLite in memory and pass
 (38 skipped); `makemigrations --check --dry-run` finds no change; `openspec validate --all` passes.
+
+2026-12-28, cross-check fix item PDF-4 (lines and paragraphs from the height of the letters; `pdftext-0.6`), on branch
+`fix/pdftext-lines`, on the copy of the local database `var/wt/fix.sqlite3`, reading only the snapshot archive. 31
+dossiers, the regression dossiers of this item and of the three PDF items before it (56K0013, 0191, 0216, 0266, 0289,
+0297, 0450, 0530, 0610, 0651, 0714, 0853, 0963, 1127, 1225, 1243, 1468, 1469, 1480, 1508, 1537, 1538, 1550, 1619,
+1620, 1754, 1766, 1785, 1847, 1859, 1921; 229 stored texts), were read again with `import_texts` (both scopes),
+`import_reports` and `import_amendments`, each with `--archive-only --from N --to N`, and `cross_check 56 --dossier
+<code> --check pdf-text`; then `match_names 56`, `read_discussion 56`, `find_versions 56`, `build_change_summary 56` and
+`cross_check 56` for each of those dossiers (two dossiers again, their first run having found the database locked by
+a reading probe). Against the same dossiers read with `pdftext-0.5`:
+
+pdf-text on the 229 texts: 166 agree, 31 within tolerance, 32 disagree before; 169, 32 and 28 after. No row has a
+worse verdict; 56K0963004, 56K0963019 and 56K1127009 now agree, 56K0963020 and 56K1127012 are within tolerance.
+14 rows have more stored lines that do not stand as one run in PDFium's text. In most it is that more table rows are
+now one line with a tab between their cells, which the check does not split (fix item PDF-7): split at tabs, a
+read-only probe finds 56K0530004 474 lines apart before and 449 after, 56K0714003 431 and 390, 56K0714006 420 and 378,
+56K0714009 421 and 379, 56K0853007 0 and 0, 56K0963030 38 and 6, 56K0216001 53 and 52; in 56K1619001 and 56K1620001
+(one file) the added lines are font codes neither reader can read (8 and 4 lines apart without them). Two rows rise
+also when split: 56K1754001 27 to 34 (a raised footnote number is now in the first line of its note; PDFium gives it a
+line of its own) and 56K1243004 22 to 27 (labels of a chart beside the values of its axis are one line).
+
+The dating line ("Gegeven te Brussel", "Donné à Bruxelles"): in the stored texts of the regression dossiers 18 blocks,
+12 began with other text before and none after. A read-only probe of every stored block that holds one (445 blocks, 215
+documents, the 225 pages read with both readers): 261 began with other text (58.7%, 150 documents) with 0.5, none
+with 0.6; text follows the dating line in its block 52 times before and twice after (56K1001001 p.31, a signature set
+less than an empty line below). On the regression pages, in the stored texts: 56K0963020 pp.9-13 and 56K1127009 hold
+"CO2" 33 and 15 times (never with 0.5), and lines of a number alone fell from 42 to 6 and from 16 to 0; on
+56K1754001 pp.88-95 they stay 50: footnote numbers in a column of their own and digits 0.1 pt high behind them.
+
+Downstream on the same dossiers: amendments read 579 and not read 76 before, 581 and 74 after; vote sentences 2,328
+and 2,329; passages under an article heading in the documents that had them before, 1,857 and 1,857;
+amendment-numbers 79 agree and 10 disagree before and after. version-bounds: 10 agree, 23 within tolerance, 17
+disagree, 47 not comparable before; 7, 27, 18 and 45 after. Headings and the closing formula are now blocks of their
+own, so the ways start or end a few blocks apart (56K1243001, 56K1620003, 56K1754001 agree to within tolerance;
+56K1766001 within tolerance to disagree, the formula now apart from the last article); 56K0216003 and 56K0651004,
+whose tables had stopped the finder, now have a detected version and disagree on its bounds. Through Django's test
+client `/d/56K1550/doc/001/` (200) shows "Gegeven te Brussel, 18 mei 2026" on its own, `/d/56K0963/doc/020/` (200)
+holds "CO2" 33 times and `/checks/56/` answers 200.
+
+Not reached and not run: the fix plan's targets for pdf-text are for the whole legislature (tolerance down 60 to 150,
+disagree down 5 to 10) and are unverified until the full rebuild (checkpoint CP-1); no request to the Chamber; not run
+on PostgreSQL or in a browser. Known from this run: a paragraph set apart by less than an empty line after a
+justified last line runs on into the next; headings of a budget table can be read across their columns (56K0530004
+p.251); two rows of a list or table set less than two type heights apart can share a paragraph. 1,395 tests ran on
+SQLite in memory and passed (38 skipped), 27 of them new in `tests/test_pdftext_lines.py`; one test of PDF-3 in
+`tests/test_pdftext_columns.py` now sets its two columns 20 pt from line to line instead of 14, since justified lines
+closer than two type heights are one paragraph. `openspec validate` passes.
+

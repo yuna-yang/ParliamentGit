@@ -14,5 +14,5 @@
 ## 3. Verification and documents
 
 - [x] 3.1 Full test suite; old and new reader compared on the regression documents
-- [ ] 3.2 Rebuild of 31 dossiers in the work database, cross-check compared row by row
-- [ ] 3.3 README, development plan, deployment notes
+- [x] 3.2 Rebuild of 31 dossiers in the work database, cross-check compared row by row
+- [x] 3.3 README, development plan, deployment notes
