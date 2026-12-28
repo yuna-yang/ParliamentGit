@@ -23,7 +23,9 @@ of its columns or a drawn rule, so two columns 6 pt apart are no longer read as 
 justified prose are no gutter, a band takes a gutter of the page only where its own lines show it, and a band with a
 column of figures is a table, read row by row with a tab between its cells, within each language; since fix item
 PDF-4, `pdftext-0.6`, a word joins the line whose letters it overlaps, so subscripts and footnote calls stay in their
-line, and a paragraph ends at a blank line measured for its type size), checks a case
+line, and a paragraph ends at a blank line measured for its type size; since fix item PDF-5, `pdftext-0.7`, the text
+a PDF declares for its glyphs, such as the trema a font gives no character for or the capitals of small capitals, is
+what is stored), checks a case
 against expectations declared by an editor, reads each amendment on an amendment sheet into its own record, and
 serves an overview page per dossier, a text page per document, an amendments page and a votes page. From the plenary report it stores each
 roll call with every member's ballot, and each decision with the report's own sentences; an editor links
@@ -197,7 +199,7 @@ describes.
 ## Layout
 
 `sources/` manifest, bounded fetcher, snapshot archive, dossier-page parser, importer, the bulk page step and the re-parse of stored pages (`import_legislature`, `reparse_pages`), the scheduled refresh with its record of changes and of runs (`refresh.py`, command `refresh`) and its check-in client (`checkin.py`), commands ·
-`legislation/` document text, the comparison of two versions (`diffing.py`; since work item 19b it takes the stored line ends of each paragraph as evidence), the amendment reader (`amendments.py`), the bulk text step (`import_texts`, with `--scope main` for the main document of every dossier; the refresh reads one document through its `read_document`), the bulk amendment step (`bulkamendments.py`, command `import_amendments`), the search index (`searchindex.py`, `build_search_index`), and the readers of the discussion of the articles (`sections.py` the printed parts of a main document, `passages.py` article headings and passages, `reports.py` committee reports, `discussion.py` what is stored and whose numbering it follows, `bulkreports.py` with the command `import_reports`) · `proceedings/` plenary reports and votes: the reader of a case file's report (`report.py`), the reader of every vote of a report (`votereader.py`), the Chamber's list of sittings (`sittinglist.py`) and the bulk vote step (`bulkvotes.py`, command `import_votes`) · `reader/` pages, the stored paragraph counts and the overview of a legislature (`build_change_summary`, `coverage`, `sample_comparisons`), the search (`search.py`), the topic pages (`topics.py`), the pages of recent changes (`recent.py`) and the Discussion pages with the line under a changed paragraph (`discussion.py`, command `read_discussion`) ·
+`legislation/` document text (`pdftext.py`, with `pdfdeclared.py` for the text a PDF declares for its glyphs), the comparison of two versions (`diffing.py`; since work item 19b it takes the stored line ends of each paragraph as evidence), the amendment reader (`amendments.py`), the bulk text step (`import_texts`, with `--scope main` for the main document of every dossier; the refresh reads one document through its `read_document`), the bulk amendment step (`bulkamendments.py`, command `import_amendments`), the search index (`searchindex.py`, `build_search_index`), and the readers of the discussion of the articles (`sections.py` the printed parts of a main document, `passages.py` article headings and passages, `reports.py` committee reports, `discussion.py` what is stored and whose numbering it follows, `bulkreports.py` with the command `import_reports`) · `proceedings/` plenary reports and votes: the reader of a case file's report (`report.py`), the reader of every vote of a report (`votereader.py`), the Chamber's list of sittings (`sittinglist.py`) and the bulk vote step (`bulkvotes.py`, command `import_votes`) · `reader/` pages, the stored paragraph counts and the overview of a legislature (`build_change_summary`, `coverage`, `sample_comparisons`), the search (`search.py`), the topic pages (`topics.py`), the pages of recent changes (`recent.py`) and the Discussion pages with the line under a changed paragraph (`discussion.py`, command `read_discussion`) ·
 `manifests/` curated cases (TOML) · `tests/` · `docs/` (`DEPLOYMENT.md` with the runbook of a first deployment, `OPERATIONS.md` for running the site; `docs/deploy/` holds the proxy's settings, the backup, restore and smoke-test scripts, the 14-day rule of the journal, and the systemd units and timers of the nightly refresh, the backup and the report purge) · `openspec/` specifications and change history.
 `docker-compose.yml` the local stack, `docker-compose.prod.yml` the stack for a server · `reader/readiness.py` the readiness checks behind `manage.py deploy_check` · `parliamentgit/healthcheck.py` the container's health check.
 `crosscheck/` each extraction step done a second and third way by program (`bounds.py`, `pdfwords.py`, `facts.py`, `counts.py`, `sheets.py`, `signatories.py`; for the votes of a sitting `votes.py` and `sittings.py`), the rules of each check, one file each, with its tolerances, rules version and reason classes (`rules/`), the outcome every check shares and the rules it must keep (`outcome.py`), the loop and the totals (`runner.py`, command `cross_check`) and the text the page shows about each method (`about.py`); the page itself is `reader/checks.py` ·
@@ -2479,3 +2481,56 @@ on PostgreSQL or in a browser. Known limits of this reader:
 now sets its two columns 20 pt from line to line instead of 14, since justified lines closer than two type heights are
 one paragraph. `openspec validate` passes.
 
+2026-12-28, cross-check fix item PDF-5 (the text a PDF declares for its glyphs, /ActualText; `pdftext-0.7`), on branch
+`fix/pdftext-actualtext`, on copies of the local database, reading only the snapshot archive, no request to any site.
+The 31 regression dossiers of PDF-4 (229 stored texts) were read with the reader of `main` (`pdftext-0.6`) and with
+this branch's, on two copies of one database, by the same commands as for PDF-4. That run used the branch's reader
+before its last two refusal rules; the committed reader then read the same 229 documents, and 300 others drawn by a
+seeded sample, and gave the same pages, blocks and warnings for all 529, so the figures stand.
+
+The declarations: a read-only survey of the 4,103 stored PDFs of legislature 56 finds 994,373 sequences with
+/ActualText, all tagged Span, their lists inline, in UTF-16BE, none across lines, 886 with no glyph, 16,230 inside a
+form. The committed rules, replayed on the survey with every glyph taken as painted, refuse 6: two declare U+FFFD over
+dot leaders (56K1619001, 56K1620001) and four a space over a glyph that reads " ." (56K0449001); those glyphs keep
+their own text.
+
+pdf-text on the 229 texts: 169 agree, 32 within tolerance, 28 disagree before; 189, 12 and 28 after. No row has a
+worse verdict; the 20 that changed went from within tolerance to agree. 29 rows have fewer stored lines that do not
+stand as one run in PDFium's text, none has more. A probe counts the stored lines that are not in PDFium's page text
+as they stand but are once the accents are taken off both: 66 before, 12 after. The 12 are four distinct cells of
+tables, repeated; on one page for each, PDFium's text holds the accented words too (the probe matched a word without
+the accent beside them, such as the Dutch "Laïciteit" for the French "Laïcité").
+
+The named cases, read from the archive and seen on their text pages through Django's test client: 56K0530004 p.5
+"financi-" / "ële", 56K0610005 p.5 "be-" / "ëindiging" (the same in 56K1859001 p.157), 56K1766005 pp.15 and 23 "co-" /
+"ördinatiecel"; all four had lost the trema.
+
+What changed in the text: no document has other blocks, lines, columns or languages. In the 229 texts, 227 differ, by
+7,754 changes of characters: 4,386 of case (small capitals), 2,451 spaces no longer stored, 436 spaces that are a dot,
+389 non-breaking hyphens declared as "-", 37 dots added, 54 letters with a trema (34 "ë", 11 "ï", 9 "ö") and one
+hyphen in an address. The spaces no longer stored are glyphs the layout program draws where a line may break: 1,723 of
+them had a letter on both sides, mostly in the middle of a word ("éten dues" is now "étendues"), the others stood in
+addresses and before the dots of contents pages. In the 300 sampled: 299 differ, 10,277 changes (6,256 spaces, nearly
+all in web addresses, 2,997 case, 725 hyphens, 258 spaces that are a dot, 30 trema letters, 8 accents composed, 3
+others). PDFium holds the two sides of a removed space joined at 1,987 places of the 229 texts and 4,577 of the sample
+and spaced at none; 458 and 1,627 stand at a dot or a line end, and for 9 and 52 the probe found neither form.
+
+Downstream on the 31 dossiers: amendments read 581 and not read 74, vote sentences 2,470 and passages under an article
+heading 3,808, the same before and after; so are the verdicts of amendment-numbers, sheet-signatories, document-facts,
+document-parts, page-rules and version-bounds and the 78 detected versions. Of 10,370 stored parts of amendments, 14
+differ, two by more than case, spaces, dots and kind of hyphen ("financiële" in a justification, 56K0963028 and
+56K0963031). Three of the 44 paragraph comparisons count differently, since headings in small capitals now match
+(56K0610, French: 383 to 388 paragraphs unchanged, 108 to 106 reworded; Dutch 385 to 390; 56K1859 Dutch 291 to 292);
+change-counts goes from 23 agree and 13 within tolerance to 24 and 12.
+
+Not reached and not run: the fix plan's target for pdf-text is for the whole legislature (within tolerance down 50 to
+120) and is unverified until the full rebuild (checkpoint CP-1); not run on PostgreSQL (no schema or query changes) or
+in a browser; the partly painted sequences of the documents outside the 529 were not looked for. Known limits:
+- /ActualText of structure elements (tagged PDF) is not read; the bytes of 8 of the 4,103 files name a structure tree.
+- A declared text of a sequence with no glyph has no place and stores nothing (886 sequences).
+- When the declared text holds another number of characters than the sequence has glyphs, which glyph stood for which
+  is not known; there only the rules on showing something and keeping half the letters protect the glyphs' text.
+- Of two nested sequences the reader takes the outer one and PDFium the inner one; no file of legislature 56 nests them.
+
+1,497 tests run on SQLite in memory and pass (38 skipped), 28 of them new (`tests/test_pdftext_actualtext.py`).
+`makemigrations --check --dry-run`: no changes. `openspec validate` passes.

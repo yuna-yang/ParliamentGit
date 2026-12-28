@@ -40,10 +40,11 @@ character.
 - **Refused** (the glyphs keep their text; one logged warning per file): not a string; empty; bytes that do not
   decode; U+FFFD, private, unassigned or surrogate characters; direction overrides; nothing visible declared over a
   visible glyph, or under half of the glyphs' letters and digits; one for one, fewer glyphs that show something than
-  before (so no single printed letter is lost: no declaration of legislature 56 does this); more than 32 characters
+  before (so no single printed letter is lost: the only declarations of legislature 56 that do this, four in
+  56K0449001, declare a space over a glyph that reads " ." and show nothing at all); more than 32 characters
   plus 4 per glyph (a string over 8 bytes per such character is not even decoded); unequal
   counts across lines or with only some glyphs painted; a sequence that never ends; a named list the page does not
-  hold. One bad sequence must not lose the file (56K1619001 has two).
+  hold. One bad sequence must not lose the file (56K1619001 and 56K1620001 each hold one that declares U+FFFD).
 
 ## Risks / Trade-offs
 
