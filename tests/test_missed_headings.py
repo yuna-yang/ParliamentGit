@@ -45,6 +45,12 @@ class TitleLineTests(SimpleTestCase):
                 rows = blocks((2, "nl", f"Art. 41\nGeen opmerkingen.\n{line}\nDe heer Tester dient amendement nr. 8 in."))
                 self.assertEqual(under(rows), [("nl", "Art. 41", ["Art. 41", "Geen opmerkingen."])])
 
+    def test_a_title_line_before_the_line_of_asterisks_of_its_block(self):
+        out = read(("nl", "III. — STEMMINGEN"), ("nl", "Art. 2"),
+                   ("nl", "Tekst.\nOpschrift\nAmendement nr. 2 wordt eenparig aangenomen.\n* * *\nHet gehele wetsvoorstel wordt eenparig aangenomen."))
+        self.assertEqual([p.end_line for _, p in out.passages], [1])
+        self.assertEqual([held for _, held in votes(out)], [None, None])
+
     def test_a_title_line_in_a_block_without_a_language_ends_the_passages(self):
         rows = blocks((2, "nl", "Art. 15"), (2, "fr", "Art. 15"), (2, "und", "Opschrift\nIntitulé\nOver het opschrift."))
         self.assertEqual([lines for _, _, lines in under(rows)], [["Art. 15"], ["Art. 15"]])

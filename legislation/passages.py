@@ -373,10 +373,12 @@ def find_passages(blocks: list, first: int, last: int, dotted: bool = False) -> 
         # The number of a division printed before the block's first article heading ends the passage above it: a
         # chapter heading and its title stand between two articles and belong to neither. So does a line of asterisks.
         division = next((n for n, row in enumerate(rows) if DIVISION.match(row) or RULE.match(row)), None)
-        if division is not None and (not headings or division < headings[0][0]) and block.language in ("nl", "fr", "und"):
-            close(block.language, index, division)
-        titles = title_lines(block) if block.language in ("nl", "fr", "und") else []
-        for line, heading in sorted(headings + [(n, None) for n in titles], key=lambda cut: cut[0]):
+        ends = []
+        if block.language in ("nl", "fr", "und"):
+            ends = title_lines(block)
+            if division is not None and (not headings or division < headings[0][0]):
+                ends.append(division)
+        for line, heading in sorted(headings + [(n, None) for n in ends], key=lambda cut: cut[0]):  # the first of them ends a passage
             if heading is None:
                 close(block.language, index, line)  # a block without a determined language ends every open passage
                 continue

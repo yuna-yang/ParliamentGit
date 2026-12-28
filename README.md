@@ -2368,9 +2368,9 @@ same stored texts, no request to any site. `read_discussion 56` with `passages-0
 main documents and 501 reports again. Before (`passages-0.1`, `reports-0.4`) and after: main documents unchanged
 (16,817 passages); reports, passages under an article heading 11,598 to 11,626 (of them listed only 1,764 to 1,774),
 vote sentences 17,972 to 17,972, states unchanged. French "(nouveaux)" headings: 28 passages that were not read, in 14
-reports. "Opschrift" / "Intitulé" lines: 36 passages in 17 reports now end there. 58 vote sentences are filed
-otherwise: 31 that stood under an article stand under none (the title), 15 move from the article before to the new
-articles, 12 that stood under none stand under them. Three of the 58 lose a heading that was stored glued in front of
+reports. "Opschrift" / "Intitulé" lines: 40 passages in 18 reports now end there. 62 vote sentences are filed
+otherwise: 35 that stood under an article stand under none (the title), 15 move from the article before to the new
+articles, 12 that stood under none stand under them. Three of the 62 lose a heading that was stored glued in front of
 the sentence. Each change was listed and compared by the model, not by the owner. Still not read: "Art. 1er/1 et art.
 1er/2 (nouveaux)" (56K1285003 p14, the repeated "art."); the vote on articles 37 to 54 in 56K0487005 p9 is still under
 art. 54 only.
