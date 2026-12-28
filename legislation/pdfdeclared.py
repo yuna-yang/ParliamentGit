@@ -7,14 +7,20 @@ the glyphs of each sequence as pdfminer draws them and hands them to `replace`, 
 * as many characters as glyphs: one for one, each glyph keeps its box;
 * else the box of the painted glyphs is divided evenly among the characters, along their baseline;
 * a space glyph declared as a character that prints nothing (a soft hyphen, a zero-width space) is left out: the
-  Chamber's files draw such a space where the next letter stands, and it split words ("https://ilga .org"); a space
-  declared as a control character (a tab mark of the layout program) stays a space;
+  Chamber's files draw such a space where the next letter stands, and it split words ("https://ilga .org");
+* a control character of a declared text is no character to store: it is dropped, and a space glyph declared as one
+  (a tab mark of the layout program) stays a space;
 * a printed "-" declared as a soft or non-breaking hyphen stays "-": the same printed hyphen, and legislation.pdftext.flow
   and the readers that follow know a word broken at a line end by that character;
 * a declared text that cannot be read, or that would take away the text of its glyphs, is refused (Refused, with the
   reason as its message) and the glyphs keep their own text. Nothing is changed before a refusal. Taking text away is:
-  nothing visible over a visible glyph; under half of the glyphs' letters and digits; and, one for one, fewer glyphs
-  that show something than before (a printed character declared as a space, a control or an invisible character).
+  nothing visible over a visible glyph; under half of the glyphs' letters and digits; one for one, fewer glyphs that
+  show something than before (a printed character declared as a space, a control or an invisible character); and,
+  with another number of characters than glyphs, fewer visible characters while a printed punctuation mark or symbol
+  is missing (spacing accents aside: "¨" and "e" declared "ë" is a correction).
+
+A glyph that the font maps to no character reads "(cid:N)" in pdfminer. It is printed, but it has no letters of its own
+that a declared text could take away.
 
 Limits: /ActualText of structure elements (tagged PDF) is not read; a sequence with no glyph has no place for its text
 and stores nothing.
@@ -25,11 +31,15 @@ import copy
 import math
 import re
 import unicodedata
+from collections import Counter
 
 SOFT_HYPHEN, NON_BREAKING_HYPHEN = "\u00ad", "\u2011"
 _ESCAPE = re.compile("\x1b[A-Za-z]{2,4}\x1b")  # a language code inside a Unicode text string (PDF 32000, 7.9.2.2)
-_UNDEFINED = (0x7F, 0x9F, 0xAD)  # bytes that PDFDocEncoding gives no character
+_UNDEFINED = (0x00, 0x7F, 0x9F, 0xAD)  # bytes that PDFDocEncoding gives no character
 _OVERRIDES = frozenset("\u202a\u202b\u202c\u202d\u202e\u2066\u2067\u2068\u2069")  # they reorder what is shown
+_FILLERS = frozenset("\u115f\u1160\u3164\uffa0")  # Hangul fillers: letters by category, and nothing is printed
+_CID = re.compile(r"\(cid:\d+\)")  # pdfminer's text for a glyph that the font maps to no character
+_UNMAPPED = "\ufffc"  # what stands for such a glyph when text is counted: visible, no letter
 MAX_PER_GLYPH, MAX_SPARE = 4, 32  # a longer declared text than this over its glyphs is no name for them
 MAX_BYTES = 8  # per character of that limit: a longer string is refused before it is decoded
 
@@ -49,7 +59,7 @@ def decode(value) -> str:
             text = _ESCAPE.sub("", value[2:].decode("utf-16-be"))
         elif value.startswith(b"\xef\xbb\xbf"):
             text = value[3:].decode("utf-8")
-        elif any(byte in value for byte in _UNDEFINED):
+        elif value.startswith(b"\xff\xfe") or any(byte in value for byte in _UNDEFINED):  # UTF-16LE is no text string
             raise Refused("undecodable")
         else:
             text = "".join(PDFDocEncoding[byte] for byte in value)
@@ -75,20 +85,40 @@ def _units(text: str) -> list[str]:
     return units
 
 
+def _counted(glyph: str) -> str:
+    """The text of one glyph as the refusal rules count it."""
+    return _UNMAPPED if _CID.fullmatch(glyph) else glyph
+
+
 def _control(unit: str) -> bool:
     return unicodedata.category(unit[0]) == "Cc" and not unit.isspace()
 
 
+def _blank(ch: str) -> bool:
+    return ch in _FILLERS or unicodedata.category(ch) == "Cf"  # soft hyphen, zero-width space and joiners
+
+
 def _prints_nothing(unit: str) -> bool:
-    return all(unicodedata.category(ch) == "Cf" for ch in unit)  # soft hyphen, zero-width space and joiners
+    return all(map(_blank, unit))
 
 
 def _visible(text: str) -> bool:
-    return any(not ch.isspace() and unicodedata.category(ch) not in ("Cc", "Cf") for ch in text)
+    return any(not ch.isspace() and not _blank(ch) and unicodedata.category(ch) != "Cc" for ch in text)
 
 
 def _letters(text: str) -> int:
-    return sum(ch.isalnum() for ch in unicodedata.normalize("NFC", text))
+    return sum(ch.isalnum() and ch not in _FILLERS for ch in unicodedata.normalize("NFC", text))
+
+
+def _signs_lost(glyphs: str, shown: str) -> bool:
+    """Fewer visible characters than the glyphs show, and a printed punctuation mark or symbol no longer among them.
+    Compared in NFKC, so that two dots declared as an ellipsis lose nothing; spacing accents (category Sk) are not
+    counted as signs."""
+    before, after = (unicodedata.normalize("NFKC", text) for text in (glyphs, shown))
+    signs = lambda text: Counter(ch for ch in text if unicodedata.category(ch)[0] in "PS"
+                                 and unicodedata.category(ch) != "Sk" and ch != _UNMAPPED)
+    fewer = sum(map(_visible, after)) < sum(map(_visible, before))
+    return fewer and bool(signs(unicodedata.normalize("NFC", glyphs)) - signs(after))
 
 
 def _check(glyphs: str, shown: str) -> None:
@@ -128,6 +158,22 @@ def _spread(units: list[str], chars: list) -> list:
     return pieces
 
 
+def remove(entries: list[tuple]) -> None:
+    """Delete glyphs, given as (the list that holds it, glyph), from their lists: one pass per list, from its end only
+    as far as the first of them (the glyphs of a sequence were drawn last)."""
+    holders: dict[int, tuple] = {}
+    for holder, char in entries:
+        holders.setdefault(id(holder), (holder, set()))[1].add(id(char))
+    for holder, gone in holders.values():
+        left, at = set(gone), len(holder)
+        while left:
+            if not at:
+                raise ValueError("a glyph of a marked-content sequence is not where it was drawn")
+            at -= 1
+            left.discard(id(holder[at]))
+        holder[at:] = [char for char in holder[at:] if id(char) not in gone]
+
+
 def _index(holder: list, char) -> int:
     for i in range(len(holder) - 1, -1, -1):  # the glyphs of a sequence were drawn last
         if holder[i] is char:
@@ -148,7 +194,7 @@ def replace(value, entries: list[tuple]) -> list[tuple]:
     units = _units(decode(value))
     if len(units) > limit:
         raise Refused("too-long")
-    glyphs = "".join(char.get_text() for _, char in painted)
+    glyphs = "".join(_counted(char.get_text()) for _, char in painted)
     if len(units) == len(entries):
         return _one_for_one(units, entries, glyphs)
 
@@ -160,6 +206,8 @@ def replace(value, entries: list[tuple]) -> list[tuple]:
     if not _visible(glyphs) and all(_prints_nothing(u) for u in text):
         text = []
     _check(glyphs, "".join(text))
+    if _signs_lost(glyphs, "".join(text)):
+        raise Refused("erases-text")
     chars = [char for _, char in painted]
     if any(not seen and _visible(char.get_text()) for _, char, seen in entries):
         raise Refused("partly-painted")
@@ -167,10 +215,9 @@ def replace(value, entries: list[tuple]) -> list[tuple]:
         raise Refused("crosses-lines")
     holder, first = painted[0]
     pieces = _spread(text, chars) if text else []
+    remove(painted[1:])
     at = _index(holder, first)
     holder[at:at + 1] = pieces
-    for other, char in painted[1:]:
-        del other[_index(other, char)]
     return [(holder, piece, True) for piece in pieces]
 
 
@@ -191,12 +238,13 @@ def _one_for_one(units: list[str], entries: list[tuple], glyphs: str) -> list[tu
     if sum(map(_visible, shown)) < sum(_visible(char.get_text()) for _, char, seen in entries if seen):
         raise Refused("erases-text")
     _check(glyphs, "".join(shown))
-    after = []
+    after, left_out = [], []
     for text, (holder, char, seen) in zip(new, entries):
         if text is None:
-            del holder[_index(holder, char)]
+            left_out.append((holder, char))
             continue
         if seen:
             char._text = text
         after.append((holder, char, seen))
+    remove(left_out)
     return after

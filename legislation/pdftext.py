@@ -45,7 +45,8 @@ for them (painted_page):
   by the page's /Rotate exactly as the letters are;
 * a letter drawn again at the same place (a bold effect, a page number printed twice) is kept once: same text,
   font, size and direction within REPEAT_TOLERANCE and half its width of a letter already kept, in both directions
-  (_once);
+  (_once). Where only one of the drawings has a declared text, the other one is measured against the text the glyph
+  had before;
 * where the file declares the text of glyphs (/ActualText of a marked-content sequence, its property list inline or
   named in the /Properties of the page or form), that text takes their place (legislation.pdfdeclared, whose rules say
   what is left out and what is refused). A refused declaration leaves the glyphs as they are and is logged once for the
@@ -1095,18 +1096,29 @@ def _painting():
         def do_W_a(self):
             self.do_W()
 
-        def do_BMC(self, tag):
-            if isinstance(tag, PSLiteral):
-                super().do_BMC(tag)
+        # BMC and BDC take their operands themselves: pdfminer does not call an operator whose operands are missing,
+        # but calls its EMC, which would then end the sequence around it.
+        def do_BMC(self):
+            operands = self.pop(1)
+            if operands and isinstance(operands[0], PSLiteral):
+                super().do_BMC(operands[0])
             else:
                 self.device.open(None)  # its EMC must not end the sequence around it
 
-        def do_BDC(self, tag, props):
+        def do_BDC(self):
             """pdfminer hands a property list given by name to the device as the name: it is looked up here, in the
             /Properties of the page or form."""
+            operands = self.pop(2)
+            if len(operands) < 2:
+                if any(isinstance(o, dict) and "ActualText" in o for o in operands):
+                    self.device.refused["no-tag"] += 1
+                self.device.open(None)
+                return
+            tag, props = operands
             if isinstance(props, PSLiteral):
                 named = dict_value((self.resources or {}).get("Properties", {}))
-                if literal_name(props) not in named:
+                # the list of optional content (/OC) names a layer, never a text
+                if literal_name(props) not in named and literal_name(tag) != "OC":
                     self.device.refused["properties-not-found"] += 1
                 props = resolve1(named.get(literal_name(props)))
             if isinstance(props, dict) and "ActualText" in props:
@@ -1155,6 +1167,7 @@ def _painting():
             self.dropped: Counter = Counter()
             self.spans: list[tuple] = []  # open marked content: (the declared text or _NO_TEXT, len(drawn) at its start)
             self.drawn: list[tuple] = []  # every letter of the page: (the list that holds it, the letter, painted)
+            self.replaced: list[dict] = []  # letters as they were before a declared text changed them (drop_redrawn)
             self.floor = 0  # sequences below this were opened outside the form being read
             self.refused: Counter = Counter()  # declared texts that were not applied, by reason
 
@@ -1172,10 +1185,30 @@ def _painting():
                 return  # an EMC with no sequence of this content stream to end
             value, start = self.spans.pop()
             if value is not _NO_TEXT:
+                inside = self.drawn[start:]
+                before = [_glyph(char) for _, char, seen in inside if seen]
                 try:
-                    self.drawn[start:] = pdfdeclared.replace(value, self.drawn[start:])
+                    after = pdfdeclared.replace(value, inside)
                 except pdfdeclared.Refused as exc:
                     self.refused[str(exc)] += 1
+                    return
+                self.drawn[start:] = after
+                if [g["text"] for g in before] != [char.get_text() for _, char, seen in after if seen]:
+                    self.replaced += [g for g in before if not g["text"].isspace()]
+                for _, char, _ in after:
+                    char.declared = True
+
+        def drop_redrawn(self) -> int:
+            """A letter drawn again (a bold effect) outside the sequence that changed it still has its old text, and
+            _once, which compares texts, would keep both. Drop it; returns how many were dropped."""
+            if not self.replaced:
+                return 0
+            plain = [(holder, char) for holder, char, seen in self.drawn if seen and not getattr(char, "declared", False)]
+            glyphs = [_glyph(char) for _, char in plain]
+            kept = {id(g) for g in _once(self.replaced + glyphs)}
+            again = [entry for entry, g in zip(plain, glyphs) if id(g) not in kept]
+            pdfdeclared.remove(again)
+            return len(again)
 
         def drop_open(self, floor):
             """Forget the sequences still open from `floor` on: their content has ended without them."""
@@ -1243,6 +1276,7 @@ def painted_page(pdf, page, refused: Counter | None = None):
     device = device_class(pdf.rsrcmgr, pageno=page.page_number, laparams=pdf.laparams)
     interpreter_class(pdf.rsrcmgr, device).process_page(page.page_obj)
     device.drop_open(0)
+    redrawn = device.drop_redrawn()
     if refused is not None:
         refused.update(+device.refused)
     # pdfplumber reads the chars of a page from its cached layout (Page.layout keeps it in `_layout`; pdfplumber
@@ -1251,9 +1285,15 @@ def painted_page(pdf, page, refused: Counter | None = None):
     dropped = device.dropped
     dropped.setdefault("off-page", 0)  # always reported, as "repeated" is
     once = _once(page.chars)
-    dropped["repeated"] = len(page.chars) - len(once)
+    dropped["repeated"] = redrawn + len(page.chars) - len(once)
     keep = {id(c) for c in once}
     return page.filter(lambda obj: obj["object_type"] != "char" or id(obj) in keep), dropped
+
+
+def _glyph(char) -> dict:
+    """A pdfminer LTChar as _once reads a char; its y in the page's device space, which measures the same distances."""
+    return {"text": char.get_text(), "fontname": char.fontname, "size": char.size, "upright": char.upright,
+            "x0": char.x0, "x1": char.x1, "top": char.y0, "bottom": char.y1}
 
 
 def _once(chars: list[dict]) -> list[dict]:
@@ -1405,7 +1445,8 @@ def extract_blocks(raw: bytes) -> tuple[int, list[BlockRec]]:
         raise PdfTextError(f"cannot read PDF: {type(exc).__name__}: {exc}") from exc
     if refusals:
         more = len(refusals) - MAX_REFUSALS_LOGGED
-        logger.warning("PDF %s: declared text (ActualText) refused, the glyphs' own text is stored: %s%s",
+        logger.warning("PDF %s: declared text (ActualText) refused or property list not found, the glyphs' own text "
+                       "is stored: %s%s",
                        hashlib.sha256(raw).hexdigest()[:12], ", ".join(refusals[:MAX_REFUSALS_LOGGED]),
                        f", and {more} more" if more > 0 else "")
     if count == 0:

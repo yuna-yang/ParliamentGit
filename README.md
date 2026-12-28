@@ -2485,8 +2485,13 @@ one paragraph. `openspec validate` passes.
 `fix/pdftext-actualtext`, on copies of the local database, reading only the snapshot archive, no request to any site.
 The 31 regression dossiers of PDF-4 (229 stored texts) were read with the reader of `main` (`pdftext-0.6`) and with
 this branch's, on two copies of one database, by the same commands as for PDF-4. That run used the branch's reader
-before its last two refusal rules; the committed reader then read the same 229 documents, and 300 others drawn by a
-seeded sample, and gave the same pages, blocks and warnings for all 529, so the figures stand.
+before its last two refusal rules; the branch's reader as first committed then read the same 229 documents, and 300
+others drawn by a seeded sample, and gave the same pages, blocks and warnings for all 529. After the code review the
+reader changed again (glyphs the font maps to no character, a UTF-16LE string, an operator without its operand, one of
+two drawings declared, signs dropped with fewer characters, Hangul fillers, the cost of long sequences): it gives the
+same pages, blocks and number of warnings for the 529, and its replacement rules give the same refusals and glyph
+texts as the earlier ones on every sequence of the survey below (no sequence holds a glyph without a character), so the
+figures stand.
 
 The declarations: a read-only survey of the 4,103 stored PDFs of legislature 56 finds 994,373 sequences with
 /ActualText, all tagged Span, their lists inline, in UTF-16BE, none across lines, 886 with no glyph, 16,230 inside a
@@ -2532,8 +2537,13 @@ in a browser; the partly painted sequences of the documents outside the 529 were
 - /ActualText of structure elements (tagged PDF) is not read; the bytes of 8 of the 4,103 files name a structure tree.
 - A declared text of a sequence with no glyph has no place and stores nothing (886 sequences).
 - When the declared text holds another number of characters than the sequence has glyphs, which glyph stood for which
-  is not known; there only the rules on showing something and keeping half the letters protect the glyphs' text.
+  is not known; there only the rules on showing something, on keeping half the letters and on signs protect the glyphs'
+  text. A sign is missed only where fewer visible characters remain: one replaced by as many letters is taken as the
+  file says.
+- A glyph that the font maps to no character takes declared letters; a space or a control character declared over it is
+  refused, and pdfminer's "(cid:N)" stays.
+- Each of several nested sequences is applied to all the glyphs inside it, so the work grows with depth times glyphs.
 - Of two nested sequences the reader takes the outer one and PDFium the inner one; no file of legislature 56 nests them.
 
-1,497 tests run on SQLite in memory and pass (38 skipped), 28 of them new (`tests/test_pdftext_actualtext.py`).
+1,509 tests run on SQLite in memory and pass (38 skipped), 40 of them new (`tests/test_pdftext_actualtext.py`).
 `makemigrations --check --dry-run`: no changes. `openspec validate` passes.
