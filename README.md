@@ -2390,6 +2390,22 @@ and compared by the model, not by the owner. Still not read: "Art. 17/2/1", "Art
 a corrupt "Art. 131 tot 13 5", a number with its points ("Art. 2, 1° en 2°") and lists of numbers wrapped over two lines
 in commentaries (56K1754001, 56K1949001). 1,436 tests run on SQLite in memory and pass (38 skipped).
 
+2026-12-28, the heading forms that were still unread, on two copies of the local database, from the same stored texts,
+no request to any site. Now read: a second number behind a slash ("Art. 17/2/1"), "Art" without its full stop, a space
+before the slash ("Art. 2 /1"), a list of numbers over two lines, the points of an article taken by turns ("Art. 2, 1°
+en 2°", "Art. 4, a)", "Art. 3.1°"), and a note on the article of another act ("Art. 7 (artikel 197 van het koninklijk
+besluit)"). `read_discussion 56` with `passages-0.4` (and `reports-0.7`) read all 1,698 main documents and 501 reports
+again. Before (`passages-0.3`, `reports-0.6`) and after: main documents, passages under an article heading 16,821 to
+16,908 (87 that were not read; 73 of them may be shown beside a change), two documents from "none" to "read"; reports,
+11,677 to 11,686 (9; 4 of them may be shown); 31 passages end sooner; no passage lost and none changed otherwise;
+sections unchanged. Vote sentences 17,972 to 17,972, 11 move from the article before to the heading that names them.
+Reworded or removed paragraphs with a passage beside them: Dutch 8,777 to 8,789 of 10,496, French 8,479 to 8,495 of
+10,205. The new passages are in 21 dossiers; each has its twin in the other language. Listed and compared by the model,
+not by the owner. Left unread on purpose: headings with "§" and "Artikel 1:", which where met number the articles of an
+agreement or of another act. Still not read: a corrupt "Art. 131 tot 13 5" (56K0569003); "Art. 3.2" meaning article 3,
+point 2 (56K1244001 p15, so its text stands under "Art. 3.1°"); "Artikel 310 (lees: 10)". 1,478 tests run on SQLite in
+memory and pass (38 skipped).
+
 2026-12-28, cross-check fix item PDF-4 (lines and paragraphs from the height of the letters; `pdftext-0.6`), on branch
 `fix/pdftext-lines` with `main` merged in, on copies of the local database, reading only the snapshot archive. 31 dossiers, the regression dossiers of this item and of the three PDF items before it
 (56K0013, 0191, 0216, 0266, 0289, 0297, 0450, 0530, 0610, 0651, 0714, 0853, 0963, 1127, 1225, 1243, 1468, 1469, 1480,

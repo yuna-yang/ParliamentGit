@@ -39,7 +39,7 @@ from dataclasses import dataclass, field, replace
 from .passages import (ARTICLE_NUMBER, DIVISION, Found, Heading, article_key, cut_lines, find_passages, heading_lines, is_dotted,
                        number_order, read_heading)
 
-REPORTS_VERSION = "reports-0.6"
+REPORTS_VERSION = "reports-0.7"
 
 ARTICLES, VOTES, OTHER = "article-discussion", "votes", "other"
 SECTION_KINDS = [(ARTICLES, "article-by-article discussion"), (VOTES, "votes"), (OTHER, "other part of the report")]
