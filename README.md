@@ -2391,15 +2391,16 @@ a corrupt "Art. 131 tot 13 5", a number with its points ("Art. 2, 1° en 2°") a
 in commentaries (56K1754001, 56K1949001). 1,436 tests run on SQLite in memory and pass (38 skipped).
 
 2026-12-28, cross-check fix item PDF-4 (lines and paragraphs from the height of the letters; `pdftext-0.6`), on branch
-`fix/pdftext-lines` with `main` merged in (report reader `reports-0.4`), on copies of the local database, reading only
-the snapshot archive. 31 dossiers, the regression dossiers of this item and of the three PDF items before it
+`fix/pdftext-lines` with `main` merged in, on copies of the local database, reading only the snapshot archive. 31 dossiers, the regression dossiers of this item and of the three PDF items before it
 (56K0013, 0191, 0216, 0266, 0289, 0297, 0450, 0530, 0610, 0651, 0714, 0853, 0963, 1127, 1225, 1243, 1468, 1469, 1480,
 1508, 1537, 1538, 1550, 1619, 1620, 1754, 1766, 1785, 1847, 1859, 1921; 229 stored texts), were read once with the
 code of `main` (`pdftext-0.5`, `stagefinder-0.2`) and once with this branch, on two copies, by the same commands:
 `import_texts` (both scopes), `import_reports` and `import_amendments`, each with `--archive-only --from N --to N`,
 then `match_names 56`, `read_discussion 56`, `find_versions 56`, `build_change_summary 56` and `cross_check 56
 --dossier <code>`. A script ran them and gave the import commands each reader's `extract_blocks` output from a cache;
-for four documents the stored blocks were compared with a fresh reading and are the same.
+for four documents the stored blocks were compared with a fresh reading and are the same. After pull requests #40 and
+#41 were merged in, `read_discussion 56` was run again on both copies (`reports-0.6`, `passages-0.3`); the passage and
+vote-sentence figures below are from that run.
 
 pdf-text on the 229 texts: 166 agree, 31 within tolerance, 32 disagree before; 169, 32 and 28 after. No row has a
 worse verdict; 56K0963004, 56K0963019 and 56K1127009 now agree, 56K0963020 and 56K1127012 are within tolerance.
@@ -2425,7 +2426,7 @@ digits 0.1 pt high). Pages of footnotes set close under a full last line (56K088
 p.4, 56K1046001 p.10, 56K1842001, 56K0208001, read by the probe only) keep the body in one block and the notes apart.
 
 Downstream on the same dossiers: amendments read 579 and not read 76 before, 581 and 74 after; vote sentences 2,470
-and 2,470; passages under an article heading 3,737 and 3,797, all 60 more from the commentary on the articles of
+and 2,470; passages under an article heading 3,748 and 3,808, all 60 more from the commentary on the articles of
 56K1127001 (pp.4-18), which 0.5 did not read at all. amendment-numbers: 79 agree and 10 disagree both times.
 sheet-signatories: 67 agree, 1 disagrees, 21 not comparable before; 69, 1 and 19 after. change-counts,
 document-facts, document-parts and page-rules: the same verdict counts. A detected version holds the same words as
@@ -2442,7 +2443,9 @@ range had no determinable language, the finder's limit. Split finer, that share 
 have taken in the annex tables (a measure by lines or characters would not have helped: 0.26 and 0.09 with 0.5). The
 finder (`stagefinder-0.3`) now ends a version at a heading "TABELLEN" or "TABLEAUX" alone in its block: d003 ends on
 p.5, and `/d/56K0216/compare/` holds none of the tables. Its version-bounds row disagrees, since the two other ways
-of the check do not know the heading and run on to p.35. Through Django's test client `/d/56K1550/doc/001/` (200)
+of the check do not know the heading and run on to p.35. The rule also gives the other accounts bill with such a
+heading that had no version, 56K1736003 (outside the set, stored with an older reader), one that ends on p.5 before its
+tables. Through Django's test client `/d/56K1550/doc/001/` (200)
 shows "Gegeven te Brussel, 18 mei 2026" on its own, `/d/56K0963/doc/020/` (200) holds "CO2" 33 times and `/checks/56/`
 answers 200.
 
@@ -2471,7 +2474,7 @@ on PostgreSQL or in a browser. Known limits of this reader:
 - 56K1038003, an accounts bill whose annex opens with no heading the finder knows, would get a version that runs into
   its tables when it is read again, with 0.5 (41% of blocks without a language) as with 0.6 (35%).
 
-1,453 tests run on SQLite in memory and pass (38 skipped), 33 of them new on this branch (31 in
+1,469 tests run on SQLite in memory and pass (38 skipped), 33 of them new on this branch (31 in
 `tests/test_pdftext_lines.py`, 2 in `tests/test_stagefinder.py`); one test of PDF-3 in `tests/test_pdftext_columns.py`
 now sets its two columns 20 pt from line to line instead of 14, since justified lines closer than two type heights are
 one paragraph. `openspec validate` passes.
