@@ -2357,3 +2357,7 @@ Still not read, known from searches of the stored text and not from a reading of
 stored text drops or scatters over several blocks (56K0909013 pp142-143); withdrawals that print no amendment number (56K1501006), "all
 amendments except ..." (56K1588005) or a withdrawal announced for later (56K0191006); and the headings the stored text
 corrupts ("A/rtikel 4" in 56K1403002). A report's approval of its own text is still not taken as a vote.
+Filed under the wrong article, from older rules for article headings that this item leaves as they are: two French
+withdrawals in 56K1508005 (pp7-8, "(nouveaux)" headings are not read), the withdrawal of an amendment to the title in
+56K1368007 (p22, under art. 108: an "Opschrift" / "Intitulé" line ends no passage), and a vote on articles 37 to 54 in
+56K0487005 (p9, under art. 54 only). 1,420 tests run on SQLite in memory and pass (38 skipped).
