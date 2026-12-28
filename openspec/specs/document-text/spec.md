@@ -401,3 +401,83 @@ Where such double distances outnumber the single ones of a type height, the pitc
 #### Scenario: A single-spaced quote on a double-spaced page
 - **WHEN** two justified paragraphs of four lines set 24 pt apart are followed by a quote of four lines set 12 pt apart
 - **THEN** each paragraph and the quote are one block, not one block per line
+
+### Requirement: The declared text of glyphs is stored
+For a marked-content sequence with `/ActualText` in its property list (given inline or by name, on a page or in a
+form XObject, under any tag), the system SHALL store the declared text in the place of the text of the glyphs inside
+the sequence, composed (NFC). When the text holds as many characters as the sequence holds glyphs, each glyph SHALL
+keep its box; otherwise the box of the painted glyphs SHALL be divided evenly among the characters along the baseline.
+Of nested sequences the outer one SHALL count. A declared text of a sequence whose glyphs are not painted, or that
+holds no glyph, SHALL store nothing. The extractor version SHALL be `pdftext-0.7`.
+
+The declared text SHALL be stored as written with these exceptions: a control character is not stored (a space glyph
+declared as one stays a space); a space glyph declared as a character that prints nothing (a soft hyphen, a zero-width
+space or joiner, a Hangul filler) is left out, and the character is not stored; a printed "-" declared as U+00AD or
+U+2011 stays "-". Where only one of two drawings of a glyph at one place (a bold effect) stands in a sequence that
+changes its text, the glyph SHALL be stored once, with the declared text.
+
+#### Scenario: A declared trema
+- **WHEN** a glyph that gives "e" stands in a sequence that declares "ë"
+- **THEN** the stored word holds "ë" at that place and the lines and paragraphs are as before
+
+#### Scenario: A named property list in a form
+- **WHEN** the sequence names a property list of the form's resources
+- **THEN** its declared text is stored
+
+#### Scenario: A space declared where nothing is printed
+- **WHEN** a space glyph between two parts of a word is declared as a soft hyphen or a zero-width space
+- **THEN** no space and no invisible character is stored there
+
+#### Scenario: A printed hyphen declared as a soft or non-breaking hyphen
+- **WHEN** a glyph that gives "-" is declared as U+00AD or U+2011
+- **THEN** "-" is stored
+
+#### Scenario: A control character declared over a space
+- **WHEN** a space glyph is declared as a control character (a tab mark of the layout program)
+- **THEN** the space stays
+
+#### Scenario: A glyph that the font maps to no character
+- **WHEN** such a glyph, which pdfminer names "(cid:N)", stands in a sequence that declares letters
+- **THEN** the declared letters are stored and nothing is logged
+
+#### Scenario: A word drawn twice with one drawing declared
+- **WHEN** a word is drawn twice at one place and one drawing stands in a sequence that declares another text
+- **THEN** the declared text is stored once
+
+#### Scenario: An operator without its operand inside a sequence
+- **WHEN** a `BDC` or `BMC` with a missing operand, and its `EMC`, stand inside a sequence that declares a text
+- **THEN** the declared text takes the place of all the glyphs of that sequence
+
+### Requirement: A declared text that cannot stand in for its glyphs is refused
+The system SHALL keep the glyphs' own text, and SHALL log one warning for the file naming the page and the reason,
+when a declared text is not a string, is empty, does not decode (a UTF-16LE byte order mark, or a byte that
+PDFDocEncoding gives no character, NUL included), holds U+FFFD, a surrogate, a private or unassigned character or a
+direction override, shows nothing where its glyphs show something (a Hangul filler shows nothing, a glyph without a
+character shows something), keeps under half of their letters and digits (a glyph without a character has none), has as
+many characters as glyphs and fewer of them that show something, has another number of characters than glyphs, fewer of
+them that show something, and lacks a printed punctuation mark or symbol of the glyphs (compared in NFKC, spacing
+accents aside), is longer than 32 characters plus 4 per glyph, has another number of characters than glyphs that lie on
+more than one line or are only partly painted, stands in a sequence that never ends, or is given to an operator without
+its tag. The same warning SHALL report a property list name that the resources do not hold, except for optional content
+(`/OC`), and SHALL say that a declared text was refused or a property list was not found. A refusal SHALL NOT stop the
+reading of the file.
+
+#### Scenario: A replacement character
+- **WHEN** a sequence declares U+FFFD over dot leaders
+- **THEN** the dots are stored and a warning names the page and the reason
+
+#### Scenario: A printed letter declared as nothing
+- **WHEN** a sequence of two letters declares a letter and a control character, a zero-width space or a space
+- **THEN** both letters are stored and a warning is logged
+
+#### Scenario: Nothing declared over a word
+- **WHEN** a sequence over letters declares an empty string, or only spaces
+- **THEN** the letters are stored and a warning is logged
+
+#### Scenario: A sign dropped with fewer characters
+- **WHEN** a sequence over "-5%" declares "5"
+- **THEN** "-5%" is stored and a warning is logged
+
+#### Scenario: Optional content without its property list
+- **WHEN** a `/OC` sequence names a property list that the resources do not hold
+- **THEN** its glyphs are stored and nothing is logged

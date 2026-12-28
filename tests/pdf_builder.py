@@ -30,25 +30,45 @@ def turned(turn, fx, fy, text, via="Tm") -> bytes:
     return b"q %d %d %d %d %s %s cm BT /F1 10 Tf 1 0 0 1 0 0 Tm (%s) Tj ET Q\n" % (a, b, c, d, _num(x), _num(y), _esc(text))
 
 
+def declared(value, *items, tag="Span") -> bytes:
+    """A marked-content sequence around the items (each as pdf() takes them) that declares their text. value: the text
+    (written as UTF-16BE with its mark), bytes (the PDF token of the value as given), or a name "/MC0" of a property
+    list the resources hold (pdf(properties=...))."""
+    if isinstance(value, str) and value.startswith("/"):
+        props = value.encode()
+    else:
+        props = b"<</ActualText %s>>" % (value if isinstance(value, bytes) else text_string(value))
+    inner = b"".join(item if isinstance(item, bytes) else show(*item) for item in items)
+    return b"/%s %s BDC\n" % (tag.encode(), props) + inner + b"EMC\n"
+
+
+def text_string(text: str) -> bytes:
+    """A PDF text string: UTF-16BE with its byte order mark, written in hexadecimal."""
+    return b"<FEFF%s>" % text.encode("utf-16-be").hex().upper().encode()
+
+
 def _num(value) -> bytes:
     return (b"%d" % value) if float(value).is_integer() else (b"%.3f" % value)
 
 
-def pdf(pages, bookmarks=(), keywords="", cropbox=None, forms=None, rotate=None) -> bytes:
+def pdf(pages, bookmarks=(), keywords="", cropbox=None, forms=None, rotate=None, properties=None) -> bytes:
     """pages: list of pages; a page is a list of items, each (x, y_from_top, text) or raw content-stream operators as
     bytes, drawn in that order. A4, 10 pt type. The text state (render mode, colour) set by raw operators carries on.
     bookmarks: (title, page index from 0) for the file's outline; keywords: the Keywords entry of its properties;
     cropbox: (x0, y0, x1, y1) in PDF units for every page; forms: {name: (bbox, operators)}: form XObjects a page can
-    draw with b"/name Do"; rotate: the /Rotate of every page (degrees clockwise, a multiple of 90)."""
+    draw with b"/name Do"; rotate: the /Rotate of every page (degrees clockwise, a multiple of 90); properties:
+    {name: property list dictionary as bytes} in the /Properties of every page's and form's resources."""
     objects = ["<< /Type /Catalog /Pages 2 0 R >>", None,
                "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>"]
     xobjects = []
+    named = " ".join(f"/{name} {value.decode('latin-1')}" for name, value in (properties or {}).items())
+    named = f" /Properties << {named} >>" if named else ""
     for name, (bbox, ops) in (forms or {}).items():
-        head = b"<< /Type /XObject /Subtype /Form /BBox [%s] /Resources << /Font << /F1 3 0 R >> >> /Length %d >>\nstream\n" % (
-            " ".join(str(v) for v in bbox).encode(), len(ops))
+        head = b"<< /Type /XObject /Subtype /Form /BBox [%s] /Resources << /Font << /F1 3 0 R >>%s >> /Length %d >>\nstream\n" % (
+            " ".join(str(v) for v in bbox).encode(), named.encode("latin-1"), len(ops))
         objects.append(head + ops + b"\nendstream")
         xobjects.append(f"/{name} {len(objects)} 0 R")
-    resources = "<< /Font << /F1 3 0 R >>" + (f" /XObject << {' '.join(xobjects)} >>" if xobjects else "") + " >>"
+    resources = "<< /Font << /F1 3 0 R >>" + (f" /XObject << {' '.join(xobjects)} >>" if xobjects else "") + named + " >>"
     crop = f" /CropBox [{' '.join(str(v) for v in cropbox)}]" if cropbox else ""
     crop += f" /Rotate {rotate}" if rotate is not None else ""
     kids = []
