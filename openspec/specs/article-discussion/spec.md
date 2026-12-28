@@ -21,7 +21,7 @@ The system SHALL mark the parts of the stored main document of a bill (memorandu
 - **THEN** nothing under them is stored as a passage and the reading notes 2 article headings not read
 
 ### Requirement: A passage is tied to an article by its printed heading alone
-The system SHALL cut the commentary, the opinion, and the article-by-article discussion and the votes part of a committee report into passages at article headings that stand on a line of their own ("Art. 5", "Artikel 5", "Artikelen 5 tot 9", "Article 1er", "Art. 5 à 9", "Art. 4/1 (nieuw)", "Enig artikel"). A passage SHALL run from its heading to the line before the next article heading of its language, a division heading or a line of asterisks. The article numbers of a passage SHALL be those its heading prints, in one spelling; a range of whole numbers SHALL be the numbers it spans, and a range between numbers that are not whole SHALL be its two ends, marked as such. A number inside a sentence SHALL NOT be a heading, and no passage SHALL be tied to an article by its wording.
+The system SHALL cut the commentary, the opinion, and the article-by-article discussion and the votes part of a committee report into passages at article headings that stand on a line of their own ("Art. 5", "Artikel 5", "Artikelen 5 tot 9", "Article 1er", "Art. 5 à 9", "Art. 4/1 (nieuw)", "Art. 8/1 et 8/2 (nouveaux)", "Enig artikel"). A passage SHALL run from its heading to the line before the next article heading of its language, a division heading, a line of asterisks or a title line of its language or of a block without a determined language. A title line is a line that prints only "Opschrift", "OPSCHRIFT", "Intitulé" or "INTITULÉ", with or without "(nieuw)" or "(nouveau)" and a full stop, not left open by the line before it and not run on in lower case by the line after it: it heads what is said of the title of the text, which stands under no article. The article numbers of a passage SHALL be those its heading prints, in one spelling; a range of whole numbers SHALL be the numbers it spans, and a range between numbers that are not whole SHALL be its two ends, marked as such. A number inside a sentence SHALL NOT be a heading, and no passage SHALL be tied to an article by its wording.
 
 #### Scenario: A range
 - **WHEN** a heading prints "Artikelen 5 tot 9"
@@ -30,6 +30,18 @@ The system SHALL cut the commentary, the opinion, and the article-by-article dis
 #### Scenario: A reference in a sentence
 - **WHEN** a line "Art. 6" stands between a line that ends with a comma and a line that starts in lower case
 - **THEN** it opens no passage
+
+#### Scenario: A French heading of new articles
+- **WHEN** a report prints "Art. 8/1 et 8/2 (nouveaux)" after the passage of article 8
+- **THEN** a passage of its own is stored under "8/1" and "8/2", and what follows the heading is not under article 8
+
+#### Scenario: The title of the text after the last article
+- **WHEN** a report prints "Opschrift" and "Intitulé" after the discussion of article 108, followed by a withdrawal of an amendment to the title
+- **THEN** the passages of article 108 end before those lines and the withdrawal is stored under no article
+
+#### Scenario: A wrapped sentence that starts a line with the word
+- **WHEN** a line prints "opschrift van die afdeling."
+- **THEN** it ends no passage
 
 ### Requirement: A passage stands beside a change only in the numbering it speaks of
 The system SHALL store for each part whose article numbers its passages follow: the commentary those of the bill printed in its document, when the document prints one commentary and one bill; the opinion those of the preliminary draft, always; a plain committee report those of the dossier's single main document when it names the first reading or no reading and no adopted text precedes it, and those of the articles adopted at first reading when it names the second reading and the dossier page lists exactly one such document as the last adopted text before it. An opinion SHALL be shown beside no paragraph of the bill: equal numbers of articles do not establish that each article kept its number. Its reason SHALL say whether the document prints one draft, one opinion and one bill and whether the draft and the bill print the same number of articles in both languages, divided alike over their chapters; chapters printed in only one of the two SHALL count as divided differently, in Dutch and in French alike. For the opinion and in every other case the numbering SHALL be stored as not established with the reason, and the passages SHALL be listed on the dossier's Discussion page, counted, and shown beside no change. The numbers of the draft SHALL never be translated into those of the bill.

@@ -48,7 +48,8 @@ What the documents print under an article number (work item 28, "why it changed"
 reads the stored main document of every bill for its printed parts (memorandum, commentary on the articles,
 preliminary draft, opinion of the Council of State, the bill, annexes), from the headings the Chamber prints in both
 languages, and cuts the commentary and the opinion into passages at their article headings ("Art. 5", "Artikelen 5
-tot 9", "Art. 5 à 9"); `manage.py import_reports 56` fetches the committee reports of the dossiers that have a
+tot 9", "Art. 5 à 9"), a passage ending also at a line that prints only "Opschrift" or "Intitulé", which heads what is
+said of the title of the text; `manage.py import_reports 56` fetches the committee reports of the dossiers that have a
 comparison and reads their article-by-article discussion and the sentences that print a vote of the committee, as
 printed. A passage is tied to an article **only by the heading it stands under**, never by its wording, and is shown
 beside a changed paragraph only when its numbers are those of the earlier version compared: the commentary those of
@@ -2361,3 +2362,15 @@ Filed under the wrong article, from older rules for article headings that this i
 withdrawals in 56K1508005 (pp7-8, "(nouveaux)" headings are not read), the withdrawal of an amendment to the title in
 56K1368007 (p22, under art. 108: an "Opschrift" / "Intitulé" line ends no passage), and a vote on articles 37 to 54 in
 56K0487005 (p9, under art. 54 only). 1,420 tests run on SQLite in memory and pass (38 skipped).
+
+2026-12-28, fix after REP-2 (two heading forms the passage reader missed), on a copy of the local database, from the
+same stored texts, no request to any site. `read_discussion 56` with `passages-0.2` (and `reports-0.5`) read all 1,698
+main documents and 501 reports again. Before (`passages-0.1`, `reports-0.4`) and after: main documents unchanged
+(16,817 passages); reports, passages under an article heading 11,598 to 11,626 (of them listed only 1,764 to 1,774),
+vote sentences 17,972 to 17,972, states unchanged. French "(nouveaux)" headings: 28 passages that were not read, in 14
+reports. "Opschrift" / "Intitulé" lines: 40 passages in 18 reports now end there. 62 vote sentences are filed
+otherwise: 35 that stood under an article stand under none (the title), 15 move from the article before to the new
+articles, 12 that stood under none stand under them. Three of the 62 lose a heading that was stored glued in front of
+the sentence. Each change was listed and compared by the model, not by the owner. Still not read: "Art. 1er/1 et art.
+1er/2 (nouveaux)" (56K1285003 p14, the repeated "art."); the vote on articles 37 to 54 in 56K0487005 p9 is still under
+art. 54 only.
