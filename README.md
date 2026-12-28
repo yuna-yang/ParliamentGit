@@ -2343,3 +2343,21 @@ voice ("De commissie heeft het verzoek ... verworpen", mostly requests for heari
 reports, among them 56K0913005, 56K0986003, 56K1416003, 56K1518003, 56K1590003, 56K1734002 and 56K1737007. The list
 comes from searches of the stored text, not from a reading of every report. A report's approval of its own text is not
 taken as a vote. 1,407 tests run on SQLite in memory and pass (38 skipped).
+
+2026-12-28, work item REP-2 (the committee votes still missed), on a copy of that database, from the same stored texts, no
+request to any site. `read_discussion 56` read the 501 reports with `reports-0.4`. Before (`reports-0.3`) and after: read
+469 to 471, read in part 1 to 0, no article heading and no vote 31 to 30, refused 0; passages under an article heading
+11,577 to 11,598; vote sentences 17,844 to 17,972. 135 sentences are stored that were not (all read during the work, by the model and not by the owner);
+7 stored before are now stored as part of a longer sentence. New: a sentence cut by the end of a
+block is read on; letter-spaced result words and a count without its participle; numbered withdrawals said in other
+words; the committee's decisions on requests and positions in the active voice. 56K1403002 is read in full: its replies
+article by article stand under "B. Antwoorden van de minister" in the general discussion. 56K1737004, whose vote is cut
+across pages 9 and 10, is read.
+Still not read, known from searches of the stored text and not from a reading of every report: sentences whose words the
+stored text drops or scatters over several blocks (56K0909013 pp142-143); withdrawals that print no amendment number (56K1501006), "all
+amendments except ..." (56K1588005) or a withdrawal announced for later (56K0191006); and the headings the stored text
+corrupts ("A/rtikel 4" in 56K1403002). A report's approval of its own text is still not taken as a vote.
+Filed under the wrong article, from older rules for article headings that this item leaves as they are: two French
+withdrawals in 56K1508005 (pp7-8, "(nouveaux)" headings are not read), the withdrawal of an amendment to the title in
+56K1368007 (p22, under art. 108: an "Opschrift" / "Intitulé" line ends no passage), and a vote on articles 37 to 54 in
+56K0487005 (p9, under art. 54 only). 1,420 tests run on SQLite in memory and pass (38 skipped).
