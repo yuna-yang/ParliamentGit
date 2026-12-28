@@ -5,8 +5,10 @@ full-width lines. Reading order is rebuilt from word positions (pdfplumber), nev
 
 1. words -> lines (_lines): a word belongs to the line whose top-to-bottom extent overlaps most of its box, so a
    raised or lowered letter (the 2 of CO2, a footnote call) stays in its line, and one that touches a word is part of
-   that word; top and bottom margins are "running" text (page headers and footers);
-2. lines -> bands, cut at a blank line: a distance clearly larger than the pitch of the type (_apart);
+   that word; a word on another baseline at the place of a word already in the line is another line (rows printed over
+   each other); top and bottom margins are "running" text (page headers and footers);
+2. lines -> bands, cut at a blank line: a distance clearly larger than the pitch of the type, with white of half a
+   type height or more (_apart);
 3. columns are measured against the page's own text (_page_gutters, _band_cells), in em (the median height of its
    words) and in word spaces, never against a fixed width: a gutter of the page is a strip at least FLOOR em wide
    that SUPPORT lines or more leave free, where the text after it starts at one x or the text before it ends at one x
@@ -50,7 +52,7 @@ with their rotation and boxed where they lie on the page. A landscape table prin
 ("TNASOPMOC" for "COMPOSANT"), and a sideways margin label no longer mixes with the body's lines.
 
 Pure: bytes in, records out. Known limits (kept visible, not hidden): a letter too small to be seen (0.1 pt, behind
-a footnote call in some files) is stored as a line of its own; words hyphenated at a line end stay
+a footnote call in some files) is stored as a line of its own, at the end of its paragraph; words hyphenated at a line end stay
 hyphenated; drop capitals on cover pages come out as separate fragments; scanned PDFs have no text and are refused;
 a clipping path counts by its bounding box, so a letter inside the box of a curved clip but outside the curve is kept
 (a filled shape counts by its box too, and a stroked line by the box of each segment, widened by half the line width);
@@ -84,6 +86,7 @@ TRIPLE = 3.0  # line heights: a distance this large is no leading
 FLUSH = 0.5  # points: line ends this near each other are one margin
 TOUCH = 0.3  # points: how near a space character stands to the word it separates
 SPECK = 1.0  # points: a line this low is no line a reader sees, and ends no paragraph
+WHITE = 0.5  # type heights: less white than this between two lines holds no blank line
 # Columns (rules a-f of fix item PDF-3). Lengths are in em, the median height of the page's words, or in word spaces.
 FLOOR = 0.5  # em: the narrowest gutter
 ALIGN = 0.15  # em: edges this near each other are one edge
@@ -206,8 +209,9 @@ def _lines(words) -> list[list[dict]]:
     """Words to lines, from top to bottom, each from left to right. The tallest words found the lines; a word belongs
     to the line whose extent covers most of its box, and more than OVERLAP of it: so the lowered 2 of CO2 and a raised
     footnote call stay in their line, and a figure set small stays in its row. Not a line LARGER times as tall as the
-    word, and, for a smaller word, not a line that already holds a word at the same place from left to right (two small
-    lines beside one tall word stay two)."""
+    word. And not a line that already holds a word at the same place from left to right, where the word is smaller (two
+    small lines beside one tall word stay two) or stands on another baseline than that word (two rows printed over each
+    other stay two)."""
     founded: list[tuple[float, float, list[dict]]] = []  # top and bottom of the founding word, and the words
     tops: list[tuple[float, int]] = []  # (top, index into founded), sorted
     tallest = 0.0
@@ -218,8 +222,9 @@ def _lines(words) -> list[list[dict]]:
             covered = min(bottom, w["bottom"]) - max(top, w["top"])
             if covered <= most or bottom - top > LARGER * height:
                 continue
-            if height < SMALLER * (bottom - top) and any(
-                    2 * (min(o["x1"], w["x1"]) - max(o["x0"], w["x0"])) > w["x1"] - w["x0"] for o in held):
+            small = height < SMALLER * (bottom - top)
+            if any(2 * (min(o["x1"], w["x1"]) - max(o["x0"], w["x0"])) > w["x1"] - w["x0"]
+                   and (small or abs(o["bottom"] - w["bottom"]) > TOUCHING * height) for o in held):
                 continue
             best, most = i, covered
         if best is None:
@@ -311,7 +316,8 @@ def _runs_on(line, justified) -> bool:
 
 
 def _apart(above, below, justified, *measured) -> bool:
-    """A blank line lies between the two lines: they are more than PARA pitches apart. The pitch is that of the type of
+    """A blank line lies between the two lines: they are more than PARA pitches apart, with white of WHITE type heights
+    or more between them. The pitch is that of the type of
     the upper line (the distance to the next line is its leading): of the first set of distances (_gaps) that has one
     (the column, then the page), else the height of the type itself. Where one line is more than LARGER times as tall
     as the other, one of them is a tall sign and no line of the text: the pitch is that of the lower type, and the
@@ -326,7 +332,7 @@ def _apart(above, below, justified, *measured) -> bool:
     distance = level(below) - level(above)
     if not tall and distance < EMPTY * size and _runs_on(above, justified):
         return False
-    return distance > PARA * pitch
+    return distance > PARA * pitch and (tall or _top(below) - _foot(above) >= WHITE * size)
 
 
 @dataclass(frozen=True)
@@ -866,16 +872,20 @@ def _left_groups(languages) -> list[list[int]]:
 
 
 def _paragraphs(col_lines, page_gaps):
+    """The lines of a column in paragraphs. A line lower than SPECK is stored at the end of the paragraph it lies in,
+    so that it cuts no sentence in two."""
     own, justified = _gaps(col_lines), _margins(col_lines)
-    para, above = [col_lines[0]], col_lines[0]
+    para, specks, above = [col_lines[0]], [], col_lines[0]
     for line in col_lines[1:]:
-        if _size(line) >= SPECK:
-            if _size(above) >= SPECK and _apart(above, line, justified, own, page_gaps):
-                yield para
-                para = []
-            above = line
+        if _size(line) < SPECK:
+            specks.append(line)
+            continue
+        if _size(above) >= SPECK and _apart(above, line, justified, own, page_gaps):
+            yield para + specks
+            para, specks = [], []
+        above = line
         para.append(line)
-    yield para
+    yield para + specks
 
 
 def _block(page_no, band, column, columns, role, para, turn=0, page_box=None, sep=" ") -> BlockRec:

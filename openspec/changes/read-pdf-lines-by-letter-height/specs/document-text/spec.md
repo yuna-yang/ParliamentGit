@@ -2,9 +2,8 @@
 
 ### Requirement: Lines from the height of the letters
 The extractor SHALL put a word in the line whose extent from top to bottom covers most of the word's box and more than
-half of it, the tallest words founding the lines. A word SHALL NOT join a line more than two and a half times as tall
-as itself, and a smaller word SHALL NOT join a line that already holds a word at its place from left to right. A
-smaller word that touches its neighbour (nearer than 0.15 of the taller height) SHALL be stored as part of that word.
+half of it, the tallest words founding the lines. A smaller word that touches its neighbour (nearer than 0.15 of the
+taller height, with no printed space) SHALL be stored as part of that word.
 
 #### Scenario: A subscript
 - **WHEN** a page prints "CO2-uitstoot" with the 2 set small and lowered
@@ -18,15 +17,23 @@ smaller word that touches its neighbour (nearer than 0.15 of the taller height) 
 - **WHEN** a row prints a label in 10 pt and its amounts smaller, lower on the line
 - **THEN** label and amounts are one row
 
+### Requirement: Words that are not one line
+A word SHALL NOT join a line more than two and a half times as tall as itself. A word SHALL NOT join a line that
+already holds a word at its place from left to right, where it is smaller than the line or stands on another baseline
+than that word (more than 0.15 of its height away).
+
 #### Scenario: A tall sign beside small lines
 - **WHEN** a sign three times as tall stands beside two or three lines of small type
 - **THEN** the lines stay separate lines
 
+#### Scenario: Two rows printed over each other
+- **WHEN** two rows of words stand 4 pt apart and their words cross from left to right
+- **THEN** they are two lines, the words of each in their order
+
 ### Requirement: Paragraphs and bands end at a blank line
 The extractor SHALL end a paragraph, and a band, where the distance from one line to the next is more than 1.45 times
 the pitch of lines of the upper line's type height. Distances SHALL be measured from the foot of the line's largest
-type. A raised or lowered sign SHALL NOT enlarge a line's type height, and a line lower than one point SHALL end no
-paragraph.
+type. A raised or lowered sign SHALL NOT enlarge a line's type height.
 
 #### Scenario: A signature page
 - **WHEN** a page prints an article, then after one blank line "Gegeven te Brussel, 2 mei 2026", then after one blank
@@ -49,6 +56,21 @@ paragraph.
 #### Scenario: Notes in small type
 - **WHEN** a page prints body text in 10 pt and below it notes in 8 pt set closer
 - **THEN** the lines of a paragraph of the body stay one block
+
+### Requirement: A blank line needs white
+No paragraph and no band SHALL end where less than half a type height of white lies between two lines. White is not
+asked of a sign two and a half times as tall as the line beside it.
+
+#### Scenario: Headings set closer than their type
+- **WHEN** lines of 6 pt type are set 5.5 pt apart and the next line leaves 2.5 pt of white
+- **THEN** they are one block
+
+### Requirement: A line too low to be seen
+A line lower than one point SHALL end no paragraph and SHALL be stored at the end of the paragraph it lies in.
+
+#### Scenario: A letter too small to be seen
+- **WHEN** a 0.1 pt digit lies between two lines of a paragraph
+- **THEN** the two lines follow each other in the block and the digit is its last line
 
 ### Requirement: A full line closely followed runs on
 A line of justified text whose next line stands less than two type heights below SHALL run on into it, whatever the

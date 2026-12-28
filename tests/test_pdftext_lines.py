@@ -79,11 +79,9 @@ class LineTests(SimpleTestCase):
         # 56K1754001 p.88: a 0.1 pt "4" behind each footnote call, painted and seen by no reader
         items = [(48, 120, "de dringende redenen die de minister aanvoert"), sized(120, 119, "4", 0.1),
                  (48, 132, "zijn niet van aard om de termijn te verkorten."), (48, 144, "Het advies wordt daarom niet gevraagd.")]
-        said = texts(items)
-        self.assertEqual(len(said), 1)
-        self.assertEqual([line for line in said[0].split("\n") if line != "4"],
-                         ["de dringende redenen die de minister aanvoert", "zijn niet van aard om de termijn te verkorten.",
-                          "Het advies wordt daarom niet gevraagd."])
+        # it stands at the end of its paragraph, so it cuts no sentence in two (56K1754001 p.86)
+        self.assertEqual(texts(items), ["de dringende redenen die de minister aanvoert\nzijn niet van aard om de termijn te verkorten.\n"
+                                        "Het advies wordt daarom niet gevraagd.\n4"])
 
     def test_small_figures_stay_in_their_row(self):
         items = []
@@ -92,6 +90,12 @@ class LineTests(SimpleTestCase):
         said = blocks(items)
         self.assertEqual([line.split() for b in said for line in b.text.split("\n")],
                          [["Huurgelden", "van", "de", "gebouwen", "1.353"], ["Erelonen", "van", "de", "deskundigen", "2.877"]])
+
+    def test_two_rows_printed_over_each_other_stay_two_lines(self):
+        # 56K0853007 p.86: two letter-spaced titles 4 pt apart, their words crossing from left to right
+        items = [(90, 120, "Totalen voor de opbrengst van leningen"), (93, 124, "verrichtingen zonder invloed op het saldo")]
+        self.assertEqual([line for text in texts(items) for line in text.split("\n")],
+                         ["Totalen voor de opbrengst van leningen", "verrichtingen zonder invloed op het saldo"])
 
     def test_a_tall_sign_beside_small_lines_does_not_join_them(self):
         # 56K1538001 p.202: a ">" 30 pt high beside three lines of 7.6 pt type
@@ -226,6 +230,12 @@ class PitchTests(SimpleTestCase):
             items += [(48, y, label), (330 - width(one), y, one), (450 - width(two), y, two)]
         self.assertEqual(texts(HEAD + items), ["Toewijzing aan het fonds\t16 387,25\t45 592,30",
                                                "Toewijzing aan de dienst\t28 637,94\t12 004,10"])
+
+    def test_no_blank_line_fits_in_less_than_half_a_type_height(self):
+        # 56K0853007 p.83: table headings 6 pt high set 5.5 pt apart, the next row 8.5 pt below: 2.5 pt of white
+        items = [sized(48, y, text, 6) for y, text in ((120, "Voorgestelde raming"), (125.5, "ontvangsten van het jaar"),
+                                                       (131, "in duizenden euro"), (139.5, "AANWIJZING DER BESTUREN"))]
+        self.assertEqual(len(texts(items)), 1)
 
     def test_words_of_one_line_shown_one_by_one(self):
         self.assertEqual(texts(words_at(48, 120, ["De", "wet"]) + justified(48, 547, 132, "treedt in werking.")),

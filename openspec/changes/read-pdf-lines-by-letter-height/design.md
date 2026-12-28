@@ -8,15 +8,17 @@ of all distances between tops on the page. pdfplumber gives a word a box as high
 
 ## Decisions
 
-The rule of the existing spec that a band of two justified columns is split line by line above a dense table no longer
-applies to prose set closer than two type heights: such lines are now one paragraph per column.
-
-
 - **Lines by overlap, tallest first.** Founding lines with the tallest words makes the box of a line the box of its
   main type, whatever stands raised or lowered in it. The share of 0.5 is "most of its box". Two guards, both from the
   geometry of this corpus: a line 2.5 times as tall as the word is not its line (a 30 pt ">" beside 7.6 pt lines,
   56K1538001 p.202), and a smaller word does not join a line that already holds a word at its place (two small lines
   beside one tall word).
+- **Rows printed over each other stay two.** Two words of one line never stand at the same place from left to right,
+  so a word on another baseline (more than 0.15 of its height) there is another line (letter-spaced titles 4 pt
+  apart, 56K0853007 p.86; overprinted text, 56K1859001 p.391).
+- **White between lines.** A blank line needs white: less than half a type height between two boxes holds none,
+  however tight the pitch measured (headings of a sideways table set closer than their type, 56K0853007 p.83). Not
+  asked of a tall sign, whose box overlaps its neighbours.
 - **The line's type height is that of its largest type**, not the median: in small capitals most words of a line are lower
   than the type (title pages, 56K0651001 p.1).
 - **Distances from the foot of the line.** Between lines of one size tops and feet give the same distance; between
@@ -43,13 +45,16 @@ applies to prose set closer than two type heights: such lines are now one paragr
 - **A line's type height comes from its letters**, not from the word box: a call raised behind a word ("(AIA)33") makes
   the box 9.7 pt in 8.5 pt type and would split the paragraph (56K1754001 p.344). Mirrored letters have only their box.
 - **A line lower than 1 pt ends no paragraph.** The corpus holds 0.1 pt digits at footnote anchors. They are painted,
-  so they are kept (dropping them belongs to the rule on what is painted, and both second readings see them).
+  so they are kept (dropping them belongs to the rule on what is painted, and both second readings see them), at the
+  end of their paragraph so that they cut no sentence in two (56K1754001 p.86).
 
 Alternative not taken: comparing with PDFium's lines. The rule of the item is that every change is justified from the
 PDF's geometry; the second reader stays an independent check.
 
 ## Risks / Trade-offs
 
+- Justified lines beside a dense table that stand closer than two type heights are one paragraph per column; the
+  existing spec's scenario of such lines split one by one now needs two type heights or more.
 - A page whose running text is set double and mostly in one-line paragraphs shows no full lines: its lines become
   paragraphs of their own.
 - A row of a table that stands alone and holds fewer than two columns of figures is stored cell by cell, each a block
