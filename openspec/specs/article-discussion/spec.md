@@ -70,7 +70,15 @@ A paragraph of a version SHALL stand under the article whose heading opens it or
 - **THEN** the numbering of the report is not established
 
 ### Requirement: A committee report is read for its discussion of the articles and its vote sentences
-The system SHALL read from a stored committee report the reading its first page names (first, second, or none when it names neither or both), its parts under Roman numerals in capitals, the passages of the parts headed as the article-by-article discussion or as the votes, and the sentences in those parts that print a vote of the committee on an article, an amendment or the text, kept as printed with what they name first. Sentences SHALL be read in the stretches between article headings, so that a vote printed before a heading in the same block is kept under the passage that holds it. The discussion SHALL end at the rapporteur's signature or at the heading of an annex or a note of the legal service; article headings behind it SHALL be counted and not read. Vote sentences printed in another part of the report proper (a report on a resolution votes under "BESPREKING VAN EN STEMMING OVER DE CONSIDERANSEN EN DE VERZOEKEN") SHALL be counted in a note that names the parts, and the reading SHALL then count as read in part. A report that prints article headings and no part headed as their discussion SHALL be stored as refused. No result SHALL be derived from a vote sentence and none SHALL be joined to an amendment or a member.
+The system SHALL read from a stored committee report the reading its first page names (first, second, or none when it names neither or both), its parts under Roman numerals in capitals, the passages of the parts headed as the article-by-article discussion or as a voting part, and the sentences that print a vote of the committee on an article, an amendment, the text or another thing voted on, kept as printed with what they name first.
+
+Part headings SHALL be recognised from the components of the title in Dutch or French: the discussion of the articles ("artikelsgewijze" or "artikelgewijze bespreking", "bespreking van de artikelen", with or without the votes, joined by "en" or a dash; a bare "bespreking en stemmingen"); the votes ("stemmingen"); and a voting part of another object, a title that opens with a word for discussion or vote and names a vote, or the meeting under article 82.1 of the Rules. A numeral MAY stand without its dash only before a recognised title, so initials of a name never open a part. Two headings with the same numeral within three blocks SHALL be one part. Article headings in a voting part of another object SHALL follow no established numbering.
+
+A vote sentence SHALL start (after a connector or an item label) with what is voted on, or with the verb after such a connector, and state adoption, rejection, withdrawal or approval of it. A sentence with a modal verb or a condition before the participle, a clause between the verb and the participle, or the statement only inside quotation marks, SHALL NOT be a vote sentence; except that in a sentence about an amendment that prints its result, which describes the amendment at length before its verb, a clause counts only between the last verb and the participle, and a modal verb or a condition only from 30 characters before that verb. A past tense SHALL count only with a printed count or a vote by name, without a year and without a mention of another reading or of the plenary. The committee's opinion on a part of a bill, printed with its count ("De commissie brengt ... een gunstig advies uit"), SHALL be a vote sentence.
+
+Outside the discussion and the voting parts, a sentence SHALL be kept only when it prints a result of the vote (unanimity, a count, a vote by name) or a withdrawal of numbered amendments, and is not quoted; it SHALL be stored under the part it stands in, or, before the first heading, under a part without a heading, and under no article.
+
+Sentences SHALL be read in the stretches between article headings, so that a vote printed before a heading in the same block is kept under the passage that holds it. The discussion SHALL end at the rapporteur's signature or at the heading of an annex or a note of the legal service; article headings behind it SHALL be counted and not read. A report that prints article headings and no part headed as their discussion SHALL be stored as refused. A report SHALL count as read when passages or vote sentences are stored and nothing was left unread. A report with no part headed as its discussion or votes, whose stored sentences include no printed result on the whole ("het geheel", "l'ensemble") and no opinion of the committee on a part of a bill (only withdrawals, votes on requests such as a hearing, or votes on single amendments or articles), SHALL count as read in part and SHALL keep its note under "Not read". No result SHALL be derived from a vote sentence and none SHALL be joined to an amendment or a member.
 
 #### Scenario: Votes under an article
 - **WHEN** "Artikel 2 wordt aangenomen met 9 tegen 4 stemmen en 1 onthouding." stands under "Art. 2"
@@ -84,9 +92,33 @@ The system SHALL read from a stored committee report the reading its first page 
 - **WHEN** a block prints "Artikel 2 wordt eenparig aangenomen.", then "Art. 3", then "Artikel 3 wordt eenparig aangenomen."
 - **THEN** both sentences are stored, the first under the passage of article 2 and the second under that of article 3
 
+#### Scenario: A resolution voted on request by request
+- **WHEN** a report's votes stand under "III. — BESPREKING VAN DE CONSIDERANSEN EN HET VERZOEKEND GEDEELTE EN STEMMINGEN" and print "Considerans A wordt eenparig aangenomen."
+- **THEN** the sentence is stored under that part, under no article, and the report counts as read
+
+#### Scenario: A sentence of the general discussion
+- **WHEN** the general discussion prints "Il est dès lors impératif que le texte soumis soit adopté."
+- **THEN** it is stored nowhere and leaves no note
+
+#### Scenario: A vote printed in the introduction
+- **WHEN** the introduction prints "De amendementen nrs. 1 tot 6 worden ingetrokken en vervangen door de amendementen nrs. 7 tot 12."
+- **THEN** the sentence is stored under the introduction, under no article
+
+#### Scenario: A voting heading that is not recognised
+- **WHEN** a report prints no recognised voting part and the only sentence stored is a withdrawal of amendments, or the rejection of a request for a hearing, in its general discussion
+- **THEN** the report counts as read in part and "Not read" says that no part is headed as the discussion or the votes
+
+#### Scenario: Initials
+- **WHEN** a block opens with "V. PEETERS"
+- **THEN** it opens no part
+
+#### Scenario: A result printed without its verb's usual subject
+- **WHEN** a voting part prints "De uitslag van de naamstemming is dezelfde voor de artikelen 80 tot 84"
+- **THEN** the sentence is stored as a vote sentence that names an article
+
 #### Scenario: Votes under another heading
 - **WHEN** a report prints no article heading and its votes stand under "III. — BESPREKING VAN EN STEMMING OVER DE CONSIDERANSEN EN DE VERZOEKEN"
-- **THEN** the reading notes how many vote sentences stand there, counts as read in part, and the command ends with an error
+- **THEN** that part is a voting part, its vote sentences are stored under no article, and the reading counts as read
 
 ### Requirement: The committee reports are brought in by a bounded, resumable command
 A command taking a legislature SHALL obtain the PDF of every document the dossier page lists as a committee report (VERSLAG, AANVULLEND VERSLAG) of the dossiers that have a comparison, through the bounded fetcher at its pace, from the archive when a copy is there, store its text and read it, one document per transaction, with a JSONL log line per report. `--dry-run` SHALL print how many reports are listed, up to date, to read without a request and to ask of the site, and how long that takes, and SHALL request and write nothing. A report up to date SHALL be skipped; a report whose stored text was read by an older reader SHALL be read again without a request. Dossiers with a case file SHALL NOT be touched. The command SHALL end with an error when a request failed, a file could not be read, or a report's discussion was refused or read in part.
@@ -107,7 +139,7 @@ A command taking a legislature SHALL read every stored main document of a bill a
 - **THEN** the count for that language is 1 of 1
 
 ### Requirement: A Discussion page per dossier and a page per passage
-Each dossier SHALL have a Discussion page, linked from its tabs, that lists every stored passage by article number as printed, with its document, part, language, page of the official PDF and the vote sentences in it; says whose article numbers each part follows and which parts are listed only; lists the vote sentences printed under no article; and lists what was not read (refused readings, notes, parts without article headings, texts not read yet, documents without stored text, and what is never read). Each passage SHALL have a page that prints it as stored, with the page of the official PDF. Both SHALL say that the passages were found by software and checked by no editor, and neither SHALL say that a passage is the reason for a change. Each article SHALL have a section with an id of its own ("4/1" and "41" are two).
+Each dossier SHALL have a Discussion page, linked from its tabs, that lists every stored passage by article number as printed, with its document, part, language, page of the official PDF and the vote sentences in it; says whose article numbers each part follows and which parts are listed only; lists the vote sentences that stand under no article; and lists what was not read (refused readings, notes, parts without article headings, texts not read yet, documents without stored text, and what is never read). Each passage SHALL have a page that prints it as stored, with the page of the official PDF. Both SHALL say that the passages were found by software and checked by no editor, and neither SHALL say that a passage is the reason for a change. Each article SHALL have a section with an id of its own ("4/1" and "41" are two).
 
 #### Scenario: Passage page
 - **WHEN** a reader opens the passage of the commentary under "Art. 2"
@@ -145,3 +177,55 @@ more reports waiting than the dry run's requests and SHALL NOT leave fewer. The 
 #### Scenario: New report reader
 - **WHEN** the report reader's version changed and the report's text is stored
 - **THEN** the report is read again from its stored text and no request is made
+
+### Requirement: Committee reports read article numbers with dots
+In a committee report, and in no other document, the system SHALL take as an article heading a heading whose number has dots, with a book number in Roman figures or not ("Art. 2.11", "Art. XIV.1"), with or without the title of the article behind it ("Art. 9.1.2. Definities"), or two such numbers each with a title in brackets joined by "en", "et" or a range word. A title that wraps over lines, or prints a colon or a comma, SHALL be taken only when the heading is the whole block of at most three lines, every further line starting in lower case and no line or title ending as a cut sentence does. Such numbers SHALL be ordered and linked apart from whole numbers.
+
+#### Scenario: A bill that writes a code
+- **WHEN** a report's discussion prints "Art. 1.11 en 1.12" and "Art. 2.11"
+- **THEN** a passage is stored under each heading, with the numbers "1.11", "1.12" and "2.11"
+
+#### Scenario: The main documents
+- **WHEN** a paragraph of a bill opens with "Art. 2.11"
+- **THEN** the reader of main documents takes no article heading from it
+
+#### Scenario: A title that runs over two lines
+- **WHEN** a block of a report is "Art. 9.1.19. Opzegging van de borgtocht" with "voor onbepaalde duur" on its second line
+- **THEN** it is an article heading of article 9.1.19, and the reader of main documents takes none from it
+
+#### Scenario: Two titled articles in one heading
+- **WHEN** a report prints "Art. 9.1.20. (Omvang van de dekking) en art. 9.1.21. (Pluraliteit van borgen)"
+- **THEN** one passage is stored under it, with the numbers "9.1.20" and "9.1.21"
+
+### Requirement: A vote is not filed under a dotted article it does not speak of
+A vote sentence printed in a passage whose heading has dotted numbers SHALL be stored under no article when it names article numbers and none of them is one the heading prints (for a heading that prints a range, none lies between its lowest and highest number). Articles of the Chamber's Rules SHALL NOT count as named. A sentence that names no article SHALL stay with the passage it is printed in, and so SHALL every sentence under a heading with whole numbers only.
+
+#### Scenario: The bill's article after the inserted ones
+- **WHEN** "Het geheel van het aldus geamendeerde artikel 2 wordt aangenomen met 10 stemmen en 2 onthoudingen." is printed after the vote on "Art. 7.7.16"
+- **THEN** it is stored under no article
+
+#### Scenario: A heading that was not read
+- **WHEN** a vote on "artikel 9.1.19" follows the heading "Art. 9.1.11" because a heading in between was not read
+- **THEN** the sentence is stored under no article
+
+#### Scenario: Inside a range
+- **WHEN** "Artikel 1.2 wordt aangenomen" stands under "Art. 1.1 tot 1.4"
+- **THEN** it is stored under that passage
+
+### Requirement: A passage under numbers with dots only is shown beside no change
+The comparison of versions reads whole article numbers only. A passage whose heading prints numbers with dots only SHALL be listed and counted as listed only, whatever the numbering of its part: the Discussion page and the passage's page SHALL say that it is shown beside no change, and the JSON list and the file SHALL give its numbering as "uncertain", with no numbering document and the reason. A part that holds both such passages and passages under whole numbers SHALL say how many of its passages are shown beside changes. The Discussion page SHALL list the articles with dotted numbers after those with whole numbers, under a note that says why.
+
+#### Scenario: A report on a bill that inserts a code
+- **WHEN** a report of the first reading prints passages under "Art. 2" and under "Art. 7.1.1"
+- **THEN** the first is shown beside changes of the bill's article 2, the second is listed only, and "Art. 7.1.1" is listed after the whole numbers
+
+### Requirement: The Discussion page lists every stored vote sentence
+The Discussion page of a dossier SHALL list the parts that hold vote sentences and are neither the discussion of the articles nor the votes, and their sentences among those listed under no article heading.
+
+#### Scenario: A vote in the introduction
+- **WHEN** a report's only vote outside its discussion stands in the introductory statement
+- **THEN** the page lists the sentence under the votes listed under no article heading, with the part it stands in
+
+#### Scenario: A part that prints votes and no article heading
+- **WHEN** a report's votes on the considerations of a resolution are listed and the report prints no article heading
+- **THEN** the page does not list that part or that report under "Not read" for want of an article heading

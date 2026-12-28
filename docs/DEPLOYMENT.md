@@ -694,14 +694,15 @@ as the other steps, **one request per 5 seconds**, one document per transaction,
 report already in the archive is not asked for again, dossiers with a case file are not touched, and `--from`, `--to`,
 `--limit`, `--stop-after-failures`, `--stop-after-not-pdf` and `--refetch-unreadable` work as for `import_amendments`.
 One line per report goes to the `bulk` volume (`56K-reports-*.jsonl`). **It ends with an error when a request failed,
-a file could not be read, or article headings or vote sentences of a report were left unread (a report on a
-resolution that votes under "BESPREKING VAN EN STEMMING OVER DE CONSIDERANSEN" is read in part).** On 26 December
+a file could not be read, or article headings of a report were left unread.** On 26 December
 2026, after the 20 reports of the trial, the dry run on a copy of the local database printed: 504 reports listed for
 339 dossiers with a comparison, 20 up to date, "to ask of the site: 481 request(s), about 90 min 35 s at one request
 per 5 s", 3 listed as larger than 8192 kB. A database that holds none of the trial reports asks for at most 501
 (504 less the 3 too large; about 94 minutes by the plan's own 11.3 s per report): the plan counts a report as in the
 archive only when the last copy the database holds for its address is a PDF. **That run has not been made anywhere**: 20 reports were read as a
 trial (README, "Verified").
+`read_discussion` reads a report again, from the stored text and without a request, whenever its reader version changed (`reports-0.3`
+since work item REP-1).
 Run `read_discussion 56` again afterwards so that the counts of the overview include the new reports (the pages
 themselves read the passages when they are asked for). The nightly refresh does not read reports, and does not read
 a main document it stores or stores again for its passages: a text stored again drops its reading, so its passages

@@ -2311,3 +2311,35 @@ joined are a table of figures (56K0444001 p.8), a heading in capitals 3 pt apart
 floor of half an em), two cells of a table (56K0450001 p.31) and a table title in two languages read as part of its
 table (56K1469001 p.93); one line is no longer joined (56K0716001 p.27). 1,368 tests run on SQLite in memory and pass
 (38 skipped); `makemigrations --check --dry-run` finds no change; `openspec validate --all` passes.
+
+2026-12-27, work item REP-1 (committee reports read in full), on the copy `var/wt/fix2.sqlite3`, from the stored texts
+(485 reports in `pdftext-0.2`, 16 in `pdftext-0.4`; none was rebuilt), no request to any site. `read_discussion 56
+--no-counts` read the 501 reports with `reports-0.3` in 5 min 4 s; after the code review all 501 were read again from the
+same texts (1 min 17 s, the same store function called for each, the reader version unchanged), and `read_discussion 56`
+then counted 351 dossiers. Before (`reports-0.2`) and after: read 393 to 469, read in part 61 to 1, no article heading
+and no vote 42 to 31, refused 5 to 0; passages under an article heading 10,880 to 11,577; vote sentences 14,746 to
+17,844. Of the sentences stored before, four are stored no longer: none prints a vote (56K1325003, 56K1535005, and two of
+56K1403005 that say which adopted amendments insert new articles). Seven of 56K1399006 are now stored without the heading
+lines that stood glued in front of them, and 39 more, 25 of them in 56K1244007, with a word broken at a line end rejoined
+(same votes). No passage is lost; six end earlier, at a heading that is now read. 40 newly stored sentences, drawn with a
+fixed seed, were compared with the stored text of their page: none wrong.
+The comparison of versions reads whole article numbers only: the 584 passages of 8 reports under numbers with dots are
+listed and shown beside no changed paragraph, and the page, the JSON list and the file say so. A vote that names an
+article the dotted heading before it does not print is listed under no article. Some dotted headings are still not read, in
+one language or both: those of 5 article numbers in 56K0743005 and of 8 in 56K0743008 (a title that wraps, or has a colon
+or comma, in a block with other text, or a wrapped "(vroeger art. ...)"), and the French heading of article 9.1.48 in
+56K0261003, stored as "Ar t.": what is printed under them stays with the passage before.
+Still read in part: 56K1403002, where the minister's replies in the general discussion are printed under article
+headings and nothing marks where they end. Of the 31 with nothing to read, 25 are one-page referral reports and 6 have no
+part the reader takes as a voting part; one of them, 56K1737004, does print its committee vote, under "II. — ADVIES"
+across pages 9 and 10, and it is not read.
+Committee votes known not to be read, although their report counts as read (report and page): cut by a block, column or
+page, 56K0487005 p10, 56K0662005 p5, 56K0674006 p17, 56K1195007 pp17-18, 56K1235006 p12, 56K1378014 p171,
+56K1859007 pp20-21 and, in a report that counts as nothing to read, 56K1737004 p9-10; printed with a word missing, mistyped
+or letter-spaced, 56K0514003 p14, 56K0909013 pp142-144, 56K0963029 p431, 56K1378022 p15, 56K1399006 p35, 56K1405012
+p251, 56K1683002 p15; a withdrawal said inside a sentence about something else or announced by a speaker, 56K0191006,
+56K0300005, 56K0318005, 56K0326007, 56K0551006, 56K0951004, 56K1055003, 56K1501006, 56K1591010; printed in the active
+voice ("De commissie heeft het verzoek ... verworpen", mostly requests for hearings or opinions), in about a dozen
+reports, among them 56K0913005, 56K0986003, 56K1416003, 56K1518003, 56K1590003, 56K1734002 and 56K1737007. The list
+comes from searches of the stored text, not from a reading of every report. A report's approval of its own text is not
+taken as a vote. 1,407 tests run on SQLite in memory and pass (38 skipped).

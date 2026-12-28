@@ -454,7 +454,8 @@ out; `range_ends_only` is true when it prints a range between numbers that are n
 are listed; `"unique"` is "Enig artikel" / "Article unique"). `numbering` says whose article numbers they are:
 `document` (those of `numbering_document`), `preliminary-draft` (those of the preliminary draft printed in the same
 document, never translated) or `uncertain`; `numbering_document` is the document whose versions the passage is shown
-beside on the site, and null when it is shown beside none (always for the opinion); `numbering_note` says why. `blocks` is the passage as
+beside on the site, and null when it is shown beside none (always for the opinion, and for a heading that prints
+numbers with dots only, whose `numbering` is `uncertain`); `numbering_note` says why. `blocks` is the passage as
 printed, block by block, with the stored line ends; `vote_sentences` are the sentences in it that print a vote of the
 committee. Order: document number, then the order of the headings. Nothing in an entry says that a passage led to a
 change of the text. `GET /api/v1/dossiers/56K1845/passages/?page_size=1` on 2026-12-26, after the review (copy of the
@@ -473,10 +474,11 @@ local database, `DISCUSSION_SHOWN=1`; `count` 96; the first block shortened here
 ### Vote sentences of the committee reports: `/api/v1/dossiers/<code>/committee-votes/`
 
 One entry per sentence of a committee report that prints a vote of the committee, exactly as printed (`sentence`).
-`names_first` (article, amendment, text, unnamed) is what the sentence names first, a reading aid that says nothing
+`names_first` (article, amendment, text for the text as a whole, another part of it or another thing voted on, unnamed)
+is what the sentence names first, a reading aid that says nothing
 about the result; no result is derived from a sentence and none is joined to an amendment or to a member.
 `under_heading` and `under_articles` are the article heading it is printed under (null and empty when it stands under
-none or names the text as a whole). `reading` is `first` or `second` as the report's first page prints, empty when it
+none, names the text as a whole, or names articles that the heading with dotted numbers before it does not print). `reading` is `first` or `second` as the report's first page prints, empty when it
 prints neither. On 2026-12-26 `/api/v1/dossiers/56K1845/committee-votes/` had `count` 28; its first entry:
 
 ```json
