@@ -2377,9 +2377,9 @@ art. 54 only.
 
 2026-12-28, headings that repeat "art." or print "1er" behind a slash, on a copy of the local database, from the same
 stored texts, no request to any site. `read_discussion 56` with `passages-0.3` (and `reports-0.6`) read all 1,698 main
-documents and 501 reports again. Before (`passages-0.2`, `reports-0.5`) and after: main documents, passages under an
+documents and 501 reports again. A report heading broken inside its "(vroeger ..." or "(ancien ..." note is now read over its two lines. Before (`passages-0.2`, `reports-0.5`) and after: main documents, passages under an
 article heading 16,817 to 16,821 (two in a commentary, shown beside changes; two in an opinion, from a table of articles
-quoted in it); reports, 11,626 to 11,677 (51 that were not read, 41 of them shown beside changes); 30 passages end
+quoted in it); reports, 11,626 to 11,677 (51 that were not read; listed only 1,774 to 1,789, so 36 of them may be shown beside a change); 30 passages end
 sooner; no passage lost and none changed otherwise; states, notes and the counts per comparison unchanged. Vote
 sentences 17,972 to 17,972, 61 filed otherwise: 33 that stood under no article now stand under one, 28 move from the
 article before to the heading that names them. The new passages are in 8 dossiers. Each change was listed and compared
