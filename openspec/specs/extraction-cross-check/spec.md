@@ -378,7 +378,8 @@ reads with a Unicode value inside a `not-text` area SHALL count as letters only 
 the stored text holds at that place: of a letter of which the stored text of the page holds more than the second reading
 gives outside the areas, one in an area for each one more, where a stored block whose box meets the letter's box holds
 that letter (both readers have it: a letter can stand over the box of a glyph without letters). A page with a letter
-counted as only one reading's, in an area or outside, SHALL be among the pages the row names as differing. A page with
+counted as only one reading's, in an area or outside, SHALL be counted among the differing pages, of which the row
+names the ten that differ most, each with its counts. A page with
 such a passage (a stored line with font codes or with the mark U+FFFD of missing letters, a glyph without a letter in the
 second reading, or a `not-text` area) is a coded page. The areas that are page headers or footers (the block's margin
 flag) SHALL be counted apart. A row with
@@ -408,7 +409,7 @@ set.
 
 #### Scenario: Readable letters in an area marked as not text
 - **WHEN** PDFium reads letters with a Unicode value inside the area of a stored block of kind `not-text` that no stored block at their place holds
-- **THEN** the row disagrees, its summary says how many such letters the second reading reads there, and the pages are named as differing with that count
+- **THEN** the row disagrees, its summary says how many such letters the second reading reads there, and each such page is counted as differing, those among the ten that differ most named with their count
 
 #### Scenario: A lost letter and an extra letter at different places
 - **WHEN** the stored text holds a letter PDFium does not give, and PDFium reads the same letter inside a not-text area elsewhere on the page

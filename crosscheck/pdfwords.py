@@ -456,7 +456,7 @@ class PageCount:
     backwards: int  # ... of those, lines whose mirror image does
     coded: int  # stored lines with letters missing (U+FFFD, or "(cid:12)" of earlier readers): the font gives none
     layered: int = 0  # stored lines that do not stand as one run and lie over a spot of overlapping letters
-    readable_unstored: int = 0  # readable letters and digits in not-text areas that the stored text does not hold
+    readable_unstored: int = 0  # readable letters and digits in not-text areas that the stored text does not hold at their place
 
 
 def _meets(box, spot) -> bool:

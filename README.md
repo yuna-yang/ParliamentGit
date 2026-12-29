@@ -2840,5 +2840,8 @@ only in the stored text, 1,470 only in the second reading, none readable in a no
 `coded_page_numbers` is new, the 9 summaries with coded pages name them (323 pages in 56K1619001), and each entry of the
 differing pages has its count of letters read in areas. pdf-text took 626 s by the command's own count for the 235 texts
 (11,929 pages), the 89 sheets 55 s. Through Django's test client on the copy `/checks/56/` (200) gives the new wording and
-no reason of an area as text. 1,620 tests run on SQLite in memory and pass (38 skipped); `makemigrations --check
+no reason of an area as text. No readable letter lies in a not-text area in those 235 texts, so the matching of (1) is not
+exercised by them: the read-only probe of the three documents with margin areas was run again with it, and the one such
+letter, the "3" of 56K1368001 p. 139, is matched (nothing only in the stored text, none left unmatched); 56K1526001 and
+56K0866001 have none. 1,620 tests run on SQLite in memory and pass (38 skipped); `makemigrations --check
 --dry-run` finds no change; `openspec validate --all` passes. Not checked: PostgreSQL, a browser, the whole legislature.

@@ -115,7 +115,7 @@ def verdict(text) -> Outcome:
     stored["answer"].update(characters=total["stored_letters"], lines=total["lines"])
     second["answer"].update(characters=total["characters"])
     # Letters PDFium reads with a Unicode value inside an area the stored text marks as not text, and that the stored text
-    # of the page does not hold: the first way may have dropped readable text there, so they count as letters only the
+    # does not hold at their place: the first way may have dropped readable text there, so they count as letters only the
     # second reading gives.
     odd = total["only_stored"] + total["only_second"] + total["readable_in_not_text"]
     detail = {"only_stored": total["only_stored"], "only_second": total["only_second"], "lines": total["lines"], "lines_apart": total["apart"],
