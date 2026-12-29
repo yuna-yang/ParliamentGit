@@ -330,7 +330,10 @@ whose text object is clipped or is painted near white or not opaque, and whose h
 unchanged when the page is rendered, SHALL be left out, each counted by its reason; of letters of the same character
 whose boxes overlap by at least 80 % of the smaller one, only the first drawn SHALL be kept, the letters PDFium gives
 for one glyph (a ligature) never counting as copies of each other. A
-glyph PDFium marks as having no Unicode value SHALL NOT be given as a letter. PDFium's mark of a hyphen at a line end
+glyph PDFium marks as having no Unicode value SHALL NOT be given as a letter. PDFium's right-to-left handling loses
+that mark, so a character without it whose bidirectional class is right to left (R or AL) SHALL NOT be
+given as a letter either when PDFium gives no Unicode value for another character of a font of the same name in the
+file. PDFium's mark of a hyphen at a line end
 (U+0002) SHALL end the line. No rule of the first way's reader SHALL be imported or copied.
 
 #### Scenario: A clipped passage of a pasted annex
@@ -353,13 +356,24 @@ glyph PDFium marks as having no Unicode value SHALL NOT be given as a letter. PD
 - **WHEN** PDFium writes U+0002 for a hyphen at a line end with no line end after it, and an amendment heading follows on the next line
 - **THEN** the heading counter finds the heading at the start of a line
 
+#### Scenario: A glyph number that falls on a right-to-left letter
+- **WHEN** a font without a character map shows glyph 1658, which PDFium gives as an Arabic letter without its mark, beside glyphs PDFium marks
+- **THEN** the second reading does not give it as a letter, and counts it among the glyphs without a letter or in the not-text area it lies in
+
+#### Scenario: A right-to-left letter of a font that gives its letters
+- **WHEN** every character PDFium gives of a font has a Unicode value
+- **THEN** its right-to-left letters are kept
+
 ### Requirement: pdf-text leaves coded passages and overlapping layers apart, with no share tolerance
 The check "pdf-text" SHALL leave out of both counts the area of every stored block of kind `not-text` (a passage whose
 font gives no letters, with its area in the coordinates of every stored block: points, x from the left and top from
-the top of the page as the first way gives it, turned by /Rotate) and the font codes "(cid:N)" of the stored text, and
+the top of the page as the first way gives it, turned by /Rotate), whatever the block's margin flag and language, never
+counting its reason as stored text, and the font codes "(cid:N)" of texts stored by earlier readers, and
 SHALL leave out of the second reading the glyphs PDFium marks as having no Unicode value. Letters and digits PDFium
 reads with a Unicode value inside a `not-text` area SHALL count as letters only the second reading gives. A page with
-such a passage (a stored line with font codes, a glyph PDFium marks, or a `not-text` area) is a coded page. A row with
+such a passage (a stored line with font codes or with the mark U+FFFD of missing letters, a glyph without a letter in the
+second reading, or a `not-text` area) is a coded page. The areas that are page headers or footers (the block's margin
+flag) SHALL be counted apart. A row with
 coded pages and no letter left to compare on any page SHALL be not comparable, reason class `coded-font`; otherwise
 the rest SHALL be compared and the coded pages named. A stored body line that does not stand as one run and whose
 share of its block's height (each printed line of a block, from the top, an equal share) meets a spot where PDFium's
@@ -415,3 +429,11 @@ set.
 #### Scenario: One line of two columns
 - **WHEN** one stored line of a long document does not stand as one run and nothing explains it
 - **THEN** the row disagrees: there is no share tolerance
+
+#### Scenario: A line with letters missing
+- **WHEN** a stored line holds U+FFFD where its font gives no letters and the rest of the line reads the same in both readings
+- **THEN** the row agrees and counts the line among those with glyphs that have no letter
+
+#### Scenario: A page footer in a font that gives no letters
+- **WHEN** a not-text block has the margin flag
+- **THEN** its area is left out as any other, and the detail counts it apart as a header or footer

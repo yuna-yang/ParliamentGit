@@ -2743,3 +2743,59 @@ amendment-numbers was not run again: the text the second
 reading gives is unchanged by these corrections (they place spots and areas only). Through Django's test client on the
 copy `/checks/56/` (200) gives the new wording. 1,360 tests run on SQLite in memory and pass (39 skipped, one of them
 the test that waits for PDF-6); `makemigrations --check --dry-run` finds no change; `openspec validate --all` passes.
+
+2026-12-29, PDF-7 brought up to the stored blocks of PDF-6, on branch `fix/pdfwords-check-side` with
+`fix/pdftext-not-text` merged in, on two copies of the local database, reading only the snapshot archive, no request to
+any site. The test tagged `waits-for-pdf6` runs and passes; the four tests (11 cases) that looked for "(cid:" in the
+stored text now select the blocks by their role. Two faults were fixed, each with a test that failed before:
+(1) PDFium gives a glyph without its "no Unicode value" mark when the glyph number falls on a right-to-left letter (glyph
+1658, the bullet of a Calibri or Source Sans Pro passage, as U+067A), because its right-to-left handling replaces the
+mark; reproduced with a font of the tests, where the neutral characters beside it lose the mark too. Such a letter in a
+font for which PDFium gives no value elsewhere in the file is now a glyph without a letter. On the stored texts with
+not-text areas, the reader of the branch before this change read 16 such letters inside areas of 56K1328001, 50 of
+56K0963029 and 30 of 56K1766004; now none, with the same count of glyphs without a letter and no letter outside an area
+changed (both readers run on the same texts). (2) A stored line with letters missing (U+FFFD) was not counted among the
+lines a font gives no letters for. Areas of page headers and footers are left out like any other and counted apart
+(`not_text_margin`). The versions stay `pdfium-text-0.2`, `text-rules-0.2` and `heading-count-0.2`: no database but
+copies for this branch holds rows of them.
+
+Before and after on the 34 dossiers of PDF-6 (its 31 regression dossiers and 56K1328, 1775 and 1778; 235 stored texts,
+all `pdftext-0.8`, and 89 amendment sheets): `var/wt/pdf5_before.sqlite3`, a copy of `var/wt/fix.sqlite3`, with the check
+of `main`, and `var/wt/fix.sqlite3` with this branch's, the stored digests of the rows marked out of date first (derived
+rows only), `cross_check 56 --dossier <code> --check pdf-text --check amendment-numbers`. pdf-text: 192 agree, 12 within
+tolerance, 31 disagree before; 198 agree, 35 disagree, 2 not comparable after. amendment-numbers: 79 agree and 10
+disagree before; 83 and 6 after. The run with the branch was made twice, before and after narrowing the rule for the
+lost mark to right-to-left letters, with the same verdicts and figures. Over the 235 texts: stored lines that do not
+stand as one run 29,950 before and 2,991 after; letters only in the stored text 1,151,652 and 124; only in the second
+reading 1,248,609 and 1,470; no letter with a Unicode value in any not-text area. Of the letters only in the stored text
+before, the check of `main` counted among them the reasons of the areas, which it took for text.
+
+The 21 rows whose verdict changed:
+
+- 4 amendment-numbers rows, disagree to agree: the heading PDFium's hyphen mark hid (56K0714010) and the hidden
+  amendment 8 of the second count (56K1243003, 006, 010).
+- 5 pdf-text rows, disagree to agree: the cover of 56K0191011, drawn twice (404 copies); table rows of 56K0853007,
+  looked up cell by cell (863 lines apart before, none after); and 56K1328001, 1766004 and 1778001, whose reasons are no
+  longer counted as stored text and whose glyphs without a letter are left out on both sides.
+- 1 within tolerance to agree: 56K1550006 (12 white letters not painted).
+- 9 within tolerance to disagree, because no share is tolerated: 56K0963020 and 1127012 (lines with "6e-bis"),
+  1754001 (lines ending in a raised footnote number), 1537001 and 003, 1785001, 1847001 and 1550001 (columns or table
+  heads read as one line) and 1538001 (a digital signature's stamp over the name). The first lines apart of each were
+  read, not all of them.
+- 2 within tolerance to not comparable (`overlapping-layers`): 56K1243001 and 1859001, two texts drawn over each other.
+
+The four cases: 56K1778001 agrees (31,103 characters inside not-text areas, none readable); 56K1328001 agrees; 56K1619001
+still disagrees, with no letter differing and 4 lines apart (6 before; 504,334 letters only in the stored text and
+481,222 only in the second reading before); 56K1775001 disagrees before and after with other figures (124 letters only
+in the second reading and 20 lines apart before; 49 only in the stored text and 30 lines apart after). Its pp.11-19 are
+slides in which text objects in the colour of the slide lie where the page shows letters drawn by other means: hiding
+them changes no pixel, so the second reading leaves them out as not painted (seen by rendering p.11 with and without
+them), while the stored text keeps them. This is a rule of PDF-7 as first built and is not changed here.
+
+The new second reading took 1,427 s by the command's own count for the 235 texts (11,929 pages) and the 89 sheets,
+against 102 s with the check of `main`, on a machine shared with other work. Through Django's test client on the work
+copy `/checks/56/` (200) gives the new wording and no reason of an area as text. 1,616 tests run on SQLite in memory and
+pass (38 skipped); `makemigrations --check --dry-run` finds no change; the only new migrations are PDF-6's
+(`legislation` 0011 and 0012). Not checked: PostgreSQL (no model or migration added here; CI runs the tests there), a
+browser, the whole legislature (checkpoint CP-1), and PDF-7's own regression dossiers that are not among the 34, whose
+texts are older in this copy.
