@@ -370,7 +370,9 @@ font gives no letters, with its area in the coordinates of every stored block: p
 the top of the page as the first way gives it, turned by /Rotate), whatever the block's margin flag and language, never
 counting its reason as stored text, and the font codes "(cid:N)" of texts stored by earlier readers, and
 SHALL leave out of the second reading the glyphs PDFium marks as having no Unicode value. Letters and digits PDFium
-reads with a Unicode value inside a `not-text` area SHALL count as letters only the second reading gives. A page with
+reads with a Unicode value inside a `not-text` area SHALL count as letters only the second reading gives, except those
+the stored text of the page holds beyond what the second reading gives outside the areas: both readers have them (a
+letter can stand over the box of a glyph without letters). A page with
 such a passage (a stored line with font codes or with the mark U+FFFD of missing letters, a glyph without a letter in the
 second reading, or a `not-text` area) is a coded page. The areas that are page headers or footers (the block's margin
 flag) SHALL be counted apart. A row with
@@ -433,6 +435,10 @@ set.
 #### Scenario: A line with letters missing
 - **WHEN** a stored line holds U+FFFD where its font gives no letters and the rest of the line reads the same in both readings
 - **THEN** the row agrees and counts the line among those with glyphs that have no letter
+
+#### Scenario: A letter standing over a glyph without letters
+- **WHEN** a readable digit of the footer has its centre in the area of the raised glyph beside it, and the stored text holds it
+- **THEN** the row agrees
 
 #### Scenario: A page footer in a font that gives no letters
 - **WHEN** a not-text block has the margin flag

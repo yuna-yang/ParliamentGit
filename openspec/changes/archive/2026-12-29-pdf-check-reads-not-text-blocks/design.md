@@ -32,3 +32,12 @@ the counts (`not_text_margin`) and words the summary.
 
 U+FFFD (letters missing in a stored line) is named in the check's own module; nothing is imported from the first way.
 "(cid:N)" is still taken out of stored lines: texts stored before `pdftext-0.8` hold it until they are read again.
+
+## Added after the archive, before the review
+
+A read-only probe of three documents with not-text areas in page margins (none among the 34 dossiers) found one readable
+letter inside an area: 56K1368001 p. 139, the "3" of the footer's "3e", whose centre lies in the box of the raised glyph
+without letters beside it. The stored text holds the "3". Decision: a readable letter of an area that the page's stored
+text holds beyond the second reading outside the areas is matched with it; only the others count as letters only the
+second reading gives. A test with that footer failed before. Limit: a line of the body with such a letter would not stand
+as one run (none seen).

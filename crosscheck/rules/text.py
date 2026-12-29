@@ -96,7 +96,7 @@ def verdict(text) -> Outcome:
         stored_letters = sum(len(pdfwords.stored_letters(line)) for line in [*body.get(number, []), *edge.get(number, [])])
         total.update(characters=page.characters, only_stored=page.only_stored, only_second=page.only_second, lines=page.lines, apart=page.apart,
                      backwards=page.backwards, coded=page.coded, layered=page.layered, coded_second=reading.coded, in_not_text=reading.in_not_text,
-                     readable_in_not_text=reading.readable_in_not_text, stored_letters=stored_letters, spots_sideways=reading.sideways_spots)
+                     readable_in_not_text=page.readable_unstored, stored_letters=stored_letters, spots_sideways=reading.sideways_spots)
         left_out.update(reading.left_out)
         if page.coded or reading.coded or areas.get(number):
             coded_pages.append(number)
@@ -105,10 +105,11 @@ def verdict(text) -> Outcome:
         if page.only_stored or page.only_second or page.apart or page.layered:
             differing.append({"page": number, "only_stored": page.only_stored, "only_second": page.only_second, "lines": page.lines, "apart": page.apart,
                               "backwards": page.backwards, "coded": page.coded, "layered": page.layered})
-    stored["answer"].update(characters=total["characters"] - total["only_second"] + total["only_stored"], lines=total["lines"])
+    stored["answer"].update(characters=total["stored_letters"], lines=total["lines"])
     second["answer"].update(characters=total["characters"])
-    # Letters PDFium reads with a Unicode value inside an area the stored text marks as not text: the first way may have
-    # dropped readable text there, so they count as letters only the second reading gives.
+    # Letters PDFium reads with a Unicode value inside an area the stored text marks as not text, and that the stored text
+    # of the page does not hold: the first way may have dropped readable text there, so they count as letters only the
+    # second reading gives.
     odd = total["only_stored"] + total["only_second"] + total["readable_in_not_text"]
     detail = {"only_stored": total["only_stored"], "only_second": total["only_second"], "lines": total["lines"], "lines_apart": total["apart"],
               "lines_backwards": total["backwards"], "lines_layered": total["layered"], "lines_coded": total["coded"], "pages_coded": len(coded_pages),

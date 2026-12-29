@@ -2747,7 +2747,7 @@ the test that waits for PDF-6); `makemigrations --check --dry-run` finds no chan
 2026-12-29, PDF-7 brought up to the stored blocks of PDF-6, on branch `fix/pdfwords-check-side` with
 `fix/pdftext-not-text` merged in, on two copies of the local database, reading only the snapshot archive, no request to
 any site. The test tagged `waits-for-pdf6` runs and passes; the four tests (11 cases) that looked for "(cid:" in the
-stored text now select the blocks by their role. Two faults were fixed, each with a test that failed before:
+stored text now select the blocks by their role. Three faults were fixed, each with a test that failed before:
 (1) PDFium gives a glyph without its "no Unicode value" mark when the glyph number falls on a right-to-left letter (glyph
 1658, the bullet of a Calibri or Source Sans Pro passage, as U+067A), because its right-to-left handling replaces the
 mark; reproduced with a font of the tests, where the neutral characters beside it lose the mark too. Such a letter in a
@@ -2755,13 +2755,21 @@ font for which PDFium gives no value elsewhere in the file is now a glyph withou
 not-text areas, the reader of the branch before this change read 16 such letters inside areas of 56K1328001, 50 of
 56K0963029 and 30 of 56K1766004; now none, with the same count of glyphs without a letter and no letter outside an area
 changed (both readers run on the same texts). (2) A stored line with letters missing (U+FFFD) was not counted among the
-lines a font gives no letters for. Areas of page headers and footers are left out like any other and counted apart
-(`not_text_margin`). The versions stay `pdfium-text-0.2`, `text-rules-0.2` and `heading-count-0.2`: no database but
+lines a font gives no letters for. (3) A readable letter can stand over the box of a glyph without letters, its centre
+inside that area: the "3" of a footer's "3e" beside the raised Calibri "e" (56K1368001 p. 139, the one such letter in
+the probe below). The second reading left it out and the row would have disagreed; a readable letter of an area that the
+stored text of the page holds beyond what is read outside the areas is now matched with it. Areas of page headers and
+footers are left out like any other and counted apart (`not_text_margin`). None of the 235 texts below has a margin
+area, so three documents that have them were probed, reading only: the current `pdftext` run in memory on the archived
+PDF (their stored texts are older) and the second reading given its areas. 56K1368001 (483 areas, 17 in margins),
+56K1526001 (449, 14) and 56K0866001 (23, 10): on every page, no letter or digit only on one side and none readable in
+an area left unmatched. The versions stay `pdfium-text-0.2`, `text-rules-0.2` and `heading-count-0.2`: no database but
 copies for this branch holds rows of them.
 
 Before and after on the 34 dossiers of PDF-6 (its 31 regression dossiers and 56K1328, 1775 and 1778; 235 stored texts,
 all `pdftext-0.8`, and 89 amendment sheets): `var/wt/pdf5_before.sqlite3`, a copy of `var/wt/fix.sqlite3`, with the check
-of `main`, and `var/wt/fix.sqlite3` with this branch's, the stored digests of the rows marked out of date first (derived
+of `main` (run from an export of `fix/pdftext-not-text`, whose `crosscheck` folder is the same), and `var/wt/fix.sqlite3`
+with this branch's, the stored digests of the rows marked out of date first (derived
 rows only), `cross_check 56 --dossier <code> --check pdf-text --check amendment-numbers`. pdf-text: 192 agree, 12 within
 tolerance, 31 disagree before; 198 agree, 35 disagree, 2 not comparable after. amendment-numbers: 79 agree and 10
 disagree before; 83 and 6 after. The run with the branch was made twice, before and after narrowing the rule for the
@@ -2778,7 +2786,8 @@ The 21 rows whose verdict changed:
   looked up cell by cell (863 lines apart before, none after); and 56K1328001, 1766004 and 1778001, whose reasons are no
   longer counted as stored text and whose glyphs without a letter are left out on both sides.
 - 1 within tolerance to agree: 56K1550006 (12 white letters not painted).
-- 9 within tolerance to disagree, because no share is tolerated: 56K0963020 and 1127012 (lines with "6e-bis"),
+- 9 within tolerance to disagree, because no share is tolerated: 56K0963020 and 1127012 (PDFium gives a raised "1" or
+  "d" in the middle of "6e-bis", the stored text puts it on a line of its own),
   1754001 (lines ending in a raised footnote number), 1537001 and 003, 1785001, 1847001 and 1550001 (columns or table
   heads read as one line) and 1538001 (a digital signature's stamp over the name). The first lines apart of each were
   read, not all of them.
@@ -2787,14 +2796,19 @@ The 21 rows whose verdict changed:
 The four cases: 56K1778001 agrees (31,103 characters inside not-text areas, none readable); 56K1328001 agrees; 56K1619001
 still disagrees, with no letter differing and 4 lines apart (6 before; 504,334 letters only in the stored text and
 481,222 only in the second reading before); 56K1775001 disagrees before and after with other figures (124 letters only
-in the second reading and 20 lines apart before; 49 only in the stored text and 30 lines apart after). Its pp.11-19 are
-slides in which text objects in the colour of the slide lie where the page shows letters drawn by other means: hiding
-them changes no pixel, so the second reading leaves them out as not painted (seen by rendering p.11 with and without
-them), while the stored text keeps them. This is a rule of PDF-7 as first built and is not changed here.
+in the second reading and 20 lines apart before; 49 only in the stored text and 30 lines apart after). The letters
+missing from the second reading are on slides (pp.11-13, 16 and 19) and are a fault of the check's reader: a letter is
+drawn several times at one place, first in the colour of the slide; PDFium's text page gives only that first drawing, and
+the second reading leaves it out as not painted, so the visible drawing on top is lost (seen on p.11: six text objects
+with the same bounds, and hiding the other five changes the page). Of 54 letters and digits so left out on pp.11, 12, 16
+and 19, 22 have another text object over them; what paints the others was not found. The lines apart on pp.4 and 15 have
+no letter missing: PDFium gives their words in other lines. The rule is that of PDF-7 as first built and is not changed
+here; it makes a row disagree and hides nothing.
 
 The new second reading took 1,427 s by the command's own count for the 235 texts (11,929 pages) and the 89 sheets,
 against 102 s with the check of `main`, on a machine shared with other work. Through Django's test client on the work
-copy `/checks/56/` (200) gives the new wording and no reason of an area as text. 1,616 tests run on SQLite in memory and
+copy `/checks/56/` (200) gives the new wording and no reason of an area as text. Fault (3) was fixed after the run of
+the 34 dossiers; it changes nothing where no readable letter lies in an area, which was so for all of them. 1,617 tests run on SQLite in memory and
 pass (38 skipped); `makemigrations --check --dry-run` finds no change; the only new migrations are PDF-6's
 (`legislation` 0011 and 0012). Not checked: PostgreSQL (no model or migration added here; CI runs the tests there), a
 browser, the whole legislature (checkpoint CP-1), and PDF-7's own regression dossiers that are not among the 34, whose

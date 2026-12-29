@@ -334,6 +334,15 @@ class TextRuleTests(Stored):
         TextBlock.objects.filter(doc_text=text, role="not-text").update(language="nl")
         self.assertEqual(self.verdict(text).detail, out.detail)
 
+    def test_a_letter_that_only_overlaps_a_glyph_without_letters_is_not_in_its_area(self):
+        # 56K1368001 p. 139: the "3" of the footer's "3e" stands over the box of the raised Calibri "e": its centre lies
+        # in the area, most of it need not; the first way stores it as text of the footer
+        footer = [b"BT /F1 10 Tf 1 0 0 1 50 812 Tm (3) Tj ET\n", coded(52, 30, (1059,))]
+        text = self.store(COVER + [BODY[:10] + footer], fonts={"F2": CODED_FONT})
+        self.assertTrue(TextBlock.objects.filter(doc_text=text, role="running", text__startswith="3").exists())
+        out = self.verdict(text)
+        self.assertEqual((out.verdict, out.detail["only_stored"], out.detail["readable_in_not_text"], out.detail["not_text_margin"]), (AGREE, 0, 0, 1), out.summary)
+
     def test_a_glyph_number_on_a_right_to_left_letter_in_an_unread_area_is_no_readable_letter(self):
         annex = [(50, 80, "Bijlage: impactanalyse")] + [coded(50, 120 + 13 * n, (1658, 1059, 1, 381)) for n in range(5)]
         out = self.verdict(self.store(COVER + [BODY, annex], fonts={"F2": CODED_FONT}))
