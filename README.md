@@ -52,7 +52,8 @@ What the documents print under an article number (work item 28, "why it changed"
 reads the stored main document of every bill for its printed parts (memorandum, commentary on the articles,
 preliminary draft, opinion of the Council of State, the bill, annexes), from the headings the Chamber prints in both
 languages (a heading is a block of its own, except that the draft's is also read when the line saying it was submitted to
-the Council of State and the draft's title stand in the same block, `sections-0.3`), and cuts the commentary and the opinion into passages at their article headings ("Art. 5", "Artikelen 5
+the Council of State and the draft's title stand in the same block; the draft's words not printed in capitals are its
+heading only with that line, `sections-0.4`), and cuts the commentary and the opinion into passages at their article headings ("Art. 5", "Artikelen 5
 tot 9", "Art. 5 à 9"), a passage ending also at a line that prints only "Opschrift" or "Intitulé", which heads what is
 said of the title of the text; `manage.py import_reports 56` fetches the committee reports of the dossiers that have a
 comparison and reads their article-by-article discussion and the sentences that print a vote of the committee, as
@@ -2591,3 +2592,18 @@ commentary now end before the draft. `cross_check 56 --check document-parts`: 20
 12 after: 4 of the 5 now agree, and 56K1932001 still differs because it prints two drafts (pp. 19 and 26, the second
 headed "VOORONTWERP VAN WET (2)") and its PDF bookmarks only the first. The counts of reworded or removed paragraphs with a passage beside them are the same for the five dossiers.
 1,530 tests run on SQLite in memory and pass (38 skipped); `makemigrations --check --dry-run`: no changes.
+
+2026-12-29, a draft heading in lower case needs the submission line (`sections-0.4`), on a copy of the local database
+(SQLite backup API; no request to any site). In 6 government bills the words "Voorontwerp van wet" / "Avant-projet de
+loi" opened a preliminary draft where none is headed, seen on the printed pages: a small-capitals sub-heading of the
+Council of State opinion (56K0288001 p. 50, 56K0768001 p. 27, 56K1822001 p. 24), a field of the impact-analysis form
+(56K1177001 p. 73, 56K1181001 p. 119) and the subject of an employers' federation note (56K1780001 pp. 324, 374). Every
+genuine draft heading not in capitals carries the line saying it was submitted to the Council of State. All 1,700
+stored main documents of bills were read before and after: these 6 differ and no other (5,064 to 5,055 parts, 16,906 to
+16,932 passages). 26 passages are added, the Council of State's remarks on the articles of the cooperation agreement in
+56K1822001, which stood in the false draft; opinion passages are listed only, so none stands beside a change. Two
+passages there before now run on over what the false part held (56K0288001 article 20, 56K0768001 article 13): remarks
+on the draft as a whole, the signatures and, in 56K0288001, a footnote, which are not about that article. In 56K1780001
+the annexed note now stands in the part headed as coordination that runs before it. `cross_check 56 --check
+document-parts`: 211 agree and 12 disagree before, 217 and 6 after.
+1,532 tests run on SQLite in memory and pass (38 skipped).

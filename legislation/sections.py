@@ -10,7 +10,9 @@ PROPOSITION DE LOI).
 
 This reader marks those parts from the printed headings alone, in both languages. A part runs from its heading to the
 block before the next heading this reader knows; what stands before the first heading (the cover, the summary) is no
-part. A heading is a block of its own, except the preliminary draft's: the Chamber's text often holds it, the line that
+part. The preliminary draft's words in other letters than capitals are its heading only with the line that says it was
+submitted to the Council of State: without it the same words are a sub-heading of the Council's opinion, a field of the
+impact-analysis form or the subject of an annexed note. A heading is a block of its own, except the preliminary draft's: the Chamber's text often holds it, the line that
 says it was submitted to the Council of State and the draft's title as one block. It never guesses: a heading printed otherwise opens no part, and the part before it then runs on, which the
 cross-check against the bookmarks of the PDF shows (crosscheck, check "document-parts"). The part named "bill" is
 what is printed under the bill's heading, the royal formula and the signatures included: which of its paragraphs are
@@ -30,7 +32,9 @@ from .pdftext import flow
 # articles, are counted and noted as not read (95 main documents of legislature 56 on 2026-12-26).
 # 0.3: the preliminary draft's heading is read when the draft's title stands under it in the same block (5 main documents
 # of legislature 56 on 2026-12-29).
-SECTIONS_VERSION = "sections-0.3"
+# 0.4: the draft's words not printed in capitals open the draft only with the submission line (11 blocks in 6 main
+# documents of legislature 56 on 2026-12-29 had it opened where no draft is headed).
+SECTIONS_VERSION = "sections-0.4"
 
 MEMORANDUM, COMMENTARY, DRAFT, IMPACT, OPINION, BILL, COORDINATION, ANNEX = (
     "memorandum", "commentary", "preliminary-draft", "impact-analysis", "opinion", "bill", "coordination", "annex")
@@ -53,6 +57,8 @@ _SUBMITTED = r"(?:onderworpen aan het advi[es]{2} van (?:de )?raad van state|sou
 # Matched against the first two or three lines of a longer block. The submission line is required: without it the same
 # words open the title of a draft, as the form of an impact analysis and an annex print it.
 _DRAFT_LINES = re.compile(f"{_DRAFT_NAME} {_SUBMITTED}")
+_SUBMISSION_LINE = re.compile(_SUBMITTED)
+_SUBMISSION_WITHIN = 3  # blocks; the draft's heading stands in both languages, then the submission line in both
 # Each pattern is matched against the whole heading, in lower case, on one line. `capitals`: the Chamber prints the
 # heading in capitals, and the same words in lower case are a sub-heading of another text (the Council of State heads
 # its remarks on the memorandum "Memorie van toelichting") or the opening words of a title.
@@ -103,13 +109,27 @@ def _heading(block) -> tuple[str, str]:
 
 def heading_kind(block) -> str:
     """The kind of part a block opens: the whole block is one of the headings this reader knows, or it starts with the
-    heading of the preliminary draft and its submission line. "" otherwise."""
+    heading of the preliminary draft and its submission line. "" otherwise. Whether the draft's words in other letters than
+    capitals are its heading depends on the blocks around it (read_sections)."""
     return _heading(block)[0]
 
 
 def printed_heading(block) -> str:
     """The heading a block prints, without what stands under it in the same block; "" when it opens no part."""
     return _heading(block)[1]
+
+
+def _draft_is_headed(blocks: list, index: int) -> bool:
+    """Whether the draft's words in this block are its heading: printed in capitals, or with the submission line, in
+    the same block or at the start of one of the next blocks."""
+    printed = printed_heading(blocks[index])
+    if printed == printed.upper() or _DRAFT_LINES.fullmatch(_compared(printed)):
+        return True
+    for block in blocks[index + 1:index + 1 + _SUBMISSION_WITHIN]:
+        lines = [line for line in block.text.split("\n") if line.strip()]
+        if any(_SUBMISSION_LINE.fullmatch(_compared(_one_line("\n".join(lines[:count])))) for count in (1, 2)):
+            return True
+    return False
 
 
 @dataclass
@@ -134,7 +154,7 @@ def read_sections(blocks: list) -> Reading:
         if block.page <= 1:  # the cover prints the kind of the document in the same words as the heading of the bill
             continue
         kind = heading_kind(block)
-        if not kind:
+        if not kind or kind == DRAFT and not _draft_is_headed(blocks, index):
             continue
         current = sections[-1] if sections else None
         if current is not None and current.kind == kind and (kind in _CONTINUES or index - current.headings[-1] <= SAME_HEADING_WITHIN):
