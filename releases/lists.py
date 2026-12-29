@@ -184,7 +184,7 @@ def dossier_passages(request, code: str):
             "range_ends_only": p.ends_only, "numbering": numbering,
             "numbering_document": basis.code_raw if basis else None, "numbering_note": note,
             "page_from": p.page, "page_to": p.to_page, "anchor": p.anchor, "line": p.line,
-            "blocks": [{"anchor": b["anchor"], "page": b["page"], "text": b["text"]} for b in passage_blocks(p)],
+            "blocks": passage_blocks(p),  # {anchor, page, text}; a part that could not be read: text "" and not_read
             "vote_sentences": [_sentence_entry(v) for v in p.vote_sentences.all()],
             "page": f"/d/{dossier.code}/discussion/{document.number}/{p.ref}/", "reader_version": section.reading.reader_version, "origin": "software",
             "source": _source(section.reading.doc_text.snapshot),

@@ -289,6 +289,15 @@ and 1,208,606 rows above were counted before that command existed) and a run on 
 missing. The nightly refresh does not run it: a text stored later is shown as not cross-checked until the command
 is run again.
 
+Since fix item PDF-7 (second reading `pdfium-text-0.2`, rules `text-rules-0.2`, heading counter `heading-count-0.2`)
+every pdf-text and amendment-numbers row is out of date once and is computed again by the next `cross_check 56`. The
+second reading now renders, in colour at 72 dpi and twice, each page that holds a clipped or near-white letter, and
+asks PDFium about every character: pdf-text takes about 0.05 to 0.12 s a page, depending on what else the machine does
+(11,929 pages of 235 documents in 626 s, and in a run that also compared 89 amendment sheets 1,427 s; 7,891 pages of 110
+documents in 469 s; by the command's own count on work copies, summed over runs with `--dossier`; more than ten times the
+time before; 56K1620001, 579 pages, 27.5 s against 2.6 s in an earlier run), so all of legislature 56 (88,666 stored
+pages) takes about one and a quarter to three hours, once. A page is rendered in memory and nothing is written to disk.
+
 Route B differs in the first command on the laptop (add `--exclude legislation.DocumentText --exclude
 legislation.TextBlock --exclude legislation.BlockSearch`) and on the server replaces `build_search_index` by
 `import_texts 56`, `import_texts 56 --scope main`, `import_amendments 56`, `find_versions 56`,
@@ -745,9 +754,13 @@ request, as the run treats it, and no longer as read from the archive.
 The extractors `pdftext-0.3` (fix item PDF-1: only the letters painted on the page, each once), `pdftext-0.4` (fix
 item PDF-2: sideways text read in its own direction), `pdftext-0.5` (fix item PDF-3: columns measured against the
 page's own text, tables read row by row within each language), `pdftext-0.6` (fix item PDF-4: lines and paragraphs
-from the height of the letters) and `pdftext-0.7` (fix item PDF-5: the text a PDF declares for its glyphs is stored;
+from the height of the letters), `pdftext-0.7` (fix item PDF-5: the text a PDF declares for its glyphs is stored;
 a declaration that is refused, or a property list that the resources do not hold, is logged once for the file as a
-warning of `legislation.pdftext`) are such changes:
+warning of `legislation.pdftext`) and `pdftext-0.8` (fix item PDF-6: a passage in a font that gives no letters is
+stored as a block of role "not-text"; it needs migrations `legislation.0011` and `0012`, which change no stored
+value: `0012` adds the flag for an area in a page's margin, for which SQLite writes the whole table of text blocks
+anew, about a minute and 0.45 GB more on a 1.9 GB database (29 December 2026; not timed on PostgreSQL)) are such
+changes:
 every stored text of a dossier read in bulk is then out of date. Its rebuild is the whole sequence above, then
 `match_names 56`, `find_versions 56`, `build_change_summary 56`, `read_discussion 56`, `build_search_index --rebuild`
 and `cross_check 56`: a text stored again drops the readings made of the old one (the parts of a main document are gone

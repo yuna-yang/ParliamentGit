@@ -21,6 +21,7 @@ from django.db.models.functions import Cast
 from crosscheck.models import CONFLICT, UNANSWERED, CrossCheck
 from legislation.discussion import numbering_of
 from legislation.models import Amendment, DocumentText, Passage, TextStage, VoteSentence
+from legislation.pdftext import NOT_TEXT
 from people.models import Person, PrintedName, RegisterLine, RosterName
 from proceedings.models import Ballot, Decision, Intervention, RollCall, VoteQuestion
 from sources.bulk import PAGE_KIND
@@ -669,8 +670,12 @@ TABLES = (
             Column("column_index", "Column within the strip, from 0.", lambda b: b.column),
             Column("columns_in_band", "Number of columns in the strip.", lambda b: b.columns),
             Column("language", "fr, nl, de, or und when the software could not determine the language.", lambda b: b.language),
-            Column("role", "“body” for text, “running” for a page header or footer.", lambda b: b.role),
-            Column("text", "The text as read, one printed line per line; a word split at a line end keeps its hyphen.", lambda b: b.text),
+            Column("role", "“body” for text, “running” for a page header or footer, “not-text” for what could not be read: a passage, or a page header or footer (see page_margin).", lambda b: b.role),
+            Column("text", "The text as read, one printed line per line; a word split at a line end keeps its hyphen. A mark “�” stands where letters are "
+                   "missing in a line because a font gives none. Empty for what could not be read.", lambda b: "" if b.role == NOT_TEXT else b.text),
+            Column("not_read", "Why it could not be read (role “not-text”); empty otherwise.", lambda b: b.text if b.role == NOT_TEXT else ""),
+            Column("page_margin", "“yes” when what could not be read stands in the page's top or bottom margin, where page headers and footers are "
+                   "printed; empty otherwise.", lambda b: "yes" if b.margin else ""),
             Column("extractor", "Version of the software that read the text from the PDF.", lambda b: b.doc_text.extractor_version),
             ORIGIN_SOFTWARE,
             *_source("", "the PDF", lambda b: b.doc_text.snapshot),

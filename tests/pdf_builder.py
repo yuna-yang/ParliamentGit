@@ -51,24 +51,46 @@ def _num(value) -> bytes:
     return (b"%d" % value) if float(value).is_integer() else (b"%.3f" % value)
 
 
-def pdf(pages, bookmarks=(), keywords="", cropbox=None, forms=None, rotate=None, properties=None) -> bytes:
+# A font that gives no letters, as Word-made annexes embed Calibri: Type0, Identity-H, no ToUnicode. Shown with
+# hexadecimal glyph numbers (b"<005A002F> Tj"); pdfminer writes "(cid:90)(cid:47)", PDFium the glyph numbers as code
+# points with its flag of a missing Unicode value. Not embedded here: both readers then use a substitute for the shapes.
+CODED_FONT = ("<< /Type /Font /Subtype /Type0 /BaseFont /JTEJOL+Calibri /Encoding /Identity-H /DescendantFonts [<< /Type /Font "
+              "/Subtype /CIDFontType2 /BaseFont /JTEJOL+Calibri /CIDSystemInfo << /Registry (Adobe) /Ordering (Identity) /Supplement 0 >> "
+              "/DW 500 /FontDescriptor << /Type /FontDescriptor /FontName /JTEJOL+Calibri /Flags 32 /FontBBox [0 -250 1000 750] "
+              "/ItalicAngle 0 /Ascent 750 /Descent -250 /CapHeight 650 /StemV 80 >> >>] >>")
+
+
+def pdf(pages, bookmarks=(), keywords="", cropbox=None, forms=None, rotate=None, properties=None, fonts=None,
+        mediabox=(0, 0, 595, 842)) -> bytes:
     """pages: list of pages; a page is a list of items, each (x, y_from_top, text) or raw content-stream operators as
     bytes, drawn in that order. A4, 10 pt type. The text state (render mode, colour) set by raw operators carries on.
     bookmarks: (title, page index from 0) for the file's outline; keywords: the Keywords entry of its properties;
     cropbox: (x0, y0, x1, y1) in PDF units for every page; forms: {name: (bbox, operators)}: form XObjects a page can
     draw with b"/name Do"; rotate: the /Rotate of every page (degrees clockwise, a multiple of 90); properties:
-    {name: property list dictionary as bytes} in the /Properties of every page's and form's resources."""
+    {name: property list dictionary as bytes} in the /Properties of every page's and form's resources; fonts: {name:
+    font dictionary} beside /F1, e.g. {"F2": CODED_FONT} (a dictionary may name further objects as built by
+    embedded_font); mediabox: (x0, y0, x1, y1) of every page (items are placed from y = 842 down, whatever the box)."""
     objects = ["<< /Type /Catalog /Pages 2 0 R >>", None,
                "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>"]
+    font_refs = "/F1 3 0 R"
+    for name, font in (fonts or {}).items():
+        refs = []
+        for extra in (*getattr(font, "extra", ()), str(font)):  # the font itself last: it names the others
+            if isinstance(extra, str):
+                for n, ref in enumerate(refs, start=1):
+                    extra = extra.replace("{%d}" % n, ref)
+            objects.append(extra)
+            refs.append(f"{len(objects)} 0 R")
+        font_refs += f" /{name} {refs[-1]}"
     xobjects = []
     named = " ".join(f"/{name} {value.decode('latin-1')}" for name, value in (properties or {}).items())
     named = f" /Properties << {named} >>" if named else ""
     for name, (bbox, ops) in (forms or {}).items():
-        head = b"<< /Type /XObject /Subtype /Form /BBox [%s] /Resources << /Font << /F1 3 0 R >>%s >> /Length %d >>\nstream\n" % (
-            " ".join(str(v) for v in bbox).encode(), named.encode("latin-1"), len(ops))
+        head = b"<< /Type /XObject /Subtype /Form /BBox [%s] /Resources << /Font << %s >>%s >> /Length %d >>\nstream\n" % (
+            " ".join(str(v) for v in bbox).encode(), font_refs.encode(), named.encode("latin-1"), len(ops))
         objects.append(head + ops + b"\nendstream")
         xobjects.append(f"/{name} {len(objects)} 0 R")
-    resources = "<< /Font << /F1 3 0 R >>" + (f" /XObject << {' '.join(xobjects)} >>" if xobjects else "") + named + " >>"
+    resources = f"<< /Font << {font_refs} >>" + (f" /XObject << {' '.join(xobjects)} >>" if xobjects else "") + named + " >>"
     crop = f" /CropBox [{' '.join(str(v) for v in cropbox)}]" if cropbox else ""
     crop += f" /Rotate {rotate}" if rotate is not None else ""
     kids = []
@@ -76,7 +98,7 @@ def pdf(pages, bookmarks=(), keywords="", cropbox=None, forms=None, rotate=None,
         stream = b"".join(item if isinstance(item, bytes) else show(*item) for item in items)
         content_no = len(objects) + 1
         objects.append(b"<< /Length %d >>\nstream\n" % len(stream) + stream + b"\nendstream")
-        objects.append(f"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842]{crop} /Resources {resources} /Contents {content_no} 0 R >>")
+        objects.append(f"<< /Type /Page /Parent 2 0 R /MediaBox [{' '.join(str(v) for v in mediabox)}]{crop} /Resources {resources} /Contents {content_no} 0 R >>")
         kids.append(f"{len(objects)} 0 R")
     objects[1] = f"<< /Type /Pages /Kids [{' '.join(kids)}] /Count {len(kids)} >>"
     if bookmarks:
@@ -101,6 +123,52 @@ def pdf(pages, bookmarks=(), keywords="", cropbox=None, forms=None, rotate=None,
     out += b"".join(b"%010d 00000 n \n" % o for o in offsets)
     out += b"trailer\n<< /Size %d /Root 1 0 R%s >>\nstartxref\n%d\n%%%%EOF\n" % (len(objects) + 1, info.encode(), xref)
     return bytes(out)
+
+
+class Font(str):
+    """A font dictionary that names other objects: "{1}", "{2}" stand for the references of `extra` in order."""
+
+    def __new__(cls, dictionary: str, extra=()):
+        self = super().__new__(cls, dictionary)
+        self.extra = tuple(extra)
+        return self
+
+
+def truetype(glyphs) -> bytes:
+    """A small TrueType program with the given outlines: head, hhea, hmtx, maxp, loca and glyf, which PDFium needs to
+    use it in place of a system font (every glyph half an em wide, no character map). glyphs: the outline data of each
+    glyph by its number (b"" paints nothing)."""
+    import struct
+
+    glyf, offsets = b"", [0]
+    for data in glyphs:
+        glyf += data + b"\0" * (len(data) % 2)
+        offsets.append(len(glyf))
+    head = struct.pack(">LLLLHHqqhhhhHHhhh", 0x00010000, 0, 0, 0x5F0F3CF5, 0, 1000, 0, 0, 0, -250, 1000, 750, 0, 8, 2,
+                       1, 0)  # units per em 1000; the last but one: indexToLocFormat 1, offsets of four bytes
+    hhea = struct.pack(">LhhhHhhhhhhhhhhhH", 0x00010000, 750, -250, 0, 500, 0, 0, 500, 1, 0, 0, 0, 0, 0, 0, 0, 1)
+    hmtx = struct.pack(">Hh", 500, 0) + b"\0\0" * (len(glyphs) - 1)  # one width for every glyph
+    maxp = struct.pack(">LH13H", 0x00010000, len(glyphs), 8, 2, 0, 0, 2, 0, 0, 0, 0, 0, 0, 0, 0)
+    tables = {b"glyf": glyf, b"head": head, b"hhea": hhea, b"hmtx": hmtx, b"loca": struct.pack(">%dL" % len(offsets), *offsets),
+              b"maxp": maxp}
+    out, at = struct.pack(">LHHHH", 0x00010000, len(tables), 0, 0, 0), 12 + 16 * len(tables)
+    body = b""
+    for tag, data in tables.items():
+        out += struct.pack(">4sLLL", tag, 0, at + len(body), len(data))
+        body += data + b"\0" * (-len(data) % 4)
+    return out + body
+
+
+def embedded_font(glyphs, name="ABCDEF+Wingdings-Regular") -> Font:
+    """A CID font with an embedded TrueType program of the given outlines and no ToUnicode map, as Word embeds Wingdings
+    and Calibri subsets; CIDs are glyph numbers. For pdf(fonts=...)."""
+    program = truetype(glyphs)
+    descriptor = (f"<< /Type /FontDescriptor /FontName /{name} /Flags 4 /FontBBox [0 -250 1000 750] /ItalicAngle 0 "
+                  "/Ascent 750 /Descent -250 /CapHeight 650 /StemV 80 /FontFile2 {1} >>")
+    return Font(f"<< /Type /Font /Subtype /Type0 /BaseFont /{name} /Encoding /Identity-H /DescendantFonts [<< /Type /Font "
+                f"/Subtype /CIDFontType2 /BaseFont /{name} /CIDSystemInfo << /Registry (Adobe) /Ordering (Identity) "
+                f"/Supplement 0 >> /CIDToGIDMap /Identity /DW 500 /FontDescriptor {{2}} >>] >>",
+                (b"<< /Length %d >>\nstream\n" % len(program) + program + b"\nendstream", descriptor))
 
 
 def width(text, size=10) -> float:

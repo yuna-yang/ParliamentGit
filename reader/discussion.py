@@ -116,9 +116,10 @@ def attach(rows: list, dossier, document, language: str) -> int:
 
 
 def preview(passage: Passage) -> dict:
-    """The start of a passage as printed, for the change inspector."""
-    text = "\n".join(block["text"] for block in stored.passage_blocks(passage))
-    return {"text": text[:PREVIEW], "more": len(text) > PREVIEW}
+    """The start of a passage as printed, for the change inspector; "unread": parts of it could not be read."""
+    blocks = stored.passage_blocks(passage)
+    text = "\n".join(block["text"] for block in blocks if "not_read" not in block)
+    return {"text": text[:PREVIEW], "more": len(text) > PREVIEW, "unread": any("not_read" in block for block in blocks)}
 
 
 def versions() -> str:
