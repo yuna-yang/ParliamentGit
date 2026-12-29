@@ -289,6 +289,15 @@ and 1,208,606 rows above were counted before that command existed) and a run on 
 missing. The nightly refresh does not run it: a text stored later is shown as not cross-checked until the command
 is run again.
 
+Since fix item PDF-7 (second reading `pdfium-text-0.2`, rules `text-rules-0.2`, heading counter `heading-count-0.2`)
+every pdf-text and amendment-numbers row is out of date once and is computed again by the next `cross_check 56`. The
+second reading now renders, in colour at 72 dpi and twice, each page that holds a clipped or near-white letter, and
+asks PDFium about every character: pdf-text takes about 0.05 to 0.12 s a page, depending on what else the machine does
+(11,929 pages of 235 documents in 626 s, and in a run that also compared 89 amendment sheets 1,427 s; 7,891 pages of 110
+documents in 469 s; by the command's own count on work copies, summed over runs with `--dossier`; more than ten times the
+time before; 56K1620001, 579 pages, 27.5 s against 2.6 s in an earlier run), so all of legislature 56 (88,666 stored
+pages) takes about one and a quarter to three hours, once. A page is rendered in memory and nothing is written to disk.
+
 Route B differs in the first command on the laptop (add `--exclude legislation.DocumentText --exclude
 legislation.TextBlock --exclude legislation.BlockSearch`) and on the server replaces `build_search_index` by
 `import_texts 56`, `import_texts 56 --scope main`, `import_amendments 56`, `find_versions 56`,
