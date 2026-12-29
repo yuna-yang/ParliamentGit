@@ -25,12 +25,13 @@ must keep its spaces. Of the other characters:
   (a ligature: "ﬀ" as "f" and "f", with one box) are never copies of each other;
 * a glyph PDFium marks as having no Unicode value (a font with no table of characters): not a letter, counted as
   coded. PDFium would give its glyph number as a letter ("Z/ĨŽƌŵ" for "RIA-form");
-* a glyph number that falls on a right-to-left letter (bidirectional class R or AL, or ON for a letter), in a font for
-  which PDFium gives no Unicode value elsewhere in the file: coded too. PDFium's right-to-left handling loses the mark
-  for such a character and the neutral ones beside it (56K1328001: a bullet, glyph 1658, given as U+067A). The file is
-  scanned for the font's name only when a page holds such a character, which text in the three languages of the Chamber
-  does not. Limits: a real right-to-left letter of a font that lacks other values is left out (the row then disagrees
-  where the stored text holds it); a glyph number alone of its font in the whole file is still taken for a letter;
+* a glyph number that falls on a right-to-left letter (bidirectional class R or AL), in a font for which PDFium gives
+  no Unicode value elsewhere in the file: coded too. PDFium's right-to-left handling loses its mark for such a character
+  and for the neutral ones beside it (56K1328001: a bullet, glyph 1658, given as U+067A). The file is scanned for the
+  fonts without values only when a page holds such a letter, which text in the three languages of the Chamber does not.
+  Limits: a real right-to-left letter of a font that lacks other values is left out (the row then disagrees where the
+  stored text holds it); a glyph number whose font shows no other one in the whole file is still taken for a letter, and
+  so is a neutral one beside it that PDFium writes out as figures ("½" as "1⁄2"; none seen);
 * a character in an area the stored text marks as not text (a block of kind "not-text": the first way's passage whose
   font gives no letters), in the body or in a page margin, in any language, is left out, and counted.
 
@@ -186,10 +187,8 @@ def _font_name(obj) -> bytes:
 
 
 def _right_to_left(code: int) -> bool:
-    """Whether PDFium takes this character into its right-to-left handling, where a letter of it could be counted."""
-    ch = chr(code)
-    direction = unicodedata.bidirectional(ch)
-    return direction in ("R", "AL") or (direction == "ON" and ch.isalnum())
+    """Whether the character reads right to left, so that PDFium takes it into its right-to-left handling."""
+    return unicodedata.bidirectional(chr(code)) in ("R", "AL")
 
 
 class _UnmappedFonts:

@@ -8,7 +8,7 @@ unchanged when the page is rendered, SHALL be left out, each counted by its reas
 whose boxes overlap by at least 80 % of the smaller one, only the first drawn SHALL be kept, the letters PDFium gives
 for one glyph (a ligature) never counting as copies of each other. A
 glyph PDFium marks as having no Unicode value SHALL NOT be given as a letter. PDFium's right-to-left handling loses
-that mark, so a character without it whose bidirectional class is right to left (R, AL, or ON for a letter) SHALL NOT be
+that mark, so a character without it whose bidirectional class is right to left (R or AL) SHALL NOT be
 given as a letter either when PDFium gives no Unicode value for another character of a font of the same name in the
 file. PDFium's mark of a hyphen at a line end
 (U+0002) SHALL end the line. No rule of the first way's reader SHALL be imported or copied.

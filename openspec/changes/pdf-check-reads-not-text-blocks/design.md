@@ -8,9 +8,9 @@ beside them. A synthetic PDF with the font of the tests gives the same: glyph 16
 neutral characters lose the flag and are mirrored ("(" as ")"), digits keep it. PDFium adds the characters of a
 right-to-left run through a path that replaces the character's type, and with it the mark.
 
-Decision: a character with no mark is a glyph number when (a) its Unicode bidirectional class is one PDFium routes
-right to left (R, AL, or ON for a letter) and (b) PDFium gives no Unicode value for some other character of a font of
-the same name (the subset's tag included) somewhere in the file. The file is scanned for (b) only when a page holds a
+Decision: a character with no mark is a glyph number when (a) it reads right to left (Unicode bidirectional class R or
+AL) and (b) PDFium gives no Unicode value for some other character of a font of the same name (the subset's tag
+included) somewhere in the file. The file is scanned for (b) only when a page holds a
 candidate for (a), which no ordinary page of a French, Dutch or German text does.
 
 Rejected: dropping Arabic script by name (a rule about one glyph number, not about the cause); ignoring readable
@@ -19,7 +19,9 @@ way's reader); every flagged code point of the font as unmapped (a font with a p
 
 Limits: a real right-to-left letter of a font with a partial map would be left out of the second reading; if the first
 way stores it, the row disagrees (visible, not hidden). A font whose only glyph in the file is such a number stays a
-letter, and the row disagrees.
+letter, and the row disagrees. So does a neutral glyph number beside it that PDFium writes out as figures (glyph 189,
+"½", comes out as "1⁄2" without the mark; reproduced with the builders, seen in no document): the neutral characters
+cannot be told from mapped ones by their own class.
 
 ## Not-text blocks
 
