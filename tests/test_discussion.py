@@ -102,6 +102,9 @@ class StorageTests(DiscussionBase):
         for passage in opinion.passages.all():
             held = [b.text for b in blocks.filter(order__gte=passage.from_order, order__lte=passage.to_order)]
             self.assertFalse([t for t in held if "griffier" in t or "greffier" in t], held)
+        page_ = self.client.get("/d/56K7/discussion/").content.decode()
+        self.assertIn("2 of the 2 passages of this opinion stand under a sub-heading of its examination of an agreement", page_)
+        self.assertNotIn("numbers of the preliminary draft", page_)
 
     def test_whose_numbering_a_report_follows_is_taken_from_the_dossier_page_or_left_open(self):
         self.read_pages(Site({7: page(7, kinds=[("002", "ARTIKELEN BIJ 1E STEMMING AANGENOMEN"), ("003", "VERSLAG"), ("004", "AANVULLEND VERSLAG")]),
