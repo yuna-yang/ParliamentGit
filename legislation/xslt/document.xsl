@@ -23,14 +23,19 @@
     </div>
   </xsl:template>
 
-  <!-- One notice for the areas of a page that follow each other with the same reason, in whatever band or column
-       (the element before in reading order; one step back, so a long annex stays quick to draw); each keeps its
-       anchor. Its link is no paragraph to cite. Lines of the page's margins have words of their own: they are a header
-       or footer, not a passage of the text. -->
+  <!-- One notice for the areas of a page that follow each other with the same reason, in whatever band or column; each
+       keeps its anchor. Its link is no paragraph to cite. Lines of the page's margins have words of their own: they are
+       a header or footer, not a passage of the text. The element before in reading order is looked up among siblings
+       (the same column, else the last column before that holds anything, else the last band before): the preceding::
+       axis takes time with the square of a page's areas, a minute for a long annex. -->
   <xsl:template match="d:not-read">
-    <xsl:variable name="before" select="preceding::*[1][self::d:not-read]"/>
+    <xsl:variable name="first" select="not(preceding-sibling::*)"/>
+    <xsl:variable name="column" select="parent::*/preceding-sibling::*[*][1]"/>
+    <xsl:variable name="band" select="parent::*/parent::*/preceding-sibling::d:band[*/*][1]"/>
+    <xsl:variable name="before" select="(preceding-sibling::*[1] | $column[$first]/*[last()]
+        | $band[$first and not($column)]/*[*][last()]/*[last()])[self::d:not-read]"/>
     <xsl:choose>
-      <xsl:when test="$before = . and boolean($before/@margin) = boolean(@margin) and $before/ancestor::d:page/@n = ancestor::d:page/@n">
+      <xsl:when test="$before = . and boolean($before/@margin) = boolean(@margin)">
         <span id="{@id}"></span>
       </xsl:when>
       <xsl:when test="@margin">

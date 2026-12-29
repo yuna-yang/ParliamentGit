@@ -15,6 +15,7 @@ from legislation.discussion import body_blocks, passage_blocks
 from legislation.handlers import rebuild_xml, store_text
 from legislation.models import ChangeSummary, DocumentXml, Passage, TextBlock, TextStage
 from legislation.pdftext import extract_blocks
+from legislation.xmldoc import render_html
 from releases.datasets import BY_NAME
 from releases.export import stage_entry
 from releases.frozen import FrozenStage
@@ -99,6 +100,34 @@ class StoredDocumentTests(TestCase):
         self.assertEqual([(r["anchor"], r["role"], r["not_read"]) for r in rows if r["role"] == "not-text"], [("p1-2", "not-text", REASON)])
         self.assertEqual([r["text"] for r in rows if r["role"] == "not-text"], [""])
         self.assertEqual({r["not_read"] for r in rows if r["role"] == "body"}, {""})
+
+
+class NoticeTests(SimpleTestCase):
+    """One notice for areas that follow each other in reading order on a page, across columns and bands."""
+
+    def test_which_areas_share_a_notice(self):
+        def nr(anchor, margin=False):
+            return f'<not-read id="{anchor}"{" margin=\'yes\'" if margin else ""}>no letters</not-read>'
+
+        def text(anchor):
+            return f'<block id="{anchor}" lang="nl"><line>wet</line></block>'
+
+        def band(*columns):
+            inner = "".join(f'<column n="{n}">{"".join(c)}</column>' for n, c in enumerate(columns))
+            return f'<band columns="{len(columns)}">{inner}</band>'
+
+        pages = [band([text("p1-1"), nr("p1-2")], [nr("p1-3")]),  # the next column goes on with the same notice
+                 band([], [nr("p1-4")]) + band([nr("p1-5")], []) + band([text("p1-6")], [nr("p1-7")]) + band([nr("p1-8", margin=True)]),
+                 ]
+        first = pages[0] + pages[1]
+        second = band([nr("p2-1")]) + band([nr("p2-2", margin=True)]) + band([nr("p2-3", margin=True)])
+        xml = ('<document xmlns="urn:parliamentgit:document:1" code="56K0007001" dossier="56K7" type-label="x" source-url="https://x.invalid/a.pdf" '
+               f'source-sha256="{"0" * 64}" extractor="x" pages="2"><page n="1">{first}</page><page n="2">{second}</page></document>')
+        html = render_html(xml.encode(), "/d/56K7/doc/")
+        notices = re.findall(r'<p id="(p\d-\d)" class="gap">', html)
+        self.assertEqual(notices, ["p1-2", "p1-7", "p1-8", "p2-1", "p2-2"])
+        for anchor in ("p1-3", "p1-4", "p1-5", "p2-3"):
+            self.assertIn(f'<span id="{anchor}"></span>', html)
 
 
 class VersionTests(TestCase):

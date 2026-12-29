@@ -2583,8 +2583,8 @@ pass (38 skipped).
 on copies of the local database, reading only the snapshot archive, no request to any site.
 The 31 regression dossiers of PDF-4 and 56K1328, 1775 and 1778 (235 stored texts) were read with the reader of `main`
 (`pdftext-0.7`) and with this branch's, on two copies of one database, then `match_names`, `read_discussion`,
-`find_versions`, `build_change_summary` and `cross_check` as for PDF-4. The run used the reader as committed; the query
-of a passage's blocks and the one notice of the document page were changed after it (no stored block or count differs).
+`find_versions`, `build_change_summary` and `cross_check` as for PDF-4. The figures are those of the second run, made
+after the review fixes below and after `main` with the `basis-0.3` change was merged in.
 
 Stored blocks of the 235 texts that hold "(cid:": 33,555 before, 0 after. After: 24,856 blocks "not-text", 8,749 other
 blocks with a gap marked "�" (328,862 blocks before, 330,686 after). Unchanged, per document: amendments read (581)
@@ -2613,13 +2613,29 @@ disagrees with the same figures before and after (its bullets are stored as "→
 
 The pages, through Django's test client on the work copy: the document page, XML, comparison and dossier page of the
 coded texts answer and hold no font code. A form page of an impact analysis shows many notices: 56K1619001 has 11,032
-areas and 7,615 notices on 323 pages, because lines that hold only a mark ("☐ �") stand between them. The reader takes
+areas and 7,601 notices on 323 pages, because lines that hold only a mark ("☐ �") stand between them. The reader as
+first committed took
 about 5% more processor time on a text without such fonts (111 pages, 69 s against 66 s) and 21% more on a coded one
 (461 pages, 313 s against 259 s).
+
+Review fixes of the same day. A not-text block now takes the language of its column: of the 24,856 areas 2,376 are
+French, 322 Dutch and 22,158 have no determined language; no stored block, box or count differs otherwise. An area in a
+page's top or bottom margin is flagged (migration 0012) and is no missing passage: none in the 235 texts, 41 in 3 of
+the 92 files (56K1368001, 56K1526001, 56K0866001). `TextStage.unread()` ran one query per block of a document:
+56K0963's comparison page went from 15,760 queries and 16 s to 19 and 1.5 s, its text versions in the JSON interface
+from 18,668 to 22 (both through Django's test client on the work copy, under other load). A file needs 20 characters
+of text and glyphs without letters outside the margins to count as having a text layer (none of the 92 files is
+refused). Beside an unread passage the counts of a comparison and the detail of a change say they are of what could be
+read. The look-back that gives following areas one notice took time with the square of a page's areas, 65 s to render
+56K1619001's page at import; along siblings it takes 0.7 s, and the notices of the 7 coded documents of the work copy
+are those a walk in reading order gives.
 
 Known limits:
 - Calibri, Cambria and Source Sans Pro passages stay unread; no glyph table is guessed and no optical character
   recognition is used.
+- An area without a determined language (a column of which nothing can be read, a band across the page) counts for
+  every language: a gap in it is said of each version and passage that covers it.
+- Text of the document that stood in a page's top or bottom margin would be left out, as readable text there is.
 - A font whose table gives private-use characters is stored as before: 56K1641001 is a form wholly in such characters
   (3,869 blocks).
 - An article heading in a font without letters is not found: the passage under the heading before runs on to the next
@@ -2627,8 +2643,7 @@ Known limits:
 - Only TrueType programs of CID fonts are read for outlines; Wingdings 2 and 3 and Webdings are not mapped.
 - Texts stored earlier keep their codes until they are read again (6,623 blocks of the work copy, all `pdftext-0.2`).
 - Until PDF-7 is merged, the pdf-text check counts the letters of the reason as stored text on the pages concerned.
-- Not run on PostgreSQL (one migration, a new choice of `TextBlock.role`) or in a browser.
+- Not run on PostgreSQL (two migrations: a new choice of `TextBlock.role` and the column `margin`) or in a browser.
 
-1,554 tests run on SQLite in memory and pass (38 skipped), 36 of them new (`tests/test_pdftext_nottext.py`,
-`tests/test_not_text.py`); 1,563 after `main` with the `basis-0.3` change was merged in (the run on the dossiers above
-was before that merge). `makemigrations --check --dry-run`: no changes. `openspec validate` passes.
+1,579 tests run on SQLite in memory and pass (38 skipped), 52 of them new in `tests/test_pdftext_nottext.py` and
+`tests/test_not_text.py`. `makemigrations --check --dry-run`: no changes. `openspec validate` passes.
