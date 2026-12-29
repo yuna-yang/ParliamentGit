@@ -9,7 +9,8 @@ glyphs for which PDFium gives no Unicode value (crosscheck.pdfwords). A stored l
 characters drawn on one spot is counted apart, as layered: the spot must lie on the line's share of its block's height.
 Letters that do not read across the page as stored (text set sideways) give no spot, only a count: there a share of a
 block's height is no line, and their lines count apart.
-Letters PDFium reads with a Unicode value inside a not-text area count as letters only the second reading gives.
+Letters PDFium reads with a Unicode value inside a not-text area count as letters only the second reading gives, unless the
+stored text of the page holds them beyond what is read outside the areas (a letter standing over a glyph without letters).
 """
 from __future__ import annotations
 

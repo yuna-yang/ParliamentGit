@@ -2763,7 +2763,7 @@ footers are left out like any other and counted apart (`not_text_margin`). None 
 area, so three documents that have them were probed, reading only: the current `pdftext` run in memory on the archived
 PDF (their stored texts are older) and the second reading given its areas. 56K1368001 (483 areas, 17 in margins),
 56K1526001 (449, 14) and 56K0866001 (23, 10): on every page, no letter or digit only on one side and none readable in
-an area left unmatched. The versions stay `pdfium-text-0.2`, `text-rules-0.2` and `heading-count-0.2`: no database but
+an area left unmatched; one line of 56K0866001 does not stand as one run (not looked into). The versions stay `pdfium-text-0.2`, `text-rules-0.2` and `heading-count-0.2`: no database but
 copies for this branch holds rows of them.
 
 Before and after on the 34 dossiers of PDF-6 (its 31 regression dossiers and 56K1328, 1775 and 1778; 235 stored texts,
@@ -2808,7 +2808,8 @@ here; it makes a row disagree and hides nothing.
 The new second reading took 1,427 s by the command's own count for the 235 texts (11,929 pages) and the 89 sheets,
 against 102 s with the check of `main`, on a machine shared with other work. Through Django's test client on the work
 copy `/checks/56/` (200) gives the new wording and no reason of an area as text. Fault (3) was fixed after the run of
-the 34 dossiers; it changes nothing where no readable letter lies in an area, which was so for all of them. 1,617 tests run on SQLite in memory and
+the 34 dossiers; it changes nothing where no readable letter lies in an area, which was so for all of them (the rule run again on
+56K1328001, 1766004 and 1778001 gives the stored verdict, summary and detail). 1,617 tests run on SQLite in memory and
 pass (38 skipped); `makemigrations --check --dry-run` finds no change; the only new migrations are PDF-6's
 (`legislation` 0011 and 0012). Not checked: PostgreSQL (no model or migration added here; CI runs the tests there), a
 browser, the whole legislature (checkpoint CP-1), and PDF-7's own regression dossiers that are not among the 34, whose

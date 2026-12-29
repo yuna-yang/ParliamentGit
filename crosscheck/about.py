@@ -60,7 +60,8 @@ ABOUT = {
                   "they are read in still agrees. Text in a font that gives no letters (the stored text marks its area as not text, or the gap in a line, and PDFium "
                   "gives no letter for its glyphs) is left out of both counts, in page headers and footers too: neither reader can read it. A glyph number "
                   "that PDFium gives as a right-to-left letter, in a font for which it gives no letter elsewhere in the file, is taken as such a glyph. Letters "
-                  "PDFium does read in an area marked as not text count as letters only the second reading gives.",
+                  "PDFium does read in an area marked as not text, and that the stored text of the page does not hold, count as letters only the second "
+                  "reading gives.",
         "agreement": f"Agree: on every page both give the same letters and digits, and after the first {COVER_PAGES} pages every stored line of 8 characters or more "
                      f"of the body stands as one run in the second reading (the cover, the page of abbreviations and the header and footer of every page are compared "
                      f"on their characters only: the file holds headings in pieces there). "
