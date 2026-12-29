@@ -122,7 +122,7 @@ def _store_main(doc: Document, text, blocks: list) -> DiscussionReading:
         if part.kind in (sections.COMMENTARY, sections.OPINION):
             passages = find_passages(blocks, part.start, part.end)
             basis = commentary_basis(doc, kinds) if part.kind == sections.COMMENTARY else opinion_basis(blocks, found.sections, kinds)
-        heading = " / ".join(" ".join(flow(blocks[i].text).split()) for i in part.headings)
+        heading = " / ".join(sections.printed_heading(blocks[i]) for i in part.headings)
         row = _section(reading, order, part.kind, heading, blocks, part.start, part.end, basis)
         _passages(row, passages, blocks, count)
         count += len(passages)

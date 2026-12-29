@@ -180,6 +180,41 @@ class SectionTests(SimpleTestCase):
         self.assertIn("2 article heading(s) stand in the general part of the explanatory memorandum", note[1])
         self.assertEqual(sections.read_sections(blocks(*MAIN)).notes, [], "the bill's own article headings are no such heading")
 
+    def test_the_draft_heading_printed_in_one_block_with_its_title_opens_the_draft(self):
+        nl = ("VOORONTWERP VAN WET\nonderworpen aan het advies van de Raad van State\nVoorontwerp van wet houdende instemming met de\n"
+              "Wijzigingen aan de Overeenkomst houdende oprich-\nting van het Fonds, aangenomen op de jaarvergadering van 23 mei 2023")
+        fr = ("AVANT-PROJET DE LOI\nsoumis à l’avis du Conseil d’État\nAvant-projet de loi portant assentiment aux\n"
+              "Amendements à l’Accord portant création du Fonds, adoptés à l’assemblée annuelle du 23 mai 2023")
+        rows = blocks((3, "nl", "MEMORIE VAN TOELICHTING"), (4, "nl", "TOELICHTING BIJ DE ARTIKELEN"), (4, "nl", "Art. 2"), (4, "nl", "Dit artikel behoeft geen commentaar."),
+                      (5, "nl", nl), (5, "fr", fr), (5, "nl", "Artikel 1"), (5, "nl", "Deze wet regelt een aangelegenheid."), (7, "nl", "WETSONTWERP"), (7, "nl", "Artikel 1"))
+        found = sections.read_sections(rows)
+        self.assertEqual([(s.kind, s.start, s.end) for s in found.sections],
+                         [(sections.MEMORANDUM, 0, 0), (sections.COMMENTARY, 1, 3), (sections.DRAFT, 4, 7), (sections.BILL, 8, 9)])
+        self.assertEqual(found.sections[2].headings, [4, 5])
+        self.assertEqual([sections.printed_heading(rows[i]) for i in (4, 5)],
+                         ["VOORONTWERP VAN WET onderworpen aan het advies van de Raad van State", "AVANT-PROJET DE LOI soumis à l’avis du Conseil d’État"])
+        commentary = find_passages(rows, 1, 3)
+        self.assertEqual([p.heading.articles for p in commentary], [("2",)], "the draft's own article 1 is no commentary")
+
+    def test_the_forms_of_that_block(self):
+        title = "\nVoorontwerp van wet tot vaststelling van het gespaard compensatiekrediet en tot wijziging van diverse bepalingen"
+        for head in ("VOORONTWERP VAN WET 1\nonderworpen aan het advise van Raad van State", "VOORONTWERP VAN WET (2)\nonderworpen aan het advise van de Raad van State",
+                     "AVANT-PROJET DE LOI\nsoumis à l’avis du\nConseil d’État", "VOORONTWERP VAN WET\nonderworpen aan het advies van de Raad van State:"):
+            with self.subTest(head=head):
+                self.assertEqual(sections.heading_kind(B("b0", 3, "nl", head + title * 3)), sections.DRAFT)
+
+    def test_a_block_that_only_starts_like_a_draft_opens_nothing(self):
+        said = "onderworpen aan het advies van de Raad van State"
+        for text in ("VOORONTWERP VAN WET TOT OMZETTING\nVAN DE SLAPP-RICHTLIJN (EU 2024/1069)",  # the title in an annex
+                     "VOORONTWERP VAN WET\nHFST 3 - Afdeling 10 - Wijzigingen betreffende het belastingkrediet" + " voor eigen middelen" * 6,
+                     f"Voorontwerp van wet\n{said}\nVoorontwerp van wet houdende diverse bepalingen" + " over de energie" * 8,  # not in capitals
+                     f"VOORONTWERP VAN WET\nHet ontwerp werd {said}." + " Het advies werd gevolgd." * 6,
+                     f"Zie hierna.\nVOORONTWERP VAN WET\n{said}" + " en de tekst werd aangepast" * 5,
+                     f"WETSONTWERP\n{said}" + " en de tekst werd aangepast" * 5):
+            with self.subTest(text=text[:60]):
+                block = B("b0", 3, "nl", text)
+                self.assertEqual((sections.heading_kind(block), sections.printed_heading(block)), ("", ""))
+
     def test_heading_kinds(self):
         for text, kind in (("VOORONTWERP VAN WET (1)", sections.DRAFT), ("Avant-projet de loi", sections.DRAFT), ("COMMENTAIRES DES ARTICLES", sections.COMMENTARY),
                            ("TOELICHTING BIJ DE ARTIKELEN VAN HET WETSONTWERP", sections.COMMENTARY), ("DÉVELOPPEMENTS", sections.MEMORANDUM),
@@ -338,4 +373,4 @@ class ReportTests(SimpleTestCase):
                          ["M. Tester présente l'amendement n° 150, qui vise à supprimer l'article 57, § 1.", "L'amendement n° 150 est rejeté."])
 
     def test_modules_state_their_versions(self):
-        self.assertEqual((passages.PASSAGES_VERSION, sections.SECTIONS_VERSION, reports.REPORTS_VERSION), ("passages-0.4", "sections-0.2", "reports-0.7"))
+        self.assertEqual((passages.PASSAGES_VERSION, sections.SECTIONS_VERSION, reports.REPORTS_VERSION), ("passages-0.4", "sections-0.3", "reports-0.7"))

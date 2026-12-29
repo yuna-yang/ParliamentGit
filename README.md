@@ -51,7 +51,8 @@ trial of 15 of the 159 listed sittings has been read; the full fetch has not bee
 What the documents print under an article number (work item 28, "why it changed"): `manage.py read_discussion 56`
 reads the stored main document of every bill for its printed parts (memorandum, commentary on the articles,
 preliminary draft, opinion of the Council of State, the bill, annexes), from the headings the Chamber prints in both
-languages, and cuts the commentary and the opinion into passages at their article headings ("Art. 5", "Artikelen 5
+languages (a heading is a block of its own, except that the draft's is also read when the line saying it was submitted to
+the Council of State and the draft's title stand in the same block, `sections-0.3`), and cuts the commentary and the opinion into passages at their article headings ("Art. 5", "Artikelen 5
 tot 9", "Art. 5 à 9"), a passage ending also at a line that prints only "Opschrift" or "Intitulé", which heads what is
 said of the title of the text; `manage.py import_reports 56` fetches the committee reports of the dossiers that have a
 comparison and reads their article-by-article discussion and the sentences that print a vote of the committee, as
