@@ -10,7 +10,8 @@ PROPOSITION DE LOI).
 
 This reader marks those parts from the printed headings alone, in both languages. A part runs from its heading to the
 block before the next heading this reader knows; what stands before the first heading (the cover, the summary) is no
-part. It never guesses: a heading printed otherwise opens no part, and the part before it then runs on, which the
+part. A heading is a block of its own, except the preliminary draft's: the Chamber's text often holds it, the line that
+says it was submitted to the Council of State and the draft's title as one block. It never guesses: a heading printed otherwise opens no part, and the part before it then runs on, which the
 cross-check against the bookmarks of the PDF shows (crosscheck, check "document-parts"). The part named "bill" is
 what is printed under the bill's heading, the royal formula and the signatures included: which of its paragraphs are
 the text of the bill is the version finder's question (legislation.stagefinder), not this reader's.
@@ -27,7 +28,9 @@ from .pdftext import flow
 
 # 0.2: article headings printed in the general part of the memorandum, outside a part headed as the commentary on the
 # articles, are counted and noted as not read (95 main documents of legislature 56 on 2026-12-26).
-SECTIONS_VERSION = "sections-0.2"
+# 0.3: the preliminary draft's heading is read when the draft's title stands under it in the same block (5 main documents
+# of legislature 56 on 2026-12-29).
+SECTIONS_VERSION = "sections-0.3"
 
 MEMORANDUM, COMMENTARY, DRAFT, IMPACT, OPINION, BILL, COORDINATION, ANNEX = (
     "memorandum", "commentary", "preliminary-draft", "impact-analysis", "opinion", "bill", "coordination", "annex")
@@ -45,6 +48,11 @@ HEADING_MAX = 140  # characters; a longer block is a paragraph, not a heading
 SAME_HEADING_WITHIN = 3  # blocks; the heading of a part is printed once per language, the second within this many blocks
 
 _APOSTROPHE = str.maketrans({"’": "'", "‘": "'", "\u00a0": " ", "\u202f": " ", "\u2011": "-", "\u2010": "-"})
+_DRAFT_NAME = r"(?:voorontwerp van (?:bijzondere )?wet|avant-projet de loi(?: spéciale)?)(?: \(?(?:\d|[ivx]{1,4})\)?)?"
+_SUBMITTED = r"(?:onderworpen aan het advi[es]{2} van (?:de )?raad van state|soumis à l'avis du conseil d'état)"
+# Matched against the first two or three lines of a longer block. The submission line is required: without it the same
+# words open the title of a draft, as the form of an impact analysis and an annex print it.
+_DRAFT_LINES = re.compile(f"{_DRAFT_NAME} {_SUBMITTED}")
 # Each pattern is matched against the whole heading, in lower case, on one line. `capitals`: the Chamber prints the
 # heading in capitals, and the same words in lower case are a sub-heading of another text (the Council of State heads
 # its remarks on the memorandum "Memorie van toelichting") or the opening words of a title.
@@ -53,8 +61,7 @@ _PATTERNS = (
     (COMMENTARY, True, re.compile(r"(?:(?:artikelsgewijze )?toelichting bij (?:de |het )?artikel(?:en)?|artikelsgewijze (?:toelichting|bespreking|commentaar)|"
                                   r"bespreking van de artikelen|commentaar bij de artikelen|commentaires? (?:des articles|de l'article)|examen des articles|"
                                   r"analyse des articles)(?: (?:van het|du|de la) [a-zé' -]{4,40})?")),
-    (DRAFT, False, re.compile(r"(?:voorontwerp van (?:bijzondere )?wet|avant-projet de loi(?: spéciale)?)(?: \(?(?:\d|[ivx]{1,4})\)?)?"
-                              r"(?: (?:onderworpen aan het advi[es]{2} van (?:de )?raad van state|soumis à l'avis du conseil d'état))?")),
+    (DRAFT, False, re.compile(f"{_DRAFT_NAME}(?: {_SUBMITTED})?")),
     (IMPACT, False, re.compile(r"(?:ria[- ]formulier|impactanalyse|regelgevingsimpactanalyse|geïntegreerde impactanalyse|analyse d'impact|formulaire air)\b.{0,60}")),
     (OPINION, True, re.compile(r"(?:advies van de raad van state|avis du conseil d'état)\b.{0,80}")),
     (BILL, True, re.compile(r"(?:wetsontwerp|wetsvoorstel|ontwerp van bijzondere wet|voorstel van (?:bijzondere |interpretatieve |kader)?wet|voorstel van resolutie|"
@@ -70,16 +77,39 @@ _PATTERNS = (
 _CONTINUES = {MEMORANDUM, IMPACT}
 
 
+def _one_line(text: str) -> str:
+    return " ".join(flow(text).split())
+
+
+def _compared(printed: str) -> str:
+    return printed.translate(_APOSTROPHE).casefold().rstrip(" .:")
+
+
+def _heading(block) -> tuple[str, str]:
+    """(kind, the heading as printed on one line) of the part a block opens; ("", "") when it opens none."""
+    printed = _one_line(block.text)
+    if printed and len(printed) <= HEADING_MAX:
+        for kind, capitals, pattern in _PATTERNS:
+            if pattern.fullmatch(_compared(printed)) and (not capitals or printed == printed.upper()):
+                return kind, printed
+    lines = [line.strip() for line in block.text.split("\n") if line.strip()]
+    if lines and lines[0] == lines[0].upper():
+        for count in (2, 3):  # the submission line may wrap over two lines
+            head = _one_line("\n".join(lines[:count]))
+            if _DRAFT_LINES.fullmatch(_compared(head)):
+                return DRAFT, head
+    return "", ""
+
+
 def heading_kind(block) -> str:
-    """The kind of part a block opens when the whole block is one of the headings this reader knows; "" otherwise."""
-    printed = " ".join(flow(block.text).split()).translate(_APOSTROPHE)
-    if not printed or len(printed) > HEADING_MAX:
-        return ""
-    text = printed.casefold().rstrip(" .:")
-    for kind, capitals, pattern in _PATTERNS:
-        if pattern.fullmatch(text) and (not capitals or printed == printed.upper()):
-            return kind
-    return ""
+    """The kind of part a block opens: the whole block is one of the headings this reader knows, or it starts with the
+    heading of the preliminary draft and its submission line. "" otherwise."""
+    return _heading(block)[0]
+
+
+def printed_heading(block) -> str:
+    """The heading a block prints, without what stands under it in the same block; "" when it opens no part."""
+    return _heading(block)[1]
 
 
 @dataclass

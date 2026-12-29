@@ -55,7 +55,8 @@ trial of 15 of the 159 listed sittings has been read; the full fetch has not bee
 What the documents print under an article number (work item 28, "why it changed"): `manage.py read_discussion 56`
 reads the stored main document of every bill for its printed parts (memorandum, commentary on the articles,
 preliminary draft, opinion of the Council of State, the bill, annexes), from the headings the Chamber prints in both
-languages, and cuts the commentary and the opinion into passages at their article headings ("Art. 5", "Artikelen 5
+languages (a heading is a block of its own, except that the draft's is also read when the line saying it was submitted to
+the Council of State and the draft's title stand in the same block, `sections-0.3`), and cuts the commentary and the opinion into passages at their article headings ("Art. 5", "Artikelen 5
 tot 9", "Art. 5 à 9"), a passage ending also at a line that prints only "Opschrift" or "Intitulé", which heads what is
 said of the title of the text; `manage.py import_reports 56` fetches the committee reports of the dossiers that have a
 comparison and reads their article-by-article discussion and the sentences that print a vote of the committee, as
@@ -2845,3 +2846,16 @@ exercised by them: the read-only probe of the three documents with margin areas 
 letter, the "3" of 56K1368001 p. 139, is matched (nothing only in the stored text, none left unmatched); 56K1526001 and
 56K0866001 have none. 1,620 tests run on SQLite in memory and pass (38 skipped); `makemigrations --check
 --dry-run` finds no change; `openspec validate --all` passes. Not checked: PostgreSQL, a browser, the whole legislature.
+
+2026-12-29, the preliminary draft's heading printed in one block with its title (`sections-0.3`), on copies of the local
+database (SQLite backup API; no request to any site). In 5 of the 1,698 stored main documents of bills (56K1118001,
+56K1715001, 56K1902001, 56K1915001, 56K1932001) the stored text holds the heading, the line that says the draft was
+submitted to the Council of State and the draft's title as one block, so no preliminary draft was marked and the
+commentary on the articles ran on into it. Every main document was read once with the code of `main` (with `basis-0.3`)
+and once with the fix: these 5 differ and no other. Each gets its preliminary draft (56K1932001 two). 12 commentary
+passages that were the draft's own articles are gone (all 12 were stored in the bill's numbering, so they could be shown beside its articles: 16,908 to 16,896 passages,
+12,218 to 12,206 shown, 4,690 listed only before and after), and the passages of the last article of the
+commentary now end before the draft. `cross_check 56 --check document-parts`: 207 agree and 16 disagree before, 211 and
+12 after: 4 of the 5 now agree, and 56K1932001 still differs because it prints two drafts (pp. 19 and 26, the second
+headed "VOORONTWERP VAN WET (2)") and its PDF bookmarks only the first. The counts of reworded or removed paragraphs with a passage beside them are the same for the five dossiers.
+1,530 tests run on SQLite in memory and pass (38 skipped); `makemigrations --check --dry-run`: no changes.
