@@ -2585,8 +2585,9 @@ database (SQLite backup API; no request to any site). In 5 of the 1,698 stored m
 submitted to the Council of State and the draft's title as one block, so no preliminary draft was marked and the
 commentary on the articles ran on into it. Every main document was read once with the code of `main` (with `basis-0.3`)
 and once with the fix: these 5 differ and no other. Each gets its preliminary draft (56K1932001 two). 12 commentary
-passages that were the draft's own articles are gone (all had been shown beside changes: 16,908 to 16,896 passages,
+passages that were the draft's own articles are gone (all 12 were stored in the bill's numbering, so they could be shown beside its articles: 16,908 to 16,896 passages,
 12,218 to 12,206 shown, 4,690 listed only before and after), and the passages of the last article of the
 commentary now end before the draft. `cross_check 56 --check document-parts`: 207 agree and 16 disagree before, 211 and
-12 after. The counts of reworded or removed paragraphs with a passage beside them are the same for the five dossiers.
+12 after: 4 of the 5 now agree, and 56K1932001 still differs because it prints two drafts (pp. 19 and 26, the second
+headed "VOORONTWERP VAN WET (2)") and its PDF bookmarks only the first. The counts of reworded or removed paragraphs with a passage beside them are the same for the five dossiers.
 1,530 tests run on SQLite in memory and pass (38 skipped); `makemigrations --check --dry-run`: no changes.
