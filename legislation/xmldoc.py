@@ -80,7 +80,10 @@ def build_xml(document, text, page_counts: dict) -> tuple[bytes, list[dict]]:
             band = etree.SubElement(pages[b.page], f"{{{NS}}}band", columns=str(b.columns))
             bands[key] = {i: etree.SubElement(band, f"{{{NS}}}column", n=str(i)) for i in range(b.columns)}
         if b.role == NOT_TEXT:  # the reason is no text of the document: an element of its own
-            etree.SubElement(bands[key][b.column], f"{{{NS}}}not-read", id=b.anchor).text = _clean(b.text)
+            not_read = etree.SubElement(bands[key][b.column], f"{{{NS}}}not-read", id=b.anchor)
+            not_read.text = _clean(b.text)
+            if b.margin:
+                not_read.set("margin", "yes")
             continue
         block = etree.SubElement(bands[key][b.column], f"{{{NS}}}block", id=b.anchor, lang=b.language)
         for raw_line in b.text.split("\n"):

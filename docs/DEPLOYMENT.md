@@ -745,7 +745,8 @@ page's own text, tables read row by row within each language), `pdftext-0.6` (fi
 from the height of the letters), `pdftext-0.7` (fix item PDF-5: the text a PDF declares for its glyphs is stored;
 a declaration that is refused, or a property list that the resources do not hold, is logged once for the file as a
 warning of `legislation.pdftext`) and `pdftext-0.8` (fix item PDF-6: a passage in a font that gives no letters is
-stored as a block of role "not-text"; it needs migration `legislation.0011`, which changes no data) are such changes:
+stored as a block of role "not-text"; it needs migrations `legislation.0011` and `0012`, which change no stored
+value: `0012` adds the flag for an area in a page's margin) are such changes:
 every stored text of a dossier read in bulk is then out of date. Its rebuild is the whole sequence above, then
 `match_names 56`, `find_versions 56`, `build_change_summary 56`, `read_discussion 56`, `build_search_index --rebuild`
 and `cross_check 56`: a text stored again drops the readings made of the old one (the parts of a main document are gone

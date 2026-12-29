@@ -279,7 +279,7 @@ The coverage figures of the overview and of the coverage command SHALL include: 
 - **THEN** the figure of reports listed is 1 and that of reports stored is 0
 
 ### Requirement: A version that was not wholly read is not counted
-When a compared version holds a not-text block, the counts of changed paragraphs SHALL NOT be stored for it; the reason SHALL say which version could not be wholly read. Versions that are the same text by statement stay a true zero.
+When a compared version holds, in the compared language or in none and outside the page margins, a not-text block, the counts of changed paragraphs SHALL NOT be stored for it; the reason SHALL say which version could not be wholly read. Versions that are the same text by statement stay a true zero.
 
 #### Scenario: An unread passage in one version
 - **WHEN** the latest version holds a passage that could not be read

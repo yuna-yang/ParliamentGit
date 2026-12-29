@@ -11,7 +11,7 @@ from django.urls import reverse
 
 from legislation import reports
 from legislation.amendments import read_sheet
-from legislation.discussion import passage_blocks
+from legislation.discussion import body_blocks, passage_blocks
 from legislation.handlers import rebuild_xml, store_text
 from legislation.models import ChangeSummary, DocumentXml, Passage, TextBlock, TextStage
 from legislation.pdftext import extract_blocks
@@ -22,6 +22,7 @@ from sources import archive
 from sources.models import Document, Dossier, SourceSnapshot
 
 from .pdf_builder import CODED_FONT, pdf
+from .test_pdftext_nottext import DUTCH, FRENCH
 from .test_amendment_reader import plain
 from .test_discussion import DiscussionBase
 
@@ -34,9 +35,9 @@ def coded(x, y) -> bytes:
     return b"BT /F2 10 Tf 1 0 0 1 %d %d Tm <005A002F0004017D018C> Tj ET\n" % (x, 842 - y)
 
 
-def coded_document(number="001", items=None) -> Document:
+def coded_document(number="001", items=None, pages=None) -> Document:
     """A stored document whose middle passage is in a font that gives no letters, read by the real extractor."""
-    raw = pdf([items or [(50, 100, BEFORE), coded(50, 150), (50, 200, AFTER)]], fonts={"F2": CODED_FONT})
+    raw = pdf(pages or [items or [(50, 100, BEFORE), coded(50, 150), (50, 200, AFTER)]], fonts={"F2": CODED_FONT})
     digest = archive.sha256_hex(raw)
     snap = SourceSnapshot.objects.create(url=f"https://www.dekamer.be/FLWB/PDF/56/0007/56K0007{number}.pdf", kind="pdf", sha256=digest,
                                          content_sha256=digest, retrieved_at=datetime(2026, 1, 1, tzinfo=timezone.utc), byte_length=len(raw), origin="offline")
@@ -114,8 +115,30 @@ class VersionTests(TestCase):
 
     def test_the_passage_is_no_paragraph_of_the_version_and_is_listed_beside_it(self):
         self.assertEqual([anchor for anchor, _ in self.old.paragraphs("nl")], ["p1-1", "p1-3"])
-        self.assertEqual(self.old.unread(), [("p1-2", 1)])
+        self.assertEqual(self.old.unread(), [("p1-2", 1, "und")])
         self.assertEqual(self.new.unread(), [])
+
+    def test_what_could_not_be_read_is_found_in_as_many_queries_as_the_document_holds_blocks(self):
+        stage = TextStage.objects.select_related("document__text").get(pk=self.old.pk)
+        with self.assertNumQueries(1):
+            stage.unread("nl")
+
+    def test_counts_beside_an_unread_passage_are_of_what_could_be_read(self):
+        third = coded_document("006", items=[(50, 100, BEFORE), (50, 150, "Art. 3. Een bepaling die hier gelezen wordt."), (50, 200, AFTER)])
+        stage = TextStage.objects.create(dossier=self.dossier, key="d006", order=2, label="Sent", document=third,
+                                         from_anchor="p1-1", to_anchor="p1-3", origin="editor")
+        url = reverse("compare", args=[self.dossier.code])
+        page = self.client.get(url, {"from": stage.key, "to": self.old.key}).content.decode()
+        self.assertIn("In what could be read: 0 paragraphs changed, 0 added, 1 removed", page)
+        self.assertIn("may stand in a passage that could not be read", page)
+        # the detail of that change says so too, beside "not in the later version"
+        query = {"from": stage.key, "to": self.old.key, "lang": "nl", "row": 1, "change": 0}
+        detail = self.client.get(reverse("compare-change", args=[self.dossier.code]), query).content.decode()
+        self.assertIn("This paragraph is not in the later version", detail)
+        self.assertIn("may stand in a passage that could not be read", detail)
+        whole = self.client.get(url, {"from": stage.key, "to": self.new.key}).content.decode()
+        self.assertNotIn("In what could be read", whole)
+        self.assertNotIn("may stand in a passage", whole)
 
     def test_a_comparison_does_not_claim_that_the_versions_are_the_same(self):
         page = self.client.get(reverse("compare", args=[self.dossier.code])).content.decode()
@@ -133,11 +156,58 @@ class VersionTests(TestCase):
 
     def test_a_release_holds_the_passage_and_a_release_without_one_is_as_before(self):
         entry, clean = stage_entry(self.old), stage_entry(self.new)
-        self.assertEqual(entry["not_read"], [{"anchor": "p1-2", "page": 1}])
+        self.assertEqual(entry["not_read"], [{"anchor": "p1-2", "page": 1, "language": "und"}])
         self.assertNotIn("not_read", clean)
         self.assertNotIn("gives no letters", str(entry["text"]))
-        self.assertEqual(FrozenStage(entry, None).unread(), [("p1-2", 1)])
+        self.assertEqual(FrozenStage(entry, None).unread("nl"), [("p1-2", 1, "und")])
         self.assertEqual(FrozenStage(clean, None).unread(), [])
+
+
+class LanguageTests(TestCase):
+    """A version in two columns of which one line of the French column could not be read."""
+
+    def setUp(self):
+        dutch = [(50, 100 + 13 * n, line) for n, line in enumerate(DUTCH)]
+        french = [(320, 100 + 13 * n, line) for n, line in enumerate(FRENCH)]
+        french[3] = coded(320, 139)
+        doc = coded_document("001", items=dutch + french)
+        blocks = list(doc.text.blocks.filter(role="body"))
+        self.stage = TextStage.objects.create(dossier=doc.dossier, key="d001", order=0, label="Introduced", document=doc,
+                                              from_anchor=blocks[0].anchor, to_anchor=blocks[-1].anchor, origin="editor")
+
+    def test_the_dutch_version_is_read_whole(self):
+        self.assertEqual(self.stage.unread("nl"), [])
+        self.assertEqual([language for _, _, language in self.stage.unread("fr")], ["fr"])
+        self.assertEqual([language for _, _, language in self.stage.unread()], ["fr"])
+
+    def test_a_release_keeps_the_language_of_what_could_not_be_read(self):
+        frozen = FrozenStage(stage_entry(self.stage), None)
+        self.assertEqual((frozen.unread("nl"), len(frozen.unread("fr"))), ([], 1))
+
+
+class MarginTests(TestCase):
+    """Two pages of which the first has a footer in a font that gives no letters."""
+
+    def setUp(self):
+        pages = [[(50, 100, BEFORE), coded(50, 820)], [(50, 100, AFTER)]]
+        self.doc = coded_document("001", pages=pages)
+        self.stage = TextStage.objects.create(dossier=self.doc.dossier, key="d001", order=0, label="Introduced", document=self.doc,
+                                              from_anchor="p1-1", to_anchor="p2-1", origin="editor")
+
+    def test_the_footer_is_stored_as_not_read_and_marked_as_of_the_margin(self):
+        self.assertEqual([(b.anchor, b.role, b.margin) for b in self.doc.text.blocks.all()],
+                         [("p1-1", "body", False), ("p1-2", "not-text", True), ("p2-1", "body", False)])
+
+    def test_it_is_no_missing_passage_of_the_text(self):
+        self.assertEqual(self.stage.unread(), [])
+        self.assertEqual([b.gap_before for b in body_blocks(self.doc.text)], [frozenset(), frozenset()])
+        self.assertNotIn("not_read", stage_entry(self.stage))
+
+    def test_the_document_page_says_where_it_stands(self):
+        rebuild_xml(self.doc.dossier)
+        page = self.client.get(reverse("document", args=[self.doc.dossier.code, self.doc.number])).content.decode()
+        self.assertIn("in the top or bottom margin of page 1", page)
+        self.assertNotIn("This passage could not be read", page)
 
 
 @override_settings(DISCUSSION_SHOWN=True)
@@ -170,6 +240,25 @@ class PassageTests(DiscussionBase):
         self.assertTrue(all("not_read" not in b for item in api["results"] for b in item["blocks"] if b["anchor"] != self.anchor))
 
 
+@override_settings(DISCUSSION_SHOWN=True)
+class PassageSideTests(DiscussionBase):
+    """Areas that belong to the other language's column, or to a page's margin, are no part of a passage."""
+
+    def test_only_the_areas_of_the_passage_s_language_and_body_are_shown_in_it(self):
+        self.load()
+        for passage in Passage.objects.filter(language="nl"):
+            stored = passage.section.reading.doc_text.blocks
+            block = stored.filter(role="body", language="fr", order__gt=passage.from_order, order__lt=passage.to_order).first()
+            if block is not None:
+                break
+        else:
+            raise AssertionError("no Dutch passage with a French block inside it")
+        for values, shown in (({"language": "fr"}, False), ({"language": "und", "margin": True}, False),
+                              ({"language": "nl"}, True), ({"language": "und"}, True)):
+            TextBlock.objects.filter(pk=block.pk).update(**{"role": "not-text", "text": REASON, "margin": False} | values)
+            self.assertEqual(block.anchor in [b["anchor"] for b in passage_blocks(passage)], shown, values)
+
+
 def block(anchor, text, language="nl", **more):
     return SimpleNamespace(anchor=anchor, text=text, language=language, role="body", page=1, **more)
 
@@ -181,14 +270,25 @@ class VoteSentenceTests(SimpleTestCase):
         blocks = [block("p1-1", "Artikel 2 wordt aangenomen met 9 tegen"), block("p1-3", "4 stemmen en 1 onthouding.")]
         whole = reports.block_votes(blocks, 0, len(blocks), set())
         self.assertEqual([v.sentence for v in whole], ["Artikel 2 wordt aangenomen met 9 tegen 4 stemmen en 1 onthouding."])
-        blocks[1].gap_before = True
+        for language in ("nl", "und"):
+            blocks[1].gap_before = frozenset({language})
+            self.assertFalse(any("onthouding" in v.sentence for v in reports.block_votes(blocks, 0, len(blocks), set())), language)
+
+    def test_a_gap_in_the_other_column_does_not_cut_a_sentence(self):
+        french = block("p1-3", "L'article 2 est adopté.", language="fr", gap_before=frozenset())
+        blocks = [block("p1-1", "Artikel 2 wordt aangenomen met 9 tegen"), french,
+                  block("p2-1", "4 stemmen en 1 onthouding.", gap_before=frozenset({"fr"}))]
+        whole = reports.block_votes(blocks, 0, len(blocks), set())
+        self.assertEqual([v.sentence for v in whole], ["Artikel 2 wordt aangenomen met 9 tegen 4 stemmen en 1 onthouding."])
+        # and a Dutch area that stands before the French block does cut it
+        french.gap_before, blocks[2].gap_before = frozenset({"nl"}), frozenset()
         self.assertFalse(any("onthouding" in v.sentence for v in reports.block_votes(blocks, 0, len(blocks), set())))
 
 
 class AmendmentGapTests(SimpleTestCase):
     def test_an_amendment_with_a_passage_that_could_not_be_read_is_not_read(self):
         sheet = plain()
-        gap = SimpleNamespace(text=REASON, anchor="p1-gap", role="not-text", page=1, band=99, column=0, columns=1, x0=76.0, x1=228.0, language="und")
+        gap = SimpleNamespace(text=REASON, anchor="p1-gap", role="not-text", page=1, band=99, column=0, columns=1, x0=76.0, x1=228.0, language="und", margin=False)
         am, = read_sheet(sheet.blocks[:8] + [gap] + sheet.blocks[8:]).amendments
         self.assertTrue(any("could not be read" in issue.message and issue.anchor == "p1-gap" for issue in am.problems), [i.message for i in am.problems])
         self.assertFalse(any(REASON in part.text for part in am.parts))
@@ -197,6 +297,13 @@ class AmendmentGapTests(SimpleTestCase):
 
     def test_a_gap_before_the_first_heading_is_noted(self):
         sheet = plain()
-        gap = SimpleNamespace(text=REASON, anchor="p1-gap", role="not-text", page=1, band=0, column=0, columns=1, x0=76.0, x1=228.0, language="und")
+        gap = SimpleNamespace(text=REASON, anchor="p1-gap", role="not-text", page=1, band=0, column=0, columns=1, x0=76.0, x1=228.0, language="und", margin=False)
         notes = read_sheet([gap] + sheet.blocks).notes
         self.assertEqual([n.anchor for n in notes], ["p1-gap"])
+
+    def test_a_coded_header_or_footer_leaves_the_sheet_as_it_is(self):
+        sheet = plain()
+        footer = SimpleNamespace(text=REASON, anchor="p1-gap", role="not-text", page=1, band=99, column=0, columns=1, x0=76.0, x1=228.0,
+                                 language="und", margin=True)
+        read = read_sheet([footer] + sheet.blocks[:8] + [footer] + sheet.blocks[8:])
+        self.assertEqual(([n.anchor for n in read.notes], [am.problems for am in read.amendments]), ([], [[]]))

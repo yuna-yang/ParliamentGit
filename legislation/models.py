@@ -46,6 +46,8 @@ class TextBlock(models.Model):
     role = models.CharField(max_length=8, choices=[("body", "body"), ("running", "page header or footer"),
                                                     ("not-text", "not read: the font gives no letters")])
     text = models.TextField(help_text="As extracted, one printed line per line")
+    margin = models.BooleanField(default=False, help_text="Not-text blocks only: the lines stand in the top or bottom margin, "
+                                                          "where page headers and footers are printed")
     x0 = models.FloatField()
     top = models.FloatField()
     x1 = models.FloatField()
@@ -216,14 +218,18 @@ class TextStage(models.Model):
             out = [(anchor, part, lines if part == text else lines_of(lines, part)) for anchor, text, part, lines in own if part]
         return out
 
-    def unread(self) -> list[tuple[str, int]]:
-        """(anchor, page) of the passages of this stage that could not be read (blocks of role "not-text"): the stage
-        is compared and counted without them."""
+    def unread(self, language: str | None = None) -> list[tuple[str, int, str]]:
+        """(anchor, page, language) of the passages of this stage that could not be read (blocks of role "not-text"),
+        in one language (with those of no determined language) or in all: the stage is compared and counted without
+        them. What could not be read in a page's margins is a header or footer and is no passage of the stage."""
         src = self.source()
-        blocks = list(src.document.text.blocks.filter(role__in=("body", NOT_TEXT)).only("anchor", "page", "role", "text"))
+        # values, not model instances: one query, whatever the number of blocks
+        blocks = list(TextBlock.objects.filter(doc_text=src.document.text, role__in=("body", NOT_TEXT), margin=False)
+                      .order_by("order").values_list("anchor", "page", "role", "text", "language", named=True))
         anchors = [b.anchor for b in blocks]
         start, end = anchors.index(src.from_anchor), with_gaps(blocks, anchors.index(src.to_anchor))
-        return [(b.anchor, b.page) for b in blocks[start : end + 1] if b.role == NOT_TEXT]
+        return [(b.anchor, b.page, b.language) for b in blocks[start : end + 1]
+                if b.role == NOT_TEXT and (language is None or b.language in (language, "und"))]
 
     def paragraphs(self, language: str) -> list[tuple[str, str]]:
         """(anchor, text on one line) of this stage in one language."""

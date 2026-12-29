@@ -80,7 +80,7 @@ def stage_entry(st) -> dict:
         "text": {lang: [{"anchor": a, "text": t} for a, t in st.paragraphs(lang)] for lang in st.languages()},
     }
     if unread := st.unread():  # only then, so that a version read whole is frozen as before
-        entry["not_read"] = [{"anchor": anchor, "page": page} for anchor, page in unread]
+        entry["not_read"] = [{"anchor": anchor, "page": page, "language": language} for anchor, page, language in unread]
     return entry
 
 

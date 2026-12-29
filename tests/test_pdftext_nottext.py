@@ -11,7 +11,7 @@ from unittest import mock
 from django.test import SimpleTestCase
 
 from legislation import pdfglyphs
-from legislation.pdftext import extract_blocks
+from legislation.pdftext import PdfTextError, extract_blocks
 
 from .pdf_builder import CODED_FONT, declared, embedded_font, pdf, show, turned, width
 
@@ -19,6 +19,12 @@ REASON = "the font of this passage gives no letters (font Calibri)"
 BEFORE = "De Kamer van volksvertegenwoordigers heeft het ontwerp aangenomen."
 AFTER = "Het ontwerp wordt aan de Koning ter bekrachtiging voorgelegd."
 CODE_GLYPHS = (90, 47, 4, 381, 396, 410, 87, 258)
+DUTCH = ["De Kamer heeft het ontwerp van de wet", "aangenomen en aan de Senaat gezonden",
+         "De minister zegt dat de wet niet voor", "het einde van het jaar in werking treedt",
+         "De commissie heeft de artikelen van het", "ontwerp met de stemmen aangenomen."]
+FRENCH = ["La Chambre a adopté le projet de loi et", "il est transmis au Sénat pour un examen",
+          "Le ministre dit que la loi ne sera pas", "en vigueur avant la fin de cette année",
+          "La commission a adopté les articles du", "projet de loi avec toutes les voix."]
 
 
 def coded(x, y, glyphs=CODE_GLYPHS, font=b"F2") -> bytes:
@@ -71,7 +77,8 @@ class NotTextBlockTests(SimpleTestCase):
 
     def test_every_font_of_the_area_is_named_without_its_subset_tag(self):
         bold = CODED_FONT.replace("JTEJOL+Calibri", "ZZZZZZ+Calibri-Bold")
-        blocks = extract([coded(50, 100), coded(50, 113, font=b"F3")], fonts={"F2": CODED_FONT, "F3": bold})
+        items = [coded(50, 100), coded(50, 113, font=b"F3"), coded(50, 126)]
+        blocks = extract(items, fonts={"F2": CODED_FONT, "F3": bold})
         self.assertEqual(texts(blocks), [("not-text", "the font of this passage gives no letters (font Calibri, Calibri-Bold)")])
 
     def test_a_gap_within_a_line_is_marked_in_it_and_its_area_is_stored(self):
@@ -95,8 +102,26 @@ class NotTextBlockTests(SimpleTestCase):
         self.assertTrue(all(not (a.x0 <= 66 <= a.x1) for a in areas), [(a.x0, a.x1) for a in areas])
 
     def test_a_document_whose_text_is_all_coded_is_stored_not_refused_as_a_scan(self):
-        blocks = extract([coded(50, 100), coded(50, 113)])
+        blocks = extract([coded(50, 100), coded(50, 113), coded(50, 126)])
         self.assertEqual(texts(blocks), [("not-text", REASON)])
+
+    def test_a_few_glyphs_without_letters_are_no_text_layer(self):
+        # one stray glyph on a scanned page, or only a header or footer, is not the text of a document
+        for items in ([coded(50, 100, (90,))], [coded(50, 820, CODE_GLYPHS * 4)]):
+            with self.assertRaisesRegex(PdfTextError, "no text layer"):
+                extract(items)
+
+    def test_an_area_in_a_column_takes_the_language_of_that_column(self):
+        dutch = [(50, 100 + 13 * n, line) for n, line in enumerate(DUTCH)]
+        french = [(320, 100 + 13 * n, line) for n, line in enumerate(FRENCH)]
+        french[3] = coded(320, 139)
+        blocks = extract(dutch + french)
+        self.assertEqual([(b.role, b.language) for b in blocks if b.role == "not-text"], [("not-text", "fr")])
+        self.assertEqual({b.language for b in blocks if b.role == "body"}, {"nl", "fr"})
+
+    def test_an_area_across_the_page_has_no_language(self):
+        blocks = extract([(50, 100, BEFORE), coded(50, 150), (50, 200, AFTER)])
+        self.assertEqual([b.language for b in blocks if b.role == "not-text"], ["und"])
 
     def test_a_turned_coded_line_keeps_its_area_on_the_page(self):
         turned_code = b"BT /F2 10 Tf 0 1 -1 0 300 300 Tm <005A002F0004> Tj ET\n"
@@ -110,9 +135,19 @@ class NotTextBlockTests(SimpleTestCase):
         blocks = extract([(50, 100, BEFORE), declared("Koning", coded(50, 150, (90, 47, 4, 381, 396, 410)))])
         self.assertEqual(texts(blocks), [("body", BEFORE), ("body", "Koning")])
 
-    def test_a_coded_line_in_the_page_margin_is_marked_too(self):
+    def test_a_coded_line_in_the_page_margin_is_marked_as_one_of_the_margin(self):
         blocks = extract([(50, 300, BEFORE), coded(50, 820)])
         self.assertEqual(texts(blocks), [("body", BEFORE), ("not-text", REASON)])
+        self.assertEqual([b.margin for b in blocks], [False, True])
+
+    def test_an_area_of_the_margin_is_not_joined_to_one_of_the_body(self):
+        blocks = extract([coded(50, 20), (50, 100, BEFORE), coded(50, 700), coded(50, 820)])
+        self.assertEqual([(b.role, b.margin) for b in blocks], [("body", False), ("not-text", False), ("not-text", True), ("not-text", True)])
+
+    def test_a_gap_in_a_page_header_lies_in_the_margin(self):
+        items = [(50, 20, "De wet over"), coded(50 + width("De wet over "), 20, (90, 47, 4)), (50, 300, BEFORE)]
+        blocks = extract(items)
+        self.assertEqual([(b.role, b.margin) for b in blocks], [("body", False), ("running", False), ("not-text", True)])
 
 
 class GlyphTests(SimpleTestCase):

@@ -297,6 +297,8 @@ def read_sheet(blocks) -> SheetRec:
                      last.anchor, col.language)
 
     for b in blocks:
+        if b.role == NOT_TEXT and b.margin:  # a page header or footer: left out, as a readable one is
+            continue
         if b.role == NOT_TEXT:  # part of an amendment may be in it: that amendment is not read
             if latest is None:
                 sheet.notes.append(Issue(f"unread-{b.anchor}", f"a passage at {b.anchor} before the first amendment heading could not be read "

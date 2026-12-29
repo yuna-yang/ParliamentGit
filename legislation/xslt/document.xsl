@@ -25,11 +25,19 @@
 
   <!-- One notice for the areas of a page that follow each other with the same reason, in whatever band or column
        (the element before in reading order; one step back, so a long annex stays quick to draw); each keeps its
-       anchor. Its link is no paragraph to cite. -->
+       anchor. Its link is no paragraph to cite. Lines of the page's margins have words of their own: they are a header
+       or footer, not a passage of the text. -->
   <xsl:template match="d:not-read">
     <xsl:variable name="before" select="preceding::*[1][self::d:not-read]"/>
     <xsl:choose>
-      <xsl:when test="$before = . and $before/ancestor::d:page/@n = ancestor::d:page/@n"><span id="{@id}"></span></xsl:when>
+      <xsl:when test="$before = . and boolean($before/@margin) = boolean(@margin) and $before/ancestor::d:page/@n = ancestor::d:page/@n">
+        <span id="{@id}"></span>
+      </xsl:when>
+      <xsl:when test="@margin">
+        <p id="{@id}" class="gap">
+          <a class="anchor gap-anchor" href="#{@id}"><xsl:value-of select="@id"/></a>
+          <xsl:text> </xsl:text>Lines in the top or bottom margin of page <xsl:value-of select="ancestor::d:page/@n"/>, where page headers and footers are printed, could not be read: <xsl:value-of select="."/>.</p>
+      </xsl:when>
       <xsl:otherwise>
         <p id="{@id}" class="gap">
           <a class="anchor gap-anchor" href="#{@id}"><xsl:value-of select="@id"/></a>

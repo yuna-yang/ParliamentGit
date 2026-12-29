@@ -80,7 +80,7 @@ class FrozenStage:
         self.same_as = None
         self.same_as_id = entry["same_as"]
         self._text = {lang: [(p["anchor"], p["text"]) for p in paragraphs] for lang, paragraphs in entry["text"].items()}
-        self._unread = [(p["anchor"], p["page"]) for p in entry.get("not_read", [])]
+        self._unread = [(p["anchor"], p["page"], p["language"]) for p in entry.get("not_read", [])]
 
     def source(self) -> "FrozenStage":
         stage, seen = self, set()
@@ -92,8 +92,8 @@ class FrozenStage:
     def languages(self) -> list[str]:
         return [lang for lang in ("nl", "fr", "de") if lang in self._text]
 
-    def unread(self) -> list[tuple[str, int]]:
-        return list(self._unread)
+    def unread(self, language: str | None = None) -> list[tuple[str, int, str]]:
+        return [u for u in self._unread if language is None or u[2] in (language, "und")]
 
     def paragraphs(self, language: str) -> list[tuple[str, str]]:
         return list(self._text.get(language, []))

@@ -15,7 +15,9 @@ whose centre lies inside such an area as a disagreement.
    words stay, "�" marks each gap, and the gap's area follows the block. So the line "de � wet" is never stored as
    "de wet".
 3. **A document with nothing but not-text is stored**, not refused as a scan: it has a text layer, and the reader is
-   told what could not be read.
+   told what could not be read. A text layer is 20 characters of text and glyphs without letters outside the page
+   margins together (the floor `main` had for text), so one stray glyph or a coded header does not hide that a page is
+   a scan.
 4. **Blank glyphs are spaces.** Word's layout engine draws its space glyph from the same fonts; without this a coded
    word space would be a "passage that could not be read". The sign is the empty outline in the embedded program.
 5. **Wingdings and Symbol by outline, not by glyph number.** The embedded subsets have no character map and a subset
@@ -28,16 +30,22 @@ whose centre lies inside such an area as a disagreement.
    The plain character of the same kind is stored: bullet shapes as "•", boxes as ☐ ☒ ☑, arrows as "→" "←", ticks
    and crosses as ✓ ✗. The fix plan named bullets and check boxes; arrows are kept apart from bullets because an arrow
    can stand inside a sentence, where a bullet would change what it says.
-7. **One rule for consumers.** A not-text block is not a paragraph: it is no unit of the comparison, the version
+7. **A side and a margin** (review of 2026-12-29). A not-text block takes the language of its column position, so a gap
+   in the French column is none of the Dutch version's; where the position has no determined language (a column that
+   cannot be read at all, a band across the page) it has none and counts for every language. An area of lines in the
+   top or bottom margin, where readable lines are stored as "running", is flagged `margin` (migration 0012) and kept
+   apart from areas of the body: it is shown on the document page as lines of the margin, and every other consumer
+   leaves it out, as it leaves out a readable header. The role stays "not-text", as PDF-7 expects.
+8. **One rule for consumers.** A not-text block is not a paragraph: it is no unit of the comparison, the version
    finder, the passage finder, the search or the citations. It is shown where it lies (document page, XML, passage
    page, API) or listed beside what was compared. A comparison with such a passage never says "no difference" without
    qualification, and its paragraphs are not counted (the existing `not_counted` reason, as for an annex).
-8. **No sentence across a gap.** A vote sentence is not carried on past a not-text block; an amendment with a not-text
-   block inside it is not read.
-9. **One notice for what follows each other.** The document page gives one notice for the areas of a page that
+9. **No sentence across a gap.** A vote sentence is not carried on past a not-text block of its language or of none; an
+   amendment with a not-text block inside it is not read, in whatever column the block stands.
+10. **One notice for what follows each other.** The document page gives one notice for the areas of a page that
    follow each other with the same reason, across bands and columns; each keeps its anchor. The XML and the API give
    each area.
-10. **`ChangeSummary` keeps its version.** The counting rule differs only for versions with not-text blocks, which
+11. **`ChangeSummary` keeps its version.** The counting rule differs only for versions with not-text blocks, which
    exist only after a text is stored again, and then its rows are gone with the stages.
 
 ## Limits
@@ -50,7 +58,8 @@ whose centre lies inside such an area as a disagreement.
 - Wingdings 2 and 3 and Webdings have other tables and are not mapped.
 - An article heading in a font without letters is not found: a passage under the heading before it runs on to the
   next readable heading, as it did when the heading was stored as codes.
-- A coded header or footer is a not-text block too, so an amendment sheet with one would have its open amendments not
-  read. The 50 stored PDFs of legislature 56 with such areas are reports, bills and member
-  bills; none is an amendment sheet (2026-12-29).
+- A not-text block without a determined language counts for every language: in a text of one column that alternates
+  languages, a gap in a French passage is also said of the Dutch one.
+- The margin is the one the extractor already reads headers and footers in (the top 7.5% and bottom 8% of a page):
+  text of the document that stood there would be left out, as readable text there is.
 - Until PDF-7 is merged, `crosscheck.rules.text` counts the reason's letters as stored text on the pages concerned.

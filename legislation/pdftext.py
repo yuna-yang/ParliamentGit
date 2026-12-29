@@ -160,6 +160,8 @@ class BlockRec:
     x1: float
     bottom: float
     rotation: int = 0  # degrees counter-clockwise the block's letters are turned on the page: 0, 90, 180 or 270
+    margin: bool = False  # not-text only: the area is of lines in the page's top or bottom margin (header, footer)
+    glyphs: int = 0  # not-text only: the glyphs without letters in the area; not stored
 
 
 def detect_language(text: str) -> str:
@@ -951,6 +953,9 @@ class _Area:
     columns: int
     box: tuple[float, float, float, float]
     fonts: set[str]
+    margin: bool  # of lines in the page's top or bottom margin, where headers and footers are printed
+    places: set[tuple[int, int]]  # (columns, column) of every part of it
+    glyphs: int = 1
 
 
 def _holds(box, readable) -> bool:
@@ -959,25 +964,31 @@ def _holds(box, readable) -> bool:
     return any(x0 <= x <= x1 for _, x in readable[bisect_left(readable, (top, x0)):bisect_right(readable, (bottom, x1))])
 
 
-def _mark(out: list, readable, band, column, columns, lines) -> None:
+def _mark(out: list, readable, band, column, columns, lines, margin=False) -> None:
     """Add the areas of these lines' glyphs without letters to `out` (blocks and areas in reading order). Glyphs join
     one area, and an area joins the area before it, as long as it holds no readable letter or figure: so an area covers
-    only what cannot be read."""
+    only what cannot be read. Areas of the page's margins (margin) stay apart from those of its body, and line by line."""
     for *box, font in (g for line in lines for w in line for g in w.get("unread", ())):
         last = out[-1] if out and isinstance(out[-1], _Area) else None
         # the same column of the same band, or else one above the other: two columns side by side stay two areas
-        if last is not None and ((last.band, last.column) == (band, column) or (last.box[0] < box[2] and box[0] < last.box[2])):
+        if last is not None and last.margin == margin and ((last.band, last.column) == (band, column)
+                                                           or not margin and last.box[0] < box[2] and box[0] < last.box[2]):
             union = (min(last.box[0], box[0]), min(last.box[1], box[1]), max(last.box[2], box[2]), max(last.box[3], box[3]))
             if not _holds(union, readable):
-                last.box, last.fonts = union, last.fonts | {font}
+                last.box, last.fonts, last.glyphs = union, last.fonts | {font}, last.glyphs + 1
+                last.places.add((columns, column))
                 continue
-        out.append(_Area(band, column, columns, tuple(box), {font}))
+        out.append(_Area(band, column, columns, tuple(box), {font}, margin, {(columns, column)}))
 
 
-def _not_text(page_no, area: _Area, turn=0, page_box=None) -> BlockRec:
+def _not_text(page_no, area: _Area, column_languages, turn=0, page_box=None) -> BlockRec:
+    """The block of an area. Its language is that of the column position it stands in (column_languages), when every
+    part of it lies in a column of that one language; otherwise it is not determined."""
     box = _unturned(area.box, turn, page_box) if turn else area.box
-    return BlockRec(page_no, area.band, area.column, area.columns, "und", NOT_TEXT, NO_LETTERS % ", ".join(sorted(area.fonts)),
-                    *(round(v, 1) for v in box), rotation=turn)
+    sides = {column_languages.get(place, "und") for place in area.places}
+    return BlockRec(page_no, area.band, area.column, area.columns, sides.pop() if len(sides) == 1 else "und", NOT_TEXT,
+                    NO_LETTERS % ", ".join(sorted(area.fonts)), *(round(v, 1) for v in box), rotation=turn, margin=area.margin,
+                    glyphs=area.glyphs)
 
 
 def _page_blocks(page_no, words, height, band=0, turn=0, page_box=None, rules=(), readable=()) -> list[BlockRec]:
@@ -1022,19 +1033,19 @@ def _page_blocks(page_no, words, height, band=0, turn=0, page_box=None, rules=()
         band += 1
         if not _unreadable(line):
             out.append(_block(page_no, band, 0, 1, "running", [line], turn, page_box))
-        _mark(out, readable, band, 0, 1, [line])
-    blocks = [_not_text(page_no, item, turn, page_box) if isinstance(item, _Area) else item for item in out]
+        _mark(out, readable, band, 0, 1, [line], margin=True)
     # Language. A single short block is easy to misread ("N° 1 de M. Van Quickenborne" scores as Dutch), so the
     # column decides: when the confidently read text of one column position is at least 80 % one language, every
     # block at that position takes it. Otherwise each block keeps its own reading, or "und".
-    body_blocks = [b for b in blocks if b.role == "body"]
+    body_blocks = [b for b in out if isinstance(b, BlockRec) and b.role == "body"]
+    column_languages: dict[tuple[int, int], str] = {}
     for b in body_blocks:
         b.language = detect_language(b.text)
     groups: dict[tuple[int, int], list[BlockRec]] = {}
     for b in body_blocks:
         if b.columns > 1:
             groups.setdefault((b.columns, b.column), []).append(b)
-    for members in groups.values():
+    for place, members in groups.items():
         weight: dict[str, int] = {}
         for b in members:
             if b.language != "und":
@@ -1043,9 +1054,10 @@ def _page_blocks(page_no, words, height, band=0, turn=0, page_box=None, rules=()
         if total >= 40:
             lang, top = max(weight.items(), key=lambda kv: kv[1])
             if top >= 0.8 * total:
+                column_languages[place] = lang
                 for b in members:
                     b.language = lang
-    return blocks
+    return [_not_text(page_no, item, column_languages, turn, page_box) if isinstance(item, _Area) else item for item in out]
 
 
 _INVISIBLE = (3,)  # the text render mode that paints nothing. Mode 7 is kept: by the PDF standard its letters become the
@@ -1539,6 +1551,8 @@ def extract_blocks(raw: bytes) -> tuple[int, list[BlockRec]]:
                        f", and {more} more" if more > 0 else "")
     if count == 0:
         raise PdfTextError("PDF has no pages")
-    if sum(len(b.text) for b in blocks if b.role == "body") < 20 and not any(b.role == NOT_TEXT for b in blocks):
+    # A text layer: 20 characters of text, or as many glyphs without letters outside the margins. A stray glyph or a
+    # coded header on a scanned page is no text of the document.
+    if sum(len(b.text) for b in blocks if b.role == "body") + sum(b.glyphs for b in blocks if not b.margin) < 20:
         raise PdfTextError("PDF has no text layer (scanned document?); OCR is not supported")
     return count, blocks
