@@ -714,7 +714,8 @@ trial (README, "Verified").
 and `passages-0.4` since the reading of points, wrapped lists and a second slash in headings; main documents are read
 again too; `basis-0.3`, since a commentary on an agreement's articles is listed only, makes every stored reading of both
 kinds out of date; main documents are read once more since `sections-0.3` reads a preliminary draft's heading printed in
-one block with its title).
+one block with its title, and since `sections-0.4` opens no draft on those words in lower case without the line that says
+it was submitted to the Council of State).
 Run `read_discussion 56` again afterwards so that the counts of the overview include the new reports (the pages
 themselves read the passages when they are asked for). The nightly refresh does not read reports, and does not read
 a main document it stores or stores again for its passages: a text stored again drops its reading, so its passages

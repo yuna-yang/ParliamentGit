@@ -196,6 +196,33 @@ class SectionTests(SimpleTestCase):
         commentary = find_passages(rows, 1, 3)
         self.assertEqual([p.heading.articles for p in commentary], [("2",)], "the draft's own article 1 is no commentary")
 
+    def test_a_mixed_case_draft_heading_needs_the_submission_line(self):
+        nl, fr = "onderworpen aan het advies van de Raad van State", "soumis à l’avis du Conseil d’État"
+        before = [(3, "nl", "MEMORIE VAN TOELICHTING"), (4, "nl", "TOELICHTING BIJ DE ARTIKELEN"), (4, "nl", "Art. 2")]
+        after = [(9, "nl", "Artikel 1"), (10, "nl", "WETSONTWERP")]
+        for draft in (  # the forms the Chamber prints
+                [(5, "nl", "Voorontwerp van wet"), (5, "fr", "Avant-projet de loi"), (5, "nl", nl), (5, "fr", fr)],
+                [(5, "nl", f"Voorontwerp van wet (1) {nl}"), (5, "fr", f"Avant-projet de loi (1) {fr}")],
+                [(5, "nl", "Voorontwerp van wet"), (5, "nl", nl + "\nVoorontwerp van wet houdende diverse bepalingen")],
+                [(5, "fr", "Avant-projet de loi"), (5, "fr", "soumis à l’avis du\nConseil d’État")]):
+            with self.subTest(draft=draft):
+                found = sections.read_sections(blocks(*before, *draft, *after))
+                self.assertEqual([(s.kind, s.start) for s in found.sections][2:], [(sections.DRAFT, 3), (sections.BILL, len(before) + len(draft) + 1)])
+
+    def test_the_draft_words_in_other_letters_without_that_line_open_nothing(self):
+        opinion = (6, "nl", "ADVIES VAN DE RAAD VAN STATE NR. 77.763/2 VAN 17 JUNI 2025")
+        said = "Het ontwerp werd onderworpen aan het advies van de Raad van State."
+        for within, inside in (
+                (opinion, [(27, "nl", "VoorontwerP Van wet"), (27, "und", "aVant-Projet De loi"), (27, "nl", "11. " + said)]),  # a sub-heading of the opinion
+                ((7, "nl", "Regelgevingsimpactanalyse"), [(73, "nl", "Titel van het ontwerp van regelgeving"), (73, "nl", "Voorontwerp van wet"),
+                                                          (73, "nl", "Korte beschrijving van het ontwerp van regelgeving")]),  # a field of the form
+                ((8, "nl", "BIJLAGE"), [(324, "und", "NOTE EXTERNE"), (324, "und", "Avant-projet de loi"), (324, "und", "dispositions diverses")]),  # an annexed note
+                (opinion, [(27, "nl", "Voorontwerp van wet"), (27, "nl", "1."), (27, "nl", "2."), (27, "nl", "3."),
+                           (27, "nl", "onderworpen aan het advies van de Raad van State")])):  # too far off
+            with self.subTest(inside=inside):
+                rows = blocks(within, *inside, (90, "nl", "WETSONTWERP"))
+                self.assertEqual([s.start for s in sections.read_sections(rows).sections], [0, len(rows) - 1])
+
     def test_the_forms_of_that_block(self):
         title = "\nVoorontwerp van wet tot vaststelling van het gespaard compensatiekrediet en tot wijziging van diverse bepalingen"
         for head in ("VOORONTWERP VAN WET 1\nonderworpen aan het advise van Raad van State", "VOORONTWERP VAN WET (2)\nonderworpen aan het advise van de Raad van State",
@@ -373,4 +400,4 @@ class ReportTests(SimpleTestCase):
                          ["M. Tester présente l'amendement n° 150, qui vise à supprimer l'article 57, § 1.", "L'amendement n° 150 est rejeté."])
 
     def test_modules_state_their_versions(self):
-        self.assertEqual((passages.PASSAGES_VERSION, sections.SECTIONS_VERSION, reports.REPORTS_VERSION), ("passages-0.4", "sections-0.3", "reports-0.7"))
+        self.assertEqual((passages.PASSAGES_VERSION, sections.SECTIONS_VERSION, reports.REPORTS_VERSION), ("passages-0.4", "sections-0.4", "reports-0.7"))
