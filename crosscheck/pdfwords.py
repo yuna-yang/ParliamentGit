@@ -29,7 +29,9 @@ must keep its spaces. Of the other characters:
   no Unicode value for some other glyph of the file: coded too. PDFium's right-to-left handling loses its mark for such
   a character (56K1328001: a bullet, glyph 1658, given as U+067A) and for the neutral ones of the same run. The file is
   scanned for the fonts without values only when a page holds such a letter, which text in the three languages of the
-  Chamber does not. Limits: a real right-to-left letter of a font that lacks other values is left out (the row then
+  Chamber does not. A right-to-left character of a font that is
+  not embedded is given by PDFium only when a font of the machine has a shape for it, so there the reading depends on
+  the machine. Limits: a real right-to-left letter of a font that lacks other values is left out (the row then
   disagrees where the stored text holds it); a glyph number whose font shows no other one in the whole file is still
   taken for a letter; and so is a neutral glyph number of the same run that PDFium writes as a letter, a modifier letter
   or figures ("R" for glyph 174, "1/2" for glyph 189; 46 of the glyph numbers 1 to 2999 beside glyph 1658): nothing

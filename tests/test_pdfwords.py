@@ -4,6 +4,7 @@ leave coded passages and overlapping layers apart with no share tolerance.
 
 Every file is built here (tests/pdf_builder.py); nothing is fetched and no official PDF is used.
 """
+import struct
 from datetime import datetime, timezone
 from io import StringIO
 from unittest import mock
@@ -20,9 +21,23 @@ from legislation.pdftext import extract_blocks
 from sources import archive
 from sources.models import Document, Dossier, SourceSnapshot
 
-from .pdf_builder import CODED_FONT, pdf
+from .pdf_builder import CODED_FONT, Font, embedded_font, pdf
 
 LINE = "Deze wet regelt een aangelegenheid bedoeld in artikel 74 van de Grondwet."
+
+# For right-to-left characters the fonts must be embedded: PDFium drops such a character of a font that is not embedded
+# unless a font of the machine has a shape for it, so the test's outcome would depend on the machine.
+SQUARE = struct.pack(">hhhhhHH4B8h", 1, 0, 0, 400, 600, 3, 0, 1, 1, 1, 1, 0, 400, 0, -400, 0, 0, 600, 0)
+EMBEDDED_CALIBRI = embedded_font([b""] + [SQUARE] * 1700, "JTEJOL+Calibri")  # no ToUnicode: gives no letters
+
+
+def arabic_font() -> Font:
+    """An embedded font that gives its one letter, the Arabic alef, as glyph 1."""
+    font = embedded_font([b"", SQUARE], "ABCDEF+Arabic")
+    cmap = (b"/CIDInit /ProcSet findresource begin 12 dict begin begincmap 1 begincodespacerange <0000> <FFFF> "
+            b"endcodespacerange 1 beginbfchar <0001> <0627> endbfchar endcmap end end")
+    stream = b"<< /Length %d >>\nstream\n" % len(cmap) + cmap + b"\nendstream"
+    return Font(str(font).replace("/Identity-H", "/Identity-H /ToUnicode {3}"), (*font.extra, stream))
 
 
 def ink(text: str) -> int:
@@ -100,16 +115,16 @@ class PaintedTests(SimpleTestCase):
     def test_a_glyph_number_that_falls_on_a_right_to_left_letter_is_no_letter(self):
         # 56K1328001: the bullet of a Calibri-like font is glyph 1658, the number of an Arabic letter. PDFium's
         # right-to-left handling gives it, and the neutral characters beside it, without the mark "no Unicode value".
-        page = pdfwords.read_document(pdf([[(50, 100, LINE), coded(50, 200, (1059, 1658, 1, 34, 40, 49))]], fonts={"F2": CODED_FONT}))[0]
+        page = pdfwords.read_document(pdf([[(50, 100, LINE), coded(50, 200, (1059, 1658, 1, 34, 40, 49))]], fonts={"F2": EMBEDDED_CALIBRI}))[0]
         self.assertEqual(pdfwords.letters(page.text), pdfwords.letters(LINE))
         self.assertEqual(page.coded, 4)
         # alone on its page: the font's other glyphs without a value stand on another page of the file
-        pages = pdfwords.read_document(pdf([[(50, 100, LINE), coded(50, 200, (1658,))], [coded(50, 200, (1059, 1060))]], fonts={"F2": CODED_FONT}))
+        pages = pdfwords.read_document(pdf([[(50, 100, LINE), coded(50, 200, (1658,))], [coded(50, 200, (1059, 1060))]], fonts={"F2": EMBEDDED_CALIBRI}))
         self.assertEqual((pdfwords.letters(pages[0].text), pages[0].coded), (pdfwords.letters(LINE), 1))
 
     def test_a_right_to_left_letter_of_a_font_that_gives_its_letters_is_kept(self):
-        arabic = "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding << /Type /Encoding /BaseEncoding /WinAnsiEncoding /Differences [128 /uni0627] >> >>"
-        page = pdfwords.read_document(pdf([[(50, 100, LINE), b"BT /F3 10 Tf 1 0 0 1 50 500 Tm (\x80) Tj ET\n", coded(50, 600)]], fonts={"F2": CODED_FONT, "F3": arabic}))[0]
+        page = pdfwords.read_document(pdf([[(50, 100, LINE), b"BT /F3 10 Tf 1 0 0 1 50 500 Tm <0001> Tj ET\n", coded(50, 600)]],
+                                          fonts={"F2": EMBEDDED_CALIBRI, "F3": arabic_font()}))[0]
         self.assertEqual(pdfwords.letters(page.text), pdfwords.letters(LINE) + "\u0627")
 
     def test_ordinary_pages_are_read_as_before(self):

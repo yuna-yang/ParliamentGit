@@ -135,17 +135,22 @@ class Font(str):
 
 
 def truetype(glyphs) -> bytes:
-    """A TrueType program that holds only what its outlines need: maxp, head, loca and glyf. glyphs: the outline data of
-    each glyph by its number (b"" paints nothing)."""
+    """A small TrueType program with the given outlines: head, hhea, hmtx, maxp, loca and glyf, which PDFium needs to
+    use it in place of a system font (every glyph half an em wide, no character map). glyphs: the outline data of each
+    glyph by its number (b"" paints nothing)."""
     import struct
 
     glyf, offsets = b"", [0]
     for data in glyphs:
         glyf += data + b"\0" * (len(data) % 2)
         offsets.append(len(glyf))
-    head = b"\0" * 50 + struct.pack(">hh", 1, 0)  # indexToLocFormat 1: offsets of four bytes
-    tables = {b"glyf": glyf, b"head": head, b"loca": struct.pack(">%dL" % len(offsets), *offsets),
-              b"maxp": struct.pack(">LH", 0x00005000, len(glyphs))}
+    head = struct.pack(">LLLLHHqqhhhhHHhhh", 0x00010000, 0, 0, 0x5F0F3CF5, 0, 1000, 0, 0, 0, -250, 1000, 750, 0, 8, 2,
+                       1, 0)  # units per em 1000; the last but one: indexToLocFormat 1, offsets of four bytes
+    hhea = struct.pack(">LhhhHhhhhhhhhhhhH", 0x00010000, 750, -250, 0, 500, 0, 0, 500, 1, 0, 0, 0, 0, 0, 0, 0, 1)
+    hmtx = struct.pack(">Hh", 500, 0) + b"\0\0" * (len(glyphs) - 1)  # one width for every glyph
+    maxp = struct.pack(">LH13H", 0x00010000, len(glyphs), 8, 2, 0, 0, 2, 0, 0, 0, 0, 0, 0, 0, 0)
+    tables = {b"glyf": glyf, b"head": head, b"hhea": hhea, b"hmtx": hmtx, b"loca": struct.pack(">%dL" % len(offsets), *offsets),
+              b"maxp": maxp}
     out, at = struct.pack(">LHHHH", 0x00010000, len(tables), 0, 0, 0), 12 + 16 * len(tables)
     body = b""
     for tag, data in tables.items():
