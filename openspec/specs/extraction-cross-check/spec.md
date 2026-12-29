@@ -464,7 +464,7 @@ set.
 - **THEN** its area is left out as any other, and the detail counts it apart as a header or footer
 
 ### Requirement: pdf-text confirms a second copy with the second reader
-Where the stored text leaves out a second copy, the pdf-text check SHALL read the file with PDFium, compare PDFium's words of the second half with those of the first page against page in their order, and test that both halves are the same text (the same letters, figures and numbers, and the same order on a page that holds its counterpart's letters and figures), by code of its own, leave the not-text areas of the first copy out of both, and compare the stored text with the first copy only. When PDFium's page count is not twice the pages stored, or less than 0.95 of the words match, or a page matches less than half, or the halves are not the same text, the row SHALL be a disagreement that says so.
+Where the stored text leaves out a second copy, the pdf-text check SHALL read the file with PDFium, compare PDFium's words of the second half with those of the first page against page in their order, and test that both halves are the same text (the same letters, figures and numbers, the same order on a page that holds its counterpart's letters and figures, and no page with numbers both added and missing), by code of its own, leave the not-text areas of the first copy out of both, and compare the stored text with the first copy only. When PDFium's page count is not twice the pages stored, or less than 0.95 of the words match, or a page matches less than half, or the halves are not the same text, the row SHALL be a disagreement that says so.
 
 #### Scenario: Confirmed
 - **WHEN** the stored text holds the first 3 of 6 pages and PDFium reads pages 4 to 6 as pages 1 to 3

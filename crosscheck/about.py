@@ -71,7 +71,7 @@ ABOUT = {
                   "glyph. Letters PDFium does read in an area marked as not text count as letters only the second reading gives, unless the stored text "
                   "holds them in a block at that place. Of a file that holds its document twice, the second copy is not stored: PDFium's words of the two "
                   "halves must match, page against page and in their order, the halves must hold the same letters, figures and numbers, and a page with the "
-                  "letters of its counterpart must have them in the same order, or the row disagrees; only the first copy is compared.",
+                  "letters of its counterpart must have them in the same order, no page may both have numbers its counterpart lacks and lack some of them, or the row disagrees; only the first copy is compared.",
         "agreement": f"Agree: on every page both give the same letters and digits, and after the first {COVER_PAGES} pages every stored line of {MIN_LINE} letters or digits or more "
                      f"of the body stands as one run in the second reading (the cover, the page of abbreviations and the header and footer of every page are compared "
                      f"on their characters only: the file holds headings in pieces there). "

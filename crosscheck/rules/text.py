@@ -95,16 +95,22 @@ def second_copy_share(first: list[str], second: list[str]) -> tuple[float, float
 def other_text(first: list[str], second: list[str]) -> str:
     """Why the second half of a file is not the same text as its first, or "": two amendments with one long justification
     pass the shares. Lines and pages that broke elsewhere change neither the letters and figures of a half nor its
-    numbers; a page that holds those of its counterpart must hold them in the same order."""
+    numbers; a page that holds those of its counterpart must hold them in the same order, and no page may both have
+    numbers its counterpart lacks and lack numbers it has (a moved page break does only one of the two)."""
+    def figures(words):
+        return Counter(w for w in words if any(c.isdigit() for c in w))
+
     halves = [[re.findall(r"[^\W_]+", page.casefold()) for page in half] for half in (first, second)]
     for one, two in zip(*halves):
         a, b = "".join(one), "".join(two)
         if a != b and sorted(a) == sorted(b):
             return "a page holds the letters and figures of its counterpart in another order"
+        if figures(one) - figures(two) and figures(two) - figures(one):
+            return "a page holds other numbers than its counterpart"
     one, two = ([word for page in half for word in page] for half in halves)
     if sorted("".join(one)) != sorted("".join(two)):
         return "the two halves do not hold the same letters and figures"
-    if sorted(w for w in one if any(c.isdigit() for c in w)) != sorted(w for w in two if any(c.isdigit() for c in w)):
+    if figures(one) != figures(two):
         return "the two halves do not hold the same numbers"
     return ""
 

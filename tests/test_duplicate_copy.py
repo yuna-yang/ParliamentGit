@@ -111,6 +111,10 @@ class RuleTests(SimpleTestCase):
         one = [*pages[0], (50, 760, "bedrag 12")], [(50, 100, "artikel 3"), *pages[1]]
         two = [*pages[0], (50, 760, "bedrag 1")], [(50, 100, "artikel 23"), *pages[1]]
         self.assertIsNone(found([*one, *two]))
+        # Figures exchanged between two pages: the halves hold the same numbers, and no page the letters of its counterpart.
+        two = [*pages[0], (50, 760, "bedrag 3")], [(50, 100, "artikel 12"), *pages[1]]
+        one = [*pages[0], (50, 760, "bedrag 12")], [(50, 100, "artikel 3"), *pages[1]]
+        self.assertIsNone(found([*one, *two]))
 
     def test_text_repeated_inside_a_document_is_no_second_copy(self):
         articles = body(2)
@@ -252,6 +256,7 @@ class SecondReaderTests(SimpleTestCase):
         self.assertIn("letters and figures", other(half, ["Nr. 1 Art. 5 de dienst moet", "bedrag 12 toezicht"]))
         self.assertIn("another order", other(["Nr. 1 Art. 2", "Nr. 2 Art. 1"], ["Nr. 2 Art. 1", "Nr. 1 Art. 2"]))
         self.assertIn("numbers", other(["bedrag 12", "artikel 3"], ["bedrag 1", "artikel 23"]))
+        self.assertIn("numbers", other(["bedrag 12", "artikel 3"], ["bedrag 3", "artikel 12"]))  # exchanged between pages
 
 
 class CommandTests(Base):

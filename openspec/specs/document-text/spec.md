@@ -525,7 +525,7 @@ A glyph with no character whose embedded TrueType outline is empty SHALL be stor
 - **THEN** the glyph is not text
 
 ### Requirement: A file that holds its document twice is stored once
-The system SHALL take a PDF as holding its document twice when it has an even number of pages, the words of its second half match those of its first half page against page at 0.95 or more of the words of the longer half, every page of the second half shares at least half of its words with the page at its place in the first, each half holds at least 100 words, and the two halves are the same text: the same letters and figures and the same numbers over each half, however lines and pages broke, and, on a page that holds the letters and figures of its counterpart, in the same order. It SHALL then store only the pages of the first copy, store their number as the pages of the text, record the page the second copy starts on, and show on the document's page the note "the file holds the document twice from page N; the second copy is not stored". Bookmarks of the file SHALL NOT decide this. The run log of a bulk import step SHALL give the note for each document it so stores.
+The system SHALL take a PDF as holding its document twice when it has an even number of pages, the words of its second half match those of its first half page against page at 0.95 or more of the words of the longer half, every page of the second half shares at least half of its words with the page at its place in the first, each half holds at least 100 words, and the two halves are the same text: the same letters and figures and the same numbers over each half, however lines and pages broke, and, on a page that holds the letters and figures of its counterpart, in the same order; and no page both has numbers its counterpart lacks and lacks numbers it has. It SHALL then store only the pages of the first copy, store their number as the pages of the text, record the page the second copy starts on, and show on the document's page the note "the file holds the document twice from page N; the second copy is not stored". Bookmarks of the file SHALL NOT decide this. The run log of a bulk import step SHALL give the note for each document it so stores.
 
 #### Scenario: A doubled file
 - **WHEN** a file of 6 pages prints its pages 1 to 3 again as pages 4 to 6, with a line broken otherwise in one of them
@@ -534,6 +534,10 @@ The system SHALL take a PDF as holding its document twice when it has an even nu
 #### Scenario: Two amendments with one justification
 - **WHEN** the two halves of a sheet differ only in the number of the amendment and of the article
 - **THEN** every page is stored and both amendments are read
+
+#### Scenario: Numbers exchanged between two pages
+- **WHEN** the number on one page of the first half stands on another page of the second half and that page's number on the first
+- **THEN** every page is stored
 
 #### Scenario: A page break that falls elsewhere
 - **WHEN** a line at the foot of a page of the first copy stands at the head of the next page in the second

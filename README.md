@@ -2853,7 +2853,7 @@ letter, the "3" of 56K1368001 p. 139, is matched (nothing only in the stored tex
 second half stand on the same pages of its first half for 0.95 or more of the longer half's words, every page shares at
 least half of its words with its counterpart, each half holds 100 words or more, and the two halves are the same text:
 the same letters and figures and the same numbers, however the lines and pages broke, and in the same order on a page
-that holds those of its counterpart. The plan of the item also named a
+that holds those of its counterpart, and no page both has numbers its counterpart lacks and lacks numbers it has. The plan of the item also named a
 later bookmark with the document's name as a sign on its own; it is not used, because 56K1471004 (32 pages) bears such a
 bookmark at page 13 over the report of another committee (rendered and read: annexes, not a copy; its halves share 0.22
 of their words).
@@ -2893,6 +2893,7 @@ bulk import's run log names the second copy. The surveys and the 31-dossier run 
 were not repeated: the new condition only narrows the rule, so it can fire on no other file. Repeated on 56K1538001,
 extracted afresh: the rule fires from page 165; in the first way's reading and in PDFium's each half holds 462,783
 letters and figures and 9,512 numbers, the same in both halves; 153 of the 164 page pairs hold the same letters and
-figures, all in the same order, and on the other 11 a line or page break falls elsewhere. The pdf-text verdict computed
+figures, all in the same order; on the other 11 some text stands on a neighbouring page, and none of them has numbers
+both added and missing. The pdf-text verdict computed
 again has the summary of the stored row. 1,646 tests run on SQLite in memory and pass (38 skipped); `makemigrations
 --check --dry-run` finds no change; `openspec validate --all` passes (31 items).

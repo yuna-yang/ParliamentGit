@@ -55,6 +55,7 @@ inside a document (an annex reprinting articles stays).
 
 The shares alone took two amendments with one long justification for copies. The rule and the pdf-text check now also
 ask for the same text in both halves (letters, figures and numbers over each half; the same order on a page that holds
-its counterpart's), and the sheet heading count tests the headings of both halves before it leaves one out. Equality page
-by page was not possible: on 56K1538001 two page breaks fall elsewhere in the second copy. The specs in
+its counterpart's; no page with numbers both added and missing, or two numbers exchanged between pages
+would pass), and the sheet heading count tests the headings of both halves before it leaves one out. Equality page
+by page was not possible: on 11 of the 164 page pairs of 56K1538001 some text stands on a neighbouring page. The specs in
 `openspec/specs/` state the rule as it is.
