@@ -2751,7 +2751,7 @@ stored text now select the blocks by their role. Three faults were fixed, each w
 (1) PDFium gives a glyph without its "no Unicode value" mark when the glyph number falls on a right-to-left letter (glyph
 1658, the bullet of a Calibri or Source Sans Pro passage, as U+067A), because its right-to-left handling replaces the
 mark; reproduced with a font of the tests, where the neutral characters beside it lose the mark too. Such a letter in a
-font for which PDFium gives no value elsewhere in the file is now a glyph without a letter. On the stored texts with
+font for which PDFium gives no value for some other glyph of the file is now a glyph without a letter. On the stored texts with
 not-text areas, the reader of the branch before this change read 16 such letters inside areas of 56K1328001, 50 of
 56K0963029 and 30 of 56K1766004; now none, with the same count of glyphs without a letter and no letter outside an area
 changed (both readers run on the same texts). (2) A stored line with letters missing (U+FFFD) was not counted among the
@@ -2814,3 +2814,31 @@ pass (38 skipped); `makemigrations --check --dry-run` finds no change; the only 
 (`legislation` 0011 and 0012). Not checked: PostgreSQL (no model or migration added here; CI runs the tests there), a
 browser, the whole legislature (checkpoint CP-1), and PDF-7's own regression dossiers that are not among the 34, whose
 texts are older in this copy.
+
+2026-12-29, PDF-7 after a second review, same branch. Findings were reproduced first; each change of the code below has
+a test that failed before it. (1) A readable letter of a not-text area was matched with any stored letter of the page
+that the second reading did not give, so a lost letter and an extra one at different places hid each other; it is now
+matched only where a stored block whose box meets the letter's box holds it (a block that holds that letter elsewhere in
+it can still stand for it). (2) A page whose only difference was such a letter was not among the pages named as
+differing; it is now, and `/checks/56/` shows the count. (3) The coded pages were only counted: the row's detail now
+lists them all (`coded_page_numbers`) and the summary names the first 20 and how many more there are. (4) The checks page
+and the specification now say a known fault of the second reading: where a letter is drawn several times at one place
+PDFium gives only the first drawing (reproduced with a built file: a word drawn white and then black on the same spot
+is not given at all, the white drawing being left out as not painted). It is stated, not fixed. (5) The limit of the
+right-to-left rule was stated too narrowly: a neutral glyph number of the same run that PDFium writes as a letter, a
+modifier letter or figures is still given (46 of the glyph numbers 1 to 2999 beside glyph 1658, in either order, on
+built files; "R" for glyph 174). The code is unchanged there: nothing tells such a value from a real letter of the font,
+and it can only push a row towards a disagreement. (6) Wording: the right-to-left rule applies to a font for which
+PDFium gives no letter for some other glyph of the file, and the lines looked for are those of 8 letters or digits or
+more. The versions stay as they were: only work copies hold rows of them.
+
+Run again on the 34 dossiers above, on `var/wt/fix.sqlite3`: the stored digests of their rows were marked out of date
+(derived rows only), then `cross_check 56 --dossier <code> --check pdf-text` for each dossier and the same with `--check
+amendment-numbers`, from the archive, no request. pdf-text: 235 rows computed, 198 agree, 35 disagree, 2 not comparable;
+amendment-numbers: 89 computed, 83 agree, 6 disagree. No verdict and no measure changed (2,991 lines apart, 124 letters
+only in the stored text, 1,470 only in the second reading, none readable in a not-text area). What changed in the rows:
+`coded_page_numbers` is new, the 9 summaries with coded pages name them (323 pages in 56K1619001), and each entry of the
+differing pages has its count of letters read in areas. pdf-text took 626 s by the command's own count for the 235 texts
+(11,929 pages), the 89 sheets 55 s. Through Django's test client on the copy `/checks/56/` (200) gives the new wording and
+no reason of an area as text. 1,620 tests run on SQLite in memory and pass (38 skipped); `makemigrations --check
+--dry-run` finds no change; `openspec validate --all` passes. Not checked: PostgreSQL, a browser, the whole legislature.

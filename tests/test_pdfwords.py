@@ -5,8 +5,10 @@ leave coded passages and overlapping layers apart with no share tolerance.
 Every file is built here (tests/pdf_builder.py); nothing is fetched and no official PDF is used.
 """
 from datetime import datetime, timezone
+from io import StringIO
 from unittest import mock
 
+from django.core.management import call_command
 from django.test import SimpleTestCase, TestCase
 
 from crosscheck import outcome, pdfwords, sheets
@@ -255,6 +257,26 @@ class NotTextAreaTests(SimpleTestCase):
                 self.assertEqual((pdfwords.letters(page.text), page.left_out), ("binnendepagina", {"not-painted": ink("Buiten de pagina")}))
 
 
+class ReadableInAreaTests(SimpleTestCase):
+    def test_a_readable_letter_of_an_area_is_matched_only_with_a_stored_letter_at_its_place(self):
+        line = "Deze wet regelt een aangelegenheid"
+        reading = pdfwords.PageReading(line, readable=(("x", (300.0, 500.0, 306.0, 510.0)),))
+
+        def count(blocks):
+            page = pdfwords.compare_page([line], reading, characters_only=["x"], blocks=blocks)
+            return page.only_stored, page.only_second, page.readable_unstored
+        # a stored letter PDFium does not give and a dropped letter of an area are two errors, wherever one of them is
+        self.assertEqual(count(()), (1, 0, 1))
+        self.assertEqual(count([("x", (50.0, 20.0, 60.0, 30.0))]), (1, 0, 1))
+        self.assertEqual(count([("y", (298.0, 498.0, 310.0, 512.0)), ("x", (50.0, 20.0, 60.0, 30.0))]), (1, 0, 1))
+        self.assertEqual(count([("x", (298.0, 498.0, 310.0, 512.0))]), (0, 0, 0))
+
+    def test_one_stored_letter_answers_for_one_letter_of_an_area(self):
+        at = (300.0, 500.0, 306.0, 510.0)
+        page = pdfwords.compare_page([], pdfwords.PageReading("", readable=(("x", at), ("x", at))), characters_only=["x"], blocks=[("x", at)])
+        self.assertEqual((page.only_stored, page.readable_unstored), (0, 1))
+
+
 class Stored(TestCase):
     """A document whose text the first way stores from a built PDF; the pdf-text rules are run on it directly."""
 
@@ -303,9 +325,16 @@ class TextRuleTests(Stored):
         out = self.verdict(text)
         self.assertEqual(out.verdict, AGREE, out.summary)
         self.assertEqual((out.detail["pages_coded"], out.detail["coded_second"] + out.detail["in_not_text"] > 0, out.detail["readable_in_not_text"]), (1, True, 0))
-        self.assertIn("a font that gives no letters", out.summary)
+        self.assertEqual(out.detail["coded_page_numbers"], [4])
+        self.assertIn("On 1 page(s) (page 4) text is in a font that gives no letters", out.summary)
         stored, second = (m["answer"]["characters"] for m in out.methods)  # the reason of an area is no stored text
         self.assertEqual(stored, second)
+
+    def test_many_coded_pages_are_all_listed_and_the_first_twenty_named(self):
+        pages = COVER + [[(50, 100, LINE), coded(50, 200)] for _ in range(22)]
+        out = self.verdict(self.store(pages, fonts={"F2": CODED_FONT}))
+        self.assertEqual((out.detail["pages_coded"], out.detail["coded_page_numbers"]), (22, list(range(3, 25))), out.summary)
+        self.assertIn(f"On 22 page(s) (pages {', '.join(map(str, range(3, 23)))} and 2 more) text is in a font", out.summary)
 
     def test_font_codes_still_stored_are_left_out_of_both_counts(self):
         def as_before_pdf6(text):  # what readers before pdftext-0.8 stored: the codes, as the text of body blocks
@@ -382,8 +411,15 @@ class TextRuleTests(Stored):
             block.role, block.text = "not-text", "the font of this passage gives no letters (font Helvetica)"
             block.save()
         out = self.verdict(self.store(pages, edit=not_text))
-        self.assertEqual((out.verdict, out.detail["readable_in_not_text"]), (DISAGREE, len(pdfwords.letters("Leesbaar in het vak dat geen tekst zou zijn"))), out.summary)
+        readable = len(pdfwords.letters("Leesbaar in het vak dat geen tekst zou zijn"))
+        self.assertEqual((out.verdict, out.detail["readable_in_not_text"]), (DISAGREE, readable), out.summary)
         self.assertIn("marks as not text", out.summary)
+        # the page is named among those that differ, with its count
+        self.assertEqual((out.detail["pages_differing"], [(p["page"], p["readable_unstored"]) for p in out.detail["worst_pages"]]), (1, [(4, readable)]))
+        self.assertIn("1 of 4 page(s) differ", out.summary)
+        with mock.patch.object(outcome, "load_copy", return_value=self.raw):
+            call_command("cross_check", "56", "--dossier", "56K0007", "--check", "pdf-text", stdout=StringIO())
+        self.assertContains(self.client.get("/checks/56/?check=pdf-text&verdict=disagree"), f"page 4 (0 + 0 characters, 0 of 1 lines, {readable} letter(s) read in an area marked as not text)")
 
     def test_hidden_text_is_left_out_on_both_sides_and_the_row_agrees(self):
         hidden = BODY + [b"q 40 300 500 200 re W n\n", (50, 700, "Nr. 8 van de heer Van Quickenborne"), b"Q\n"]

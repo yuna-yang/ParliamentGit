@@ -332,8 +332,12 @@ whose boxes overlap by at least 80 % of the smaller one, only the first drawn SH
 for one glyph (a ligature) never counting as copies of each other. A
 glyph PDFium marks as having no Unicode value SHALL NOT be given as a letter. PDFium's right-to-left handling loses
 that mark, so a character without it whose bidirectional class is right to left (R or AL) SHALL NOT be
-given as a letter either when PDFium gives no Unicode value for another character of a font of the same name in the
-file. PDFium's mark of a hyphen at a line end
+given as a letter either when PDFium gives no Unicode value for some other glyph of a font of the same name in the
+file. Known limits: the neutral glyph numbers of the same run lose the mark as well, and one that PDFium writes as a
+letter, a modifier letter or figures is still given, since nothing tells it from a real letter of such a font (it can
+only count a letter too many, towards a disagreement); and where a letter is drawn several times at one place PDFium
+gives only the first drawing, so a letter whose first drawing is not painted and a later one is can be lost. PDFium's
+mark of a hyphen at a line end
 (U+0002) SHALL end the line. No rule of the first way's reader SHALL be imported or copied.
 
 #### Scenario: A clipped passage of a pasted annex
@@ -371,13 +375,19 @@ the top of the page as the first way gives it, turned by /Rotate), whatever the 
 counting its reason as stored text, and the font codes "(cid:N)" of texts stored by earlier readers, and
 SHALL leave out of the second reading the glyphs PDFium marks as having no Unicode value. Letters and digits PDFium
 reads with a Unicode value inside a `not-text` area SHALL count as letters only the second reading gives, except those
-the stored text of the page holds beyond what the second reading gives outside the areas: both readers have them (a
-letter can stand over the box of a glyph without letters). A page with
+the stored text holds at that place: of a letter of which the stored text of the page holds more than the second reading
+gives outside the areas, one in an area for each one more, where a stored block whose box meets the letter's box holds
+that letter (both readers have it: a letter can stand over the box of a glyph without letters). A page with a letter
+counted as only one reading's, in an area or outside, SHALL be among the pages the row names as differing. A page with
 such a passage (a stored line with font codes or with the mark U+FFFD of missing letters, a glyph without a letter in the
 second reading, or a `not-text` area) is a coded page. The areas that are page headers or footers (the block's margin
 flag) SHALL be counted apart. A row with
 coded pages and no letter left to compare on any page SHALL be not comparable, reason class `coded-font`; otherwise
-the rest SHALL be compared and the coded pages named. A stored body line that does not stand as one run and whose
+the rest SHALL be compared and the coded pages named: the row's detail SHALL list every coded page and its summary
+SHALL give their number, the first 20 of them and how many more there are. Letters and digits are compared on every
+page; lines are looked for as runs only in the body after the first two pages, and only a line (or a cell of a table
+row) of 8 letters or digits or more. The first two pages, headers and footers are compared on their characters only.
+A stored body line that is looked for, that does not stand as one run and whose
 share of its block's height (each printed line of a block, from the top, an equal share) meets a spot where PDFium's
 boxes of different letters overlap by at least a tenth of the smaller box SHALL be counted apart, as layered; a pair
 of letters of which one does not read across the page as stored (its baseline, turned by /Rotate, more than 1 degree
@@ -390,11 +400,19 @@ set.
 
 #### Scenario: A coded annex beside ordinary text
 - **WHEN** some pages of a document are in a font that gives no letters and the stored text marks their area as not-text, and the other pages read the same in both readings
-- **THEN** the row agrees, and its detail names the coded pages and the letters left out
+- **THEN** the row agrees, its detail lists the coded pages and the letters left out, and its summary names those pages
+
+#### Scenario: More than 20 coded pages
+- **WHEN** a document has 22 pages with a font that gives no letters
+- **THEN** its detail lists all 22 and its summary names the first 20 and says that there are 2 more
 
 #### Scenario: Readable letters in an area marked as not text
-- **WHEN** PDFium reads letters with a Unicode value inside the area of a stored block of kind `not-text`
-- **THEN** the row disagrees, and its summary says how many such letters the second reading reads there
+- **WHEN** PDFium reads letters with a Unicode value inside the area of a stored block of kind `not-text` that no stored block at their place holds
+- **THEN** the row disagrees, its summary says how many such letters the second reading reads there, and the pages are named as differing with that count
+
+#### Scenario: A lost letter and an extra letter at different places
+- **WHEN** the stored text holds a letter PDFium does not give, and PDFium reads the same letter inside a not-text area elsewhere on the page
+- **THEN** both are counted: they do not answer for each other
 
 #### Scenario: A turned page
 - **WHEN** a page is turned by /Rotate or its MediaBox does not start at 0 0
@@ -429,7 +447,7 @@ set.
 - **THEN** every cell of 8 letters or more stands as its own run and the row is not counted apart
 
 #### Scenario: One line of two columns
-- **WHEN** one stored line of a long document does not stand as one run and nothing explains it
+- **WHEN** one stored body line after the first two pages, of 8 letters or digits or more, does not stand as one run and nothing explains it
 - **THEN** the row disagrees: there is no share tolerance
 
 #### Scenario: A line with letters missing

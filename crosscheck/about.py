@@ -3,6 +3,7 @@ One text, shown on the page of the checks and repeated nowhere else, so the page
 from __future__ import annotations
 
 from . import facts, sittings, votes
+from .pdfwords import MIN_LINE
 from .rules.bounds import BOUNDS_START_BLOCKS
 from .rules.counts import COUNT_SHARE
 from .rules.text import COVER_PAGES, TEXT_CHARACTERS, TEXT_LINES
@@ -52,17 +53,19 @@ ABOUT = {
              "to be painted, each once: it leaves out invisible letters, letters outside the page, letters a clip cuts off or painted near white or "
              "see-through where rendering the page without them changes no pixel, and a copy of a letter drawn again on the same spot. Other letters "
              "are not rendered and are kept: an opaque letter in any colour but near white is given, on a shape of its own colour or under a shape "
-             "drawn after it too."),
+             "drawn after it too. One fault is known: where a letter is drawn several times at one place, PDFium gives only the first drawing, so a "
+             "letter whose first drawing is not painted and a later one is can be lost from this reading although it is seen on the page (seen on "
+             "slides); the row then counts it as only in the stored text."),
         ],
         "shares": "Both read the same stored file, so this checks the reading of the file, never the file. Only letters and digits are compared, without case: "
                   "the two readers differ in spaces and in whether they join a word split at a line end. The order of the lines and blocks of a page is not compared: "
                   "each stored line is looked for anywhere in the second reading of its page, so a page whose lines or columns are stored in another order than "
                   "they are read in still agrees. Text in a font that gives no letters (the stored text marks its area as not text, or the gap in a line, and PDFium "
                   "gives no letter for its glyphs) is left out of both counts, in page headers and footers too: neither reader can read it. A glyph number "
-                  "that PDFium gives as a right-to-left letter, in a font for which it gives no letter elsewhere in the file, is taken as such a glyph. Letters "
-                  "PDFium does read in an area marked as not text, and that the stored text of the page does not hold, count as letters only the second "
-                  "reading gives.",
-        "agreement": f"Agree: on every page both give the same letters and digits, and after the first {COVER_PAGES} pages every stored line of 8 characters or more "
+                  "that PDFium gives as a right-to-left letter, in a font for which it gives no letter for some other glyph of the file, is taken as such a "
+                  "glyph. Letters PDFium does read in an area marked as not text count as letters only the second reading gives, unless the stored text "
+                  "holds them in a block at that place.",
+        "agreement": f"Agree: on every page both give the same letters and digits, and after the first {COVER_PAGES} pages every stored line of {MIN_LINE} letters or digits or more "
                      f"of the body stands as one run in the second reading (the cover, the page of abbreviations and the header and footer of every page are compared "
                      f"on their characters only: the file holds headings in pieces there). "
                      + ("There is no tolerance: any letter only one reader gives, and any line that does not stand as one run, is a disagreement. "
