@@ -25,7 +25,8 @@ column of figures is a table, read row by row with a tab between its cells, with
 PDF-4, `pdftext-0.6`, a word joins the line whose letters it overlaps, so subscripts and footnote calls stay in their
 line, and a paragraph ends at a blank line measured for its type size; since fix item PDF-5, `pdftext-0.7`, the text
 a PDF declares for its glyphs, such as the trema a font gives no character for or the capitals of small capitals, is
-what is stored), checks a case
+what is stored; since fix item PDF-6, `pdftext-0.8`, a passage in a font that gives no letters is stored as "not
+read", with its area and the font's name, and never as the font's codes), checks a case
 against expectations declared by an editor, reads each amendment on an amendment sheet into its own record, and
 serves an overview page per dossier, a text page per document, an amendments page and a votes page. From the plenary report it stores each
 roll call with every member's ballot, and each decision with the report's own sentences; an editor links
@@ -200,7 +201,7 @@ describes.
 ## Layout
 
 `sources/` manifest, bounded fetcher, snapshot archive, dossier-page parser, importer, the bulk page step and the re-parse of stored pages (`import_legislature`, `reparse_pages`), the scheduled refresh with its record of changes and of runs (`refresh.py`, command `refresh`) and its check-in client (`checkin.py`), commands ·
-`legislation/` document text (`pdftext.py`, with `pdfdeclared.py` for the text a PDF declares for its glyphs), the comparison of two versions (`diffing.py`; since work item 19b it takes the stored line ends of each paragraph as evidence), the amendment reader (`amendments.py`), the bulk text step (`import_texts`, with `--scope main` for the main document of every dossier; the refresh reads one document through its `read_document`), the bulk amendment step (`bulkamendments.py`, command `import_amendments`), the search index (`searchindex.py`, `build_search_index`), and the readers of the discussion of the articles (`sections.py` the printed parts of a main document, `passages.py` article headings and passages, `reports.py` committee reports, `discussion.py` what is stored and whose numbering it follows, `bulkreports.py` with the command `import_reports`) · `proceedings/` plenary reports and votes: the reader of a case file's report (`report.py`), the reader of every vote of a report (`votereader.py`), the Chamber's list of sittings (`sittinglist.py`) and the bulk vote step (`bulkvotes.py`, command `import_votes`) · `reader/` pages, the stored paragraph counts and the overview of a legislature (`build_change_summary`, `coverage`, `sample_comparisons`), the search (`search.py`), the topic pages (`topics.py`), the pages of recent changes (`recent.py`) and the Discussion pages with the line under a changed paragraph (`discussion.py`, command `read_discussion`) ·
+`legislation/` document text (`pdftext.py`, with `pdfdeclared.py` for the text a PDF declares for its glyphs and `pdfglyphs.py` for glyphs that give no letter but still tell what they are), the comparison of two versions (`diffing.py`; since work item 19b it takes the stored line ends of each paragraph as evidence), the amendment reader (`amendments.py`), the bulk text step (`import_texts`, with `--scope main` for the main document of every dossier; the refresh reads one document through its `read_document`), the bulk amendment step (`bulkamendments.py`, command `import_amendments`), the search index (`searchindex.py`, `build_search_index`), and the readers of the discussion of the articles (`sections.py` the printed parts of a main document, `passages.py` article headings and passages, `reports.py` committee reports, `discussion.py` what is stored and whose numbering it follows, `bulkreports.py` with the command `import_reports`) · `proceedings/` plenary reports and votes: the reader of a case file's report (`report.py`), the reader of every vote of a report (`votereader.py`), the Chamber's list of sittings (`sittinglist.py`) and the bulk vote step (`bulkvotes.py`, command `import_votes`) · `reader/` pages, the stored paragraph counts and the overview of a legislature (`build_change_summary`, `coverage`, `sample_comparisons`), the search (`search.py`), the topic pages (`topics.py`), the pages of recent changes (`recent.py`) and the Discussion pages with the line under a changed paragraph (`discussion.py`, command `read_discussion`) ·
 `manifests/` curated cases (TOML) · `tests/` · `docs/` (`DEPLOYMENT.md` with the runbook of a first deployment, `OPERATIONS.md` for running the site; `docs/deploy/` holds the proxy's settings, the backup, restore and smoke-test scripts, the 14-day rule of the journal, and the systemd units and timers of the nightly refresh, the backup and the report purge) · `openspec/` specifications and change history.
 `docker-compose.yml` the local stack, `docker-compose.prod.yml` the stack for a server · `reader/readiness.py` the readiness checks behind `manage.py deploy_check` · `parliamentgit/healthcheck.py` the container's health check.
 `crosscheck/` each extraction step done a second and third way by program (`bounds.py`, `pdfwords.py`, `facts.py`, `counts.py`, `sheets.py`, `signatories.py`; for the votes of a sitting `votes.py` and `sittings.py`), the rules of each check, one file each, with its tolerances, rules version and reason classes (`rules/`), the outcome every check shares and the rules it must keep (`outcome.py`), the loop and the totals (`runner.py`, command `cross_check`) and the text the page shows about each method (`about.py`); the page itself is `reader/checks.py` ·
@@ -2577,3 +2578,76 @@ paragraph too, or no paragraph had one). The eleventh, 56K1486001, holds no pass
 read) and keeps the numbering `document`. 56K1618001 is listed only as a whole, including its four passages on the bill's
 own articles. Classified by the model from the printed text, not by the owner. 1,527 tests run on SQLite in memory and
 pass (38 skipped).
+
+2026-12-29, cross-check fix item PDF-6 (fonts that give no letters; `pdftext-0.8`), on branch `fix/pdftext-not-text`,
+on copies of the local database, reading only the snapshot archive, no request to any site.
+The 31 regression dossiers of PDF-4 and 56K1328, 1775 and 1778 (235 stored texts) were read with the reader of `main`
+(`pdftext-0.7`) and with this branch's, on two copies of one database, then `match_names`, `read_discussion`,
+`find_versions`, `build_change_summary` and `cross_check` as for PDF-4. The figures are those of the second run, made
+after the review fixes below and after `main` with the `basis-0.3` change was merged in; its import commands took each
+file's blocks from a cache that the same working tree's reader had filled, several files at once.
+
+Stored blocks of the 235 texts that hold "(cid:": 33,555 before, 0 after. After: 24,856 blocks "not-text", 8,749 other
+blocks with a gap marked "�" (328,862 blocks before, 330,686 after). Unchanged, per document: amendments read (581)
+and not read (74), vote sentences (2,476), passages (3,826), parts of main documents (303), the versions found, and the
+change counts (706 rows of 353 dossiers, none "not counted" before or after). No stored passage and none of the 81
+versions of the 34 dossiers holds an unread part: what could not be read lies in annexes, such as impact-analysis forms. Every check has
+the same verdicts before and after (pdf-text 192 agree, 12 within tolerance, 31 disagree). Stored lines that do not
+stand as one run in PDFium's text: 68,556 before, 29,950 after; 9 pdf-text rows have fewer (56K0963001 6,591 to 223,
+56K1619001 15,172 to 6, 56K1778001 688 to 1), none has more.
+
+All stored PDFs: a read-only survey of the 4,103 stored PDFs of legislature 56 finds glyphs without a character in
+66 (mostly Calibri and Source Sans Pro, then Cambria). The branch's reader read those 66 and 26 more that hold
+private-use characters (92 files, 10,793 pages): no block holds "(cid:", and the 33,766 "not-text" blocks, in 50 of the
+files, all name their fonts. The other 16 files with such glyphs hold only blank glyphs, now spaces, or symbols known
+by their outline.
+
+The check's side (PDF-7, branch `fix/pdfwords-check-side`, not merged) was tried against this reader in an ignored copy
+of the tree (its tests again after the review fixes, with the same outcome; the four cases below are of the first run, and
+no stored block, box or role differs since). Its test that waits for this item passes. Four of its other tests fail there (11 failures, one test with
+8 cases), because they look for "(cid:" in the stored text: its two area tests pass when they select the blocks by
+role, and two tests of its rule need what the reader before this item stored. They need that change when that branch
+is brought up to date. pdf-text with its rules, read-only, on the main documents of the regression cases:
+56K1778001 agrees (31,103 glyphs in not-text areas, none of them readable); 56K1619001 disagrees, with the same letters
+and 4 lines apart, as before this item; 56K1328001 disagrees by 16 "letters" PDFium gives as U+067A from the glyph
+numbers of Calibri bullets inside areas (before: the same 16 as letters only in the second reading); 56K1775001
+disagrees with the same figures before and after (its bullets are stored as "→", ordinary text).
+
+The pages, through Django's test client on the work copy: the document page, XML, comparison and dossier page of the
+coded texts answer and hold no font code. A form page of an impact analysis shows many notices: 56K1619001 has 11,032
+areas and 7,601 notices on 323 pages, because lines that hold only a mark ("☐ �") stand between them. The reader as
+first committed took
+about 5% more processor time on a text without such fonts (111 pages, 69 s against 66 s) and 21% more on a coded one
+(461 pages, 313 s against 259 s).
+
+Review fixes of the same day. A not-text block now takes the language of its column: of the 24,856 areas 2,376 are
+French, 322 Dutch and 22,158 have no determined language; no stored block, box or count differs otherwise. An area in a
+page's top or bottom margin is flagged (migration 0012) and is no missing passage: none in the 235 texts, 41 in 3 of
+the 92 files (56K1368001, 56K1526001, 56K0866001). `TextStage.unread()` ran one query per block of a document:
+56K0963's comparison page went from 15,760 queries and 10.3 s to 19 and 2.5 s, its text versions in the JSON
+interface from 18,668 and 10.3 s to 22 and 1.2 s (both through Django's test client on the work copy, the first
+committed method put back at run time for the figures before). The paragraph download marks
+an area of a margin in a column `page_margin`. A file needs 20 characters
+of text and glyphs without letters outside the margins to count as having a text layer (none of the 92 files is
+refused). Beside an unread passage the counts of a comparison and the detail of a change say they are of what could be
+read. The look-back that gives following areas one notice took time with the square of a page's areas, 65 s to render
+56K1619001's page at import; along siblings it takes 0.7 s, and the notices of the 7 coded documents of the work copy
+are those a walk in reading order gives.
+
+Known limits:
+- Calibri, Cambria and Source Sans Pro passages stay unread; no glyph table is guessed and no optical character
+  recognition is used.
+- An area without a determined language (a column of which nothing can be read, a band across the page) counts for
+  every language: a gap in it is said of each version and passage that covers it.
+- Text of the document that stood in a page's top or bottom margin would be left out, as readable text there is.
+- A font whose table gives private-use characters is stored as before: 56K1641001 is a form wholly in such characters
+  (3,869 blocks).
+- An article heading in a font without letters is not found: the passage under the heading before runs on to the next
+  readable heading. A passage does not take in an unread area after its last block unless that block has a gap.
+- Only TrueType programs of CID fonts are read for outlines; Wingdings 2 and 3 and Webdings are not mapped.
+- Texts stored earlier keep their codes until they are read again (6,623 blocks of the work copy, all `pdftext-0.2`).
+- Until PDF-7 is merged, the pdf-text check counts the letters of the reason as stored text on the pages concerned.
+- Not run on PostgreSQL (two migrations: a new choice of `TextBlock.role` and the column `margin`) or in a browser.
+
+1,579 tests run on SQLite in memory and pass (38 skipped), 52 of them new in `tests/test_pdftext_nottext.py` and
+`tests/test_not_text.py`. `makemigrations --check --dry-run`: no changes. `openspec validate` passes.
