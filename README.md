@@ -2589,4 +2589,4 @@ passages that were the draft's own articles are gone (all had been shown beside 
 12,218 to 12,206 shown, 4,690 listed only before and after), and the passages of the last article of the
 commentary now end before the draft. `cross_check 56 --check document-parts`: 207 agree and 16 disagree before, 211 and
 12 after. The counts of reworded or removed paragraphs with a passage beside them are the same for the five dossiers.
-1,521 tests run on SQLite in memory and pass (38 skipped) before the merge of pull request #45.
+1,530 tests run on SQLite in memory and pass (38 skipped); `makemigrations --check --dry-run`: no changes.
