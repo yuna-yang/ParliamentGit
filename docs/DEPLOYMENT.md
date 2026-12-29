@@ -300,7 +300,7 @@ pages) takes about one and a quarter to three hours, once. A page is rendered in
 
 Fix item PDF-8 (rules `text-rules-0.3`, bookmarks `bookmarks-0.2` and `bookmark-parts-0.2`) makes every pdf-text,
 version-bounds and document-parts row out of date once more. Only a text that leaves out a second copy
-is compared otherwise than before: PDFium's words of its two halves are compared first, which took 0.35 s on 56K1538001
+is compared otherwise than before: PDFium's words of its two halves are compared first, which took 0.6 s on 56K1538001
 (328 pages; reading the file with PDFium, 21 s, is what the check did before too).
 
 Route B differs in the first command on the laptop (add `--exclude legislation.DocumentText --exclude
@@ -763,7 +763,8 @@ stored as a block of role "not-text"; it needs migrations `legislation.0011` and
 value: `0012` adds the flag for an area in a page's margin, for which SQLite writes the whole table of text blocks
 anew, about a minute and 0.45 GB more on a 1.9 GB database (29 December 2026; not timed on PostgreSQL)) and
 `pdftext-0.9` (fix item PDF-8: of a PDF that holds its whole document twice only the first copy is stored; it needs
-migration `legislation.0013`, which adds one empty column) are such
+migration `legislation.0013`, which adds one empty column; the run log of each import step names, for each document so
+stored, the page the second copy starts on) are such
 changes:
 every stored text of a dossier read in bulk is then out of date. Its rebuild is the whole sequence above, then
 `match_names 56`, `find_versions 56`, `build_change_summary 56`, `read_discussion 56`, `build_search_index --rebuild`

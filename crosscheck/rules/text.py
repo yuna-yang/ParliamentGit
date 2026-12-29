@@ -14,8 +14,9 @@ stored text holds them beyond what is read outside the areas, in a block at thei
 without letters).
 
 A text stored without a second copy of the document (fix item PDF-8): the file must have twice the pages, and PDFium's
-own words of the second half must be those of the first, page against page and in their order (second_copy_share, code of
-its own, nothing of the first way's). Only the first copy is then compared; its not-text areas are left out of both.
+own words of the second half must be those of the first, page against page and in their order (second_copy_share), and
+both halves the same text in letters, figures and numbers (other_text); both are code of its own, nothing of the first
+way's. Only the first copy is then compared; its not-text areas are left out of both.
 """
 from __future__ import annotations
 
@@ -91,6 +92,23 @@ def second_copy_share(first: list[str], second: list[str]) -> tuple[float, float
     return (shared / total, lowest) if total else (0.0, 0.0)
 
 
+def other_text(first: list[str], second: list[str]) -> str:
+    """Why the second half of a file is not the same text as its first, or "": two amendments with one long justification
+    pass the shares. Lines and pages that broke elsewhere change neither the letters and figures of a half nor its
+    numbers; a page that holds those of its counterpart must hold them in the same order."""
+    halves = [[re.findall(r"[^\W_]+", page.casefold()) for page in half] for half in (first, second)]
+    for one, two in zip(*halves):
+        a, b = "".join(one), "".join(two)
+        if a != b and sorted(a) == sorted(b):
+            return "a page holds the letters and figures of its counterpart in another order"
+    one, two = ([word for page in half for word in page] for half in halves)
+    if sorted("".join(one)) != sorted("".join(two)):
+        return "the two halves do not hold the same letters and figures"
+    if sorted(w for w in one if any(c.isdigit() for c in w)) != sorted(w for w in two if any(c.isdigit() for c in w)):
+        return "the two halves do not hold the same numbers"
+    return ""
+
+
 def verdict(text) -> Outcome:
     raw = outcome.load_copy(text.snapshot.sha256, text.document.code_raw)
     stored = method("pdfplumber (the stored text)", text.extractor_version, {"pages": text.page_count}, shares="the stored PDF file")
@@ -127,11 +145,13 @@ def verdict(text) -> Outcome:
         return Outcome([stored, second], DISAGREE, f"The stored text has {said}, the second reader finds {len(pages)}.", abs(len(pages) - expected))
     twice_note, twice_detail = "", {}
     if again:
-        share, lowest = second_copy_share([p.text for p in pages[:text.page_count]], [p.text for p in pages[text.page_count:]])
-        twice_detail = {"second_copy_from_page": again, "second_copy_share": round(share, 4), "second_copy_lowest_page": round(lowest, 4)}
-        if again != text.page_count + 1 or share < TWICE_SHARE or lowest < TWICE_PAGE:
+        halves = [p.text for p in pages[:text.page_count]], [p.text for p in pages[text.page_count:]]
+        (share, lowest), other = second_copy_share(*halves), other_text(*halves)
+        twice_detail = {"second_copy_from_page": again, "second_copy_share": round(share, 4), "second_copy_lowest_page": round(lowest, 4),
+                        "second_copy_other_text": other}
+        if again != text.page_count + 1 or share < TWICE_SHARE or lowest < TWICE_PAGE or other:
             return Outcome([stored, second], DISAGREE, f"The second reader does not confirm a second copy from page {again}: {share:.1%} of the words of the two halves "
-                           f"match in order, and {lowest:.1%} on the least alike page.", text.page_count, twice_detail)
+                           f"match in order, and {lowest:.1%} on the least alike page" + (f"; {other}" if other else "") + ".", text.page_count, twice_detail)
         twice_note = (f" The file holds the document twice from page {again}: the second reader reads {share:.1%} of the words of the two copies alike, and only the "
                       "first copy was compared.")
         pages = pages[:text.page_count]

@@ -2851,14 +2851,16 @@ letter, the "3" of 56K1368001 p. 139, is matched (nothing only in the stored tex
 2026-12-29, cross-check fix item PDF-8 (a file that holds its document twice; `pdftext-0.9`, `text-rules-0.3`), on branch
 `fix/pdf-duplicate-copy`. No request to any site. The rule: the file has an even number of pages, the words of its
 second half stand on the same pages of its first half for 0.95 or more of the longer half's words, every page shares at
-least half of its words with its counterpart and each half holds 100 words or more. The plan of the item also named a
+least half of its words with its counterpart, each half holds 100 words or more, and the two halves are the same text:
+the same letters and figures and the same numbers, however the lines and pages broke, and in the same order on a page
+that holds those of its counterpart. The plan of the item also named a
 later bookmark with the document's name as a sign on its own; it is not used, because 56K1471004 (32 pages) bears such a
 bookmark at page 13 over the report of another committee (rendered and read: annexes, not a copy; its halves share 0.22
 of their words).
 
 Surveys, both read only: (1) PDFium's text and bookmarks of all 4,118 archived PDFs (92,096 pages): one file,
 56K1538001, has a second half that reads as its first (0.9948 of the words, page by page); the next highest share is
-0.63 (56K1127008, 4 pages); no file repeats a top-level bookmark title. (2) The rule as built, on the stored blocks of
+0.63 (56K1127008, 4 pages); no file repeats a top-level bookmark title. (2) The rule without its last condition, on the stored blocks of
 all 4,113 stored texts of a copy of the local database (88,779 pages; most of them read with `pdftext-0.2`): it fires on
 56K1538001 alone, from page 165. Pages 1, 61, 68 and 164 of that file were rendered beside pages 165, 225, 232 and 328
 and are the same; pages of 56K1471004 and 56K1897001 (a bookmark named after the document with no page) are not doubled.
@@ -2880,6 +2882,17 @@ sheet-signatories 69, 1 and 19, change-counts 24 and 12, document-facts 229, pag
 
 Through Django's test client on the copy, `/d/56K1538/doc/001/` (200) says "164 pages. The file holds the document twice
 from page 165; the second copy is not stored.", the XML has `pages="164"` and `second-copy-from="165"`, the JSON of the
-dossier's documents and `documents.csv` name page 165 for that document alone. 1,639 tests run on SQLite in memory and
-pass (38 skipped); `makemigrations --check --dry-run` finds no change; `openspec validate --all` passes (31 items). Not
-checked: PostgreSQL, a browser, the whole legislature read again (checkpoint CP-1).
+dossier's documents and `documents.csv` name page 165 for that document alone. Not checked: PostgreSQL, a browser,
+the whole legislature read again (checkpoint CP-1).
+
+Changed after review, the same day. The shares alone took an amendment sheet of two different amendments under one long
+justification for two copies (built in a test: page 2 was dropped and both checks agreed). So the two halves must now
+also be the same text (the last condition above); the pdf-text rules test the same with PDFium's words, the
+amendment-numbers check leaves the second half out only when its own reading finds the same headings in both, and the
+bulk import's run log names the second copy. The surveys and the 31-dossier run above were made before this change and
+were not repeated: the new condition only narrows the rule, so it can fire on no other file. Repeated on 56K1538001,
+extracted afresh: the rule fires from page 165; in the first way's reading and in PDFium's each half holds 462,783
+letters and figures and 9,512 numbers, the same in both halves; 153 of the 164 page pairs hold the same letters and
+figures, all in the same order, and on the other 11 a line or page break falls elsewhere. The pdf-text verdict computed
+again has the summary of the stored row. 1,646 tests run on SQLite in memory and pass (38 skipped); `makemigrations
+--check --dry-run` finds no change; `openspec validate --all` passes (31 items).

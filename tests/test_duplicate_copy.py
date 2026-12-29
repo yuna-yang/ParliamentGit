@@ -24,12 +24,14 @@ from sources import archive
 from sources.importer import import_case
 from sources.models import Document, Dossier, ReviewItem, SourceSnapshot
 
-from .crosscheck_builder import amendment_sheet, government_bill
+from .crosscheck_builder import adopted_text, amendment_sheet, government_bill, government_page
 from .pdf_builder import pdf, sized
+from .test_bulktexts import BulkTextBase, Site
 from .test_crosscheck import Base
 from .test_downloads import rows_of
 from .test_import_and_reader import ImportBase
 from .test_pdfwords import EMBEDDED_CALIBRI
+from .test_stagefinder import pointer_pdf
 
 NOTE = "the file holds the document twice from page 4; the second copy is not stored"
 WORDS = ("commissie verslag begroting toezicht dienst koning maatregel bedrag wijziging termijn vergoeding aanvraag "
@@ -58,6 +60,16 @@ def rebroken(page: list) -> list:
 DOUBLED = [*ONCE, ONCE[0], rebroken(ONCE[1]), ONCE[2]]
 
 
+# The last line of page 1 of the second copy stands at the top of its page 2, as a moved page break leaves it.
+MOVED = [*ONCE, ONCE[0][:-1], [(50, 100, ONCE[0][-1][2]), *ONCE[1]], ONCE[2]]
+
+
+def alike(first: str, second: str) -> list:
+    """Two pages with the same long text and one line of their own each, as two amendments with one justification."""
+    shared = [(x, y, text) for x, y, text in body(1, 24)]
+    return [[*shared, (50, 760, first)], [*shared, (50, 760, second)]]
+
+
 def found(pages, **kw):
     return second_copy(*extract_blocks(pdf(pages, **kw)))
 
@@ -80,6 +92,25 @@ class RuleTests(SimpleTestCase):
         halves = [*long_, [(50, 120, "Bijlage met een tabel van de bedragen")], *long_, [(50, 120, "Coordinatie door de diensten opgesteld nadien")]]
         self.assertIsNone(found(halves))
         self.assertEqual(found([*halves[:3], *halves[:3]]), 4)
+
+    def test_a_page_break_moved_in_the_second_copy_does_not_hide_it(self):
+        self.assertEqual(found(MOVED), 4)
+
+    def test_halves_that_differ_in_one_number_or_word_are_no_second_copy(self):
+        self.assertEqual(found(alike("Nr. 1 Art. 5", "Nr. 1 Art. 5")), 2)  # the pages are long enough to count
+        for first, second in (("Nr. 1 Art. 5", "Nr. 2 Art. 9"),
+                              ("Nr. 1 Art. 2", "Nr. 2 Art. 1"),  # the same figures, on other places
+                              ("de dienst mag", "de dienst moet"),
+                              ("van 12 tot 21", "van 21 tot 12"),
+                              ("bedrag 12 en 3", "bedrag 1 en 23")):
+            self.assertIsNone(found(alike(first, second)), (first, second))
+
+    def test_figures_that_change_places_over_a_moved_page_break_are_no_second_copy(self):
+        # No page of the two halves holds the same letters as its counterpart, so only the numbers of the halves tell.
+        pages = [body(1, 24), body(2, 24)]
+        one = [*pages[0], (50, 760, "bedrag 12")], [(50, 100, "artikel 3"), *pages[1]]
+        two = [*pages[0], (50, 760, "bedrag 1")], [(50, 100, "artikel 23"), *pages[1]]
+        self.assertIsNone(found([*one, *two]))
 
     def test_text_repeated_inside_a_document_is_no_second_copy(self):
         articles = body(2)
@@ -170,6 +201,8 @@ class CheckTests(Stored):
         self.assertEqual((text_rules.RULES, bounds.BOOKMARKS, parts.PARTS), ("text-rules-0.3", "bookmarks-0.2", "bookmark-parts-0.2"))
         for kind in ("pdf-text", "version-bounds", "document-parts", "amendment-numbers"):
             self.assertIn("second copy", about.ABOUT[kind]["shares"], kind)
+        for kind in ("version-bounds", "document-parts", "amendment-numbers"):  # none of them tests it, or says it was
+            self.assertNotIn("confirmed by the check of the text", about.ABOUT[kind]["shares"], kind)
 
     def test_pdfium_confirms_the_second_copy_and_only_the_first_is_compared(self):
         out = self.verdict(self.store(DOUBLED))
@@ -210,6 +243,17 @@ class CheckTests(Stored):
         self.assertEqual(bounds.bill_pages(*bounds.first_copy(marks, 6, 4)), (3, 3))
 
 
+class SecondReaderTests(SimpleTestCase):
+    def test_pdfiums_own_test_of_the_two_halves(self):
+        other = text_rules.other_text
+        half = ["Nr. 1 Art. 5 de dienst mag", "bedrag 12 toezicht"]
+        self.assertEqual(other(half, half), "")
+        self.assertEqual(other(half, ["Nr. 1 Art. 5 de dienst", "mag bedrag 12 toe\x02zicht"]), "")  # line and page breaks moved
+        self.assertIn("letters and figures", other(half, ["Nr. 1 Art. 5 de dienst moet", "bedrag 12 toezicht"]))
+        self.assertIn("another order", other(["Nr. 1 Art. 2", "Nr. 2 Art. 1"], ["Nr. 2 Art. 1", "Nr. 1 Art. 2"]))
+        self.assertIn("numbers", other(["bedrag 12", "artikel 3"], ["bedrag 1", "artikel 23"]))
+
+
 class CommandTests(Base):
     def test_a_doubled_government_bill_is_checked_as_one_document(self):
         self.load(**{"56K0007001": government_bill(twice=True), "56K0007002": amendment_sheet(count=3, twice=True)}, sheets_too=True)
@@ -225,3 +269,32 @@ class CommandTests(Base):
         self.assertEqual(self.row("pdf-text", "001").verdict, AGREE, self.row("pdf-text", "001").summary)
         self.assertEqual(self.row("document-parts", "001").verdict, AGREE, self.row("document-parts", "001").summary)
         self.assertEqual(self.row("amendment-numbers", "002").verdict, AGREE, self.row("amendment-numbers", "002").summary)
+
+    def test_two_amendments_with_one_justification_are_both_stored(self):
+        self.load(**{"56K0007002": amendment_sheet(articles=(5, 9), long=True)}, sheets_too=True)
+        sheet = DocumentText.objects.get(document__code_raw="56K0007002")
+        self.assertEqual((sheet.page_count, sheet.second_copy_page), (2, None))
+        self.assertEqual(sorted(sheet.document.amendments.values_list("number", flat=True)), [1, 2])
+        self.check()
+        self.assertEqual(self.row("amendment-numbers", "002").verdict, AGREE, self.row("amendment-numbers", "002").summary)
+
+    def test_a_wrongly_named_second_copy_is_a_disagreement_of_both_checks(self):
+        with mock.patch("legislation.handlers.second_copy", lambda page_count, blocks: 2 if page_count == 2 else None):
+            self.load(**{"56K0007002": amendment_sheet(articles=(5, 9), long=True)}, sheets_too=True)
+        self.check()
+        text_row, numbers_row = self.row("pdf-text", "002"), self.row("amendment-numbers", "002")
+        self.assertEqual((text_row.verdict, numbers_row.verdict), (DISAGREE, DISAGREE), (text_row.summary, numbers_row.summary))
+        self.assertIn("does not confirm a second copy from page 2", text_row.summary)
+        self.assertIn("other amendment headings", numbers_row.summary)
+
+
+class BulkLogTests(BulkTextBase):
+    def test_the_run_log_names_the_second_copy_left_out(self):
+        site = Site({7: government_page(7)}, bodies={"56K0007001": government_bill(twice=True), "56K0007004": adopted_text(),
+                                                     "56K0007005": pointer_pdf(), "56K0007002": amendment_sheet()})
+        self.read_pages(site)
+        entries = []
+        self.texts(site, log=entries.append)
+        messages = {e["code"]: e["message"] for e in entries}
+        self.assertIn("the file holds the document twice from page 8; the second copy is not stored", messages["56K0007001"])
+        self.assertNotIn("second copy", messages["56K0007004"])

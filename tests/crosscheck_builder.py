@@ -93,15 +93,20 @@ def government_page(number: int, **kw) -> bytes:
     return page(number, **kw).replace(b"OVERGEZONDEN ONTWERP", b"WETSONTWERP - KAMER")
 
 
-def amendment_sheet(first=1, count=2, twice=False) -> bytes:
+def amendment_sheet(first=1, count=2, twice=False, articles=(), long=False) -> bytes:
     """A sheet with one amendment to a page, Dutch left and French right. The file holds the left column before the
-    right one, as the Chamber's files do: a reader that follows the file gives the columns one after the other."""
+    right one, as the Chamber's files do: a reader that follows the file gives the columns one after the other.
+    articles: the article each amendment changes (3 for one not named). long: a justification of some lines more, the
+    same for every amendment, so that one page holds more than 100 words."""
     pages = []
-    for number in range(first, first + count):
-        dutch = [f"Nr. {number} van de heer Tester", "Art. 3", "Het eerste lid vervangen als volgt:", "“De nieuwe tekst is die van de wet.”",
-                 "VERANTWOORDING", "Zie koninklijk besluit", "nr. 38 van 27 juli 1967 houdende inrichting."]
-        french = [f"N° {number} de M. Tester", "Art. 3", "Remplacer le premier alinéa par ce qui suit:", "“Le texte nouveau est celui de la loi.”",
-                  "JUSTIFICATION", "Voir l'arrêté royal", "n° 38 du 27 juillet 1967 organisant le statut."]
+    for index, number in enumerate(range(first, first + count)):
+        art = articles[index] if index < len(articles) else 3
+        more_dutch = [f"De regeling van het toezicht door de bevoegde dienst blijft {word}." for word in ("behouden", "gelden", "van kracht", "ongewijzigd")] if long else []
+        more_french = [f"Le contrôle exercé par le service compétent reste {word}." for word in ("maintenu", "applicable", "en vigueur", "inchangé")] if long else []
+        dutch = [f"Nr. {number} van de heer Tester", f"Art. {art}", "Het eerste lid vervangen als volgt:", "“De nieuwe tekst is die van de wet.”",
+                 "VERANTWOORDING", "Zie koninklijk besluit", "nr. 38 van 27 juli 1967 houdende inrichting.", *more_dutch]
+        french = [f"N° {number} de M. Tester", f"Art. {art}", "Remplacer le premier alinéa par ce qui suit:", "“Le texte nouveau est celui de la loi.”",
+                  "JUSTIFICATION", "Voir l'arrêté royal", "n° 38 du 27 juillet 1967 organisant le statut.", *more_french]
         both = two_columns(dutch, french, gap_after=(0, 1, 2, 3, 4)) + [(100, 420, "Cor Tester (Open Vld)")]
         pages.append(sorted(both, key=lambda item: item[0] >= 300))  # stable: the left column first, each in its own order
     return pdf(pages * 2 if twice else pages)

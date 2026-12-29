@@ -19,6 +19,10 @@ SOURCES_DIFFER = ("The sources differ: the methods agree on what each source pri
 NOT_COMPARABLE = ("Not comparable: the first way gave no answer, or no second method could, so nothing was compared. Every such row names its reason "
                   "with a fixed key (its reason class), listed under each check below, and says it in a sentence.")
 
+# version-bounds and document-parts cut a doubled file where the record says, without testing it (fix item PDF-8).
+SECOND_COPY_PAGE = ("Of a file that holds its document twice, the page on which the second copy starts is taken from the record of the stored text, "
+                    "made by the first way's reader. This check does not test it: the check of the text does, with PDFium, and shows its own verdict.")
+
 ABOUT = {
     "version-bounds": {
         "question": "Which paragraphs of a document are the text of the bill: where does it start and where does it end?",
@@ -37,8 +41,7 @@ ABOUT = {
              "It is therefore not counted among the methods that give the same paragraphs, and a text cut short inside the bill's pages would pass it."),
         ],
         "shares": "The first three read the same stored blocks, made by one PDF reader: a block cut wrongly misleads all three. The first two both end a government "
-                  "bill at the printed dating line. The bookmarks come from the file itself and share nothing with the others but the file. "
-                  "Of a file that holds its document twice, the page on which the second copy starts is taken from the record of the stored text, made by the first way's reader and confirmed by the check of the text with PDFium.",
+                  "bill at the printed dating line. The bookmarks come from the file itself and share nothing with the others but the file. " + SECOND_COPY_PAGE,
         "agreement": f"Agree: at least two methods give paragraphs, all of them the same first and the same last paragraph, and with a bookmark the text starts on the "
                      f"first page of the bill's part and ends inside it. Within tolerance: the last paragraphs are the same and the first paragraphs lie at most "
                      f"{BOUNDS_START_BLOCKS} blocks apart (the heading of a first chapter with its title, in two languages, is 4 blocks, which the first way includes and "
@@ -67,7 +70,8 @@ ABOUT = {
                   "that PDFium gives as a right-to-left letter, in a font for which it gives no letter for some other glyph of the file, is taken as such a "
                   "glyph. Letters PDFium does read in an area marked as not text count as letters only the second reading gives, unless the stored text "
                   "holds them in a block at that place. Of a file that holds its document twice, the second copy is not stored: PDFium's words of the two "
-                  "halves must match, page against page and in their order, or the row disagrees; only the first copy is compared.",
+                  "halves must match, page against page and in their order, the halves must hold the same letters, figures and numbers, and a page with the "
+                  "letters of its counterpart must have them in the same order, or the row disagrees; only the first copy is compared.",
         "agreement": f"Agree: on every page both give the same letters and digits, and after the first {COVER_PAGES} pages every stored line of {MIN_LINE} letters or digits or more "
                      f"of the body stands as one run in the second reading (the cover, the page of abbreviations and the header and footer of every page are compared "
                      f"on their characters only: the file holds headings in pieces there). "
@@ -140,8 +144,9 @@ ABOUT = {
         "shares": "All three know a heading by its printed form (“Nr. 3 van” or “N° 3 de” followed by a name, not by a date), so a heading printed otherwise is missed "
                   "by all. The two counts share the second reading of the file (the painted letters only, as for the check of the text; a heading on the line "
                   "after a word split at a line end starts its own line). With the first way they share the file and that form, not the reading of the file nor "
-                  "the way a sheet is cut into amendments. " +
-                  "Of a file that holds its document twice, the page on which the second copy starts is taken from the record of the stored text, made by the first way's reader and confirmed by the check of the text with PDFium.",
+                  "the way a sheet is cut into amendments. "
+                  "Of a file that holds its document twice, the record of the stored text says on which page the second copy starts, as the first way's reader "
+                  "found it; this check reads the headings of both halves and leaves the second out only when they are the same as the first's.",
         "agreement": "Agree: the three lists of numbers are the same. There is no tolerance.",
     },
     "document-parts": {
@@ -156,8 +161,7 @@ ABOUT = {
         "shares": "Only the file. The headings come from the text as one PDF reader gives it, the bookmarks from the outline of the file as another reader gives it. "
                   "Three parts are compared and no more: the bookmark of the memorandum stands on the cover and not on its heading, bookmarks do not tell the commentary "
                   "on the articles from the rest of the memorandum, and those of impact analyses, coordinated texts and annexes are named in too many ways. "
-                  "So this check says nothing about where the commentary on the articles starts, and nothing about committee reports. "
-                  "Of a file that holds its document twice, the page on which the second copy starts is taken from the record of the stored text, made by the first way's reader and confirmed by the check of the text with PDFium.",
+                  "So this check says nothing about where the commentary on the articles starts, and nothing about committee reports. " + SECOND_COPY_PAGE,
         "agreement": "Agree: for each of the three parts both ways give the same page or pages, and a part one way does not find the other does not find either. "
                      "There is no tolerance: a part starts on the page its file starts on.",
     },

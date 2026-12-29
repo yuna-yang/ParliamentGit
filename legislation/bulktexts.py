@@ -364,7 +364,7 @@ def read_document(doc: Document, policy: FetchPolicy, refetch_unreadable: bool =
             if reason:
                 raise _Skip(f"the dossier {reason}")
             with around_store(dossier, current, snapshot) if around_store is not None else nullcontext():
-                store_text(current, snapshot, parsed)
+                second_copy_note = store_text(current, snapshot, parsed).second_copy_note
                 unopened = sum(1 for d, _ in rebuild_xml(dossier) if d.pk == current.pk)
                 if after_text is not None:
                     unfound = after_text(current)
@@ -385,7 +385,7 @@ def read_document(doc: Document, policy: FetchPolicy, refetch_unreadable: bool =
     except archive.ArchiveError as exc:
         return "failed", f"{code}: {type(exc).__name__}: {exc}", requested
     notes = ([] if requested else ["from the archive"]) + ([f"{unopened} reference(s) to other documents cannot be opened"] if unopened else [])
-    notes += unfound
+    notes += ([second_copy_note] if second_copy_note else []) + unfound
     return "stored", "; ".join(notes), requested
 
 

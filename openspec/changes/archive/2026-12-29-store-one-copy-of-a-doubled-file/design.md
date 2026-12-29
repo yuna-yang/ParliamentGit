@@ -50,3 +50,11 @@ inside a document (an annex reprinting articles stays).
   be taken as a second copy. The linked PDF holds both, and the note says which pages are not stored.
 - A second copy with one page more or less is not found; both copies are stored, as before.
 - A reference to a page of the second copy reads "no such page". No stored document prints one that we know of.
+
+## After review
+
+The shares alone took two amendments with one long justification for copies. The rule and the pdf-text check now also
+ask for the same text in both halves (letters, figures and numbers over each half; the same order on a page that holds
+its counterpart's), and the sheet heading count tests the headings of both halves before it leaves one out. Equality page
+by page was not possible: on 56K1538001 two page breaks fall elsewhere in the second copy. The specs in
+`openspec/specs/` state the rule as it is.

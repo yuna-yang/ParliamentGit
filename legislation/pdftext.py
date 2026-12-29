@@ -1534,23 +1534,34 @@ TWICE_WORDS = 100  # words a half needs: two short pages of one form say nothing
 def second_copy(page_count: int, blocks: list[BlockRec]) -> int | None:
     """The page on which a second copy of the whole document starts, or None. The copy is page for page, so it can only
     start halfway. The words of the text are compared (body and running lines, without case), not their lines: the two
-    copies of 56K1538001 break some lines otherwise. The file's bookmarks do not decide: 56K1471004 names itself again
-    over another meeting's report."""
+    copies of 56K1538001 break some lines and pages otherwise. The shares alone would take two amendments with one long
+    justification for copies, so the halves must also be the same text: the same letters and figures and the same
+    numbers, however the lines and pages broke, and a page that holds the letters of its counterpart holds them in the
+    same order. The file's bookmarks do not decide: 56K1471004 names itself again over another meeting's report."""
     half, odd = divmod(page_count, 2)
     if odd or not half:
         return None
-    words: dict[int, Counter] = {}
+    words: dict[int, list[str]] = {}
     for b in blocks:
         if b.role != NOT_TEXT:
-            words.setdefault(b.page, Counter()).update(re.findall(r"[^\W_]+", b.text.casefold()))
+            words.setdefault(b.page, []).extend(re.findall(r"[^\W_]+", b.text.casefold()))
     shared = first = second = 0
     for page in range(1, half + 1):
-        a, b = words.get(page, Counter()), words.get(page + half, Counter())
+        one, two = words.get(page, []), words.get(page + half, [])
+        a, b = Counter(one), Counter(two)
         same, longer = sum((a & b).values()), max(a.total(), b.total())
         if longer and same < TWICE_PAGE * longer:
             return None
+        x, y = "".join(one), "".join(two)
+        if x != y and Counter(x) == Counter(y):
+            return None
         shared, first, second = shared + same, first + a.total(), second + b.total()
     if min(first, second) < TWICE_WORDS or shared < TWICE_SHARE * max(first, second):
+        return None
+    halves = [[w for page in range(start, start + half) for w in words.get(page, [])] for start in (1, half + 1)]
+    letters = [Counter("".join(h)) for h in halves]
+    numbers = [Counter(w for w in h if any(c.isdigit() for c in w)) for h in halves]
+    if letters[0] != letters[1] or numbers[0] != numbers[1]:
         return None
     return half + 1
 

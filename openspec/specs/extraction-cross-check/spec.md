@@ -464,7 +464,7 @@ set.
 - **THEN** its area is left out as any other, and the detail counts it apart as a header or footer
 
 ### Requirement: pdf-text confirms a second copy with the second reader
-Where the stored text leaves out a second copy, the pdf-text check SHALL read the file with PDFium, compare PDFium's words of the second half with those of the first page against page in their order, by code of its own, leave the not-text areas of the first copy out of both, and compare the stored text with the first copy only. When PDFium's page count is not twice the pages stored, or less than 0.95 of the words match, or a page matches less than half, the row SHALL be a disagreement that says so.
+Where the stored text leaves out a second copy, the pdf-text check SHALL read the file with PDFium, compare PDFium's words of the second half with those of the first page against page in their order, and test that both halves are the same text (the same letters, figures and numbers, and the same order on a page that holds its counterpart's letters and figures), by code of its own, leave the not-text areas of the first copy out of both, and compare the stored text with the first copy only. When PDFium's page count is not twice the pages stored, or less than 0.95 of the words match, or a page matches less than half, or the halves are not the same text, the row SHALL be a disagreement that says so.
 
 #### Scenario: Confirmed
 - **WHEN** the stored text holds the first 3 of 6 pages and PDFium reads pages 4 to 6 as pages 1 to 3
@@ -475,8 +475,12 @@ Where the stored text leaves out a second copy, the pdf-text check SHALL read th
 - **THEN** the row is a disagreement
 
 ### Requirement: The readings of the file see the first copy only
-The bookmarks read for version-bounds and document-parts, and the heading count of an amendment sheet, SHALL leave out the second copy of a file whose stored text names one.
+The bookmarks read for version-bounds and document-parts SHALL leave out the second copy of a file whose stored text names one. The heading count of an amendment sheet SHALL leave it out only when its own reading finds the same headings, in each language, in both halves; otherwise it SHALL count the headings of the whole file and say so.
 
 #### Scenario: Bookmarks of both copies
 - **WHEN** both copies bookmark their bill
 - **THEN** only the bill of the first copy is named, and it ends where the first copy ends at the latest
+
+#### Scenario: A second copy named over another amendment
+- **WHEN** the record names a second copy of a sheet and the pages from there hold another amendment heading
+- **THEN** both halves are counted and the amendment-numbers row is a disagreement
