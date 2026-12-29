@@ -2624,8 +2624,9 @@ Review fixes of the same day. A not-text block now takes the language of its col
 French, 322 Dutch and 22,158 have no determined language; no stored block, box or count differs otherwise. An area in a
 page's top or bottom margin is flagged (migration 0012) and is no missing passage: none in the 235 texts, 41 in 3 of
 the 92 files (56K1368001, 56K1526001, 56K0866001). `TextStage.unread()` ran one query per block of a document:
-56K0963's comparison page went from 15,760 queries and 16 s to 19 and 1.5 s, its text versions in the JSON interface
-from 18,668 to 22 (both through Django's test client on the work copy, under other load). The paragraph download marks
+56K0963's comparison page went from 15,760 queries and 10.3 s to 19 and 2.5 s, its text versions in the JSON
+interface from 18,668 and 10.3 s to 22 and 1.2 s (both through Django's test client on the work copy, the first
+committed method put back at run time for the figures before). The paragraph download marks
 an area of a margin in a column `page_margin`. A file needs 20 characters
 of text and glyphs without letters outside the margins to count as having a text layer (none of the 92 files is
 refused). Beside an unread passage the counts of a comparison and the detail of a change say they are of what could be
