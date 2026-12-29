@@ -51,5 +51,6 @@ whose centre lies inside such an area as a disagreement.
 - An article heading in a font without letters is not found: a passage under the heading before it runs on to the
   next readable heading, as it did when the heading was stored as codes.
 - A coded header or footer is a not-text block too, so an amendment sheet with one would have its open amendments not
-  read. No affected document of legislature 56 is a sheet (2026-12-29).
+  read. The 50 stored PDFs of legislature 56 with such areas are reports, bills and member
+  bills; none is an amendment sheet (2026-12-29).
 - Until PDF-7 is merged, `crosscheck.rules.text` counts the reason's letters as stored text on the pages concerned.

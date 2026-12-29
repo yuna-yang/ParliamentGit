@@ -2583,14 +2583,14 @@ pass (38 skipped).
 on copies of the local database, reading only the snapshot archive, no request to any site.
 The 31 regression dossiers of PDF-4 and 56K1328, 1775 and 1778 (235 stored texts) were read with the reader of `main`
 (`pdftext-0.7`) and with this branch's, on two copies of one database, then `match_names`, `read_discussion`,
-`find_versions`, `build_change_summary` and `cross_check` as for PDF-4. The reader changed during the run in one rule
-(a glyph is known by its outline whatever its font is called; the dash of the Symbol font).
+`find_versions`, `build_change_summary` and `cross_check` as for PDF-4. The run used the reader as committed; the query
+of a passage's blocks and the one notice of the document page were changed after it (no stored block or count differs).
 
 Stored blocks of the 235 texts that hold "(cid:": 33,555 before, 0 after. After: 24,856 blocks "not-text", 8,749 other
 blocks with a gap marked "�" (328,862 blocks before, 330,686 after). Unchanged, per document: amendments read (581)
 and not read (74), vote sentences (2,476), passages (3,826), parts of main documents (303), the versions found, and the
-change counts (706 rows of 353 dossiers, none "not counted" before or after). No passage and no version of the 34
-dossiers holds an unread part: what could not be read lies in annexes, such as impact-analysis forms. Every check has
+change counts (706 rows of 353 dossiers, none "not counted" before or after). No stored passage and none of the 81
+versions of the 34 dossiers holds an unread part: what could not be read lies in annexes, such as impact-analysis forms. Every check has
 the same verdicts before and after (pdf-text 192 agree, 12 within tolerance, 31 disagree). Stored lines that do not
 stand as one run in PDFium's text: 68,556 before, 29,950 after; 9 pdf-text rows have fewer (56K0963001 6,591 to 223,
 56K1619001 15,172 to 6, 56K1778001 688 to 1), none has more.
@@ -2602,13 +2602,14 @@ files, all name their fonts. The other 16 files with such glyphs hold only blank
 by their outline.
 
 The check's side (PDF-7, branch `fix/pdfwords-check-side`, not merged) was tried against this reader in an ignored copy
-of the tree. Its test that waits for this item passes. Eleven of its other tests fail there, because they look for
-"(cid:" in the stored text: its area tests pass when they select the blocks by role, and two tests of its rule store
-what the reader before this item stored. They need that change when that branch is brought up to date. pdf-text with
-its rules, read-only, on the regression cases: 56K1778001 agrees (31,103 glyphs in not-text areas, none of them
-readable); 56K1619001 has the same letters and 4 lines apart; 56K1328001 disagrees by 16 "letters" PDFium gives as
-U+067A from the glyph numbers of Calibri bullets inside areas (before this item: the same 16 as letters only in the
-second reading); 56K1775001 has the same figures before and after. Its bullets are stored as "→", ordinary text.
+of the tree. Its test that waits for this item passes. Four of its other tests fail there (11 failures, one test with
+8 cases), because they look for "(cid:" in the stored text: its two area tests pass when they select the blocks by
+role, and two tests of its rule need what the reader before this item stored. They need that change when that branch
+is brought up to date. pdf-text with its rules, read-only, on the main documents of the regression cases:
+56K1778001 agrees (31,103 glyphs in not-text areas, none of them readable); 56K1619001 disagrees, with the same letters
+and 4 lines apart, as before this item; 56K1328001 disagrees by 16 "letters" PDFium gives as U+067A from the glyph
+numbers of Calibri bullets inside areas (before: the same 16 as letters only in the second reading); 56K1775001
+disagrees with the same figures before and after (its bullets are stored as "→", ordinary text).
 
 The pages, through Django's test client on the work copy: the document page, XML, comparison and dossier page of the
 coded texts answer and hold no font code. A form page of an impact analysis shows many notices: 56K1619001 has 11,032
