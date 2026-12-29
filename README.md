@@ -57,9 +57,12 @@ trial of 15 of the 159 listed sittings has been read; the full fetch has not bee
 What the documents print under an article number (work item 28, "why it changed"): `manage.py read_discussion 56`
 reads the stored main document of every bill for its printed parts (memorandum, commentary on the articles,
 preliminary draft, opinion of the Council of State, the bill, annexes), from the headings the Chamber prints in both
-languages, and cuts the commentary and the opinion into passages at their article headings ("Art. 5", "Artikelen 5
+languages (a heading is a block of its own, except that the draft's is also read when the line saying it was submitted to
+the Council of State and the draft's title stand in the same block; the draft's words not printed in capitals are its
+heading only with that line, `sections-0.4`), and cuts the commentary and the opinion into passages at their article headings ("Art. 5", "Artikelen 5
 tot 9", "Art. 5 à 9"), a passage ending also at a line that prints only "Opschrift" or "Intitulé", which heads what is
-said of the title of the text; `manage.py import_reports 56` fetches the committee reports of the dossiers that have a
+said of the title of the text, and in an opinion also at the Council's own sub-headings, the signatures and a closing
+asterisk (`passages-0.5`); `manage.py import_reports 56` fetches the committee reports of the dossiers that have a
 comparison and reads their article-by-article discussion and the sentences that print a vote of the committee, as
 printed. A passage is tied to an article **only by the heading it stands under**, never by its wording, and is shown
 beside a changed paragraph only when its numbers are those of the earlier version compared: the commentary those of
@@ -67,7 +70,8 @@ its own bill, unless it is about the articles of an agreement the bill approves 
 prints an article number beyond the bill's own articles), in which case it is listed only; a report those of the main document, or of the articles adopted at first reading for a report of the
 second reading. The opinion of the Council of State speaks in the numbers of the preliminary draft, which are never
 set beside the bill's: it is listed only, with a note saying whether the draft and the bill print the same number of
-articles divided alike. Every other passage is listed on the dossier's Discussion page (`/d/<code>/discussion/`) and
+articles divided alike; where article headings of an opinion stand under its examination of an agreement, their
+numbers are the agreement's and the opinion's numbering is stored as not established (`basis-0.4`). Every other passage is listed on the dossier's Discussion page (`/d/<code>/discussion/`) and
 shown beside no change, and is counted. The article a changed paragraph stands under is one of the version's own: a
 heading quoted from another act ("Art. 14/3" inserted by article 6) opens none, and where a heading was not read the
 paragraphs in between stand under no article. Under a changed
@@ -2847,6 +2851,52 @@ exercised by them: the read-only probe of the three documents with margin areas 
 letter, the "3" of 56K1368001 p. 139, is matched (nothing only in the stored text, none left unmatched); 56K1526001 and
 56K0866001 have none. 1,620 tests run on SQLite in memory and pass (38 skipped); `makemigrations --check
 --dry-run` finds no change; `openspec validate --all` passes. Not checked: PostgreSQL, a browser, the whole legislature.
+
+2026-12-29, the preliminary draft's heading printed in one block with its title (`sections-0.3`), on copies of the local
+database (SQLite backup API; no request to any site). In 5 of the 1,698 stored main documents of bills (56K1118001,
+56K1715001, 56K1902001, 56K1915001, 56K1932001) the stored text holds the heading, the line that says the draft was
+submitted to the Council of State and the draft's title as one block, so no preliminary draft was marked and the
+commentary on the articles ran on into it. Every main document was read once with the code of `main` (with `basis-0.3`)
+and once with the fix: these 5 differ and no other. Each gets its preliminary draft (56K1932001 two). 12 commentary
+passages that were the draft's own articles are gone (all 12 were stored in the bill's numbering, so they could be shown beside its articles: 16,908 to 16,896 passages,
+12,218 to 12,206 shown, 4,690 listed only before and after), and the passages of the last article of the
+commentary now end before the draft. `cross_check 56 --check document-parts`: 207 agree and 16 disagree before, 211 and
+12 after: 4 of the 5 now agree, and 56K1932001 still differs because it prints two drafts (pp. 19 and 26, the second
+headed "VOORONTWERP VAN WET (2)") and its PDF bookmarks only the first. The counts of reworded or removed paragraphs with a passage beside them are the same for the five dossiers.
+1,530 tests run on SQLite in memory and pass (38 skipped); `makemigrations --check --dry-run`: no changes.
+
+2026-12-29, a draft heading in lower case needs the submission line (`sections-0.4`), on a copy of the local database
+(SQLite backup API; no request to any site). In 6 government bills the words "Voorontwerp van wet" / "Avant-projet de
+loi" opened a preliminary draft where none is headed, seen on the printed pages: a small-capitals sub-heading of the
+Council of State opinion (56K0288001 p. 50, 56K0768001 p. 27, 56K1822001 p. 24), a field of the impact-analysis form
+(56K1177001 p. 73, 56K1181001 p. 119) and the subject of an employers' federation note (56K1780001 pp. 324, 374). Every
+genuine draft heading not in capitals carries the line saying it was submitted to the Council of State. All 1,700
+stored main documents of bills were read before and after: these 6 differ and no other (5,064 to 5,055 parts, 16,906 to
+16,932 passages; "before" is `sections-0.3`, not the earlier `sections-0.2`). 26 passages are added, the Council of State's remarks on the articles of the cooperation agreement in
+56K1822001, which stood in the false draft; opinion passages are listed only, so none stands beside a change. Four
+passages there before (Dutch and French of 56K0288001 article 20 and of 56K0768001 article 13) now run on over what the
+false part held, which is not about their article: a later remark of the Council, the signatures and, in 56K0288001, a
+footnote. In 56K1780001
+the annexed note now stands in the part headed as coordination that runs before it. `cross_check 56 --check
+document-parts`: 211 agree and 12 disagree before, 217 and 6 after. None of the 6 is a false draft heading: second
+drafts the bookmarks do not name (56K1379001, also a second opinion; 56K1897001; 56K1932001), further bill headings
+(56K1538001, 56K1951001) and an opinion the headings do not find (56K1593001).
+1,532 tests run on SQLite in memory and pass (38 skipped).
+
+2026-12-29, where an opinion's passages end (`passages-0.5`, `basis-0.4`), on a copy of the local database (SQLite
+backup API; no request to any site). A passage of the Council of State ran on over the sub-headings that follow it, the
+signatures and the footnotes behind them, and article headings under the examination of an agreement were said to number
+the preliminary draft (both seen on the printed pages: 56K0288001 pp. 49-50, 56K0768001 p. 27, 56K1822001 p. 24). All
+1,698 stored main documents and 501 reports were read before and after. 320 of the 2,398 opinion passages, in 139 of the
+146 documents that have any, now end earlier; no passage starts or is headed otherwise, none is added or gone, and no
+commentary, report passage, vote sentence or discussion count differs. In 10 assent opinions (56K0288001, 56K0482001,
+56K0619001, 56K0623001, 56K0768001, 56K1207001, 56K1637001, 56K1660001, 56K1741001, 56K1822001) all 100 passages stand
+under the examination of the agreement, and the numbering is now stored as not established. Known limits: a footnote
+printed behind the line that now ends a passage is no longer part of it, though the passage may print its number; a
+footnote at the foot of a page before that line stays inside it; a sub-heading in ordinary letters inside a longer block
+is not read unless it is a numbered division; article headings that are not recognised (such as "Artikel 78 en Bijlage
+1") still let the article before run on, and a French passage can still end with the next article's Dutch heading.
+1,545 tests run on SQLite in memory and pass (38 skipped); `makemigrations --check --dry-run`: no changes.
 
 2026-12-29, cross-check fix item PDF-8 (a file that holds its document twice; `pdftext-0.9`, `text-rules-0.3`), on branch
 `fix/pdf-duplicate-copy`. No request to any site. The rule: the file has an even number of pages, the words of its
