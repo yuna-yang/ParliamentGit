@@ -19,8 +19,36 @@
 
   <xsl:template match="d:band">
     <div class="band cols-{@columns}">
-      <xsl:for-each select="d:column"><div><xsl:apply-templates select="d:block"/></div></xsl:for-each>
+      <xsl:for-each select="d:column"><div><xsl:apply-templates select="d:block|d:not-read"/></div></xsl:for-each>
     </div>
+  </xsl:template>
+
+  <!-- One notice for the areas of a page that follow each other with the same reason, in whatever band or column; each
+       keeps its anchor. Its link is no paragraph to cite. Lines of the page's margins have words of their own: they are
+       a header or footer, not a passage of the text. The element before in reading order is looked up among siblings
+       (the same column, else the last column before that holds anything, else the last band before): the preceding::
+       axis takes time with the square of a page's areas, a minute for a long annex. -->
+  <xsl:template match="d:not-read">
+    <xsl:variable name="first" select="not(preceding-sibling::*)"/>
+    <xsl:variable name="column" select="parent::*/preceding-sibling::*[*][1]"/>
+    <xsl:variable name="band" select="parent::*/parent::*/preceding-sibling::d:band[*/*][1]"/>
+    <xsl:variable name="before" select="(preceding-sibling::*[1] | $column[$first]/*[last()]
+        | $band[$first and not($column)]/*[*][last()]/*[last()])[self::d:not-read]"/>
+    <xsl:choose>
+      <xsl:when test="$before = . and boolean($before/@margin) = boolean(@margin)">
+        <span id="{@id}"></span>
+      </xsl:when>
+      <xsl:when test="@margin">
+        <p id="{@id}" class="gap">
+          <a class="anchor gap-anchor" href="#{@id}"><xsl:value-of select="@id"/></a>
+          <xsl:text> </xsl:text>Lines in the top or bottom margin of page <xsl:value-of select="ancestor::d:page/@n"/>, where page headers and footers are printed, could not be read: <xsl:value-of select="."/>.</p>
+      </xsl:when>
+      <xsl:otherwise>
+        <p id="{@id}" class="gap">
+          <a class="anchor gap-anchor" href="#{@id}"><xsl:value-of select="@id"/></a>
+          <xsl:text> </xsl:text>This passage could not be read: <xsl:value-of select="."/>. It is printed on page <xsl:value-of select="ancestor::d:page/@n"/> of the PDF.</p>
+      </xsl:otherwise>
+    </xsl:choose>
   </xsl:template>
 
   <xsl:template match="d:block">

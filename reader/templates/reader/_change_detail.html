@@ -3,6 +3,7 @@
   <h2 tabindex="-1">How this was changed</h2>
   <p class="small">{{ left.label }} → {{ right.label }} · {{ lang_name }}</p>
   {% if detected %}<p class="gap">These versions were found by software and not checked by an editor; a version may start or end a few lines off.</p>{% endif %}
+  {% if unread %}<p class="gap">Not all of these versions could be read: the font of some passages gives no letters. A difference shown here may come from what could not be read: a paragraph shown as added or removed may stand in a passage that could not be read.</p>{% endif %}
 
   <h3>The words</h3>
   <dl class="beforeafter" lang="{{ lang }}">
@@ -55,7 +56,8 @@
   {% for d in discussed %}
   <div class="panel">
     <p><strong>{{ d.words|capfirst }}</strong> (document {{ d.document.number }}, p. {{ d.page }}) <span class="tag">found by software, not checked by an editor</span></p>
-    <blockquote class="src" lang="{{ d.passage.language }}">{{ d.text|linebreaksbr }}{% if d.more %} …{% endif %}</blockquote>
+    {% if d.text %}<blockquote class="src" lang="{{ d.passage.language }}">{{ d.text|linebreaksbr }}{% if d.more %} …{% endif %}</blockquote>{% endif %}
+    {% if d.unread %}<p class="gap">Part of this passage could not be read: the font gives no letters. The whole passage shows where.</p>{% endif %}
     <p class="small"><a href="{{ d.url }}">The whole passage as printed</a>{% if d.pdf %} · <a href="{{ d.pdf }}">page {{ d.page }} of the official PDF</a>{% endif %}{% if d.draft %}. The Council of State gives its opinion on the preliminary draft: this is article {{ article }} of the preliminary draft, which need not be article {{ article }} of the bill{% endif %}</p>
   </div>
   {% empty %}

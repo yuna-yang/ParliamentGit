@@ -291,7 +291,7 @@ class ReportTests(SimpleTestCase):
 
     def test_a_vote_sentence_before_an_article_heading_in_the_same_block_is_kept_under_its_own_passage(self):
         block = B("b0", 5, "nl", "Artikel 2 wordt eenparig aangenomen.\nArt. 3\nOver dit artikel worden geen opmerkingen gemaakt.\nArtikel 3 wordt eenparig aangenomen.")
-        self.assertEqual([(v.line, v.sentence) for v in reports.block_votes(0, block)],
+        self.assertEqual([(v.line, v.sentence) for v in reports.block_votes([block], 0, 1, set())],
                          [(0, "Artikel 2 wordt eenparig aangenomen."), (2, "Artikel 3 wordt eenparig aangenomen.")])  # line: where its stretch starts
         rows = blocks((1, "nl", "VERSLAG"), (2, "nl", "III. — STEMMINGEN"), (2, "nl", "Art. 2\nOver dit artikel worden geen opmerkingen gemaakt."), (2, "nl", block.text),
                       (2, "nl", "Art. 4\nArtikel 4 wordt eenparig aangenomen.\nArt. 5\nArtikel 5 wordt eenparig aangenomen."), (2, "nl", "De rapporteur,"))
@@ -299,22 +299,14 @@ class ReportTests(SimpleTestCase):
         self.assertEqual([found.passages[k][1].heading.printed if k is not None else None for _, k, _ in found.votes], ["Art. 2", "Art. 3", "Art. 4", "Art. 5"])
         self.assertEqual([v.sentence[:9] for _, _, v in found.votes], ["Artikel 2", "Artikel 3", "Artikel 4", "Artikel 5"])
 
-    def test_vote_sentences_under_a_heading_this_reader_does_not_read_are_counted_as_not_read(self):
+    def test_vote_sentences_of_a_resolution_are_read_under_their_heading(self):
         # A report on a resolution: its votes stand under "BESPREKING VAN EN STEMMING OVER DE CONSIDERANSEN EN DE VERZOEKEN".
         rows = blocks((1, "nl", "VERSLAG"), (2, "nl", "II. — ALGEMENE BESPREKING"), (2, "nl", "De minister antwoordt."),
                       (2, "nl", "III. — BESPREKING VAN EN STEMMING OVER DE CONSIDERANSEN EN DE VERZOEKEN"),
                       (2, "nl", "Amendement nr. 1 wordt aangenomen met 11 stemmen en 1 onthouding.\nConsiderans A wordt eenparig aangenomen."), (2, "nl", "De rapporteur,"))
         found = reports.read_report(rows)
-        self.assertEqual((found.refused, found.votes), ("", []))
-        self.assertEqual([key for key, _, _ in found.notes], ["no-discussion", "votes-outside"])
-        self.assertIn("1 sentence(s) that print a vote of the committee stand outside", found.notes[1][1])
-        self.assertIn("III. — BESPREKING VAN EN STEMMING OVER DE CONSIDERANSEN EN DE VERZOEKEN", found.notes[1][1])
-        self.assertEqual(found.notes[1][2], 4)  # the note points at the first block that holds one
-        self.assertIn("votes-outside", discussion.UNREAD_NOTES)
-        # In a report with a discussion of the articles, a vote sentence in another part is counted the same way.
-        mixed = reports.read_report(blocks((1, "nl", "VERSLAG"), (2, "nl", "II. — ALGEMENE BESPREKING"), (2, "nl", "Amendement nr. 3 wordt ingetrokken."),
-                                           (2, "nl", "III. — STEMMINGEN"), (2, "nl", "Art. 2"), (2, "nl", "Artikel 2 wordt aangenomen."), (2, "nl", "De rapporteur,")))
-        self.assertEqual(([key for key, _, _ in mixed.notes], len(mixed.votes)), (["votes-outside"], 1))
+        self.assertEqual((found.refused, [(found.parts[n].kind, k) for n, k, _ in found.votes]), ("", [("votes", None), ("votes", None)]))
+        self.assertEqual([key for key, _, _ in found.notes], [])
 
     def test_what_is_a_vote_sentence_and_what_is_not(self):
         for sentence, language, kind in (
@@ -346,4 +338,4 @@ class ReportTests(SimpleTestCase):
                          ["M. Tester présente l'amendement n° 150, qui vise à supprimer l'article 57, § 1.", "L'amendement n° 150 est rejeté."])
 
     def test_modules_state_their_versions(self):
-        self.assertEqual((passages.PASSAGES_VERSION, sections.SECTIONS_VERSION, reports.REPORTS_VERSION), ("passages-0.1", "sections-0.2", "reports-0.2"))
+        self.assertEqual((passages.PASSAGES_VERSION, sections.SECTIONS_VERSION, reports.REPORTS_VERSION), ("passages-0.4", "sections-0.2", "reports-0.7"))

@@ -24,10 +24,18 @@ A block whose language cannot be determined from its words or from its column SH
 - **THEN** its language is recorded as not determined
 
 ### Requirement: Refuse unusable PDFs
-An import from a case file SHALL stop, keeping the snapshot and changing no record of the case, when the file is not a PDF, cannot be read, exceeds the page limit, or has no text layer. The bulk text step SHALL in the same situations keep the snapshot, store nothing for that document, report it, and go on with the next document.
+An import from a case file SHALL stop, keeping the snapshot and changing no record of the case, when the file is not a PDF, cannot be read, exceeds the page limit, or has no text layer. The bulk text step SHALL in the same situations keep the snapshot, store nothing for that document, report it, and go on with the next document. A file has no text layer when the characters of its text and its glyphs without letters outside the page margins come together to fewer than 20; so a file whose text is wholly in fonts that give no letters has one, and its not-text blocks SHALL be stored, while a stray glyph or a coded page header on a scanned page does not make one.
 
 #### Scenario: Scanned document
 - **WHEN** a PDF has pages but no text
+- **THEN** import stops with an error saying there is no text layer
+
+#### Scenario: A document wholly in fonts without letters
+- **WHEN** every line of a PDF is in a font that gives no letters
+- **THEN** the document is stored with not-text blocks only
+
+#### Scenario: A scanned page with one stray glyph
+- **WHEN** the only text of a PDF is one glyph without a letter, or lines without letters in its page margins
 - **THEN** import stops with an error saying there is no text layer
 
 ### Requirement: PDF belongs to a listed document
@@ -176,3 +184,342 @@ second reading of the cross-check SHALL NOT share these rules.
 #### Scenario: The place of a turned block
 - **WHEN** a turned line is stored
 - **THEN** its box is the box of its letters on the page
+
+### Requirement: Columns measured against the page's own text
+The extractor SHALL measure the gutters between columns against the page's own text, in em (the median height of its
+words) and in word spaces, never against a fixed width. A gutter of a page SHALL be a strip at least half an em wide
+that at least four lines leave free and where the text after it starts at one x, or the text before it ends at one x,
+to within 0.15 em, or through which a drawn vertical rule runs. A band SHALL take a gutter of the page only where its
+own lines show it, as a wide space there that stands out from the spaces beside it on its line (two and a half times
+as wide, or one and a half times beside an edge that the page aligns) or that is no stretched space (not one of three
+spaces alike in a row, as those of a justified line are), as edges that line up on three of its lines, as a line that
+fills its columns to both aligned edges, or as a drawn rule beside those of its lines whose space does not stand
+out. The lines of a band that run through a gutter SHALL be read as full-width lines, each taking the band's gutters
+where it leaves a space, and the rest of the band read again; a single line of a band that takes no gutter SHALL show
+one by a space of two em, one and a half times as wide as the spaces beside it. Each column SHALL be searched for
+sub-columns. Inside each column of a band of one to three lines, a space of at least two em SHALL divide it, whether
+or not the band takes a gutter of the page, unless the column's line is justified (its spaces all alike). A list mark
+SHALL stay with its text. The language of each column SHALL be determined as before.
+
+#### Scenario: A gutter narrower than the word spaces of its lines
+- **WHEN** a page prints two justified columns 6 pt apart, whose lines have word spaces of 7.9 to 20 pt
+- **THEN** each column is a block of its own, labelled with its language
+
+#### Scenario: Justified prose with a river of wide spaces
+- **WHEN** a paragraph of justified prose has wide spaces near one place on four or five of its lines, drifting from
+  line to line
+- **THEN** it is stored as one block of one column
+
+#### Scenario: A heading wrapped over two lines
+- **WHEN** a band of two lines has a 9 pt space in the middle of one of them and the page's gutter elsewhere
+- **THEN** the band is cut at the page's gutter only
+
+#### Scenario: A line that runs close to the gutter
+- **WHEN** the longest lines of a ragged left column end 6 pt before the right column
+- **THEN** they are split at the gutter, not read as full-width lines
+
+#### Scenario: Sub-columns inside a column
+- **WHEN** a form prints a question across its column and under it the answers "a." and "b." side by side
+- **THEN** the question is one block and the two answers are two columns
+
+#### Scenario: A list mark and its text
+- **WHEN** a numbered or bulleted list sets each mark ("1.", "b)", "III.", "001:", "002 :", "-") apart from its text
+- **THEN** each mark stays with its text in one block
+
+#### Scenario: Footnote numbers
+- **WHEN** the notes at the foot of a page set each number apart from its note
+- **THEN** the numbers stand in a column of their own beside the notes, as before
+
+#### Scenario: A drawn rule under the headings of its columns
+- **WHEN** a coordination of articles prints the article's heading over each column and draws the rule between the
+  columns from the line under the headings, the right column holding one word 8.5 pt from the left one
+- **THEN** the two columns are two blocks, each with its heading
+
+#### Scenario: A drawn rule and two lines
+- **WHEN** a page has only two lines of text in two languages and a rule drawn down its middle
+- **THEN** the two languages are two columns
+
+#### Scenario: Justified lines alone above a dense table
+- **WHEN** each line of two justified language columns is a band of its own: the lines stand two type heights or more
+  apart and a table below has rows closer together
+- **THEN** each line is split at the gutter into its two languages
+
+#### Scenario: Rows of answers between questions
+- **WHEN** a form prints questions across the page, each followed by one row of two answers "a." and "b."
+- **THEN** each question is one block of one column and each answer is a column of its own
+
+#### Scenario: A row of answers whose second mark stands apart from its text
+- **WHEN** under each question of a form one row prints "a. ... doit" and, 28 pt further, "b." with its text 14 pt
+  after it, the answer under "a." going on for two lines
+- **THEN** each row is split into its two answers, the lines under "a." staying with it
+
+#### Scenario: Signatures side by side in each language
+- **WHEN** a short band in two language columns prints two signatures on one line of each, two em or more apart
+- **THEN** each signature is a column of its own
+
+#### Scenario: Justified prose under the gutter of a table
+- **WHEN** a paragraph, or a heading of three lines, in one language column has stretched spaces where a table higher
+  on the page has a gutter
+- **THEN** it is stored as one block of its column
+
+#### Scenario: The heading of a table
+- **WHEN** the cells of a table's heading are set apart by spaces alike, and the words of a cell by ordinary spaces
+- **THEN** each cell of the heading is a column of its own
+
+#### Scenario: A justified line with spaces of two em
+- **WHEN** a paragraph of two lines has a first line justified with spaces of two em or more over the end of the second
+- **THEN** it is stored as one block, in a page of two language columns as on a page of one
+
+### Requirement: Tables read row by row
+The columns of one language of a band, one of which holds at least two figures making up at least half of its cells,
+or two of which hold nothing but figures, SHALL be stored as one block, read row by row, the cells of a row separated by a tab. A figure SHALL be a cell of at
+most three words. The columns of a band SHALL be grouped by language first: a column whose language is told opens a
+group; a column that cannot be told goes with the language column on its left, or on its right when the band begins
+with such a column. A table SHALL never join two languages in one row. Turned tables SHALL go through the same steps.
+A band whose columns hold words SHALL stay columns.
+
+#### Scenario: A table of figures
+- **WHEN** a page prints a table of labels beside three columns of amounts aligned on their right edge
+- **THEN** one block is stored whose lines are the rows, each cell separated by a tab
+
+#### Scenario: Two columns of names
+- **WHEN** a page prints a list of names in two columns
+- **THEN** two columns are stored
+
+#### Scenario: Lines listing codes
+- **WHEN** an amendment in two languages lists numeric codes, four or more to a line
+- **THEN** two columns of prose are stored, not a table
+
+#### Scenario: Contents in two languages side by side
+- **WHEN** a page prints the contents in Dutch and in French side by side, each entry with its page number
+- **THEN** two blocks are stored, one per language, each row an entry and its page number separated by a tab
+
+#### Scenario: A table with a label in each language
+- **WHEN** a table prints a Dutch label, an amount and a French label on each row
+- **THEN** the Dutch labels and the amounts are one block read row by row, and the French labels a block of their own
+
+#### Scenario: One row of a table between blank lines
+- **WHEN** the rows of a table stand a blank line apart, each with a label and two amounts
+- **THEN** each row is stored as one block, its cells separated by a tab
+
+### Requirement: Lines from the height of the letters
+The extractor SHALL put a word in the line whose extent from top to bottom covers most of the word's box and more than
+half of it, the tallest words founding the lines. A smaller word that touches its neighbour (nearer than 0.15 of the
+taller height, with no printed space) SHALL be stored as part of that word.
+
+#### Scenario: A subscript
+- **WHEN** a page prints "CO2-uitstoot" with the 2 set small and lowered
+- **THEN** the line holds "CO2-uitstoot" and no line holds the 2 alone
+
+#### Scenario: A raised footnote call
+- **WHEN** a footnote number is set small and raised after a word
+- **THEN** it is stored in the line of that word
+
+#### Scenario: Small figures in a table
+- **WHEN** a row prints a label in 10 pt and its amounts smaller, lower on the line
+- **THEN** label and amounts are one row
+
+### Requirement: Words that are not one line
+A word SHALL NOT join a line more than two and a half times as tall as itself. A word SHALL NOT join a line that
+already holds a word at its place from left to right, where it is smaller than the line or stands on another baseline
+than that word (more than 0.15 of its height away).
+
+#### Scenario: A tall sign beside small lines
+- **WHEN** a sign three times as tall stands beside two or three lines of small type
+- **THEN** the lines stay separate lines
+
+#### Scenario: Two rows printed over each other
+- **WHEN** two rows of words stand 4 pt apart and their words cross from left to right
+- **THEN** they are two lines, the words of each in their order
+
+### Requirement: Paragraphs and bands end at a blank line
+The extractor SHALL end a paragraph, and a band, where the distance from one line to the next is more than 1.45 times
+the pitch of lines of the upper line's type height. Distances SHALL be measured from the foot of the line's largest
+type, except where one of the two lines is more than 2.5 times as tall as the other (a tall sign): then from top to
+top. A raised or lowered sign SHALL NOT enlarge a line's type height.
+
+#### Scenario: A signature page
+- **WHEN** a page prints an article, then after one blank line "Gegeven te Brussel, 2 mei 2026", then after one blank
+  line the signatures
+- **THEN** the dating line is a block that begins with "Gegeven te Brussel" and holds no line of the article or the
+  signatures
+
+#### Scenario: A page of short lines each a blank line apart
+- **WHEN** every line of a page stands a blank line from the next and the lines do not reach the right edge of the page
+- **THEN** each line is a paragraph of its own
+
+#### Scenario: A double-spaced page
+- **WHEN** a page prints running text with a distance of 2.4 type heights between its lines, the lines full
+- **THEN** each paragraph is one block, not one block per line
+
+#### Scenario: A raised footnote call behind a word
+- **WHEN** a footnote call is raised behind the last word of one line of a paragraph
+- **THEN** the paragraph stays one block
+
+#### Scenario: Notes in small type
+- **WHEN** a page prints body text in 10 pt and below it notes in 8 pt set closer
+- **THEN** the lines of a paragraph of the body stay one block
+
+### Requirement: A blank line needs white
+No paragraph and no band SHALL end where less than half a type height of white lies between two lines. White is not
+asked of a sign two and a half times as tall as the line beside it.
+
+#### Scenario: Headings set closer than their type
+- **WHEN** lines of 6 pt type are set 5.5 pt apart and the next line leaves 2.5 pt of white
+- **THEN** they are one block
+
+### Requirement: A line too low to be seen
+A line lower than one point SHALL end no paragraph and SHALL be stored at the end of the paragraph it lies in; one
+above the first paragraph of its column is stored at the end of that paragraph.
+
+#### Scenario: A letter too small to be seen
+- **WHEN** a 0.1 pt digit lies between two lines of a paragraph
+- **THEN** the two lines follow each other in the block and the digit is its last line
+
+#### Scenario: A letter too small to be seen above a paragraph
+- **WHEN** a 0.1 pt digit lies above the first line of a column
+- **THEN** the first block of the column begins with that line and the digit is its last line
+
+### Requirement: A full line closely followed runs on
+A line of justified text whose next line is of its type size (within a tenth) and stands less than two type heights
+below SHALL run on into it, whatever the pitch, since no empty line fits between them. A line is one of justified text when three lines or more of its column or
+page end where it ends (within 0.5 pt) and it spans at least half the width those lines span.
+
+#### Scenario: Small type set wide above closely set footnotes
+- **WHEN** a quoted text in 6.8 pt is set 12.3 pt from line to line above footnotes in 6.8 pt set 8.2 pt apart
+- **THEN** the lines of the quoted text stay one block
+
+#### Scenario: Footnotes close under a full last line
+- **WHEN** 8 pt footnotes start 18.6 pt below the full last line of two columns of 10 pt text
+- **THEN** the footnotes start a band of their own and the body of each column stays one block
+
+### Requirement: The pitch of a type height
+The pitch SHALL be the median of the first group of alike distances, from the smallest up, that makes a fifth of the
+distances between lines of that type height running under each other, and two at least, where a group is one distance
+and those up to 1.25 times as large: measured in the column, else on the page, else the type height itself. A distance
+SHALL be measured from the foot of one line to the foot of the next, and from top to top where one of the two lines is
+more than 2.5 times as tall as the other (a tall sign). A distance of two type heights or more SHALL count towards a
+pitch only where most of the lines above such distances are full, and a distance of three type heights or more never.
+Where such double distances outnumber the single ones of a type height, the pitch SHALL be taken from them alone.
+
+#### Scenario: Mostly blank lines
+- **WHEN** most distances on a page are blank lines and two lines of a wrapped title stand one pitch apart
+- **THEN** the blank lines end paragraphs
+
+#### Scenario: A single-spaced quote on a double-spaced page
+- **WHEN** two justified paragraphs of four lines set 24 pt apart are followed by a quote of four lines set 12 pt apart
+- **THEN** each paragraph and the quote are one block, not one block per line
+
+### Requirement: The declared text of glyphs is stored
+For a marked-content sequence with `/ActualText` in its property list (given inline or by name, on a page or in a
+form XObject, under any tag), the system SHALL store the declared text in the place of the text of the glyphs inside
+the sequence, composed (NFC). When the text holds as many characters as the sequence holds glyphs, each glyph SHALL
+keep its box; otherwise the box of the painted glyphs SHALL be divided evenly among the characters along the baseline.
+Of nested sequences the outer one SHALL count. A declared text of a sequence whose glyphs are not painted, or that
+holds no glyph, SHALL store nothing. The extractor version SHALL be `pdftext-0.8` (see "A passage whose font gives no letters is not text").
+
+The declared text SHALL be stored as written with these exceptions: a control character is not stored (a space glyph
+declared as one stays a space); a space glyph declared as a character that prints nothing (a soft hyphen, a zero-width
+space or joiner, a Hangul filler) is left out, and the character is not stored; a printed "-" declared as U+00AD or
+U+2011 stays "-". Where only one of two drawings of a glyph at one place (a bold effect) stands in a sequence that
+changes its text, the glyph SHALL be stored once, with the declared text.
+
+#### Scenario: A declared trema
+- **WHEN** a glyph that gives "e" stands in a sequence that declares "ë"
+- **THEN** the stored word holds "ë" at that place and the lines and paragraphs are as before
+
+#### Scenario: A named property list in a form
+- **WHEN** the sequence names a property list of the form's resources
+- **THEN** its declared text is stored
+
+#### Scenario: A space declared where nothing is printed
+- **WHEN** a space glyph between two parts of a word is declared as a soft hyphen or a zero-width space
+- **THEN** no space and no invisible character is stored there
+
+#### Scenario: A printed hyphen declared as a soft or non-breaking hyphen
+- **WHEN** a glyph that gives "-" is declared as U+00AD or U+2011
+- **THEN** "-" is stored
+
+#### Scenario: A control character declared over a space
+- **WHEN** a space glyph is declared as a control character (a tab mark of the layout program)
+- **THEN** the space stays
+
+#### Scenario: A glyph that the font maps to no character
+- **WHEN** such a glyph, which pdfminer names "(cid:N)", stands in a sequence that declares letters
+- **THEN** the declared letters are stored and nothing is logged
+
+#### Scenario: A word drawn twice with one drawing declared
+- **WHEN** a word is drawn twice at one place and one drawing stands in a sequence that declares another text
+- **THEN** the declared text is stored once
+
+#### Scenario: An operator without its operand inside a sequence
+- **WHEN** a `BDC` or `BMC` with a missing operand, and its `EMC`, stand inside a sequence that declares a text
+- **THEN** the declared text takes the place of all the glyphs of that sequence
+
+### Requirement: A declared text that cannot stand in for its glyphs is refused
+The system SHALL keep the glyphs' own text, and SHALL log one warning for the file naming the page and the reason,
+when a declared text is not a string, is empty, does not decode (a UTF-16LE byte order mark, or a byte that
+PDFDocEncoding gives no character, NUL included), holds U+FFFD, a surrogate, a private or unassigned character or a
+direction override, shows nothing where its glyphs show something (a Hangul filler shows nothing, a glyph without a
+character shows something), keeps under half of their letters and digits (a glyph without a character has none), has as
+many characters as glyphs and fewer of them that show something, has another number of characters than glyphs, fewer of
+them that show something, and lacks a printed punctuation mark or symbol of the glyphs (compared in NFKC, spacing
+accents aside), is longer than 32 characters plus 4 per glyph, has another number of characters than glyphs that lie on
+more than one line or are only partly painted, stands in a sequence that never ends, or is given to an operator without
+its tag. The same warning SHALL report a property list name that the resources do not hold, except for optional content
+(`/OC`), and SHALL say that a declared text was refused or a property list was not found. A refusal SHALL NOT stop the
+reading of the file.
+
+#### Scenario: A replacement character
+- **WHEN** a sequence declares U+FFFD over dot leaders
+- **THEN** the dots are stored and a warning names the page and the reason
+
+#### Scenario: A printed letter declared as nothing
+- **WHEN** a sequence of two letters declares a letter and a control character, a zero-width space or a space
+- **THEN** both letters are stored and a warning is logged
+
+#### Scenario: Nothing declared over a word
+- **WHEN** a sequence over letters declares an empty string, or only spaces
+- **THEN** the letters are stored and a warning is logged
+
+#### Scenario: A sign dropped with fewer characters
+- **WHEN** a sequence over "-5%" declares "5"
+- **THEN** "-5%" is stored and a warning is logged
+
+#### Scenario: Optional content without its property list
+- **WHEN** a `/OC` sequence names a property list that the resources do not hold
+- **THEN** its glyphs are stored and nothing is logged
+
+### Requirement: A passage whose font gives no letters is not text
+A painted glyph for which the file gives no character, neither through its font nor through a declared text, SHALL NOT be stored as a letter or as a font code. Lines that hold such glyphs and no readable letter, figure or sign SHALL be stored, area by area, as blocks of role "not-text" that record page, position and the reason "the font of this passage gives no letters (font <name>)", naming every font of the area without its subset tag. A line that also has readable words SHALL keep them with one mark U+FFFD for each gap, and each gap's area SHALL be a not-text block after the line's block. No not-text area SHALL hold the centre of a readable letter or figure. A not-text block SHALL have the language of the column position it stands in when the text there determines one, and otherwise none. An area of lines in the top or bottom margin of its page, where page headers and footers are printed, SHALL be recorded as of the margin and SHALL NOT be joined to an area outside it.
+
+#### Scenario: A coded annex between two paragraphs
+- **WHEN** lines in a font with no ToUnicode map and no character map stand between two readable paragraphs
+- **THEN** the paragraphs are stored as body blocks and one not-text block that names the font lies between them
+
+#### Scenario: A gap within a line
+- **WHEN** some glyphs within a readable line have no character
+- **THEN** the line is stored with "�" at the gap and the gap's area is stored as a not-text block
+
+#### Scenario: A coded line in the French column
+- **WHEN** a line of the French column of a two-column page cannot be read
+- **THEN** its not-text block has the language French
+
+#### Scenario: A coded page number
+- **WHEN** a line in the bottom margin cannot be read
+- **THEN** its not-text block is recorded as of the margin
+
+#### Scenario: A declared text
+- **WHEN** such glyphs stand in a sequence that declares their text
+- **THEN** the declared text is stored and no not-text block
+
+### Requirement: A glyph that still tells what it is
+A glyph with no character whose embedded TrueType outline is empty SHALL be stored as a space. A glyph with no character or a private-use character whose outline is that of a Wingdings or Symbol bullet, box, tick, cross, arrow or minus sign of the published tables SHALL be stored as the plain character of its kind, whatever its font is called; a private-use code of a font named Wingdings or Symbol SHALL be read by the same tables. No glyph table SHALL be guessed for a text font.
+
+#### Scenario: A Wingdings bullet without a character map
+- **WHEN** the embedded Wingdings subset has no character map and the glyph's outline is that of a code of the tables
+- **THEN** the table's character is stored
+
+#### Scenario: An unknown outline
+- **WHEN** the outline is none of those known
+- **THEN** the glyph is not text

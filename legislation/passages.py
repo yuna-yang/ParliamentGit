@@ -2,8 +2,9 @@
 
 A commentary on the articles, an opinion of the Council of State and the article-by-article part of a committee
 report are printed as a run of passages, each opened by a heading that names one or more articles ("Art. 5",
-"Artikel 5", "Artikelen 5 tot 9", "Article 5", "Art. 5 à 9", "Art. 4/1 (nieuw)"). This module reads those headings
-and cuts the run at them. Nothing else ties a passage to an article: not its wording, not a number inside a sentence.
+"Artikel 5", "Artikelen 5 tot 9", "Article 5", "Art. 5 à 9", "Art. 4/1 (nieuw)", "Art. 4 (nieuw) tot art. 6 (nieuw)"). This module reads those headings
+and cuts the run at them, and at the line that heads what is said of the title of the text ("Opschrift",
+"Intitulé"). Nothing else ties a passage to an article: not its wording, not a number inside a sentence.
 
 The numbers are kept as printed, in one spelling ("1er" and "premier" are "1"; "5/1" and "2bis" stay). A range of
 whole numbers ("5 tot 9") is the numbers it spans, because that is what the heading says; a range between numbers
@@ -14,20 +15,42 @@ Pure: blocks in, positions out. Deterministic, standard library only.
 from __future__ import annotations
 
 import re
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 
-PASSAGES_VERSION = "passages-0.1"
+PASSAGES_VERSION = "passages-0.4"
 
 _LATIN = r"(?:bis|ter|quater|quinquies|sexies|septies|octies|novies|decies)"
-_NUMBER = rf"(?:\d{{1,4}}(?:er|ste|de|e)?(?:/\d{{1,3}})?(?:\s?{_LATIN})?|premier)"
+_NUMBER = rf"(?:\d{{1,4}}(?:er|ste|de|e)?(?:/\d{{1,3}}(?:er(?![a-z]))?){{0,2}}(?:\s?{_LATIN})?|premier)"
 # What an adopted text or a report prints behind a number: that the article is new, or which number it had before.
-_NOTE = r"(?:\s*\((?:nieuw|nouveau|nouvelle|(?:vroeger|vroegere|ancien|anciens|ancienne)\s[^()]{1,60})\))?"
+_NOTE = r"(?:\s*\((?:nieuw|nouveaux?|nouvelle|(?:vroeger|vroegere|ancien|anciens|ancienne)\s[^()]{1,60})\))?"
 _RANGE = r"tot en met|t\.e\.m\.|t/m|tot|à|[-–]"
 _LIST = r",|en|et"
 _WORD = r"(?:Artikel(?:en)?|ARTIKEL(?:EN)?|Articles?|ARTICLES?|Art\.|ART\.)"
-_HEADING = re.compile(rf"^{_WORD}\s*({_NUMBER}{_NOTE}(?:\s*(?:{_RANGE}|{_LIST})\s*{_NUMBER}{_NOTE})*)\s*\.?$")
+# The word a list or a range may print again behind its joiner ("Art. 4 (nieuw) tot art. 6"). The first word of a heading is
+# capitalised (_WORD), so a sentence that wraps onto "artikel 93 en artikel 107." is none.
+_AGAIN = r"(?:(?:[Aa]rt\.|[Aa]rtikel|[Aa]rticle|ART\.|ARTIKEL|ARTICLE)\s*)?"
+_HEADING = re.compile(rf"^{_WORD}\s*({_NUMBER}{_NOTE}(?:\s*(?:{_RANGE}|{_LIST})\s*{_AGAIN}{_NUMBER}{_NOTE})*)\s*\.?$")
+_BROKEN_NOTE = re.compile(r"\((?:vroeger|vroegere|ancien|anciens|ancienne)\b[^()]*$")  # a note its line leaves open
 _ONLY = re.compile(r"^(?:Enig artikel|ENIG ARTIKEL|Article unique|ARTICLE UNIQUE)\.?$")
-_PIECE = re.compile(rf"({_NUMBER}){_NOTE}\s*({_RANGE}|{_LIST})?\s*")
+_PIECE = re.compile(rf"({_NUMBER}){_NOTE}\s*({_RANGE}|{_LIST})?\s*{_AGAIN}")
+# A bill that writes or amends a code numbers its articles with dots ("Art. 2.11", "Art. 7.1.1", "Art. XIV.1"), and a
+# report on it may print the title of the article behind the number. Read in committee reports only (dotted=True): the
+# readers of main documents keep to the numbers above.
+_DOTTED = rf"(?:(?:\d{{1,4}}|[IVXL]{{1,6}})(?:\.\d{{1,3}})+(?:/\d{{1,3}})?(?:\s?{_LATIN})?)"
+_TITLED = re.compile(rf"^(?:Art\.|Artikel|Article)\s*({_DOTTED})\.\s+[A-ZÀ-Ý][^.:;,]{{0,60}}$")
+_HEADING_DOTTED = re.compile(rf"^{_WORD}\s*({_DOTTED}{_NOTE}(?:\s*(?:{_RANGE}|{_LIST})\s*{_AGAIN}{_DOTTED}{_NOTE})*)\s*\.?$")
+_PIECE_DOTTED = re.compile(rf"({_DOTTED}){_NOTE}\s*({_RANGE}|{_LIST})?\s*{_AGAIN}")
+# Two dotted articles named with their titles in one heading: "Art. 9.1.20. (Omvang) en art. 9.1.21. (Pluraliteit)".
+_PAIRED = re.compile(rf"^(?:Art\.|Artikel|Article)\s*({_DOTTED})\.\s*\([^()]+\)\s*({_RANGE}|{_LIST})\s*(?:(?:[Aa]rt\.|[Aa]rtikel|[Aa]rticle)\s*)?"
+                     rf"({_DOTTED})\.\s*\([^()]+\)\.?$")
+# A dotted heading whose title runs over lines, or prints a colon or a comma: the whole block is the heading. The title
+# ends in no punctuation and every further line starts in lower case; a title that ends on an article or a preposition, or
+# a line that ends on a comma, is a sentence that was cut, such as the first lines of a quoted article.
+_WRAPPED = re.compile(rf"^(?:Art\.|Artikel|Article)\s*({_DOTTED})\.\s+[A-ZÀ-Ý][^.;!?“”\"]*[^.;:,!?“”\"\-\s]$")
+_WRAPPED_LINES, _WRAPPED_MAX = 3, 160
+_CUT_AFTER = frozenset("de het een van en of op in die dat te voor bij met aan der den la le les des du à et ou un une que qui pour par sur au aux dans".split())
+# Any article number this module knows, for a reader that looks for the numbers a sentence names.
+ARTICLE_NUMBER = rf"(?:{_DOTTED}|{_NUMBER})"
 # The same heading at the start of a paragraph of a bill, with the article's first sentence behind it ("Art. 5. In ...").
 _OPENS = re.compile(rf"^(?:Art(?:ikel|icle|\.)|ARTIKEL|ARTICLE|ART\.)\s*({_NUMBER}){_NOTE}\.?(?=\s|$)")
 _OPENS_ONLY = re.compile(r"^(?:Enig artikel|Article unique)\b", re.IGNORECASE)
@@ -35,20 +58,58 @@ _OPENS_ONLY = re.compile(r"^(?:Enig artikel|Article unique)\b", re.IGNORECASE)
 DIVISION = re.compile(r"^(?i:hoofdstuk|chapitre|titel|titre|afdeling|section|onderafdeling|sous-section|boek|livre|deel|partie)\s+(?:\d+|[IVXLC]+|premier|première|eerste|enig|unique)"
                       r"(?i:er|re|ère|ste|de)?(?:/\d+)?(?:\s?(?i:bis|ter|quater))?(?:\s*\((?i:nieuw|nouveau|nouvelle|(?:vroeger|ancien(?:ne)?)\s[^()]{1,40})\))?\.?(?:\s*[–—-]\s*\S.*)?$")
 RULE = re.compile(r"^(?:\*\s*){2,}$")  # "* * *": printed between the last article and what is said of the text as a whole
+# The line that heads what is said of the title of the text, after or between the articles: it stands under no article. The
+# word alone, with a capital: a line that starts "opschrift" is mostly the middle of a wrapped sentence.
+_TITLE_LINE = re.compile(r"^(?:Opschrift|OPSCHRIFT|Intitulé|INTITULÉ)(?:\s?\((?:nieuw|nouveau)\))?\s?\.?$")
+# Ways a heading line is printed that the patterns above do not match. They are taken out of a copy of the line that
+# read_heading matches, never out of _NUMBER or _NOTE, which also read the sentences of a text.
+_NO_DOT = re.compile(r"^(Art|ART)(?= \d)")  # "Art 4"
+_SPACED_SLASH = re.compile(r"(?<=\d) (?=/\d)")  # "Art. 2 /1"
+# A note on the article of another act that this article writes, or on its later number: "(artikel 197 van het
+# koninklijk besluit)", "(dat artikel 3 wordt)", "(devenant 3)".
+_ABOUT = re.compile(r"(?<=\d)\s*\((?:(?:artikel|article)\s\d{1,4}[^()]{0,50}|dat artikel \d{1,4} wordt|devenant \d{1,4})\)")
+# The points of an article that a commentary takes by turns are no articles: "Art. 2, 1° en 2°", "Art. 4, a)", "Art. 3.1°".
+# A "§" is left unread: such headings number the articles of an agreement or of another act.
+_POINT = r"(?:\d{1,2}\s?°(?:\s?bis\b)?|[a-z]\))"
+_POINTS = re.compile(rf"\s*,\s*{_POINT}(?:\s*(?:,\s*(?:en|et)\b|,|en\b|et\b|tot\b|à)\s*{_POINT})*")
+_DOT_POINT = re.compile(r"^((?:Art\.|Artikel|Article)\s*\d{1,4})\.\d{1,2}\s?°")
+_RANGE_TO_BARE = re.compile(r"°\s*(?:tot|à)\s+\d{1,2}\b(?!\s*°)")  # "1° tot 6": a range of points, its end written bare
+_COMMA_AND = re.compile(r",(?=\s*(?:en|et)\s+\d)")  # "Art. 32, en 33"
 UNIQUE = "unique"  # the key of "Enig artikel" / "Article unique": printed without a number, so kept without one
 MAX_RANGE = 500  # a longer range of whole numbers is not a heading of a text
 
 
 def article_key(number: str) -> str:
     """One spelling of an article number as printed: "1er", "1ste" and "premier" are "1"; "5/1" and "2 bis" keep
-    what follows the number ("5/1", "2bis")."""
+    what follows the number ("5/1", "2bis"), and "92/1er" is "92/1"."""
     text = number.strip().casefold()
     if text == "premier":
         return "1"
-    match = re.fullmatch(rf"(\d+)(?:er|ste|de|e)?(/\d+)?\s?({_LATIN})?", text)
+    match = re.fullmatch(rf"(\d+|[ivxl]+(?=\.))((?:\.\d+)*)(?:er|ste|de|e)?((?:/\d+(?:er)?)*)\s?({_LATIN})?", text)
     if match is None:
         raise ValueError(f"not an article number: {number!r}")
-    return (match.group(1).lstrip("0") or "0") + (match.group(2) or "") + (match.group(3) or "")
+    head = match.group(1).lstrip("0") or "0"
+    return (head if head.isdigit() else head.upper()) + match.group(2) + match.group(3).replace("er", "") + (match.group(4) or "")
+
+
+def is_dotted(key: str) -> bool:
+    return "." in key
+
+
+def in_comparison(keys) -> bool:
+    """One of the article keys is a whole number. The comparison of versions reads whole numbers only, so a passage
+    under numbers with dots alone stands beside nothing."""
+    return any(not is_dotted(key) for key in keys)
+
+
+def number_order(key: str) -> tuple:
+    """The numbers of an article key in the order a text prints them: 7 < 7.1 < 7.1.1 < 8; "XIV.1" by its book."""
+    numbers = [int(n) for n in re.findall(r"\d+", key.split("/")[0])]
+    book = re.match(r"[IVXL]+(?=\.)", key)
+    if book:
+        values = [{"I": 1, "V": 5, "X": 10, "L": 50}[c] for c in book.group()]
+        numbers.insert(0, sum(-v if v < max(values[n:]) else v for n, v in enumerate(values)))
+    return tuple(numbers) or (10**9,)
 
 
 @dataclass(frozen=True)
@@ -56,20 +117,33 @@ class Heading:
     printed: str  # the line as printed
     articles: tuple  # article keys the heading names, in the order printed; a range of whole numbers is spelled out
     ends_only: bool = False  # the heading prints a range between numbers that are not whole: only its two ends are listed
+    lines: int = 1  # 2 for a heading broken over two lines (heading_lines): the readers cut both lines; 1 for every other
 
 
-def read_heading(line: str) -> Heading | None:
-    """The articles a line names when the line is an article heading and nothing else; None when it is not."""
+def read_heading(line: str, dotted: bool = False) -> Heading | None:
+    """The articles a line names when the line is an article heading and nothing else; None when it is not. dotted:
+    numbers with dots count too; a range between them is its two ends only."""
     line = " ".join(line.split())
     if _ONLY.match(line):
         return Heading(line, (UNIQUE,))
-    match = _HEADING.match(line)
+    plain = _SPACED_SLASH.sub("", _NO_DOT.sub(r"\1.", line))
+    plain = _DOT_POINT.sub(r"\1", _ABOUT.sub("", plain))
+    pointless = _POINTS.sub("", plain)
+    took_points, plain = pointless != plain, _COMMA_AND.sub("", pointless)
+    match, pieces = _HEADING.match(plain), _PIECE
+    if match is None and dotted and (paired := _PAIRED.match(line)):
+        joiner = paired.group(2)
+        return Heading(line, (article_key(paired.group(1)), article_key(paired.group(3))), joiner not in (",", "en", "et"))
+    if match is None and dotted and (titled := _TITLED.match(line)):
+        return Heading(line, (article_key(titled.group(1)),))
+    if match is None and dotted:
+        match, pieces = _HEADING_DOTTED.match(plain), _PIECE_DOTTED
     if match is None:
         return None
     keys: list[str] = []
     ends_only = False
     pending = None  # the number a range starts at
-    for piece in _PIECE.finditer(match.group(1)):
+    for piece in pieces.finditer(match.group(1)):
         key, joiner = article_key(piece.group(1)), (piece.group(2) or "").strip()
         if pending is not None:
             if pending.isdigit() and key.isdigit() and 0 < int(key) - int(pending) <= MAX_RANGE:
@@ -84,7 +158,28 @@ def read_heading(line: str) -> Heading | None:
             pending = key
     if pending is not None:  # "Art. 5 tot": a range without its end is no heading
         return None
+    # Beside points, a number that does not climb is a point that lost its sign ("Art. 5, 1° en 2"): leave the line.
+    if took_points and (_RANGE_TO_BARE.search(line) or keys != sorted(keys, key=number_order)):
+        return None
     return Heading(line, tuple(dict.fromkeys(keys)), ends_only)
+
+
+def _block_heading(rows: list[str]) -> Heading | None:
+    """The dotted article heading that is a whole block of up to three lines: a wrapped title, or two titled articles."""
+    if not rows or len(rows) > _WRAPPED_LINES:
+        return None
+    joined = rows[0]
+    for row in rows[1:]:
+        joined += row if joined.endswith("-") else " " + row
+    joined = " ".join(joined.split())
+    if len(joined) > _WRAPPED_MAX:
+        return None
+    if _PAIRED.match(joined):
+        return read_heading(joined, dotted=True)
+    match = _WRAPPED.match(joined)
+    if match is None or any(not row[:1].islower() for row in rows[1:]) or any(row.endswith(",") for row in rows) or joined.split()[-1].casefold() in _CUT_AFTER:
+        return None
+    return Heading(joined, (article_key(match.group(1)),))
 
 
 def opening_article(text: str) -> str | None:
@@ -102,7 +197,7 @@ def opening_article(text: str) -> str | None:
 
 MAX_STEP = 4  # the most a number may run ahead of the article before it when headings were missed: a longer jump is a quotation
 _DROP, _GAP = 2, 3  # what taking a run as the text's own costs: per heading it leaves out, and per place where it skips numbers
-_ORDER = re.compile(rf"(\d+)(?:/(\d+))?({_LATIN})?")
+_ORDER = re.compile(rf"(\d+)((?:/\d+)*)({_LATIN})?")
 _LATIN_RANK = {word: n for n, word in enumerate(("bis", "ter", "quater", "quinquies", "sexies", "septies", "octies", "novies", "decies"), start=2)}
 
 
@@ -110,13 +205,13 @@ _ALONE = ()  # the rank of the only article ("Enig artikel"): it stands alone
 
 
 def _rank(key: str) -> tuple:
-    """(number, sub-number, Latin ordinal) of an article key: "5" -> (5, 0, 0), "5/2" -> (5, 2, 0), "5bis" -> (5, 0, 2)."""
+    """(number, sub-numbers, Latin ordinal) of an article key: "5" -> (5, (), 0), "5/2" -> (5, (2,), 0), "5bis" -> (5, (), 2)."""
     if key == UNIQUE:
         return _ALONE
     match = _ORDER.fullmatch(key)
     if match is None:
         raise ValueError(f"not an article key: {key!r}")
-    return int(match.group(1)), int(match.group(2) or 0), _LATIN_RANK.get(match.group(3) or "", 0)
+    return int(match.group(1)), tuple(int(n) for n in match.group(2).split("/")[1:]), _LATIN_RANK.get(match.group(3) or "", 0)
 
 
 def _step(before: tuple | None, after: tuple) -> int | None:
@@ -128,8 +223,8 @@ def _step(before: tuple | None, after: tuple) -> int | None:
     if after == _ALONE or before == _ALONE:
         return 0 if before is None else None
     if before is None:
-        return 0 if after == (1, 0, 0) else _GAP
-    if after[0] == before[0] + 1 and after[1:] == (0, 0) or after[0] == before[0] and after[1:] not in ((0, 0), before[1:]):
+        return 0 if after == (1, (), 0) else _GAP
+    if after[0] == before[0] + 1 and after[1:] == ((), 0) or after[0] == before[0] and after[1:] not in (((), 0), before[1:]):
         return 0  # the sub-numbers of one article are taken in any order: "5/1" and "5bis" have no order between them
     return _GAP if before[0] < after[0] <= before[0] + MAX_STEP else None
 
@@ -230,22 +325,46 @@ def _lines(block) -> list[str]:
     return [line.strip() for line in block.text.split("\n") if line.strip()]
 
 
-def heading_lines(block) -> list[tuple[int, Heading]]:
+def heading_lines(block, dotted: bool = False) -> list[tuple[int, Heading]]:
     """The article headings that stand on a line of their own in one block: (line index, heading). The evidence is in
     the stored lines alone, as for the comparison (legislation.diffing): the line after a heading does not run on in
-    lower case, and the line before it is not left open by a comma or a hyphen."""
+    lower case, and the line before it is not left open by a comma or a hyphen. A list of numbers that breaks off on a
+    comma is read with the next line ("Art. 3, 4, 5," / "6 en 7"). dotted (committee reports): so is a line that breaks
+    off inside a note on the earlier number ("... en art. 127 (vroeger" / "art. 101)")."""
+    # shortcut: two lines only; read more when a stored heading runs over three
     rows = _lines(block)
+    if dotted and (whole := _block_heading(rows)) is not None:
+        return [(0, whole)]
     found = []
     for n, row in enumerate(rows):
-        heading = read_heading(row)
-        if heading is None:
-            continue
-        if n + 1 < len(rows) and rows[n + 1][:1].islower():
-            continue
-        if n and rows[n - 1][-1] in ",-\u00ad\u2010\u2011":
-            continue
-        found.append((n, heading))
+        heading = read_heading(row, dotted)
+        broken = n + 1 < len(rows) and (dotted and _BROKEN_NOTE.search(row) or row.endswith(",") and rows[n + 1][:1].isdigit())
+        if heading is None and broken:
+            if (joined := read_heading(f"{row} {rows[n + 1]}", dotted)) is not None:
+                heading = replace(joined, lines=2)
+        if heading is not None and _stands_alone(rows, n, n + heading.lines - 1):
+            found.append((n, heading))
     return found
+
+
+def _stands_alone(rows: list[str], n: int, last: int | None = None) -> bool:
+    """The line after line n (or `last`, when what stands there ends further on) does not run on in lower case, and the
+    line before line n is not left open."""
+    after = (n if last is None else last) + 1
+    if after < len(rows) and rows[after][:1].islower():
+        return False
+    return not (n and rows[n - 1][-1] in ",-\u00ad\u2010\u2011")
+
+
+def title_lines(block) -> list[int]:
+    """The line indexes of the title lines of one block."""
+    rows = _lines(block)
+    return [n for n, row in enumerate(rows) if _TITLE_LINE.match(" ".join(row.split())) and _stands_alone(rows, n)]
+
+
+def cut_lines(block, dotted: bool = False) -> list[int]:
+    """The lines of one block that no sentence runs across: its article headings and title lines, in order."""
+    return sorted({n + k for n, heading in heading_lines(block, dotted) for k in range(heading.lines)} | set(title_lines(block)))
 
 
 def _language(block, heading: Heading) -> str:
@@ -259,12 +378,13 @@ def _language(block, heading: Heading) -> str:
     return "und"
 
 
-def find_passages(blocks: list, first: int, last: int) -> list[Found]:
+def find_passages(blocks: list, first: int, last: int, dotted: bool = False) -> list[Found]:
     """The passages of blocks[first..last] (a section of a document, in reading order), in the order their headings
     stand. A passage of one language runs to the line before the next article heading of that language (or of a block
-    without a determined language), to the number of a division or a line of asterisks in a block of that language, or
-    to the end of the section. Its blocks are those of its language and those without a determined language in between; a passage
-    whose own heading has no determined language takes every block."""
+    without a determined language), to the number of a division, a line of asterisks or a title line in a block of that
+    language or of an undetermined one, or to the end of the section. Its blocks are those of its language and those
+    without a determined language in between; a passage whose own heading has no determined language takes every
+    block."""
     out: list[Found] = []
     open_: dict[str, Found] = {}
 
@@ -281,16 +401,22 @@ def find_passages(blocks: list, first: int, last: int) -> list[Found]:
     for index in range(first, last + 1):
         block = blocks[index]
         rows = _lines(block)
-        headings = heading_lines(block)
+        headings = heading_lines(block, dotted)
         for passage in open_.values():
             if passage.language == "und" or block.language in (passage.language, "und"):
                 passage.members.append(index)
         # The number of a division printed before the block's first article heading ends the passage above it: a
         # chapter heading and its title stand between two articles and belong to neither. So does a line of asterisks.
         division = next((n for n, row in enumerate(rows) if DIVISION.match(row) or RULE.match(row)), None)
-        if division is not None and (not headings or division < headings[0][0]) and block.language in ("nl", "fr", "und"):
-            close(block.language, index, division)
-        for line, heading in headings:
+        ends = []
+        if block.language in ("nl", "fr", "und"):
+            ends = title_lines(block)
+            if division is not None and (not headings or division < headings[0][0]):
+                ends.append(division)
+        for line, heading in sorted(headings + [(n, None) for n in ends], key=lambda cut: cut[0]):  # the first of them ends a passage
+            if heading is None:
+                close(block.language, index, line)  # a block without a determined language ends every open passage
+                continue
             language = _language(block, heading)
             close(language, index, line)
             passage = Found(heading, language, index, line, members=[index])

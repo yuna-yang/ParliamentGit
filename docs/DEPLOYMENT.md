@@ -702,14 +702,17 @@ as the other steps, **one request per 5 seconds**, one document per transaction,
 report already in the archive is not asked for again, dossiers with a case file are not touched, and `--from`, `--to`,
 `--limit`, `--stop-after-failures`, `--stop-after-not-pdf` and `--refetch-unreadable` work as for `import_amendments`.
 One line per report goes to the `bulk` volume (`56K-reports-*.jsonl`). **It ends with an error when a request failed,
-a file could not be read, or article headings or vote sentences of a report were left unread (a report on a
-resolution that votes under "BESPREKING VAN EN STEMMING OVER DE CONSIDERANSEN" is read in part).** On 26 December
+a file could not be read, or article headings of a report were left unread.** On 26 December
 2026, after the 20 reports of the trial, the dry run on a copy of the local database printed: 504 reports listed for
 339 dossiers with a comparison, 20 up to date, "to ask of the site: 481 request(s), about 90 min 35 s at one request
 per 5 s", 3 listed as larger than 8192 kB. A database that holds none of the trial reports asks for at most 501
 (504 less the 3 too large; about 94 minutes by the plan's own 11.3 s per report): the plan counts a report as in the
 archive only when the last copy the database holds for its address is a PDF. **That run has not been made anywhere**: 20 reports were read as a
 trial (README, "Verified").
+`read_discussion` reads a report again, from the stored text and without a request, whenever its reader version changed (`reports-0.7`
+and `passages-0.4` since the reading of points, wrapped lists and a second slash in headings; main documents are read
+again too; `basis-0.3`, since a commentary on an agreement's articles is listed only, makes every stored reading of both
+kinds out of date).
 Run `read_discussion 56` again afterwards so that the counts of the overview include the new reports (the pages
 themselves read the passages when they are asked for). The nightly refresh does not read reports, and does not read
 a main document it stores or stores again for its passages: a text stored again drops its reading, so its passages
@@ -744,8 +747,16 @@ cannot read, so it goes on further. Since this change the
 dry runs of `import_amendments` and `import_reports` count an address whose last kept answer is not a PDF as a
 request, as the run treats it, and no longer as read from the archive.
 
-The extractors `pdftext-0.3` (fix item PDF-1: only the letters painted on the page, each once) and `pdftext-0.4` (fix
-item PDF-2: sideways text read in its own direction) are such changes:
+The extractors `pdftext-0.3` (fix item PDF-1: only the letters painted on the page, each once), `pdftext-0.4` (fix
+item PDF-2: sideways text read in its own direction), `pdftext-0.5` (fix item PDF-3: columns measured against the
+page's own text, tables read row by row within each language), `pdftext-0.6` (fix item PDF-4: lines and paragraphs
+from the height of the letters), `pdftext-0.7` (fix item PDF-5: the text a PDF declares for its glyphs is stored;
+a declaration that is refused, or a property list that the resources do not hold, is logged once for the file as a
+warning of `legislation.pdftext`) and `pdftext-0.8` (fix item PDF-6: a passage in a font that gives no letters is
+stored as a block of role "not-text"; it needs migrations `legislation.0011` and `0012`, which change no stored
+value: `0012` adds the flag for an area in a page's margin, for which SQLite writes the whole table of text blocks
+anew, about a minute and 0.45 GB more on a 1.9 GB database (29 December 2026; not timed on PostgreSQL)) are such
+changes:
 every stored text of a dossier read in bulk is then out of date. Its rebuild is the whole sequence above, then
 `match_names 56`, `find_versions 56`, `build_change_summary 56`, `read_discussion 56`, `build_search_index --rebuild`
 and `cross_check 56`: a text stored again drops the readings made of the old one (the parts of a main document are gone
@@ -838,7 +849,9 @@ of `/overview/56/`. Since `stagefinder-0.2` the finder itself ends a version at 
 gets past it: a heading that opens with the word and continues otherwise ("Bijlage B bij de wet ...", "Bijlage
 Europees formulier") after the last article, and any such heading before the date that closes a members' bill.
 With the versions stored on 2026-12-25 this held back no dossier of legislature 56. An annex without such a
-heading is not recognised and is counted as text.
+heading is not recognised and is counted as text. Since `stagefinder-0.3` a block that holds only "TABELLEN" or
+"TABLEAUX" also starts an annex (the tables of a general accounts bill); after that upgrade run `find_versions 56`,
+`build_change_summary 56`, `read_discussion 56` and `cross_check 56`.
 
 The counts are part of the working-copy JSON of a dossier (`change_summary`) and of no release: running the
 command, or losing the counts when versions are stored again, never makes a dossier publishable as changed.

@@ -1,0 +1,4 @@
+- [x] Count the forms on a copy of the local database, in the documents the passage readers read
+- [x] Read them in `legislation/passages.py`, with tests
+- [x] Read a copy of the database before and after, compare passages, votes, sections and counts
+- [x] Document the figures in the README

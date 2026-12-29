@@ -20,7 +20,7 @@ from django.utils.text import slugify
 
 from legislation import discussion as stored
 from legislation.models import DiscussedCount, DiscussionReading, Passage
-from legislation.passages import articles_of
+from legislation.passages import articles_of, is_dotted, number_order
 from sources.hosts import is_safe_link
 
 from .changes import LANGUAGES, first_and_last
@@ -55,14 +55,14 @@ def pdf_page(document, page: int) -> str:
 
 
 def article_sort(key: str) -> tuple:
-    """Order of article keys as printed: 2, 2/1, 2bis, 3 ...; the article without a number last."""
-    digits = "".join(ch for ch in key.split("/")[0] if ch.isdigit())
-    return (int(digits) if digits else 10**9, key)
+    """Order of article keys on the Discussion page: the whole numbers as printed (2, 2/1, 2bis, 3 ..., the article without
+    a number last), then the numbers with dots, which are not the bill's article of the same first number."""
+    return (is_dotted(key), number_order(key), key)
 
 
 def article_id(key: str) -> str:
     """The id of an article's section on the Discussion page: one per key ("4/1" -> "art-4-1", "41" -> "art-41")."""
-    return "art-" + slugify(key.replace("/", "-"))
+    return "art-" + slugify(key.replace("/", "-").replace(".", "_"))  # "1.11" and "111" are two articles
 
 
 def words(passage: Passage, key: str) -> str:
@@ -116,9 +116,10 @@ def attach(rows: list, dossier, document, language: str) -> int:
 
 
 def preview(passage: Passage) -> dict:
-    """The start of a passage as printed, for the change inspector."""
-    text = "\n".join(block["text"] for block in stored.passage_blocks(passage))
-    return {"text": text[:PREVIEW], "more": len(text) > PREVIEW}
+    """The start of a passage as printed, for the change inspector; "unread": parts of it could not be read."""
+    blocks = stored.passage_blocks(passage)
+    text = "\n".join(block["text"] for block in blocks if "not_read" not in block)
+    return {"text": text[:PREVIEW], "more": len(text) > PREVIEW, "unread": any("not_read" in block for block in blocks)}
 
 
 def versions() -> str:
@@ -189,34 +190,46 @@ def discussion(request, code: str):
         for section in doc.reading.sections.all():
             passages = list(section.passages.all())
             votes = list(section.vote_sentences.all())
-            if section.kind not in SOURCES:
+            if section.kind not in SOURCES and not (section.kind == "other" and votes):  # another part of a report that prints a vote
                 continue
             section.document = doc
             section.shown_beside = section.basis_document_id is not None
+            numberings = [stored.numbering_of(section, p.articles) for p in passages]
+            section.beside_count = sum(1 for _, basis, _ in numberings if basis is not None)
+            section.note = section.basis_note
+            if section.shown_beside and section.beside_count < len(passages):
+                section.note = f"{section.basis_note} {stored.DOTTED_NOTE}" if not section.beside_count else f"{section.basis_note} Of the others: {stored.DOTTED_NOTE}"
             section.passage_count, section.vote_count = len(passages), len(votes)
-            section.title = SOURCE_TITLES[section.kind]
+            section.title = SOURCE_TITLES.get(section.kind, "Committee report, another part")
             section.pdf = pdf_page(doc, section.page)
             sections.append(section)
             held = defaultdict(list)
             for vote in votes:
                 held[vote.passage_id].append(vote)
-            for passage in passages:
+            for passage, (_, basis, _) in zip(passages, numberings):
                 item = {"passage": passage, "section": section, "document": doc, "url": reverse("passage", args=[dossier.code, doc.number, passage.ref]),
+                        "beside": basis is not None,
                         "pdf": pdf_page(doc, passage.page), "votes": held.get(passage.pk, []), "language": LANGUAGE_NAMES.get(passage.language, passage.language)}
                 for key in passage.articles:
                     by_article[key].append(item)
             unnumbered_votes += [{"vote": vote, "document": doc, "pdf": pdf_page(doc, vote.page)} for vote in held.get(None, [])]
     listed_only = [s for s in sections if not s.shown_beside and s.passage_count]
+    for doc in documents:
+        if doc.reading is not None:  # "no article heading" is nothing left unread where the votes are listed
+            voted = any(s.vote_count for s in sections if s.document is doc)
+            found = stored.found_the_vote([v for s in sections if s.document is doc for v in s.vote_sentences.all()])
+            doc.not_read = [n for n in doc.reading.notes if not (n["key"] == "no-passage" and voted) and not (n["key"] == "no-discussion" and found)]
     return render(request, "reader/discussion.html", {
         "dossier": dossier, "documents": documents, "sections": sections,
-        "articles": [{"key": key, "id": article_id(key), "items": by_article[key]} for key in sorted(by_article, key=article_sort)],
+        "articles": [{"key": key, "id": article_id(key), "dotted": is_dotted(key), "items": by_article[key]} for key in sorted(by_article, key=article_sort)],
         "passage_count": sum(s.passage_count for s in sections), "vote_count": sum(s.vote_count for s in sections),
         "unnumbered_votes": unnumbered_votes, "listed_only": listed_only,
+        "dotted_only": sum(s.passage_count - s.beside_count for s in sections if s.shown_beside),
         "refused": [d for d in documents if d.reading is not None and d.reading.refused],
-        "noted": [d for d in documents if d.reading is not None and d.reading.notes],
+        "noted": [d for d in documents if d.reading is not None and d.not_read],
         "without_text": [d for d in documents if not d.has_text],
         "unread": [d for d in documents if d.has_text and d.reading is None],
-        "empty": [s for s in sections if not s.passage_count],
+        "empty": [s for s in sections if not s.passage_count and not s.vote_count and s.kind != "other"],
         "reader_versions": sorted({r.reader_version for r in readings}),
         "has_comparison": dossier.text_stages.filter(order__gte=1).exists(),
     })
@@ -236,7 +249,9 @@ def passage(request, code: str, number: str, ref: str):
     blocks = stored.passage_blocks(found)
     for block in blocks:
         block["pdf"] = pdf_page(document, block["page"])
+    _, basis, numbering_note = stored.numbering_of(found.section, found.articles)
     return render(request, "reader/passage.html", {
+        "basis": basis, "numbering_note": numbering_note,
         "dossier": dossier, "passage": found, "section": found.section, "document": document, "blocks": blocks,
         "source": SOURCE_TITLES[found.section.kind], "language": LANGUAGE_NAMES.get(found.language, found.language),
         "votes": list(found.vote_sentences.all()), "pdf": pdf_page(document, found.page), "reading": found.section.reading,
