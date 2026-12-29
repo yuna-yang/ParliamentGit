@@ -277,3 +277,10 @@ The coverage figures of the overview and of the coverage command SHALL include: 
 #### Scenario: One report listed
 - **WHEN** a compared dossier lists one committee report whose text is not stored
 - **THEN** the figure of reports listed is 1 and that of reports stored is 0
+
+### Requirement: A version that was not wholly read is not counted
+When a compared version holds a not-text block, the counts of changed paragraphs SHALL NOT be stored for it; the reason SHALL say which version could not be wholly read. Versions that are the same text by statement stay a true zero.
+
+#### Scenario: An unread passage in one version
+- **WHEN** the latest version holds a passage that could not be read
+- **THEN** the dossier's counts are "not counted" with that reason

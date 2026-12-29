@@ -13,7 +13,9 @@ from pathlib import Path
 
 from lxml import etree
 
-SCHEMA_VERSION = "document-1"
+from .pdftext import NOT_TEXT
+
+SCHEMA_VERSION = "document-2"  # 2: a passage that could not be read stands in its column as not-read (PDF-6)
 NS = "urn:parliamentgit:document:1"
 _HERE = Path(__file__).resolve().parent
 _REF = re.compile(r"\(\s*DOC\s+(\d{1,3})\s+(\d{3,4})/(\d{3})\s*(?:,\s*(?:p\.|blz\.|S\.)\s*(\d{1,4})\s*)?\)")
@@ -70,13 +72,16 @@ def build_xml(document, text, page_counts: dict) -> tuple[bytes, list[dict]]:
     bands: dict[tuple[int, int], dict] = {}
     running = []
     for b in text.blocks.all():
-        if b.role != "body":
+        if b.role == "running":
             running.append(b)
             continue
         key = (b.page, b.band)
         if key not in bands:
             band = etree.SubElement(pages[b.page], f"{{{NS}}}band", columns=str(b.columns))
             bands[key] = {i: etree.SubElement(band, f"{{{NS}}}column", n=str(i)) for i in range(b.columns)}
+        if b.role == NOT_TEXT:  # the reason is no text of the document: an element of its own
+            etree.SubElement(bands[key][b.column], f"{{{NS}}}not-read", id=b.anchor).text = _clean(b.text)
+            continue
         block = etree.SubElement(bands[key][b.column], f"{{{NS}}}block", id=b.anchor, lang=b.language)
         for raw_line in b.text.split("\n"):
             line = etree.SubElement(block, f"{{{NS}}}line")

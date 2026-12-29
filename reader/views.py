@@ -9,6 +9,7 @@ from django.apps import apps
 from django.shortcuts import render
 from django.utils.safestring import mark_safe
 from django.views.decorators.http import require_GET
+from legislation.pdftext import NOT_TEXT
 
 from sources.hosts import is_safe_link
 from sources.models import Dossier, ImportRun
@@ -217,6 +218,7 @@ def document_text(request, code: str, number: str):
         "fragment": mark_safe(with_cite_links(xml.html)) if xml is not None else "",
         "unopened": [r for r in xml.references if r["status"] != "resolved"] if xml is not None else [],
         "pdf_href": doc.pdf_url if is_safe_link(doc.pdf_url) else "",
+        "unread": text is not None and text.blocks.filter(role=NOT_TEXT).exists(),
     })
 
 
@@ -475,6 +477,20 @@ def cited_documents(left, right) -> list:
     return list({d.code_raw: d for d in documents}.values())
 
 
+def unread_passages(left, right) -> list[dict]:
+    """Per version that holds passages that could not be read: {stage, document, pages: [(page, anchor of its first such
+    passage)]}. Two versions that are one document's same text are listed once."""
+    sides = [left] if left.source().pk == right.source().pk else [left, right]
+    out = []
+    for stage in sides:
+        pages: dict[int, str] = {}
+        for anchor, page in stage.unread():
+            pages.setdefault(page, anchor)
+        if pages:
+            out.append({"stage": stage, "document": stage.source().document, "pages": sorted(pages.items())})
+    return out
+
+
 def compare_context(dossier, params: dict, *, stages=None, urls: dict | None = None, proposed: str = "", discussed: bool = False) -> dict:
     """Everything the comparison shows, for the page, the HTMX fragment and the release-pinned page alike.
     `stages` are the versions to compare when they are not the dossier's stored ones (a release's frozen versions);
@@ -522,6 +538,7 @@ def compare_context(dossier, params: dict, *, stages=None, urls: dict | None = N
     if lang not in common:
         ctx["error"] = "The two versions have no text in that language."
         return ctx
+    ctx["unread"] = unread_passages(left, right)
     # With their stored line ends where the versions have them (a release holds each paragraph on one line): from the
     # lines the comparison reads a word broken at a line end and a heading that stands inside a block.
     left_printed, right_printed = left.printed(lang), right.printed(lang)

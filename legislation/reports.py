@@ -454,9 +454,12 @@ def _continued(blocks: list, index: int, stop: int, language: str):
     """The next block that can carry on a sentence left open at the end of block `index`: (its index, the lines before
     its first article heading or title line), or None. Text in two columns stands as a Dutch and a French block in turn,
     so the next block is the next one of the same language (or of undetermined language) before the report ends. It carries the
-    sentence on only when it starts in lower case or with a count, and with no heading."""
+    sentence on only when it starts in lower case or with a count, and with no heading. Never across a passage that
+    could not be read (gap_before): what stands there may be the rest of the sentence."""
     for following in range(index + 1, min(stop, index + CONTINUED_WITHIN + 1)):
         block = blocks[following]
+        if getattr(block, "gap_before", False):
+            return None
         if block.language != language and "und" not in (block.language, language):
             continue
         rows = _rows(block)

@@ -3,6 +3,17 @@ from django.db import models
 
 from sources.models import Document, SourceSnapshot
 
+from .pdftext import NOT_TEXT, UNREAD
+
+
+def with_gaps(blocks: list, last: int) -> int:
+    """The index of the last block that belongs to blocks[last] (body and not-text blocks in reading order): when that
+    block marks letters missing in its lines, the areas stored after it are those letters."""
+    if UNREAD in blocks[last].text:
+        while last + 1 < len(blocks) and blocks[last + 1].role == NOT_TEXT:
+            last += 1
+    return last
+
 
 class DocumentText(models.Model):
     """The text extracted from the PDF of one parliamentary document."""
@@ -32,7 +43,8 @@ class TextBlock(models.Model):
     column = models.PositiveSmallIntegerField()
     columns = models.PositiveSmallIntegerField(help_text="Number of columns in the band")
     language = models.CharField(max_length=3, choices=LANGUAGES)
-    role = models.CharField(max_length=8, choices=[("body", "body"), ("running", "page header or footer")])
+    role = models.CharField(max_length=8, choices=[("body", "body"), ("running", "page header or footer"),
+                                                    ("not-text", "not read: the font gives no letters")])
     text = models.TextField(help_text="As extracted, one printed line per line")
     x0 = models.FloatField()
     top = models.FloatField()
@@ -203,6 +215,15 @@ class TextStage(models.Model):
             own = [(anchor, text, own_text(text, main, i < FORMULA_BLOCKS, i >= last), lines) for i, (anchor, text, lines) in enumerate(out)]
             out = [(anchor, part, lines if part == text else lines_of(lines, part)) for anchor, text, part, lines in own if part]
         return out
+
+    def unread(self) -> list[tuple[str, int]]:
+        """(anchor, page) of the passages of this stage that could not be read (blocks of role "not-text"): the stage
+        is compared and counted without them."""
+        src = self.source()
+        blocks = list(src.document.text.blocks.filter(role__in=("body", NOT_TEXT)).only("anchor", "page", "role", "text"))
+        anchors = [b.anchor for b in blocks]
+        start, end = anchors.index(src.from_anchor), with_gaps(blocks, anchors.index(src.to_anchor))
+        return [(b.anchor, b.page) for b in blocks[start : end + 1] if b.role == NOT_TEXT]
 
     def paragraphs(self, language: str) -> list[tuple[str, str]]:
         """(anchor, text on one line) of this stage in one language."""

@@ -29,6 +29,8 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass, field
 
+from .pdftext import NOT_TEXT
+
 # 0.2: line-by-line state machine per column; bracket lines, sub-amendments, more target forms; not-read reasons.
 # 0.3: nothing unknown is taken into a justification (capitals, a second target or justification heading); a minister's
 #      name in a paragraph of its own and a signature with a stray mark are signatures; a heading met twice also fails
@@ -295,6 +297,14 @@ def read_sheet(blocks) -> SheetRec:
                      last.anchor, col.language)
 
     for b in blocks:
+        if b.role == NOT_TEXT:  # part of an amendment may be in it: that amendment is not read
+            if latest is None:
+                sheet.notes.append(Issue(f"unread-{b.anchor}", f"a passage at {b.anchor} before the first amendment heading could not be read "
+                                                               f"({b.text}): an amendment may stand there", b.anchor))
+            for col in columns:
+                if col.am is not None and col.phase != "lost":
+                    fail(col.am, "unread", f"a passage at {b.anchor} could not be read ({b.text}): part of this amendment may be in it", b.anchor)
+            continue
         if b.role != "body":
             continue
         where = placed.get(b.anchor) if b.columns >= 3 else _side(b)

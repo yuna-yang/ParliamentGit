@@ -82,3 +82,10 @@ For a dossier whose amendments were read by software the amendments page SHALL s
 #### Scenario: Case-file dossier
 - **WHEN** the amendments of a dossier were read for a case file
 - **THEN** the software notice is not shown
+
+### Requirement: An amendment with an unread passage is not read
+An amendment of which a column is open when a not-text block is met SHALL be marked as not read, with the reason and the block's anchor. A not-text block before the first amendment heading SHALL be noted for the sheet.
+
+#### Scenario: A coded paragraph in the proposed text
+- **WHEN** a not-text block stands between the lines of an amendment
+- **THEN** the amendment is listed as not read and none of the reason is part of its text

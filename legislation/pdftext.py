@@ -79,17 +79,23 @@ import logging
 import math
 import re
 import statistics
+import unicodedata
 from bisect import bisect_left, bisect_right, insort
 from collections import Counter
 from dataclasses import dataclass
+from itertools import groupby
 
-from . import pdfdeclared
+from . import pdfdeclared, pdfglyphs
 
 logger = logging.getLogger(__name__)
 
-EXTRACTOR_VERSION = "pdftext-0.7"  # 0.2: control characters are removed from the words; 0.3: only painted letters, once;
+EXTRACTOR_VERSION = "pdftext-0.8"  # 0.2: control characters are removed from the words; 0.3: only painted letters, once;
 # 0.4: sideways text is read in its own direction; 0.5: columns measured against the page's own text, tables by rows;
-# 0.6: lines and paragraphs from the height of the letters; 0.7: the text the file declares for its glyphs (ActualText)
+# 0.6: lines and paragraphs from the height of the letters; 0.7: the text the file declares for its glyphs (ActualText);
+# 0.8: a passage whose font gives no letters is a block of role "not-text", never "(cid:N)" (fix item PDF-6)
+NOT_TEXT = "not-text"
+UNREAD = "\ufffd"  # in a stored line: glyphs stand here whose font gives no letters (their area: a not-text block)
+NO_LETTERS = "the font of this passage gives no letters (font %s)"
 # Lines and paragraphs (fix item PDF-4). Heights are those of the type: pdfplumber gives a word the height of its size.
 OVERLAP = 0.5  # share of a word's box that a line must cover to hold it
 LARGER = 2.5  # a line set this many times as tall as a word is not its line (a tall sign beside three small lines)
@@ -115,7 +121,7 @@ CLEAR = 1.5  # a space this many times as wide as the spaces beside it, at an al
 RULE_WIDTH = 2.0  # points: a drawn line or rectangle at most this wide, and taller than wide, is a vertical rule
 # A list mark: "1.", "12)", "3°", "001:", "a)", "b.", "III.", "(ii)", "(a)", or one sign that is no letter or figure (a dash, a bullet,
 # an arrow, the "/" of an unanswered form question). A footnote's bare number is no mark.
-_MARK = re.compile(r"^(?:\(?\d{1,3}[).°:]|\(?(?:[a-zA-Z]{1,2}|[ivxlcIVXLC]{1,6})[).]|\((?:\d{1,3}|[a-zA-Z]{1,4})\)|[^\w\s])$")
+_MARK = re.compile(r"^(?:\(?\d{1,3}[).°:]|\(?(?:[a-zA-Z]{1,2}|[ivxlcIVXLC]{1,6})[).]|\((?:\d{1,3}|[a-zA-Z]{1,4})\)|[^\w\s\ufffd])$")
 # A figure: digits with their signs and separators ("1.208", "-343", "+66.545", "0,00", "12 %"), at least three digits
 # or a decimal separator (a two-digit number alone is as likely a mark or a footnote number).
 _FIGURE = re.compile(r"^[-+−–(]*\d[\d .,'’/%()+−–-]*$")
@@ -132,6 +138,7 @@ _STOP = {
     "de": set("der die das und ist sind den dem des ein eine einer eines mit für von zu nicht auf wird werden durch bei als auch oder nach ihrer ihre im zur zum".split()),
 }
 _TOKEN = re.compile(r"[^\W\d_]+", re.UNICODE)
+_GAPS = re.compile("\ufffd(?: ?\ufffd)+")  # glyphs without letters and the spaces between them: one gap in the line
 _CONTROL = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\ufffe\uffff]")  # the characters XML 1.0 cannot hold
 
 
@@ -146,8 +153,8 @@ class BlockRec:
     column: int
     columns: int  # number of columns in this band
     language: str  # fr | nl | de | und
-    role: str  # body | running
-    text: str  # lines joined with "\n", as extracted
+    role: str  # body | running | not-text
+    text: str  # lines joined with "\n", as extracted; of a not-text block, the reason why it could not be read
     x0: float  # the block's box on the page (pdfplumber's coordinates: from the top left corner), turned text included
     top: float
     x1: float
@@ -267,6 +274,7 @@ def _joined(line) -> list[dict]:
         if small < SMALLER * large and w["x0"] - last["x1"] < TOUCHING * large and not spaced:
             box = w if height > _height(last) else last
             out[-1] = {**box, "text": last["text"] + w["text"], "x0": last["x0"], "x1": max(last["x1"], w["x1"]),
+                       "unread": last.get("unread", ()) + w.get("unread", ()),
                        "type": max(_type(last), _type(w)), "space_after": w["space_after"]}
         else:
             out.append(w)
@@ -855,7 +863,8 @@ def _band_cells(lines, page: list[_Gutter], unit: _Unit, given: list[_Gutter] | 
                 or sum(1 for col in cols if col and all(_is_figure(cell) for cell in col)) >= 2):
             rows = [[{"text": " ".join(w["text"] for w in cell), "x0": cell[0]["x0"], "x1": cell[-1]["x1"],
                       "top": min(w["top"] for w in cell), "bottom": max(w["bottom"] for w in cell),
-                      "type": max(_type(w) for w in cell), "space_before": True, "space_after": True}
+                      "type": max(_type(w) for w in cell), "space_before": True, "space_after": True,
+                      "unread": tuple(g for w in cell for g in w.get("unread", ()))}
                      for cell in (leaves[k][i] for k in group) if cell] for i in range(len(lines))]
             columns.append([row for row in rows if row])
             tables.append(True)
@@ -916,6 +925,7 @@ def _paragraphs(col_lines, page_gaps, edge: float):
 def _block(page_no, band, column, columns, role, para, turn=0, page_box=None, sep=" ") -> BlockRec:
     """A block from its lines; `sep` joins the items of a line: words, or the cells of a table row (a tab)."""
     text = "\n".join(sep.join(w["text"] for w in line) for line in para)
+    text = _GAPS.sub(UNREAD, text)
     words = [w for line in para for w in line]
     box = min(w["x0"] for w in words), min(w["top"] for w in words), max(w["x1"] for w in words), max(w["bottom"] for w in words)
     if turn:
@@ -923,13 +933,61 @@ def _block(page_no, band, column, columns, role, para, turn=0, page_box=None, se
     return BlockRec(page_no, band, column, columns, "und", role, text, *(round(v, 1) for v in box), rotation=turn)
 
 
-def _page_blocks(page_no, words, height, band=0, turn=0, page_box=None, rules=()) -> list[BlockRec]:
+def _shows(text: str) -> bool:
+    """A letter, a figure or a sign that means something is in the text: punctuation beside glyphs without letters is
+    part of what cannot be read."""
+    return any(ch != UNREAD and unicodedata.category(ch)[0] in "LNS" for ch in text)
+
+
+def _unreadable(line) -> bool:
+    return any(w.get("unread") for w in line) and not any(_shows(w["text"]) for w in line)
+
+
+@dataclass
+class _Area:
+    """An area of glyphs without letters, in the frame its lines were read in."""
+    band: int
+    column: int
+    columns: int
+    box: tuple[float, float, float, float]
+    fonts: set[str]
+
+
+def _holds(box, readable) -> bool:
+    """A readable letter or figure has its centre in the box. readable: (y, x) of those centres, sorted."""
+    x0, top, x1, bottom = box
+    return any(x0 <= x <= x1 for _, x in readable[bisect_left(readable, (top, x0)):bisect_right(readable, (bottom, x1))])
+
+
+def _mark(out: list, readable, band, column, columns, lines) -> None:
+    """Add the areas of these lines' glyphs without letters to `out` (blocks and areas in reading order). Glyphs join
+    one area, and an area joins the area before it, as long as it holds no readable letter or figure: so an area covers
+    only what cannot be read."""
+    for *box, font in (g for line in lines for w in line for g in w.get("unread", ())):
+        last = out[-1] if out and isinstance(out[-1], _Area) else None
+        # the same column of the same band, or else one above the other: two columns side by side stay two areas
+        if last is not None and ((last.band, last.column) == (band, column) or (last.box[0] < box[2] and box[0] < last.box[2])):
+            union = (min(last.box[0], box[0]), min(last.box[1], box[1]), max(last.box[2], box[2]), max(last.box[3], box[3]))
+            if not _holds(union, readable):
+                last.box, last.fonts = union, last.fonts | {font}
+                continue
+        out.append(_Area(band, column, columns, tuple(box), {font}))
+
+
+def _not_text(page_no, area: _Area, turn=0, page_box=None) -> BlockRec:
+    box = _unturned(area.box, turn, page_box) if turn else area.box
+    return BlockRec(page_no, area.band, area.column, area.columns, "und", NOT_TEXT, NO_LETTERS % ", ".join(sorted(area.fonts)),
+                    *(round(v, 1) for v in box), rotation=turn)
+
+
+def _page_blocks(page_no, words, height, band=0, turn=0, page_box=None, rules=(), readable=()) -> list[BlockRec]:
     """The blocks of one set of a page's words, all read in the same direction. `height` is the height of the page:
     lines in its top and bottom margins are running text; None: the set has no header or footer, every line is body.
     `band` is the last band number already given on the page. For turned words (`turn` degrees counter-clockwise, read
     in their own frame) the boxes are turned back onto the page, `page_box`. `rules`: the vertical rules drawn in the
-    same frame, (x, top, bottom)."""
-    blocks: list[BlockRec] = []
+    same frame, (x, top, bottom). readable: (y, x) of the centres of the set's readable letters and figures, sorted:
+    lines of glyphs without letters become areas of role "not-text" that hold none of them."""
+    out: list[BlockRec | _Area] = []
     lines = _lines(words)
     margin = (lambda ln: False) if height is None else (lambda ln: _top(ln) < 0.075 * height or _top(ln) > 0.92 * height)
     running = [ln for ln in lines if margin(ln)]
@@ -955,10 +1013,17 @@ def _page_blocks(page_no, words, height, band=0, turn=0, page_box=None, rules=()
                 for c, (col_lines, table) in enumerate(zip(cols, tables)):
                     if col_lines:
                         for para in _paragraphs(col_lines, page_gaps, edge):
-                            blocks.append(_block(page_no, band, c, columns, "body", para, turn, page_box, "\t" if table else " "))
+                            for unread, lines_ in groupby(para, key=_unreadable):
+                                lines_ = list(lines_)
+                                if not unread:
+                                    out.append(_block(page_no, band, c, columns, "body", lines_, turn, page_box, "\t" if table else " "))
+                                _mark(out, readable, band, c, columns, lines_)
     for line in running:
         band += 1
-        blocks.append(_block(page_no, band, 0, 1, "running", [line], turn, page_box))
+        if not _unreadable(line):
+            out.append(_block(page_no, band, 0, 1, "running", [line], turn, page_box))
+        _mark(out, readable, band, 0, 1, [line])
+    blocks = [_not_text(page_no, item, turn, page_box) if isinstance(item, _Area) else item for item in out]
     # Language. A single short block is easy to misread ("N° 1 de M. Van Quickenborne" scores as Dutch), so the
     # column decides: when the confidently read text of one column position is at least 80 % one language, every
     # block at that position takes it. Otherwise each block keeps its own reading, or "und".
@@ -1076,6 +1141,13 @@ def _painting():
 
         def dup(self):
             return self.__class__(self.rsrcmgr, self.device, self.clip)
+
+        def init_resources(self, resources):
+            """Keeps with each font the dictionary it was built from, for legislation.pdfglyphs."""
+            super().init_resources(resources)
+            for name, spec in dict_value(dict_value(resources or {}).get("Font", {})).items():
+                if name in self.fontmap:
+                    self.fontmap[name].spec = dict_value(spec)
 
         def init_state(self, ctm):
             super().init_state(ctm)
@@ -1240,6 +1312,12 @@ def _painting():
                 for x0, y0, x1, y1 in (_box(seg, self.ctm) for seg in _segments(path)):
                     self.ground.append((x0 - half, y0 - half, x1 + half, y1 + half))
 
+        def render_char(self, matrix, font, fontsize, scaling, rise, cid, ncs, graphicstate):
+            advance = super().render_char(matrix, font, fontsize, scaling, rise, cid, ncs, graphicstate)
+            char = self.cur_item._objs[-1]
+            char._text = pdfglyphs.character(char._text, char.fontname, font, getattr(font, "spec", None), cid)
+            return advance
+
         def render_image(self, name, stream):
             super().render_image(name, stream)
             self.ground.append(self.cur_item.bbox)  # the figure the image fills; what it shows there is not known
@@ -1363,6 +1441,7 @@ def _words(chars) -> list[dict]:
     from pdfplumber.utils import extract_words
 
     words = []
+    chars = [{**c, "text": UNREAD, "unread": True} if pdfglyphs.CID.fullmatch(c["text"]) else c for c in chars]
     spaces = sorted((c["x0"], c["x1"], c["top"], c["bottom"]) for c in chars if c["text"].isspace())
     starts = [s[0] for s in spaces]
     widest = max((x1 - x0 for x0, x1, _, _ in spaces), default=0.0)
@@ -1378,12 +1457,20 @@ def _words(chars) -> list[dict]:
         letters = w.pop("chars")
         # a mirrored letter (not upright) lies on its side: its box is all there is to measure
         w["type"] = max(c["bottom"] - c["top"] for c in letters) if w["upright"] else w["bottom"] - w["top"]
+        w["unread"] = tuple((c["x0"], c["top"], c["x1"], c["bottom"], pdfglyphs.font_name(c["fontname"]))
+                            for c in letters if c.get("unread"))
         w["text"] = _CONTROL.sub("", w["text"])  # a font may map a glyph to NUL, which PostgreSQL text refuses
         w["space_before"] = space_at(w["x0"] - TOUCH, w["top"], w["bottom"])
         w["space_after"] = space_at(w["x1"] + TOUCH, w["top"], w["bottom"])
         if w["text"].strip():
             words.append(w)
     return words
+
+
+def _readable(chars) -> list[tuple[float, float]]:
+    """(y, x) of the centre of every letter, figure or sign among these letters, sorted."""
+    return sorted(((c["top"] + c["bottom"]) / 2, (c["x0"] + c["x1"]) / 2) for c in chars
+                  if _shows(c["text"]) and not pdfglyphs.CID.fullmatch(c["text"]))
 
 
 def _rules(boxes) -> list[tuple[float, float, float]]:
@@ -1410,14 +1497,15 @@ def page_text(page_no, chars, page_box, drawn=()) -> list[BlockRec]:
     for c in chars:
         sets.setdefault(turn_of(c), []).append(c)
     px0, pt0, px1, pt1 = page_box
-    blocks = _page_blocks(page_no, _words(sets.pop(0, [])), pt1 - pt0, rules=_rules(drawn))
+    upright = sets.pop(0, [])
+    blocks = _page_blocks(page_no, _words(upright), pt1 - pt0, rules=_rules(drawn), readable=_readable(upright))
     for turn in sorted(sets):
         frame = [{**c, "x0": x0, "top": top, "x1": x1, "bottom": bottom, "doctop": top, "upright": True}
                  for c in sets[turn] for x0, top, x1, bottom in [_turned((c["x0"], c["top"], c["x1"], c["bottom"]), turn, page_box)]]
         # No header or footer: those of the printed sheet are upright. The frame's margins are the sheet's sides, where
         # a landscape table runs to within 30 pt of the edge (56K0530004: 36 table rows there were taken as running).
         blocks += _page_blocks(page_no, _words(frame), None, max((b.band for b in blocks), default=0), turn, page_box,
-                               _rules([_turned(box, turn, page_box) for box in drawn]))
+                               _rules([_turned(box, turn, page_box) for box in drawn]), _readable(frame))
     return blocks
 
 
@@ -1451,6 +1539,6 @@ def extract_blocks(raw: bytes) -> tuple[int, list[BlockRec]]:
                        f", and {more} more" if more > 0 else "")
     if count == 0:
         raise PdfTextError("PDF has no pages")
-    if sum(len(b.text) for b in blocks if b.role == "body") < 20:
+    if sum(len(b.text) for b in blocks if b.role == "body") < 20 and not any(b.role == NOT_TEXT for b in blocks):
         raise PdfTextError("PDF has no text layer (scanned document?); OCR is not supported")
     return count, blocks

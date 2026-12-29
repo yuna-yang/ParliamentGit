@@ -19,8 +19,23 @@
 
   <xsl:template match="d:band">
     <div class="band cols-{@columns}">
-      <xsl:for-each select="d:column"><div><xsl:apply-templates select="d:block"/></div></xsl:for-each>
+      <xsl:for-each select="d:column"><div><xsl:apply-templates select="d:block|d:not-read"/></div></xsl:for-each>
     </div>
+  </xsl:template>
+
+  <!-- One notice for the areas of a page that follow each other with the same reason, in whatever band or column
+       (the element before in reading order; one step back, so a long annex stays quick to draw); each keeps its
+       anchor. Its link is no paragraph to cite. -->
+  <xsl:template match="d:not-read">
+    <xsl:variable name="before" select="preceding::*[1][self::d:not-read]"/>
+    <xsl:choose>
+      <xsl:when test="$before = . and $before/ancestor::d:page/@n = ancestor::d:page/@n"><span id="{@id}"></span></xsl:when>
+      <xsl:otherwise>
+        <p id="{@id}" class="gap">
+          <a class="anchor gap-anchor" href="#{@id}"><xsl:value-of select="@id"/></a>
+          <xsl:text> </xsl:text>This passage could not be read: <xsl:value-of select="."/>. It is printed on page <xsl:value-of select="ancestor::d:page/@n"/> of the PDF.</p>
+      </xsl:otherwise>
+    </xsl:choose>
   </xsl:template>
 
   <xsl:template match="d:block">
