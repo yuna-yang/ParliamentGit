@@ -2584,7 +2584,8 @@ on copies of the local database, reading only the snapshot archive, no request t
 The 31 regression dossiers of PDF-4 and 56K1328, 1775 and 1778 (235 stored texts) were read with the reader of `main`
 (`pdftext-0.7`) and with this branch's, on two copies of one database, then `match_names`, `read_discussion`,
 `find_versions`, `build_change_summary` and `cross_check` as for PDF-4. The figures are those of the second run, made
-after the review fixes below and after `main` with the `basis-0.3` change was merged in.
+after the review fixes below and after `main` with the `basis-0.3` change was merged in; its import commands took each
+file's blocks from a cache that the same working tree's reader had filled, several files at once.
 
 Stored blocks of the 235 texts that hold "(cid:": 33,555 before, 0 after. After: 24,856 blocks "not-text", 8,749 other
 blocks with a gap marked "�" (328,862 blocks before, 330,686 after). Unchanged, per document: amendments read (581)
@@ -2602,7 +2603,8 @@ files, all name their fonts. The other 16 files with such glyphs hold only blank
 by their outline.
 
 The check's side (PDF-7, branch `fix/pdfwords-check-side`, not merged) was tried against this reader in an ignored copy
-of the tree. Its test that waits for this item passes. Four of its other tests fail there (11 failures, one test with
+of the tree (its tests again after the review fixes, with the same outcome; the four cases below are of the first run, and
+no stored block, box or role differs since). Its test that waits for this item passes. Four of its other tests fail there (11 failures, one test with
 8 cases), because they look for "(cid:" in the stored text: its two area tests pass when they select the blocks by
 role, and two tests of its rule need what the reader before this item stored. They need that change when that branch
 is brought up to date. pdf-text with its rules, read-only, on the main documents of the regression cases:
@@ -2623,7 +2625,8 @@ French, 322 Dutch and 22,158 have no determined language; no stored block, box o
 page's top or bottom margin is flagged (migration 0012) and is no missing passage: none in the 235 texts, 41 in 3 of
 the 92 files (56K1368001, 56K1526001, 56K0866001). `TextStage.unread()` ran one query per block of a document:
 56K0963's comparison page went from 15,760 queries and 16 s to 19 and 1.5 s, its text versions in the JSON interface
-from 18,668 to 22 (both through Django's test client on the work copy, under other load). A file needs 20 characters
+from 18,668 to 22 (both through Django's test client on the work copy, under other load). The paragraph download marks
+an area of a margin in a column `page_margin`. A file needs 20 characters
 of text and glyphs without letters outside the margins to count as having a text layer (none of the 92 files is
 refused). Beside an unread passage the counts of a comparison and the detail of a change say they are of what could be
 read. The look-back that gives following areas one notice took time with the square of a page's areas, 65 s to render

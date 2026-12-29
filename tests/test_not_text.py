@@ -93,13 +93,14 @@ class StoredDocumentTests(TestCase):
         self.assertNotIn("#p1-2", response.content.decode())
 
     def test_the_paragraph_table_gives_the_reason_apart_from_the_text(self):
-        doc = coded_document()
+        doc = coded_document(items=[(50, 100, BEFORE), coded(50, 150), (50, 200, AFTER), coded(50, 820)])
         table = BY_NAME["paragraphs"]
         names = [c.name for c in table.columns]
         rows = [dict(zip(names, [c.get(block) for c in table.columns])) for block in table.rows(doc.dossier)]
-        self.assertEqual([(r["anchor"], r["role"], r["not_read"]) for r in rows if r["role"] == "not-text"], [("p1-2", "not-text", REASON)])
-        self.assertEqual([r["text"] for r in rows if r["role"] == "not-text"], [""])
-        self.assertEqual({r["not_read"] for r in rows if r["role"] == "body"}, {""})
+        self.assertEqual([(r["anchor"], r["not_read"], r["page_margin"]) for r in rows if r["role"] == "not-text"],
+                         [("p1-2", REASON, ""), ("p1-4", REASON, "yes")])  # the second is a header or footer, no passage
+        self.assertEqual([r["text"] for r in rows if r["role"] == "not-text"], ["", ""])
+        self.assertEqual({(r["not_read"], r["page_margin"]) for r in rows if r["role"] == "body"}, {("", "")})
 
 
 class NoticeTests(SimpleTestCase):
@@ -147,7 +148,7 @@ class VersionTests(TestCase):
         self.assertEqual(self.old.unread(), [("p1-2", 1, "und")])
         self.assertEqual(self.new.unread(), [])
 
-    def test_what_could_not_be_read_is_found_in_as_many_queries_as_the_document_holds_blocks(self):
+    def test_finding_what_could_not_be_read_takes_one_query_however_many_blocks_there_are(self):
         stage = TextStage.objects.select_related("document__text").get(pk=self.old.pk)
         with self.assertNumQueries(1):
             stage.unread("nl")

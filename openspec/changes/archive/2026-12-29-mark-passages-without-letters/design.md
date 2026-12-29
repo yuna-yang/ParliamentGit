@@ -34,8 +34,8 @@ whose centre lies inside such an area as a disagreement.
    in the French column is none of the Dutch version's; where the position has no determined language (a column that
    cannot be read at all, a band across the page) it has none and counts for every language. An area of lines in the
    top or bottom margin, where readable lines are stored as "running", is flagged `margin` (migration 0012) and kept
-   apart from areas of the body: it is shown on the document page as lines of the margin, and every other consumer
-   leaves it out, as it leaves out a readable header. The role stays "not-text", as PDF-7 expects.
+   apart from areas of the body: it is shown on the document page as lines of the margin and listed in the paragraph
+   table with `page_margin`; the readers of the text leave it out, as they leave out a readable header. The role stays "not-text", as PDF-7 expects.
 8. **One rule for consumers.** A not-text block is not a paragraph: it is no unit of the comparison, the version
    finder, the passage finder, the search or the citations. It is shown where it lies (document page, XML, passage
    page, API) or listed beside what was compared. A comparison with such a passage never says "no difference" without
