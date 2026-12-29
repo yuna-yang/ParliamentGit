@@ -94,7 +94,12 @@ def summarise(dossier: Dossier) -> list[dict]:
                      ("latest", right, [r.right_text for r in result.rows if r.kind != "deleted"]))
             annex = next(((which, heading) for which, stage, texts in sides
                           if not same and stage.source().origin == "detected" and (heading := annex_heading(texts))), None)
-            if annex:  # an annex on one side would be counted as paragraphs added or removed in the Chamber
+            unread = [u["stage"] for u in ctx["unread"]] if not same else []
+            if unread:  # counts of what could be read would pass for counts of the text
+                which = " and ".join(name for name, stage in (("earliest", left), ("latest", right)) if stage in unread) or "earliest"
+                values["not_counted"] = (f"Not all of the {which} version could be read (the font of some passages gives no letters), so the paragraphs "
+                                         "are not counted; the comparison shows what was read.")
+            elif annex:  # an annex on one side would be counted as paragraphs added or removed in the Chamber
                 values["not_counted"] = (f"The {annex[0]} version runs on into an annex: no article follows its heading “{annex[1][:80]}”. What stands after "
                                          "that heading is not the bill's text, so the paragraphs are not counted; the comparison shows them.")
             else:

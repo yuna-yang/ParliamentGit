@@ -219,7 +219,7 @@ class RefusedTests(SimpleTestCase):
         for value in (" ", "\u00ad", "\x08"):
             with self.subTest(value=ascii(value)):
                 items = [(X, Y, "de "), declared(value, unmapped(x, Y, b"81")), (x, Y, "wet")]
-                self.refused(items, "erases-text", ["de (cid:129)wet"])
+                self.refused(items, "erases-text", ["de \ufffdwet"])  # the glyph is not text: a gap (PDF-6)
 
     def test_fewer_characters_that_drop_a_printed_sign(self):
         x = X + width("som ")

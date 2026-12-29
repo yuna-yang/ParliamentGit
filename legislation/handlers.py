@@ -30,7 +30,7 @@ def store_text(doc: Document, snapshot, parsed) -> DocumentText:
         per_page[b.page] = per_page.get(b.page, 0) + 1
         rows.append(TextBlock(
             doc_text=text, order=order, anchor=f"p{b.page}-{per_page[b.page]}", page=b.page, band=b.band, column=b.column,
-            columns=b.columns, language=b.language, role=b.role, text=b.text, x0=b.x0, top=b.top, x1=b.x1, bottom=b.bottom,
+            columns=b.columns, language=b.language, role=b.role, text=b.text, margin=b.margin, x0=b.x0, top=b.top, x1=b.x1, bottom=b.bottom,
         ))
     TextBlock.objects.bulk_create(rows)
     from .searchindex import index_text

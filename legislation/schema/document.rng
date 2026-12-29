@@ -1,5 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<!-- Project XML for the text of one parliamentary document, as read from its PDF. Version 1. -->
+<!-- Project XML for the text of one parliamentary document, as read from its PDF. Version 2: a column may hold not-read
+     elements, each the reason why a passage there could not be read (margin="yes": lines in the page's top or bottom
+     margin, where headers and footers are printed). Version 1 documents validate against it. -->
 <grammar xmlns="http://relaxng.org/ns/structure/1.0" ns="urn:parliamentgit:document:1"
          datatypeLibrary="http://www.w3.org/2001/XMLSchema-datatypes">
   <start>
@@ -24,7 +26,7 @@
           <oneOrMore>
             <element name="column">
               <attribute name="n"><data type="nonNegativeInteger"/></attribute>
-              <zeroOrMore><ref name="block"/></zeroOrMore>
+              <zeroOrMore><choice><ref name="block"/><ref name="not-read"/></choice></zeroOrMore>
             </element>
           </oneOrMore>
         </element>
@@ -32,6 +34,13 @@
       <zeroOrMore>
         <element name="running"><attribute name="id"><data type="ID"/></attribute><text/></element>
       </zeroOrMore>
+    </element>
+  </define>
+  <define name="not-read">
+    <element name="not-read">
+      <attribute name="id"><data type="ID"/></attribute>
+      <optional><attribute name="margin"><value>yes</value></attribute></optional>
+      <text/>
     </element>
   </define>
   <define name="block">
