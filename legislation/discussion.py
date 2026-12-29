@@ -36,6 +36,7 @@ from sources.models import Document
 from . import reports, sections
 from .bulktexts import ADOPTED_PREFIXES, main_rank
 from .models import DISCUSSION_ORIGIN, DiscussionReading, DocumentSection, Passage, TextBlock, VoteSentence
+from .pdftext import NOT_TEXT, UNREAD
 from .passages import PASSAGES_VERSION, Found, find_passages, heading_lines, in_comparison, numbered_articles
 from .pdftext import flow
 from .stagefinder import GIVEN
@@ -96,9 +97,23 @@ def read_stored(doc: Document) -> DiscussionReading:
     if not kind:
         raise ValueError(f"{doc.code_raw}: “{doc.type_label}” is neither the main document of a bill nor a committee report")
     text = doc.text
-    blocks = list(text.blocks.filter(role="body").order_by("order"))
+    blocks = body_blocks(text)
     DiscussionReading.objects.filter(doc_text=text).delete()
     return (_store_main if kind == "main" else _store_report)(doc, text, blocks)
+
+
+def body_blocks(text) -> list:
+    """The body blocks of a stored text in reading order, as the readers take them; one that follows passages that
+    could not be read names their languages (gap_before), so that no sentence is carried on across them. A page's header
+    or footer that could not be read is no such passage."""
+    out, gaps = [], set()
+    for block in text.blocks.filter(role__in=("body", NOT_TEXT), margin=False).order_by("order"):
+        if block.role == NOT_TEXT:
+            gaps.add(block.language)
+            continue
+        block.gap_before, gaps = frozenset(gaps), set()
+        out.append(block)
+    return out
 
 
 def _notes(notes: list, blocks: list) -> list:
@@ -321,13 +336,22 @@ def state(reading: DiscussionReading) -> dict:
 
 def passage_blocks(passage: Passage) -> list[dict]:
     """The printed text of a passage, block by block: [{anchor, page, text}] with the stored line ends. Of its first
-    block the lines from the heading on, of its last block the lines before the next heading."""
+    block the lines from the heading on, of its last block the lines before the next heading. A passage that could not
+    be read stands in its place with an empty text and its reason under "not_read"."""
     text = passage.section.reading.doc_text
-    blocks = TextBlock.objects.filter(doc_text=text, role="body", order__gte=passage.from_order, order__lte=passage.to_order)
-    if passage.language != "und":
-        blocks = blocks.filter(language__in=(passage.language, "und"))
+    printed = TextBlock.objects.filter(doc_text=text, role__in=("body", NOT_TEXT), margin=False).order_by("order")
+    held = list(printed.filter(order__gte=passage.from_order, order__lte=passage.to_order))
+    if held and UNREAD in held[-1].text:  # the letters missing in its last block are the areas stored after it
+        later = printed.filter(order__gt=passage.to_order)
+        body = later.filter(role="body").values_list("order", flat=True).first()
+        held += later.filter(role=NOT_TEXT) if body is None else later.filter(role=NOT_TEXT, order__lt=body)
     out = []
-    for block in blocks.order_by("order"):
+    for block in held:
+        if passage.language != "und" and block.language not in (passage.language, "und"):
+            continue
+        if block.role == NOT_TEXT:
+            out.append({"anchor": block.anchor, "page": block.page, "text": "", "not_read": block.text})
+            continue
         rows = [line.strip() for line in block.text.split("\n") if line.strip()]
         lo = passage.line if block.order == passage.from_order else 0
         hi = passage.to_line if block.order == passage.to_order and passage.to_line is not None else len(rows)
