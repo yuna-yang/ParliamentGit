@@ -318,6 +318,8 @@ TABLES = (
                    lambda doc: " | ".join(a.printed for a in doc.authors.all())),
             Column("notes_printed", "Other lines printed with the document, separated by “ | ”.", lambda doc: " | ".join(str(n) for n in doc.notes)),
             Column("text_pages", "Pages of the PDF whose text this site stores; empty when the text is not stored.", lambda doc: getattr(_text(doc), "page_count", None)),
+            Column("text_second_copy_from_page", "Page of the PDF on which a second copy of the whole document starts, when the file holds it twice: that copy is not stored; empty otherwise.",
+                   lambda doc: getattr(_text(doc), "second_copy_page", None)),
             Column("text_extractor", "Version of the software that read the text from the PDF.", lambda doc: getattr(_text(doc), "extractor_version", None)),
             *_source("text_", "the PDF the stored text was read from (empty when no text is stored)", lambda doc: getattr(_text(doc), "snapshot", None)),
             Column("editor_case", EDITOR_CASE, lambda doc: doc.editor_case),

@@ -30,7 +30,8 @@ def units(legislature: int, dossier: Dossier | None) -> Iterator[Unit]:
         if not hasattr(doc, "text"):
             continue
         numbers = sorted(doc.amendments.values_list("number", flat=True))
-        yield Unit(doc.dossier, doc, unit_key(doc), [sheets.COUNTER, pdfwords.READER, doc.text.snapshot.sha256, reading.reader_version, reading.refused, numbers],
+        again = [doc.text.second_copy_page] if doc.text.second_copy_page else []  # only then: other digests stay
+        yield Unit(doc.dossier, doc, unit_key(doc), [sheets.COUNTER, pdfwords.READER, doc.text.snapshot.sha256, reading.reader_version, reading.refused, numbers, *again],
                    lambda reading=reading, numbers=numbers: verdict(reading, numbers))
 
 
@@ -41,7 +42,16 @@ def verdict(reading, numbers: list[int]) -> Outcome:
     raw = outcome.load_copy(doc.text.snapshot.sha256, doc.code_raw)
     names = (("nl", "Dutch headings in a second reading of the PDF"), ("fr", "French headings in a second reading of the PDF"))
     try:
-        found = sheets.heading_numbers(pdfwords.read_pages(raw))
+        pages = pdfwords.read_pages(raw)
+        found = sheets.heading_numbers(pages)
+        other_headings = False
+        if again := doc.text.second_copy_page:
+            # A second copy repeats the headings of the first and is counted once. This reading tests that itself: other
+            # headings in the second half are amendments, so both halves are then counted.
+            first_half = sheets.heading_numbers(pages[:again - 1])
+            other_headings = sheets.heading_numbers(pages[again - 1:]) != first_half
+            if not other_headings:
+                found = first_half
     except pdfwords.SecondReadError as exc:
         return unanswered([first] + [method(name, sheets.COUNTER, None, str(exc)) for _, name in names], "second-reader-failed", f"The second reader gives no text: {exc}")
     methods = [first] + [method(name, sheets.COUNTER, {"count": len(found[language]), "numbers": sorted(found[language])}, shares="the stored PDF file and the second reader")
@@ -54,5 +64,6 @@ def verdict(reading, numbers: list[int]) -> Outcome:
         return Outcome(methods, AGREE, f"Three counts give the same {len(numbers)} amendment number(s).")
     everything = set().union(*map(set, lists))
     odd = sorted(n for n in everything if not all(lst.count(n) == 1 for lst in lists))
+    halves = " The second half of the file holds other amendment headings than the first, so both halves are counted." if other_headings else ""
     return Outcome(methods, DISAGREE, f"The counts are {len(lists[0])} (reader), {len(lists[1])} (Dutch headings) and {len(lists[2])} (French headings); "
-                   f"numbers not found once by all three: {', '.join(map(str, odd[:30]))}{' …' if len(odd) > 30 else ''}.", len(odd))
+                   f"numbers not found once by all three: {', '.join(map(str, odd[:30]))}{' …' if len(odd) > 30 else ''}." + halves, len(odd))

@@ -4,7 +4,7 @@
   <p class="code"><a href="{% url 'dossier' dossier.code %}">Dossier {{ dossier.code }}</a> · document {{ doc.number }}</p>
   <h1>{{ doc.code_raw }} <span class="small" lang="nl">{{ doc.type_label }}</span></h1>
   {% if text %}
-  <p class="note">Text read by software from the official PDF{% if pdf_href %} (<a href="{{ pdf_href }}">open the PDF</a>){% endif %}; {{ text.page_count }} page{{ text.page_count|pluralize }}.
+  <p class="note">Text read by software from the official PDF{% if pdf_href %} (<a href="{{ pdf_href }}">open the PDF</a>){% endif %}; {{ text.page_count }} page{{ text.page_count|pluralize }}.{% if text.second_copy_page %} The file holds the document twice from page {{ text.second_copy_page }}; the second copy is not stored.{% endif %}
   Columns are shown side by side as printed. Words split at a line end keep their hyphen. The PDF is the authority; each block has an anchor (such as p3-7) that statements on this site cite, and a “cite” link that gives a reference to copy.{% if unread %} Where a font gives no letters the passage is marked as not read, and a mark “�” stands where letters are missing in a line.{% endif %}</p>
   {% if unopened %}<p class="gap">{{ unopened|length }} reference{{ unopened|length|pluralize }} to other documents in this text cannot be opened here ({% for r in unopened %}{{ r.printed }}{% if not forloop.last %}; {% endif %}{% endfor %}).</p>{% endif %}
   {{ fragment }}

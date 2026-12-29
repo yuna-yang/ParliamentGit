@@ -1,7 +1,8 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!-- Project XML for the text of one parliamentary document, as read from its PDF. Version 2: a column may hold not-read
      elements, each the reason why a passage there could not be read (margin="yes": lines in the page's top or bottom
-     margin, where headers and footers are printed). Version 1 documents validate against it. -->
+     margin, where headers and footers are printed). Version 3: second-copy-from on the root is the page of the PDF on which
+     a second copy of the whole document starts; its pages are not in this XML. Version 1 and 2 documents validate. -->
 <grammar xmlns="http://relaxng.org/ns/structure/1.0" ns="urn:parliamentgit:document:1"
          datatypeLibrary="http://www.w3.org/2001/XMLSchema-datatypes">
   <start>
@@ -14,6 +15,7 @@
       <attribute name="source-sha256"><data type="string"><param name="pattern">[0-9a-f]{64}</param></data></attribute>
       <attribute name="extractor"/>
       <attribute name="pages"><data type="positiveInteger"/></attribute>
+      <optional><attribute name="second-copy-from"><data type="positiveInteger"/></attribute></optional>
       <oneOrMore><ref name="page"/></oneOrMore>
     </element>
   </start>

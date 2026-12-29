@@ -51,3 +51,10 @@ The XML of a document SHALL give a not-text block as a `not-read` element with t
 #### Scenario: The document page
 - **WHEN** a stored text holds a not-text block
 - **THEN** the page shows "This passage could not be read" with the reason, and offers no citation of it
+
+### Requirement: The XML of a doubled file names the second copy
+The XML of a text that leaves out a second copy SHALL hold the stored pages only and name on its root the page the second copy starts on.
+
+#### Scenario: A doubled file
+- **WHEN** a text stored 3 pages of a file whose second copy starts on page 4
+- **THEN** the XML says 3 pages, holds pages 1 to 3 and names page 4

@@ -59,6 +59,9 @@ its lines as body: the sheet's header and footer are upright), and its blocks fo
 with their rotation and boxed where they lie on the page. A landscape table printed sideways no longer reads backwards
 ("TNASOPMOC" for "COMPOSANT"), and a sideways margin label no longer mixes with the body's lines.
 
+A file that holds its document twice (second_copy, fix item PDF-8: 56K1538001 has all of pages 1 to 164 again from
+page 165) is extracted whole here; store_text keeps the first copy.
+
 Pure: bytes in, records out. Known limits (kept visible, not hidden): a letter too small to be seen (0.1 pt, behind
 a footnote call in some files) is stored as a line of its own, at the end of its paragraph; words hyphenated at a line end stay
 hyphenated; drop capitals on cover pages come out as separate fragments; scanned PDFs have no text and are refused;
@@ -89,10 +92,11 @@ from . import pdfdeclared, pdfglyphs
 
 logger = logging.getLogger(__name__)
 
-EXTRACTOR_VERSION = "pdftext-0.8"  # 0.2: control characters are removed from the words; 0.3: only painted letters, once;
+EXTRACTOR_VERSION = "pdftext-0.9"  # 0.2: control characters are removed from the words; 0.3: only painted letters, once;
 # 0.4: sideways text is read in its own direction; 0.5: columns measured against the page's own text, tables by rows;
 # 0.6: lines and paragraphs from the height of the letters; 0.7: the text the file declares for its glyphs (ActualText);
-# 0.8: a passage whose font gives no letters is a block of role "not-text", never "(cid:N)" (fix item PDF-6)
+# 0.8: a passage whose font gives no letters is a block of role "not-text", never "(cid:N)" (fix item PDF-6);
+# 0.9: of a file that holds its document twice, the second copy is not stored (fix item PDF-8)
 NOT_TEXT = "not-text"
 UNREAD = "\ufffd"  # in a stored line: glyphs stand here whose font gives no letters (their area: a not-text block)
 NO_LETTERS = "the font of this passage gives no letters (font %s)"
@@ -1519,6 +1523,54 @@ def page_text(page_no, chars, page_box, drawn=()) -> list[BlockRec]:
         blocks += _page_blocks(page_no, _words(frame), None, max((b.band for b in blocks), default=0), turn, page_box,
                                _rules([_turned(box, turn, page_box) for box in drawn]), _readable(frame))
     return blocks
+
+
+# A file that holds its document twice (fix item PDF-8): shares of words, page against page.
+TWICE_SHARE = 0.95  # of the words of the longer half, at least this share stands on the same page of the other half
+TWICE_PAGE = 0.5  # and every page holds at least this share of the words of its counterpart
+TWICE_WORDS = 100  # words a half needs: two short pages of one form say nothing
+
+
+def _numbers(words: list[str]) -> Counter:
+    return Counter(w for w in words if any(c.isdigit() for c in w))
+
+
+def second_copy(page_count: int, blocks: list[BlockRec]) -> int | None:
+    """The page on which a second copy of the whole document starts, or None. The copy is page for page, so it can only
+    start halfway. The words of the text are compared (body and running lines, without case), not their lines: the two
+    copies of 56K1538001 break some lines and pages otherwise. The shares alone would take two amendments with one long
+    justification for copies, so the halves must also be the same text: the same letters and figures and the same
+    numbers, however the lines and pages broke, and a page that holds the letters of its counterpart holds them in the
+    same order. A moved page break takes numbers from a page or gives it some; a page that has numbers its counterpart
+    lacks and also lacks some of its numbers holds other ones. The file's bookmarks do not decide: 56K1471004 names itself again over another meeting's report."""
+    half, odd = divmod(page_count, 2)
+    if odd or not half:
+        return None
+    words: dict[int, list[str]] = {}
+    for b in blocks:
+        if b.role != NOT_TEXT:
+            words.setdefault(b.page, []).extend(re.findall(r"[^\W_]+", b.text.casefold()))
+    shared = first = second = 0
+    for page in range(1, half + 1):
+        one, two = words.get(page, []), words.get(page + half, [])
+        a, b = Counter(one), Counter(two)
+        same, longer = sum((a & b).values()), max(a.total(), b.total())
+        if longer and same < TWICE_PAGE * longer:
+            return None
+        x, y = "".join(one), "".join(two)
+        if x != y and Counter(x) == Counter(y):
+            return None
+        m, n = _numbers(one), _numbers(two)
+        if m - n and n - m:
+            return None
+        shared, first, second = shared + same, first + a.total(), second + b.total()
+    if min(first, second) < TWICE_WORDS or shared < TWICE_SHARE * max(first, second):
+        return None
+    halves = [[w for page in range(start, start + half) for w in words.get(page, [])] for start in (1, half + 1)]
+    letters = [Counter("".join(h)) for h in halves]
+    if letters[0] != letters[1] or _numbers(halves[0]) != _numbers(halves[1]):
+        return None
+    return half + 1
 
 
 def extract_blocks(raw: bytes) -> tuple[int, list[BlockRec]]:

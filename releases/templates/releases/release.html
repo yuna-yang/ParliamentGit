@@ -16,7 +16,7 @@
     <thead><tr><th scope="col">Document</th><th scope="col">Type as printed</th><th scope="col">Filed</th><th scope="col">Listed authors</th><th scope="col">Text read</th></tr></thead>
     <tbody>{% for d in p.documents %}<tr><td>{% if d.pdf_url %}<a href="{{ d.pdf_url }}">{{ d.code }}</a>{% else %}{{ d.code }}{% endif %}</td><td lang="nl">{{ d.type_label }}</td><td>{{ d.filed_on|default:"" }}</td>
       <td>{% for a in d.authors %}{{ a.name }}{% if a.party %} ({{ a.party }}){% endif %}{% if not forloop.last %}; {% endif %}{% endfor %}</td>
-      <td>{% if d.text %}{{ d.text.pages }} page{{ d.text.pages|pluralize }}, PDF digest <code title="{{ d.text.source.sha256 }}">{{ d.text.source.sha256|slice:":12" }}</code>{% else %}no{% endif %}</td></tr>{% endfor %}</tbody>
+      <td>{% if d.text %}{{ d.text.pages }} page{{ d.text.pages|pluralize }}, PDF digest <code title="{{ d.text.source.sha256 }}">{{ d.text.source.sha256|slice:":12" }}</code>{% if d.text.note %}; {{ d.text.note }}{% endif %}{% else %}no{% endif %}</td></tr>{% endfor %}</tbody>
   </table>
 
   {% if p.amendments %}<h2>Amendments</h2>

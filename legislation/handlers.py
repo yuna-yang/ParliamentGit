@@ -7,7 +7,7 @@ from sources.manifest import ManifestError, register_expect_keys
 from sources.models import Document
 
 from .models import DocumentText, TextBlock
-from .pdftext import EXTRACTOR_VERSION, PdfTextError, extract_blocks, flow
+from .pdftext import EXTRACTOR_VERSION, PdfTextError, extract_blocks, flow, second_copy
 
 
 def _parse_pdf(raw, spec, snapshot, manifest):
@@ -20,10 +20,15 @@ def _parse_pdf(raw, spec, snapshot, manifest):
 
 
 def store_text(doc: Document, snapshot, parsed) -> DocumentText:
-    """Replace the document's text with the blocks extracted from one PDF snapshot. Call inside a transaction."""
+    """Replace the document's text with the blocks extracted from one PDF snapshot. Call inside a transaction. Of a file
+    that holds its document twice (pdftext.second_copy) the first copy is stored, and the record says where the second
+    starts."""
     page_count, blocks = parsed
+    again = second_copy(page_count, blocks)
+    if again:
+        page_count, blocks = again - 1, [b for b in blocks if b.page < again]
     DocumentText.objects.filter(document=doc).delete()
-    text = DocumentText.objects.create(document=doc, snapshot=snapshot, page_count=page_count, extractor_version=EXTRACTOR_VERSION)
+    text = DocumentText.objects.create(document=doc, snapshot=snapshot, page_count=page_count, second_copy_page=again, extractor_version=EXTRACTOR_VERSION)
     per_page: dict[int, int] = {}
     rows = []
     for order, b in enumerate(blocks, start=1):

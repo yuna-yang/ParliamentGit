@@ -142,7 +142,7 @@ def verdict(dossier, doc, docs, stage, blocks_of) -> Outcome:
                 raise bounds.NoAnswer(not_run)
             raw = outcome.load_copy(doc.text.snapshot.sha256, doc.code_raw)
             try:
-                marks, page_count = bounds.read_bookmarks(raw)
+                marks, page_count = bounds.first_copy(*bounds.read_bookmarks(raw), doc.text.second_copy_page)
             except Exception as exc:  # PDFium raises its own error type on a file it cannot open
                 if type(exc).__name__ != "PdfiumError":
                     raise

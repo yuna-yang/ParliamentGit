@@ -49,9 +49,10 @@ def text_pairs(articles=ARTICLES, chapter=True) -> list:
 
 
 def government_bill(dossier="0007", articles=ARTICLES, bookmarks=True, bill_bookmark=5, keywords=None, chapter=True,
-                    cover_date=("24 novembre 2023", "24 november 2023")) -> bytes:
+                    cover_date=("24 novembre 2023", "24 november 2023"), twice=False) -> bytes:
     """Seven pages: cover, abbreviations, memorandum, preliminary draft, advice, and the bill on pages 6 and 7.
-    "HOOFDSTUK 1" stands on pages 3, 4 and 6. bill_bookmark: the page (from 0) the file's bookmark puts the bill on."""
+    "HOOFDSTUK 1" stands on pages 3, 4 and 6. bill_bookmark: the page (from 0) the file's bookmark puts the bill on.
+    twice: the file holds all seven pages a second time from page 8, with its bookmarks, as 56K1538001 does."""
     text = text_pairs(articles, chapter)
     pages = [
         lines(("PROJET DE LOI", "WETSONTWERP"), ("portant exécution du plan de relance", "houdende de uitvoering van het herstelplan"), cover_date),
@@ -67,7 +68,11 @@ def government_bill(dossier="0007", articles=ARTICLES, bookmarks=True, bill_book
     ]
     code = f"56K{dossier}001"
     marks = [(f"{code}(W{dossier}_MEM)", 2), (f"{code}(W{dossier}_AVP)", 3), (f"{code}(W{dossier}_RVS)", 4), (f"{code}(W{dossier}_PRJ)", bill_bookmark)] if bookmarks else ()
-    return pdf([head(dossier, "001", n) + lines_ for n, lines_ in enumerate(pages, start=1)], bookmarks=marks, keywords=code.lower() if keywords is None else keywords)
+    pages = [head(dossier, "001", n) + lines_ for n, lines_ in enumerate(pages, start=1)]
+    if twice:
+        marks = [*marks, (code, len(pages)), *[(title, index + len(pages)) for title, index in marks]]
+        pages += pages
+    return pdf(pages, bookmarks=marks, keywords=code.lower() if keywords is None else keywords)
 
 
 def adopted_text(dossier="0007", number="004", articles=ARTICLES, after=(), chapter=True, cover_date=("4 avril 2025", "4 april 2025"),
@@ -88,15 +93,20 @@ def government_page(number: int, **kw) -> bytes:
     return page(number, **kw).replace(b"OVERGEZONDEN ONTWERP", b"WETSONTWERP - KAMER")
 
 
-def amendment_sheet(first=1, count=2) -> bytes:
+def amendment_sheet(first=1, count=2, twice=False, articles=(), long=False) -> bytes:
     """A sheet with one amendment to a page, Dutch left and French right. The file holds the left column before the
-    right one, as the Chamber's files do: a reader that follows the file gives the columns one after the other."""
+    right one, as the Chamber's files do: a reader that follows the file gives the columns one after the other.
+    articles: the article each amendment changes (3 for one not named). long: a justification of some lines more, the
+    same for every amendment, so that one page holds more than 100 words."""
     pages = []
-    for number in range(first, first + count):
-        dutch = [f"Nr. {number} van de heer Tester", "Art. 3", "Het eerste lid vervangen als volgt:", "“De nieuwe tekst is die van de wet.”",
-                 "VERANTWOORDING", "Zie koninklijk besluit", "nr. 38 van 27 juli 1967 houdende inrichting."]
-        french = [f"N° {number} de M. Tester", "Art. 3", "Remplacer le premier alinéa par ce qui suit:", "“Le texte nouveau est celui de la loi.”",
-                  "JUSTIFICATION", "Voir l'arrêté royal", "n° 38 du 27 juillet 1967 organisant le statut."]
+    for index, number in enumerate(range(first, first + count)):
+        art = articles[index] if index < len(articles) else 3
+        more_dutch = [f"De regeling van het toezicht door de bevoegde dienst blijft {word}." for word in ("behouden", "gelden", "van kracht", "ongewijzigd")] if long else []
+        more_french = [f"Le contrôle exercé par le service compétent reste {word}." for word in ("maintenu", "applicable", "en vigueur", "inchangé")] if long else []
+        dutch = [f"Nr. {number} van de heer Tester", f"Art. {art}", "Het eerste lid vervangen als volgt:", "“De nieuwe tekst is die van de wet.”",
+                 "VERANTWOORDING", "Zie koninklijk besluit", "nr. 38 van 27 juli 1967 houdende inrichting.", *more_dutch]
+        french = [f"N° {number} de M. Tester", f"Art. {art}", "Remplacer le premier alinéa par ce qui suit:", "“Le texte nouveau est celui de la loi.”",
+                  "JUSTIFICATION", "Voir l'arrêté royal", "n° 38 du 27 juillet 1967 organisant le statut.", *more_french]
         both = two_columns(dutch, french, gap_after=(0, 1, 2, 3, 4)) + [(100, 420, "Cor Tester (Open Vld)")]
         pages.append(sorted(both, key=lambda item: item[0] >= 300))  # stable: the left column first, each in its own order
-    return pdf(pages)
+    return pdf(pages * 2 if twice else pages)

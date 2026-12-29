@@ -56,7 +56,7 @@ def dossier_entry(dossier: Dossier) -> dict:
 def document_entry(doc) -> dict:
     text = getattr(doc, "text", None)
     xml = getattr(doc, "xml", None)
-    return {
+    entry = {
         "code": doc.code_raw, "body": doc.body, "number": doc.number, "is_main": doc.is_main, "type_label": doc.type_label,
         "filed_on": _d(doc.filed_on), "distributed_on": _d(doc.distributed_on), "pdf_url": doc.pdf_url, "notes": doc.notes,
         "authors": [{"printed": a.printed, "name": a.name_raw, "party": a.party_raw, "role": a.role_raw} for a in doc.authors.all()],
@@ -66,6 +66,9 @@ def document_entry(doc) -> dict:
             "references": xml.references if xml else [],
         },
     }
+    if text is not None and text.second_copy_page:  # only then, so that a text stored whole is frozen as before
+        entry["text"] |= {"second_copy_from_page": text.second_copy_page, "note": text.second_copy_note}
+    return entry
 
 
 def documents_of(dossier: Dossier):
