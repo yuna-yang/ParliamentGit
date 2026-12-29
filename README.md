@@ -58,7 +58,8 @@ said of the title of the text; `manage.py import_reports 56` fetches the committ
 comparison and reads their article-by-article discussion and the sentences that print a vote of the committee, as
 printed. A passage is tied to an article **only by the heading it stands under**, never by its wording, and is shown
 beside a changed paragraph only when its numbers are those of the earlier version compared: the commentary those of
-its own bill; a report those of the main document, or of the articles adopted at first reading for a report of the
+its own bill, unless it is about the articles of an agreement the bill approves (its heading names the agreement, or it
+prints an article number beyond the bill's own articles), in which case it is listed only; a report those of the main document, or of the articles adopted at first reading for a report of the
 second reading. The opinion of the Council of State speaks in the numbers of the preliminary draft, which are never
 set beside the bill's: it is listed only, with a note saying whether the draft and the bill print the same number of
 articles divided alike. Every other passage is listed on the dossier's Discussion page (`/d/<code>/discussion/`) and
@@ -2565,6 +2566,19 @@ in a browser; the partly painted sequences of the documents outside the 529 were
 1,509 tests run on SQLite in memory and pass (38 skipped), 40 of them new (`tests/test_pdftext_actualtext.py`).
 `makemigrations --check --dry-run`: no changes. `openspec validate` passes.
 
+2026-12-29, commentaries on an agreement's articles (`basis-0.3`), on two copies of the local database, from the same
+stored texts, no request to any site. Of the 591 commentaries that had the bill's numbering, 11 are about the articles
+of an agreement the bill approves; nine of them hold passages. `read_discussion 56` read all 1,698 main documents and 501
+reports before (`basis-0.2`, `main` with `passages-0.4` and `reports-0.7`) and after: 10 commentaries (400 passages) move
+to "not established" (56K0619001, 1000001, 1130001, 1207001, 1319001, 1320001, 1618001, 1636001, 1702001, 1822001);
+commentary passages with the bill's numbering 12,618 to 12,218, listed only 1,918 to 2,318; passages, vote sentences and
+reports unchanged. Reworded or removed paragraphs with a passage beside them: Dutch 8,789 to 8,789 of 10,496, French
+8,495 to 8,494 of 10,205 (one paragraph of 56K0619; in the other dossiers a committee report's passage stands beside the
+paragraph too, or no paragraph had one). The eleventh, 56K1486001, holds no passage (its headings "Artikel 1:" are not
+read) and keeps the numbering `document`. 56K1618001 is listed only as a whole, including its four passages on the bill's
+own articles. Classified by the model from the printed text, not by the owner. 1,527 tests run on SQLite in memory and
+pass (38 skipped).
+
 2026-12-29, cross-check fix item PDF-6 (fonts that give no letters; `pdftext-0.8`), on branch `fix/pdftext-not-text`,
 on copies of the local database, reading only the snapshot archive, no request to any site.
 The 31 regression dossiers of PDF-4 and 56K1328, 1775 and 1778 (235 stored texts) were read with the reader of `main`
@@ -2615,4 +2629,5 @@ Known limits:
 - Not run on PostgreSQL (one migration, a new choice of `TextBlock.role`) or in a browser.
 
 1,554 tests run on SQLite in memory and pass (38 skipped), 36 of them new (`tests/test_pdftext_nottext.py`,
-`tests/test_not_text.py`). `makemigrations --check --dry-run`: no changes. `openspec validate` passes.
+`tests/test_not_text.py`); 1,563 after `main` with the `basis-0.3` change was merged in (the run on the dossiers above
+was before that merge). `makemigrations --check --dry-run`: no changes. `openspec validate` passes.
