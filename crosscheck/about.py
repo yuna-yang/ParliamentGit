@@ -33,6 +33,7 @@ ABOUT = {
              "and longer where both documents print the same annex after the text. Most disagreements of this check are this method alone, for one of these two reasons."),
             ("bookmarks of the PDF", "Government bills only: the bookmark the Chamber's typesetting leaves on the part of the file that is the bill. "
              "It gives pages, not paragraphs: all it can say is that a text starts on the first page of that part and ends somewhere inside it. "
+             "Of a file that holds its document twice, only the bookmarks of the first copy are read. "
              "It is therefore not counted among the methods that give the same paragraphs, and a text cut short inside the bill's pages would pass it."),
         ],
         "shares": "The first three read the same stored blocks, made by one PDF reader: a block cut wrongly misleads all three. The first two both end a government "
@@ -64,7 +65,8 @@ ABOUT = {
                   "gives no letter for its glyphs) is left out of both counts, in page headers and footers too: neither reader can read it. A glyph number "
                   "that PDFium gives as a right-to-left letter, in a font for which it gives no letter for some other glyph of the file, is taken as such a "
                   "glyph. Letters PDFium does read in an area marked as not text count as letters only the second reading gives, unless the stored text "
-                  "holds them in a block at that place.",
+                  "holds them in a block at that place. Of a file that holds its document twice, the second copy is not stored: PDFium's words of the two "
+                  "halves must match, page against page and in their order, or the row disagrees; only the first copy is compared.",
         "agreement": f"Agree: on every page both give the same letters and digits, and after the first {COVER_PAGES} pages every stored line of {MIN_LINE} letters or digits or more "
                      f"of the body stands as one run in the second reading (the cover, the page of abbreviations and the header and footer of every page are compared "
                      f"on their characters only: the file holds headings in pieces there). "
@@ -147,7 +149,7 @@ ABOUT = {
             ("printed headings", "The first way, whose answer the site uses: the headings the Chamber prints over each part (“VOORONTWERP VAN WET”, "
              "“ADVIES VAN DE RAAD VAN STATE NR. …”, “WETSONTWERP”), read from the stored text after the first page."),
             ("bookmarks of the PDF", "The bookmarks the Chamber's typesetting leaves on the first page of each file the document was put together from, named after "
-             "the part (AVP, RVS, PRJ). It reads the names of the bookmarks and nothing of the text."),
+             "the part (AVP, RVS, PRJ). It reads the names of the bookmarks and nothing of the text; of a file that holds its document twice, those of the first copy."),
         ],
         "shares": "Only the file. The headings come from the text as one PDF reader gives it, the bookmarks from the outline of the file as another reader gives it. "
                   "Three parts are compared and no more: the bookmark of the memorandum stands on the cover and not on its heading, bookmarks do not tell the commentary "

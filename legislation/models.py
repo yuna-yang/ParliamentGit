@@ -21,6 +21,8 @@ class DocumentText(models.Model):
     document = models.OneToOneField(Document, on_delete=models.CASCADE, related_name="text")
     snapshot = models.ForeignKey(SourceSnapshot, on_delete=models.PROTECT, related_name="+", help_text="The PDF")
     page_count = models.PositiveIntegerField()
+    second_copy_page = models.PositiveIntegerField(null=True, blank=True, help_text=(
+        "Page of the PDF on which a second copy of the whole document starts; it is not stored"))
     extractor_version = models.CharField(max_length=40)
     search_version = models.CharField(max_length=20, blank=True, default="", help_text=(
         "Version of the search index rule its paragraphs were indexed with (legislation.searchindex); empty: not in the "
@@ -28,6 +30,13 @@ class DocumentText(models.Model):
 
     def __str__(self) -> str:
         return f"text of {self.document}"
+
+    @property
+    def second_copy_note(self) -> str:
+        """What the site says of a file that holds its document twice; empty for every other text."""
+        if self.second_copy_page is None:
+            return ""
+        return f"the file holds the document twice from page {self.second_copy_page}; the second copy is not stored"
 
 
 class TextBlock(models.Model):

@@ -132,7 +132,11 @@ with the time it was taken. `sha256` is the digest of the bytes as received.
 Order: Chamber documents before the Senate documents the page lists, then document number, then the printed code
 (a dossier page can list several Senate documents under one number: 56K568 lists eleven numbered 001). `listed_in` is the dossier
 page that states the type, dates and authors; `text.source` is the PDF the stored text was read from (`text` is
-`null` when no text is stored). `GET /api/v1/dossiers/55K3719/documents/?page_size=1`, the entry in `results`:
+`null` when no text is stored). Of a PDF that holds its whole document twice, only the first copy is stored: `text.pages`
+counts the stored pages, and `text.second_copy_from_page` (the page of the PDF on which the second copy starts) and
+`text.note` are then given as well; both are absent otherwise, and a release freezes them in the same way. The column
+`text_second_copy_from_page` of `documents.csv` holds the same page. `GET /api/v1/dossiers/55K3719/documents/?page_size=1`,
+the entry in `results`:
 
 ```json
 {

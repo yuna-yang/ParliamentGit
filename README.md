@@ -29,7 +29,9 @@ what is stored; since fix item PDF-6, `pdftext-0.8`, a passage in a font that gi
 read", with its area and the font's name, and never as the font's codes; since fix item PDF-7 the check of that
 text reads the file a second time with PDFium by the same principle and its own means, `pdfium-text-0.2`: only the
 letters PDFium shows to be painted, each once, glyphs without a letter left out, and no share of letters or lines
-tolerated), checks a case
+tolerated; since fix item PDF-8, `pdftext-0.9`, of a PDF that holds its whole document twice only the first copy is
+stored, the pages and the data say from which page the second starts, and the check confirms it with PDFium's own
+text, `text-rules-0.3`), checks a case
 against expectations declared by an editor, reads each amendment on an amendment sheet into its own record, and
 serves an overview page per dossier, a text page per document, an amendments page and a votes page. From the plenary report it stores each
 roll call with every member's ballot, and each decision with the report's own sentences; an editor links
@@ -2845,3 +2847,39 @@ exercised by them: the read-only probe of the three documents with margin areas 
 letter, the "3" of 56K1368001 p. 139, is matched (nothing only in the stored text, none left unmatched); 56K1526001 and
 56K0866001 have none. 1,620 tests run on SQLite in memory and pass (38 skipped); `makemigrations --check
 --dry-run` finds no change; `openspec validate --all` passes. Not checked: PostgreSQL, a browser, the whole legislature.
+
+2026-12-29, cross-check fix item PDF-8 (a file that holds its document twice; `pdftext-0.9`, `text-rules-0.3`), on branch
+`fix/pdf-duplicate-copy`. No request to any site. The rule: the file has an even number of pages, the words of its
+second half stand on the same pages of its first half for 0.95 or more of the longer half's words, every page shares at
+least half of its words with its counterpart and each half holds 100 words or more. The plan of the item also named a
+later bookmark with the document's name as a sign on its own; it is not used, because 56K1471004 (32 pages) bears such a
+bookmark at page 13 over the report of another committee (rendered and read: annexes, not a copy; its halves share 0.22
+of their words).
+
+Surveys, both read only: (1) PDFium's text and bookmarks of all 4,118 archived PDFs (92,096 pages): one file,
+56K1538001, has a second half that reads as its first (0.9948 of the words, page by page); the next highest share is
+0.63 (56K1127008, 4 pages); no file repeats a top-level bookmark title. (2) The rule as built, on the stored blocks of
+all 4,113 stored texts of a copy of the local database (88,779 pages; most of them read with `pdftext-0.2`): it fires on
+56K1538001 alone, from page 165. Pages 1, 61, 68 and 164 of that file were rendered beside pages 165, 225, 232 and 328
+and are the same; pages of 56K1471004 and 56K1897001 (a bookmark named after the document with no page) are not doubled.
+
+The 31 regression dossiers of the PDF items (56K1538 among them; 229 stored texts) were read again from the archive on
+`var/wt/fix.sqlite3` with this branch (`import_texts` in both scopes, `import_reports`, `import_amendments` with
+`--archive-only`, then `match_names`, `read_discussion`, `find_versions`, `build_change_summary` and `cross_check 56
+--dossier <code>`), against `var/wt/pdf5_before.sqlite3`, a copy made before with the rows of `main`. Stored blocks: 228
+texts are the same block for block; 56K1538001 has 164 pages and 3,028 blocks, which are those of the first 164 of its
+328 pages before (6,056 blocks). Its parts went from 25 to 12 (no second bill, preliminary draft or opinion). Versions
+(78), amendments (655) are as many as before. Cross-checks, all 31 dossiers, the same before and after but for three rows
+of 56K1538001: document-parts 16 agree, 1 disagree, 1 not comparable before and 17 agree, 1 not comparable after;
+version-bounds 7 agree, 27 within tolerance, 18 disagree, 45 not comparable before and 7, 28, 17 and 45 after: the row of
+document 001 is within tolerance, not agreement, because the run of numbered articles starts 4 blocks after the finder's
+chapter heading; the PDF's bookmark puts the bill on pages 61 to 68 and every answer lies there. pdf-text stays 193
+agree, 34 disagree, 2 not comparable: the row of 56K1538001 still disagrees, on 7 lines of 3 pages (14 of 6 pages
+before), and says that PDFium reads 99.2% of the words of the two copies alike. amendment-numbers 83 and 6,
+sheet-signatories 69, 1 and 19, change-counts 24 and 12, document-facts 229, page-rules 27 and 4, unchanged.
+
+Through Django's test client on the copy, `/d/56K1538/doc/001/` (200) says "164 pages. The file holds the document twice
+from page 165; the second copy is not stored.", the XML has `pages="164"` and `second-copy-from="165"`, the JSON of the
+dossier's documents and `documents.csv` name page 165 for that document alone. 1,639 tests run on SQLite in memory and
+pass (38 skipped); `makemigrations --check --dry-run` finds no change; `openspec validate --all` passes (31 items). Not
+checked: PostgreSQL, a browser, the whole legislature read again (checkpoint CP-1).

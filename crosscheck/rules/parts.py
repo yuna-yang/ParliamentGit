@@ -48,7 +48,7 @@ def verdict(reading) -> Outcome:
     marks = None
     try:
         try:
-            marks, _ = bounds.read_bookmarks(raw)
+            marks, _ = bounds.first_copy(*bounds.read_bookmarks(raw), reading.doc_text.second_copy_page)
         except Exception as exc:  # PDFium raises its own error type on a file it cannot open
             if type(exc).__name__ != "PdfiumError":
                 raise

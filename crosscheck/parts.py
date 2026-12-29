@@ -18,7 +18,7 @@ import re
 
 from .bounds import NoAnswer
 
-PARTS = "bookmark-parts-0.1"
+PARTS = "bookmark-parts-0.2"  # 0.2: the bookmarks of a second copy of the document are left out (PDF-8)
 # The names the typesetting gives to the three parts, with the kind legislation.sections gives the same part.
 NAMES = {"AVP": "preliminary-draft", "RVS": "opinion", "PRJ": "bill", "PJL": "bill"}
 COMPARED = ("preliminary-draft", "opinion", "bill")

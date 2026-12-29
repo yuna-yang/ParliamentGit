@@ -30,7 +30,8 @@ def units(legislature: int, dossier: Dossier | None) -> Iterator[Unit]:
         if not hasattr(doc, "text"):
             continue
         numbers = sorted(doc.amendments.values_list("number", flat=True))
-        yield Unit(doc.dossier, doc, unit_key(doc), [sheets.COUNTER, pdfwords.READER, doc.text.snapshot.sha256, reading.reader_version, reading.refused, numbers],
+        again = [doc.text.second_copy_page] if doc.text.second_copy_page else []  # only then: other digests stay
+        yield Unit(doc.dossier, doc, unit_key(doc), [sheets.COUNTER, pdfwords.READER, doc.text.snapshot.sha256, reading.reader_version, reading.refused, numbers, *again],
                    lambda reading=reading, numbers=numbers: verdict(reading, numbers))
 
 
@@ -41,7 +42,10 @@ def verdict(reading, numbers: list[int]) -> Outcome:
     raw = outcome.load_copy(doc.text.snapshot.sha256, doc.code_raw)
     names = (("nl", "Dutch headings in a second reading of the PDF"), ("fr", "French headings in a second reading of the PDF"))
     try:
-        found = sheets.heading_numbers(pdfwords.read_pages(raw))
+        pages = pdfwords.read_pages(raw)
+        if doc.text.second_copy_page:  # the headings of the second copy are those of the first again
+            pages = pages[:doc.text.second_copy_page - 1]
+        found = sheets.heading_numbers(pages)
     except pdfwords.SecondReadError as exc:
         return unanswered([first] + [method(name, sheets.COUNTER, None, str(exc)) for _, name in names], "second-reader-failed", f"The second reader gives no text: {exc}")
     methods = [first] + [method(name, sheets.COUNTER, {"count": len(found[language]), "numbers": sorted(found[language])}, shares="the stored PDF file and the second reader")

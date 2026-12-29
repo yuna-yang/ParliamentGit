@@ -12,10 +12,16 @@ block's height is no line, and their lines count apart.
 Letters PDFium reads with a Unicode value inside a not-text area count as letters only the second reading gives, unless the
 stored text holds them beyond what is read outside the areas, in a block at their place (a letter standing over a glyph
 without letters).
+
+A text stored without a second copy of the document (fix item PDF-8): the file must have twice the pages, and PDFium's
+own words of the second half must be those of the first, page against page and in their order (second_copy_share, code of
+its own, nothing of the first way's). Only the first copy is then compared; its not-text areas are left out of both.
 """
 from __future__ import annotations
 
+import re
 from collections import Counter, defaultdict
+from difflib import SequenceMatcher
 from typing import Iterator
 
 from legislation.models import TextBlock
@@ -25,7 +31,7 @@ from .. import outcome, pdfwords
 from ..models import AGREE, DISAGREE, TOLERANCE
 from ..outcome import Outcome, Unit, method, unanswered, unit_key
 
-RULES = "text-rules-0.2"
+RULES = "text-rules-0.3"  # 0.3: a second copy of the document is confirmed with PDFium and left out of the comparison
 REASONS = {
     "second-reader-failed": "the second reader (PDFium) cannot read the file or one of its pages",
     "coded-font": "the text is in a font that gives no letters: neither reader can read it, and nothing else is left to compare",
@@ -47,13 +53,16 @@ TEXT_LINES = 0
 # ("CRIV" beside its meaning on one line), so the first two pages stay characters only until the first way reads tables.
 COVER_PAGES = 2
 NAMED_PAGES = 20  # pages a summary names; the detail lists every page with a font that gives no letters
+TWICE_SHARE = 0.95  # of the words of the longer copy, as PDFium reads them, the share the other copy holds in order
+TWICE_PAGE = 0.5  # the least share of one page
 
 
 def units(legislature: int, dossier: Dossier | None) -> Iterator[Unit]:
     for text in outcome.texts(legislature, dossier):
         doc = text.document
         yield Unit(doc.dossier, doc, unit_key(doc),
-                   [pdfwords.READER, pdfwords.MIN_LINE, TEXT_CHARACTERS, TEXT_LINES, COVER_PAGES, text.snapshot.sha256, text.extractor_version, text.page_count],
+                   [pdfwords.READER, pdfwords.MIN_LINE, TEXT_CHARACTERS, TEXT_LINES, COVER_PAGES, TWICE_SHARE, TWICE_PAGE, text.snapshot.sha256, text.extractor_version,
+                    text.page_count, text.second_copy_page],
                    lambda text=text: verdict(text))
 
 
@@ -64,6 +73,22 @@ def line_boxes(box: tuple, count: int) -> list[tuple]:
     x0, top, x1, bottom = box
     step = (bottom - top) / count
     return [(x0, top + n * step, x1, top + (n + 1) * step) for n in range(count)]
+
+
+def second_copy_share(first: list[str], second: list[str]) -> tuple[float, float]:
+    """How far the second half of a file reads as its first half: the share of the words of the longer half that stand on
+    the same page of the other in the same order, over all pages and for the least alike page."""
+    shared = total = 0
+    lowest = 1.0
+    for a, b in zip(first, second):
+        a, b = re.findall(r"\w+", a.casefold()), re.findall(r"\w+", b.casefold())
+        longer = max(len(a), len(b))
+        if not longer:
+            continue
+        same = sum(block.size for block in SequenceMatcher(None, a, b, autojunk=False).get_matching_blocks())
+        shared, total = shared + same, total + longer
+        lowest = min(lowest, same / longer)
+    return (shared / total, lowest) if total else (0.0, 0.0)
 
 
 def verdict(text) -> Outcome:
@@ -87,13 +112,29 @@ def verdict(text) -> Outcome:
             boxes[page].extend(line_boxes(tuple(box), len(printed)))
         else:
             edge[page].extend(block.split("\n"))
+    again = text.second_copy_page
+    areas_read = dict(areas)
+    if again:  # the second copy has its areas at the same places of its pages
+        areas_read |= {page + text.page_count: boxes_ for page, boxes_ in areas.items()}
     try:
-        pages = pdfwords.read_document(raw, not_text=dict(areas))
+        pages = pdfwords.read_document(raw, not_text=areas_read)
     except pdfwords.SecondReadError as exc:
         return unanswered([stored, method("PDFium", pdfwords.READER, None, str(exc))], "second-reader-failed", f"The second reader gives no text: {exc}")
     second = method("PDFium", pdfwords.READER, {"pages": len(pages)}, shares="the stored PDF file")
-    if len(pages) != text.page_count:
-        return Outcome([stored, second], DISAGREE, f"The stored text has {text.page_count} pages, the second reader finds {len(pages)}.", abs(len(pages) - text.page_count))
+    expected = text.page_count * (2 if again else 1)
+    if len(pages) != expected:
+        said = f"{text.page_count} pages" + (f" of a file of {expected}" if again else "")
+        return Outcome([stored, second], DISAGREE, f"The stored text has {said}, the second reader finds {len(pages)}.", abs(len(pages) - expected))
+    twice_note, twice_detail = "", {}
+    if again:
+        share, lowest = second_copy_share([p.text for p in pages[:text.page_count]], [p.text for p in pages[text.page_count:]])
+        twice_detail = {"second_copy_from_page": again, "second_copy_share": round(share, 4), "second_copy_lowest_page": round(lowest, 4)}
+        if again != text.page_count + 1 or share < TWICE_SHARE or lowest < TWICE_PAGE:
+            return Outcome([stored, second], DISAGREE, f"The second reader does not confirm a second copy from page {again}: {share:.1%} of the words of the two halves "
+                           f"match in order, and {lowest:.1%} on the least alike page.", text.page_count, twice_detail)
+        twice_note = (f" The file holds the document twice from page {again}: the second reader reads {share:.1%} of the words of the two copies alike, and only the "
+                      "first copy was compared.")
+        pages = pages[:text.page_count]
     total: Counter = Counter()
     left_out: Counter = Counter()
     differing, coded_pages, spot_pages = [], [], []
@@ -118,7 +159,7 @@ def verdict(text) -> Outcome:
     # does not hold at their place: the first way may have dropped readable text there, so they count as letters only the
     # second reading gives.
     odd = total["only_stored"] + total["only_second"] + total["readable_in_not_text"]
-    detail = {"only_stored": total["only_stored"], "only_second": total["only_second"], "lines": total["lines"], "lines_apart": total["apart"],
+    detail = {**twice_detail, "only_stored": total["only_stored"], "only_second": total["only_second"], "lines": total["lines"], "lines_apart": total["apart"],
               "lines_backwards": total["backwards"], "lines_layered": total["layered"], "lines_coded": total["coded"], "pages_coded": len(coded_pages),
               "coded_page_numbers": coded_pages,
               "coded_second": total["coded_second"], "not_text_blocks": sum(len(a) for a in areas.values()), "not_text_margin": margin_areas,
@@ -131,7 +172,7 @@ def verdict(text) -> Outcome:
     named = ", ".join(map(str, coded_pages[:NAMED_PAGES])) + (f" and {len(coded_pages) - NAMED_PAGES} more" if len(coded_pages) > NAMED_PAGES else "")
     coded_note = (f" On {len(coded_pages)} page(s) (page{'s' if len(coded_pages) > 1 else ''} {named}) text is in a font that gives no letters ({total['coded']} stored line(s) with letters missing, "
                   f"{detail['not_text_blocks']} area(s) marked as not text{in_margin}, {total['coded_second']} glyph(s) without a letter in the second reading): "
-                  "it was left out of both counts." if coded_pages else "")
+                  "it was left out of both counts." if coded_pages else "") + twice_note
     if coded_pages and not total["characters"] and not total["stored_letters"] and not total["readable_in_not_text"]:
         return unanswered([stored, second], "coded-font", "Every page with text is in a font that gives no letters: neither reader can read it, and nothing is "
                           "left to compare." + coded_note, detail)

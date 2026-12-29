@@ -27,7 +27,7 @@ from dataclasses import dataclass
 
 ARTICLE_RUN = "article-run-0.1"
 ALIGNMENT = "alignment-0.1"
-BOOKMARKS = "bookmarks-0.1"
+BOOKMARKS = "bookmarks-0.2"  # 0.2: the bookmarks of a second copy of the document are left out (PDF-8)
 
 
 class NoAnswer(Exception):
@@ -332,6 +332,14 @@ def bill_pages(bookmarks: list[tuple[str, int | None]], page_count: int) -> tupl
     later = sorted(index for index, _ in parts if index > first)
     last = later[0] - 1 if later else page_count - 1
     return first + 1, last + 1
+
+
+def first_copy(bookmarks: list[tuple[str, int | None]], page_count: int, second_copy_page: int | None) -> tuple[list[tuple[str, int | None]], int]:
+    """(bookmarks, page count) of the first copy of a file that holds its document twice; of any other file, as given."""
+    if second_copy_page is None:
+        return bookmarks, page_count
+    last = second_copy_page - 1
+    return [(title, index) for title, index in bookmarks if index is None or index < last], last
 
 
 def read_bookmarks(raw: bytes) -> tuple[list[tuple[str, int | None]], int]:

@@ -15,7 +15,8 @@ from lxml import etree
 
 from .pdftext import NOT_TEXT
 
-SCHEMA_VERSION = "document-2"  # 2: a passage that could not be read stands in its column as not-read (PDF-6)
+SCHEMA_VERSION = "document-3"  # 2: a passage that could not be read stands in its column as not-read (PDF-6); 3: the
+# root names the page on which a second copy of the document starts in the PDF (PDF-8)
 NS = "urn:parliamentgit:document:1"
 _HERE = Path(__file__).resolve().parent
 _REF = re.compile(r"\(\s*DOC\s+(\d{1,3})\s+(\d{3,4})/(\d{3})\s*(?:,\s*(?:p\.|blz\.|S\.)\s*(\d{1,4})\s*)?\)")
@@ -65,6 +66,8 @@ def build_xml(document, text, page_counts: dict) -> tuple[bytes, list[dict]]:
     root.set("source-sha256", text.snapshot.sha256)
     root.set("extractor", text.extractor_version)
     root.set("pages", str(text.page_count))
+    if text.second_copy_page:
+        root.set("second-copy-from", str(text.second_copy_page))
     pages: dict[int, etree._Element] = {}
     for n in range(1, text.page_count + 1):
         pages[n] = etree.SubElement(root, f"{{{NS}}}page", n=str(n))
