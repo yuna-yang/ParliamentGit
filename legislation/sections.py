@@ -33,7 +33,7 @@ from .pdftext import flow
 # articles, are counted and noted as not read (95 main documents of legislature 56 on 2026-12-26).
 # 0.3: the preliminary draft's heading is read when the draft's title stands under it in the same block (5 main documents
 # of legislature 56 on 2026-12-29).
-# 0.4: the draft's words not printed in capitals open the draft only with the submission line (11 blocks in 6 main
+# 0.4: the draft's words not printed in capitals open the draft only with the submission line (10 blocks in 6 main
 # documents of legislature 56 on 2026-12-29 had it opened where no draft is headed).
 SECTIONS_VERSION = "sections-0.4"
 
