@@ -300,8 +300,8 @@ pages) takes about one and a quarter to three hours, once. A page is rendered in
 
 Fix item PDF-8 (rules `text-rules-0.3`, bookmarks `bookmarks-0.2` and `bookmark-parts-0.2`) makes every pdf-text,
 version-bounds and document-parts row out of date once more. Only a text that leaves out a second copy
-is compared otherwise than before: PDFium's words of its two halves are compared first, which costs seconds on such a
-file (56K1538001, 328 pages).
+is compared otherwise than before: PDFium's words of its two halves are compared first, which took 0.35 s on 56K1538001
+(328 pages; reading the file with PDFium, 21 s, is what the check did before too).
 
 Route B differs in the first command on the laptop (add `--exclude legislation.DocumentText --exclude
 legislation.TextBlock --exclude legislation.BlockSearch`) and on the server replaces `build_search_index` by

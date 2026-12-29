@@ -25,10 +25,11 @@ from sources.importer import import_case
 from sources.models import Document, Dossier, ReviewItem, SourceSnapshot
 
 from .crosscheck_builder import amendment_sheet, government_bill
-from .pdf_builder import CODED_FONT, pdf, sized
+from .pdf_builder import pdf, sized
 from .test_crosscheck import Base
 from .test_downloads import rows_of
 from .test_import_and_reader import ImportBase
+from .test_pdfwords import EMBEDDED_CALIBRI
 
 NOTE = "the file holds the document twice from page 4; the second copy is not stored"
 WORDS = ("commissie verslag begroting toezicht dienst koning maatregel bedrag wijziging termijn vergoeding aanvraag "
@@ -167,7 +168,8 @@ class CheckTests(Stored):
 
     def test_versions(self):
         self.assertEqual((text_rules.RULES, bounds.BOOKMARKS, parts.PARTS), ("text-rules-0.3", "bookmarks-0.2", "bookmark-parts-0.2"))
-        self.assertIn("second copy", about.ABOUT["pdf-text"]["shares"])
+        for kind in ("pdf-text", "version-bounds", "document-parts", "amendment-numbers"):
+            self.assertIn("second copy", about.ABOUT[kind]["shares"], kind)
 
     def test_pdfium_confirms_the_second_copy_and_only_the_first_is_compared(self):
         out = self.verdict(self.store(DOUBLED))
@@ -195,7 +197,7 @@ class CheckTests(Stored):
         glyphs = "".join(f"{g:04X}" for g in (90, 47, 4, 381, 396)).encode()
         coded = [sized(50, 80, "Bijlage met de analyse van de gevolgen", 10), b"BT /F2 10 Tf 1 0 0 1 50 700 Tm <%s> Tj ET\n" % glyphs]
         once = [body(1), body(2), coded]
-        text = self.store([*once, *once], fonts={"F2": CODED_FONT})
+        text = self.store([*once, *once], fonts={"F2": EMBEDDED_CALIBRI})
         self.assertTrue(TextBlock.objects.filter(doc_text=text, role="not-text").exists())
         out = self.verdict(text)
         self.assertEqual(out.verdict, AGREE, out.summary)
