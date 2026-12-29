@@ -2578,3 +2578,15 @@ paragraph too, or no paragraph had one). The eleventh, 56K1486001, holds no pass
 read) and keeps the numbering `document`. 56K1618001 is listed only as a whole, including its four passages on the bill's
 own articles. Classified by the model from the printed text, not by the owner. 1,527 tests run on SQLite in memory and
 pass (38 skipped).
+
+2026-12-29, the preliminary draft's heading printed in one block with its title (`sections-0.3`), on copies of the local
+database (SQLite backup API; no request to any site). In 5 of the 1,698 stored main documents of bills (56K1118001,
+56K1715001, 56K1902001, 56K1915001, 56K1932001) the stored text holds the heading, the line that says the draft was
+submitted to the Council of State and the draft's title as one block, so no preliminary draft was marked and the
+commentary on the articles ran on into it. Every main document was read once with the code of `main` (with `basis-0.3`)
+and once with the fix: these 5 differ and no other. Each gets its preliminary draft (56K1932001 two). 12 commentary
+passages that were the draft's own articles are gone (all had been shown beside changes: 16,908 to 16,896 passages,
+12,218 to 12,206 shown, 4,690 listed only before and after), and the passages of the last article of the
+commentary now end before the draft. `cross_check 56 --check document-parts`: 207 agree and 16 disagree before, 211 and
+12 after. The counts of reworded or removed paragraphs with a passage beside them are the same for the five dossiers.
+1,521 tests run on SQLite in memory and pass (38 skipped) before the merge of pull request #45.
