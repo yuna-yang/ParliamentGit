@@ -55,7 +55,8 @@ languages (a heading is a block of its own, except that the draft's is also read
 the Council of State and the draft's title stand in the same block; the draft's words not printed in capitals are its
 heading only with that line, `sections-0.4`), and cuts the commentary and the opinion into passages at their article headings ("Art. 5", "Artikelen 5
 tot 9", "Art. 5 à 9"), a passage ending also at a line that prints only "Opschrift" or "Intitulé", which heads what is
-said of the title of the text; `manage.py import_reports 56` fetches the committee reports of the dossiers that have a
+said of the title of the text, and in an opinion also at the Council's own sub-headings, the signatures and a closing
+asterisk (`passages-0.5`); `manage.py import_reports 56` fetches the committee reports of the dossiers that have a
 comparison and reads their article-by-article discussion and the sentences that print a vote of the committee, as
 printed. A passage is tied to an article **only by the heading it stands under**, never by its wording, and is shown
 beside a changed paragraph only when its numbers are those of the earlier version compared: the commentary those of
@@ -63,7 +64,8 @@ its own bill, unless it is about the articles of an agreement the bill approves 
 prints an article number beyond the bill's own articles), in which case it is listed only; a report those of the main document, or of the articles adopted at first reading for a report of the
 second reading. The opinion of the Council of State speaks in the numbers of the preliminary draft, which are never
 set beside the bill's: it is listed only, with a note saying whether the draft and the bill print the same number of
-articles divided alike. Every other passage is listed on the dossier's Discussion page (`/d/<code>/discussion/`) and
+articles divided alike; where article headings of an opinion stand under its examination of an agreement, their
+numbers are the agreement's and the opinion's numbering is stored as not established (`basis-0.4`). Every other passage is listed on the dossier's Discussion page (`/d/<code>/discussion/`) and
 shown beside no change, and is counted. The article a changed paragraph stands under is one of the version's own: a
 heading quoted from another act ("Art. 14/3" inserted by article 6) opens none, and where a heading was not read the
 paragraphs in between stand under no article. Under a changed
@@ -2610,3 +2612,18 @@ document-parts`: 211 agree and 12 disagree before, 217 and 6 after. None of the 
 drafts the bookmarks do not name (56K1379001, also a second opinion; 56K1897001; 56K1932001), further bill headings
 (56K1538001, 56K1951001) and an opinion the headings do not find (56K1593001).
 1,532 tests run on SQLite in memory and pass (38 skipped).
+
+2026-12-29, where an opinion's passages end (`passages-0.5`, `basis-0.4`), on a copy of the local database (SQLite
+backup API; no request to any site). A passage of the Council of State ran on over the sub-headings that follow it, the
+signatures and the footnotes behind them, and article headings under the examination of an agreement were said to number
+the preliminary draft (both seen on the printed pages: 56K0288001 pp. 49-50, 56K0768001 p. 27, 56K1822001 p. 24). All
+1,698 stored main documents and 501 reports were read before and after. 320 of the 2,398 opinion passages, in 139 of the
+146 documents that have any, now end earlier; no passage starts or is headed otherwise, none is added or gone, and no
+commentary, report passage, vote sentence or discussion count differs. In 10 assent opinions (56K0288001, 56K0482001,
+56K0619001, 56K0623001, 56K0768001, 56K1207001, 56K1637001, 56K1660001, 56K1741001, 56K1822001) all 100 passages stand
+under the examination of the agreement, and the numbering is now stored as not established. Known limits: a footnote
+printed behind the line that now ends a passage is no longer part of it, though the passage may print its number; a
+footnote at the foot of a page before that line stays inside it; a sub-heading in ordinary letters inside a longer block
+is not read unless it is a numbered division; article headings that are not recognised (such as "Artikel 78 en Bijlage
+1") still let the article before run on, and a French passage can still end with the next article's Dutch heading.
+1,545 tests run on SQLite in memory and pass (38 skipped); `makemigrations --check --dry-run`: no changes.

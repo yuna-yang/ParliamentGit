@@ -4,7 +4,8 @@ A commentary on the articles, an opinion of the Council of State and the article
 report are printed as a run of passages, each opened by a heading that names one or more articles ("Art. 5",
 "Artikel 5", "Artikelen 5 tot 9", "Article 5", "Art. 5 à 9", "Art. 4/1 (nieuw)", "Art. 4 (nieuw) tot art. 6 (nieuw)"). This module reads those headings
 and cuts the run at them, and at the line that heads what is said of the title of the text ("Opschrift",
-"Intitulé"). Nothing else ties a passage to an article: not its wording, not a number inside a sentence.
+"Intitulé"); in an opinion also at the Council's own sub-headings and at the signatures. Nothing else ties a passage
+to an article: not its wording, not a number inside a sentence.
 
 The numbers are kept as printed, in one spelling ("1er" and "premier" are "1"; "5/1" and "2bis" stay). A range of
 whole numbers ("5 tot 9") is the numbers it spans, because that is what the heading says; a range between numbers
@@ -17,7 +18,8 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass, field, replace
 
-PASSAGES_VERSION = "passages-0.4"
+# 0.5: in an opinion a passage also ends at a sub-heading of the Council of State, a signature title and a lone asterisk.
+PASSAGES_VERSION = "passages-0.5"
 
 _LATIN = r"(?:bis|ter|quater|quinquies|sexies|septies|octies|novies|decies)"
 _NUMBER = rf"(?:\d{{1,4}}(?:er|ste|de|e)?(?:/\d{{1,3}}(?:er(?![a-z]))?){{0,2}}(?:\s?{_LATIN})?|premier)"
@@ -75,6 +77,34 @@ _POINTS = re.compile(rf"\s*,\s*{_POINT}(?:\s*(?:,\s*(?:en|et)\b|,|en\b|et\b|tot\
 _DOT_POINT = re.compile(r"^((?:Art\.|Artikel|Article)\s*\d{1,4})\.\d{1,2}\s?°")
 _RANGE_TO_BARE = re.compile(r"°\s*(?:tot|à)\s+\d{1,2}\b(?!\s*°)")  # "1° tot 6": a range of points, its end written bare
 _COMMA_AND = re.compile(r",(?=\s*(?:en|et)\s+\d)")  # "Art. 32, en 33"
+# What an opinion of the Council of State prints between and after its remarks on the articles. Read in an opinion only,
+# against a line in lower case. The Chamber sets most sub-headings in small capitals, which the stored text holds with
+# capitals inside its words ("VoorontwerP Van wet"): _SMALL_CAPITALS.
+_AGREEMENT = r"(?:samenwerkingsakkoord|akkoord|overeenkomst|verdrag|protocol)"
+_ACCORD = r"(?:accord de coopération|accord|convention|traité|protocole)"
+_DIVIDED = r"(?:\d+(?:er)?|x|[ivxl]+)(?:/\d+)?"
+_DIVISIONS = r"(?:hoofd?stuk|afdeling|onderafdeling|titel|chapitre|section|sous-section|titre)"  # "Hoofstuk" is printed once
+_SUBHEADINGS = {
+    "nl": re.compile(
+        r"(?:onderzoek van (?:de|het) .+|strekking van .+|voorontwerp(?:en)? van (?:bijzondere )?(?:wet|decreet|ordonnantie|instemming|programmawet|koninklijk besluit).*"
+        rf"|tekst van (?:de|het) .*{_AGREEMENT}.*|{_AGREEMENT}|(?:wetgevingstechnische )?slotopmerking(?:en)?|taalopmerking(?:en)?|(?:algemene|bijzondere) opmerking(?:en)?"
+        r"|bijlagen?(?: [0-9ivx]+)?|algemeen|dispositief|aanhef|opschrift(?: (?:en|hoofdstuk) .+)?|inwerkingtreding"
+        rf"|(?:hoofd?stuk|afdeling|onderafdeling|titel) {_DIVIDED}(?:\s*[.–—-].*| van .+))"),
+    "fr": re.compile(
+        r"(?:examen (?:de|des|du) .+|(?:la )?portée (?:de|des|du) .+|avant-projets? (?:de |d')(?:loi|décret|ordonnance|arrêté|actes).*"
+        rf"|texte (?:de|du) .*{_ACCORD}.*|{_ACCORD}|observations? (?:finales?(?: de légistique)?|linguistiques?|générales?|particulières?)"
+        r"|annexes?(?: [0-9ivx]+)?|général(?:ités)?|dispositif|préambule|intitulé(?: (?:et|du) .+)?|entrée en vigueur"
+        rf"|(?:chapitre|section|sous-section|titre) {_DIVIDED}(?:\s*[.–—-].*| (?:du |de la |de l'|des ).+))"),
+}
+_SIGNATURE = re.compile(r"(?:(?:de|le|la) (?:(?:eerste|premier|première) )?(?:griffier|greffier|greffière|voorzitter|président|présidente),? ?)+")
+_NUMBERED = re.compile(rf"{_DIVISIONS} {_DIVIDED}\s*[.–—-].*")  # a division with its number and title
+_OUTLINE = re.compile(r"^(?:[ivx]+|[a-h])\s?[.)]\s*(?:[–—-]\s*)?")  # "B. samenwerkingsakkoord", "II. — Onderzoek van ..."
+_SMALL_CAPITALS = re.compile(r"[a-zà-ÿ][A-ZÀ-Ý]|\s(?:Van|De|Des|Du)\s")
+_SUBHEADING_MAX, _SUBHEADING_LINES = 80, 3
+_SENTENCE_END = ('.', ':', '”', '"', ')', '*')
+# The lowest block that holds a closing asterisk, in points: a footnote mark at the foot of a page is a block of its own
+# too, set smaller (8 points or less, the closing asterisk 9 or more).
+_ASTERISK_HEIGHT = 8.5
 UNIQUE = "unique"  # the key of "Enig artikel" / "Article unique": printed without a number, so kept without one
 MAX_RANGE = 500  # a longer range of whole numbers is not a heading of a text
 
@@ -367,6 +397,94 @@ def cut_lines(block, dotted: bool = False) -> list[int]:
     return sorted({n + k for n, heading in heading_lines(block, dotted) for k in range(heading.lines)} | set(title_lines(block)))
 
 
+def _plain(line: str) -> str:
+    """A line as the patterns of an opinion's sub-headings read it."""
+    return _OUTLINE.sub("", " ".join(line.split()).casefold().replace("\u2019", "'").replace("\u2011", "-").replace("\u2010", "-"))
+
+
+def _subheading_language(line: str) -> str:
+    return next((language for language, pattern in _SUBHEADINGS.items() if pattern.fullmatch(_plain(line))), "")
+
+
+def _signature(row: str) -> bool:
+    return row[:1].isupper() and bool(_SIGNATURE.fullmatch(_plain(row)))
+
+
+def opinion_lines(block) -> list[tuple[int, str]]:
+    """The lines of one block of an opinion at which a passage ends beside an article heading: (line index, the language
+    of a sub-heading's words; "" for an asterisk or a signature). A sub-heading of the Council of State is a short line
+    of its words that does not end in ".:;?!" and is one of three: the first line of a block of at most three short lines
+    that ends no sentence; set in small capitals; or a numbered division with its title. The last two count only at the
+    start of a block or behind a line that ends a sentence or is a sub-heading. It is not run on in lower case, unless it
+    is such a division, the line below is a sub-heading in small capitals, or it starts a short block in small capitals
+    (a title that wraps). A signature title ends on a comma or is its whole block. A closing asterisk is its whole block,
+    set no smaller than the text, or stands right above a signature title."""
+    rows = _lines(block)
+    if rows == ["*"]:
+        return [(0, "")] if block.bottom - block.top >= _ASTERISK_HEIGHT else []
+    short = len(rows) <= _SUBHEADING_LINES and all(len(row) <= _SUBHEADING_MAX for row in rows) and rows and rows[-1][-1] not in ".;:,?!\u201d\""
+    out = []
+    for n, row in enumerate(rows):
+        if row == "*" and n + 1 < len(rows) and _signature(rows[n + 1]) or _signature(row) and (row.endswith(",") or len(rows) == 1):
+            out.append((n, ""))
+            continue
+        language = _subheading_language(row)
+        if not language or len(row) > _SUBHEADING_MAX or row[-1] in ".:;?!":
+            continue
+        behind = n == 0 or rows[n - 1].endswith(_SENTENCE_END) or _subheading_language(rows[n - 1])
+        divided = behind and _NUMBERED.fullmatch(_plain(row))
+        below = rows[n + 1] if n + 1 < len(rows) else ""
+        if below[:1].islower() and not divided and not (_SMALL_CAPITALS.search(below) and _subheading_language(below)):
+            if not (n == 0 and short and _SMALL_CAPITALS.search(row)):
+                continue
+        if divided or behind and _SMALL_CAPITALS.search(row) or n == 0 and short:
+            out.append((n, language))
+    return out
+
+
+# Which text a sub-heading says the remarks under it examine.
+_EXAMINES = re.compile(r"(?:onderzoek van|examen (?:de|des|du)) ")
+_DRAFT_TITLE = re.compile(r"(?:voorontwerp|avant-projet)")
+_AGREEMENT_TEXT = re.compile(rf"(?:tekst van (?:de|het) .*{_AGREEMENT}|texte (?:de|du) .*{_ACCORD}.*|{_AGREEMENT}|{_ACCORD})")
+_AGREEMENT_WORD = re.compile(r"overeenkomst|verdrag|akkoord|protocol|accord|convention|traité|protocole")
+_DRAFT_WORD = re.compile(r"voorontwerp|avant-projet|instemmingswet|loi d'assentiment")
+# A clause that names the agreement a bill is about, not the text examined: "loi d'assentiment à l'accord".
+_BESIDE = re.compile(r"(?:instemming met|instemmingswet (?:bij|met)|assentiment (?:à|au|aux)|tot uitvoering van|portant exécution d(?:e|u|es)) .*")
+
+
+def _examined(heading: str) -> str:
+    """"agreement", "draft" or "" (says neither) for one sub-heading of an opinion."""
+    if _DRAFT_TITLE.match(heading):
+        return "draft"
+    # "loi d'assentiment à l'accord" is the draft; "le texte de l'accord" beside the draft leaves the numbers unsettled.
+    words = _BESIDE.sub("", heading).strip()
+    if _AGREEMENT_TEXT.fullmatch(words) or _EXAMINES.match(words) and _AGREEMENT_WORD.search(words):
+        return "agreement"
+    return "draft" if _DRAFT_WORD.search(heading) and (_EXAMINES.match(heading) or words != heading) else ""
+
+
+def under_agreement(blocks: list, first: int, last: int, passages: list) -> int:
+    """How many passages of an opinion (blocks[first..last]) stand under a sub-heading of the examination of an
+    agreement, each language by its own sub-headings: their article headings number the agreement's articles."""
+    marks = []  # (block, line, language, what is examined)
+    for index in range(first, last + 1):
+        rows = _lines(blocks[index])
+        for line, language in opinion_lines(blocks[index]):
+            if not language:
+                continue
+            whole = line == 0 and len(rows) <= _SUBHEADING_LINES
+            # A heading that wraps is read as one line; a block of two headings, line by line.
+            text = whole and _examined(_plain(" ".join(rows))) or _examined(_plain(rows[line]))
+            if text:
+                marks.append((index, line, blocks[index].language if blocks[index].language in ("nl", "fr") else language, text))
+    count = 0
+    for passage in passages:
+        above = [text for index, line, language, text in marks
+                 if (index, line) < (passage.start, passage.start_line) and passage.language in (language, "und")]
+        count += bool(above) and above[-1] == "agreement"
+    return count
+
+
 def _language(block, heading: Heading) -> str:
     if block.language in ("nl", "fr"):
         return block.language
@@ -378,13 +496,13 @@ def _language(block, heading: Heading) -> str:
     return "und"
 
 
-def find_passages(blocks: list, first: int, last: int, dotted: bool = False) -> list[Found]:
+def find_passages(blocks: list, first: int, last: int, dotted: bool = False, opinion: bool = False) -> list[Found]:
     """The passages of blocks[first..last] (a section of a document, in reading order), in the order their headings
     stand. A passage of one language runs to the line before the next article heading of that language (or of a block
     without a determined language), to the number of a division, a line of asterisks or a title line in a block of that
     language or of an undetermined one, or to the end of the section. Its blocks are those of its language and those
     without a determined language in between; a passage whose own heading has no determined language takes every
-    block."""
+    block. opinion: a passage also ends at the lines opinion_lines gives."""
     out: list[Found] = []
     open_: dict[str, Found] = {}
 
@@ -413,7 +531,10 @@ def find_passages(blocks: list, first: int, last: int, dotted: bool = False) -> 
             ends = title_lines(block)
             if division is not None and (not headings or division < headings[0][0]):
                 ends.append(division)
-        for line, heading in sorted(headings + [(n, None) for n in ends], key=lambda cut: cut[0]):  # the first of them ends a passage
+        cuts = headings + [(n, None) for n in ends]
+        if opinion:
+            cuts += [(n, None) for n, _ in opinion_lines(block)]
+        for line, heading in sorted(cuts, key=lambda cut: cut[0]):  # the first of them ends a passage
             if heading is None:
                 close(block.language, index, line)  # a block without a determined language ends every open passage
                 continue

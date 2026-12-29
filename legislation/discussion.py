@@ -15,7 +15,9 @@ A passage is tied to the article numbers its heading prints. Those numbers are t
   bill's. The numbers of the opinion are never translated and never set beside the bill's: its passages are listed
   for the dossier with the words "numbers of the preliminary draft", and shown beside no change. The basis note says
   whether the draft and the bill print the same number of articles, divided alike over their chapters; equal counts
-  do not establish that each article kept its number;
+  do not establish that each article kept its number. Where article headings of the opinion stand under a
+  sub-heading of its examination of an agreement, they number the agreement's articles: the numbering is then "not
+  established";
 * a report of the first reading, or one that names no reading, speaks of the main document, unless an adopted text
   precedes it in the dossier; a report of the second reading speaks of the articles adopted at first reading, when
   the dossier lists exactly one such document before it.
@@ -36,11 +38,11 @@ from sources.models import Document
 from . import reports, sections
 from .bulktexts import ADOPTED_PREFIXES, main_rank
 from .models import DISCUSSION_ORIGIN, DiscussionReading, DocumentSection, Passage, TextBlock, VoteSentence
-from .passages import PASSAGES_VERSION, Found, find_passages, heading_lines, in_comparison, numbered_articles
+from .passages import PASSAGES_VERSION, Found, find_passages, heading_lines, in_comparison, numbered_articles, under_agreement
 from .pdftext import flow
 from .stagefinder import GIVEN
 
-BASIS_VERSION = "basis-0.3"  # the rules below on whose article numbers a part follows; raise it when they change
+BASIS_VERSION = "basis-0.4"  # the rules below on whose article numbers a part follows; raise it when they change
 MAIN_VERSION = f"{sections.SECTIONS_VERSION} {PASSAGES_VERSION} {BASIS_VERSION}"
 REPORT_VERSION = f"{reports.REPORTS_VERSION} {PASSAGES_VERSION} {BASIS_VERSION}"
 REPORT_PREFIXES = ("VERSLAG", "AANVULLEND VERSLAG")
@@ -132,9 +134,9 @@ def _store_main(doc: Document, text, blocks: list) -> DiscussionReading:
         passages, basis = [], NO_PASSAGES
         heading = " / ".join(sections.printed_heading(blocks[i]) for i in part.headings)
         if part.kind in (sections.COMMENTARY, sections.OPINION):
-            passages = find_passages(blocks, part.start, part.end)
+            passages = find_passages(blocks, part.start, part.end, opinion=part.kind == sections.OPINION)
             basis = (commentary_basis(doc, kinds, heading, passages, blocks, found.sections) if part.kind == sections.COMMENTARY
-                     else opinion_basis(blocks, found.sections, kinds))
+                     else opinion_basis(blocks, found.sections, kinds, part, passages))
         row = _section(reading, order, part.kind, heading, blocks, part.start, part.end, basis)
         _passages(row, passages, blocks, count)
         count += len(passages)
@@ -185,7 +187,14 @@ def commentary_basis(doc: Document, kinds: Counter, heading: str, passages: list
                                f"article {last}: {unsettled}")
 
 
-def opinion_basis(blocks: list, parts: list, kinds: Counter) -> tuple:
+def opinion_basis(blocks: list, parts: list, kinds: Counter, opinion, passages: list) -> tuple:
+    """Whose article numbers one opinion follows: the preliminary draft's, or, where article headings of it stand under
+    its examination of an agreement, none that is established."""
+    agreement = under_agreement(blocks, opinion.start, opinion.end, passages)
+    if agreement:
+        return ("uncertain", None, f"The Council of State gives its opinion on the preliminary draft. {agreement} of the {len(passages)} passages of this opinion "
+                                   "stand under a sub-heading of its examination of an agreement: their article numbers are the agreement's, not those of the "
+                                   "preliminary draft." + (" Which text each of the others follows is not stored." if agreement < len(passages) else ""))
     said = "The Council of State gives its opinion on the preliminary draft: the article numbers of the opinion are those of the preliminary draft. "
     if kinds[sections.OPINION] != 1 or kinds[sections.DRAFT] != 1 or kinds[sections.BILL] != 1:
         return ("preliminary-draft", None, said + f"The document prints {kinds[sections.OPINION]} opinion(s), {kinds[sections.DRAFT]} preliminary draft(s) and "
