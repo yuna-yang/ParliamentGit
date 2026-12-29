@@ -12,9 +12,10 @@ This reader marks those parts from the printed headings alone, in both languages
 block before the next heading this reader knows; what stands before the first heading (the cover, the summary) is no
 part. The preliminary draft's words in other letters than capitals are its heading only with the line that says it was
 submitted to the Council of State: without it the same words are a sub-heading of the Council's opinion, a field of the
-impact-analysis form or the subject of an annexed note. A heading is a block of its own, except the preliminary draft's: the Chamber's text often holds it, the line that
-says it was submitted to the Council of State and the draft's title as one block. It never guesses: a heading printed otherwise opens no part, and the part before it then runs on, which the
-cross-check against the bookmarks of the PDF shows (crosscheck, check "document-parts"). The part named "bill" is
+impact-analysis form or the subject of an annexed note. A heading is a block of its own, except the preliminary draft's:
+the Chamber's text often holds it, that line and the draft's title as one block. It never guesses: a heading printed
+otherwise opens no part, and the part before it then runs on, which the cross-check against the bookmarks of the PDF
+shows (crosscheck, check "document-parts"). The part named "bill" is
 what is printed under the bill's heading, the royal formula and the signatures included: which of its paragraphs are
 the text of the bill is the version finder's question (legislation.stagefinder), not this reader's.
 
