@@ -3,8 +3,9 @@
 The stored text (pdfplumber) against a second reading of the same file with PDFium (crosscheck.pdfwords).
 
 Left out of both counts: the areas the stored text marks as not text (blocks of kind "not-text": a passage whose font
-gives no letters, with its area), the font codes "(cid:N)" the first way stores for such glyphs, and the glyphs PDFium
-marks as having no Unicode value. A stored line that does not stand as one run where PDFium shows letters of different
+gives no letters, with its area; its text is the reason, never counted), in the body or in a page margin and in any
+language, the marks of letters missing in a stored line (U+FFFD; "(cid:N)" in texts stored before pdftext-0.8), and the
+glyphs for which PDFium gives no Unicode value (crosscheck.pdfwords). A stored line that does not stand as one run where PDFium shows letters of different
 characters drawn on one spot is counted apart, as layered: the spot must lie on the line's share of its block's height.
 Letters that do not read across the page as stored (text set sideways) give no spot, only a count: there a share of a
 block's height is no line, and their lines count apart.
@@ -69,9 +70,11 @@ def verdict(text) -> Outcome:
     boxes: dict[int, list[tuple]] = defaultdict(list)
     edge: dict[int, list[str]] = defaultdict(list)  # header and footer, and everything on the first pages: characters only
     areas: dict[int, list[tuple]] = defaultdict(list)
-    for page, role, block, *box in TextBlock.objects.filter(doc_text=text).order_by("order").values_list("page", "role", "text", "x0", "top", "x1", "bottom"):
+    margin_areas = 0  # not-text areas that are page headers or footers: left out as any other, counted apart
+    for page, role, block, margin, *box in TextBlock.objects.filter(doc_text=text).order_by("order").values_list("page", "role", "text", "margin", "x0", "top", "x1", "bottom"):
         if role == NOT_TEXT:
             areas[page].append(tuple(box))
+            margin_areas += margin
         elif role == "body" and page > COVER_PAGES:
             printed = block.split("\n")
             body[page].extend(printed)
@@ -109,14 +112,16 @@ def verdict(text) -> Outcome:
     odd = total["only_stored"] + total["only_second"] + total["readable_in_not_text"]
     detail = {"only_stored": total["only_stored"], "only_second": total["only_second"], "lines": total["lines"], "lines_apart": total["apart"],
               "lines_backwards": total["backwards"], "lines_layered": total["layered"], "lines_coded": total["coded"], "pages_coded": len(coded_pages),
-              "coded_second": total["coded_second"], "not_text_blocks": sum(len(a) for a in areas.values()), "in_not_text": total["in_not_text"],
+              "coded_second": total["coded_second"], "not_text_blocks": sum(len(a) for a in areas.values()), "not_text_margin": margin_areas,
+              "in_not_text": total["in_not_text"],
               "readable_in_not_text": total["readable_in_not_text"], "left_out": dict(sorted(left_out.items())), "pages_with_layers": spot_pages[:20],
               "spots_sideways": total["spots_sideways"],
               "pages_differing": len(differing),
               "worst_pages": sorted(differing, key=lambda p: -(p["only_stored"] + p["only_second"] + p["apart"] + p["layered"]))[:10]}
-    coded_note = (f" On {len(coded_pages)} page(s) a passage is in a font that gives no letters ({total['coded']} stored lines with font codes, "
-                  f"{detail['not_text_blocks']} areas marked as not text, {total['coded_second']} glyphs without a letter in the second reading): it was left out of "
-                  "both counts." if coded_pages else "")
+    in_margin = f" ({margin_areas} of them in a page header or footer)" if margin_areas else ""
+    coded_note = (f" On {len(coded_pages)} page(s) text is in a font that gives no letters ({total['coded']} stored line(s) with letters missing, "
+                  f"{detail['not_text_blocks']} area(s) marked as not text{in_margin}, {total['coded_second']} glyph(s) without a letter in the second reading): "
+                  "it was left out of both counts." if coded_pages else "")
     if coded_pages and not total["characters"] and not total["stored_letters"] and not total["readable_in_not_text"]:
         return unanswered([stored, second], "coded-font", "Every page with text is in a font that gives no letters: neither reader can read it, and nothing is "
                           "left to compare." + coded_note, detail)

@@ -5,9 +5,9 @@ leave coded passages and overlapping layers apart with no share tolerance.
 Every file is built here (tests/pdf_builder.py); nothing is fetched and no official PDF is used.
 """
 from datetime import datetime, timezone
-from unittest import mock, skipUnless
+from unittest import mock
 
-from django.test import SimpleTestCase, TestCase, tag
+from django.test import SimpleTestCase, TestCase
 
 from crosscheck import outcome, pdfwords, sheets
 from crosscheck.models import AGREE, DISAGREE, UNANSWERED
@@ -30,6 +30,11 @@ def ink(text: str) -> int:
 
 def page_letters(raw: bytes, **kw) -> list[str]:
     return [pdfwords.letters(page.text) for page in pdfwords.read_document(raw, **kw)]
+
+
+def unread_areas(blocks) -> list[tuple]:
+    """The boxes of the blocks the first way stores as not read (kind "not-text")."""
+    return [(b.x0, b.top, b.x1, b.bottom) for b in blocks if b.role == "not-text"]
 
 
 def coded(x, y, glyphs=(90, 47, 4, 381, 396)) -> bytes:
@@ -89,6 +94,21 @@ class PaintedTests(SimpleTestCase):
         page = pdfwords.read_document(pdf([[(50, 100, LINE), coded(50, 200), coded(50, 220)]], fonts={"F2": CODED_FONT}))[0]
         self.assertEqual(pdfwords.letters(page.text), pdfwords.letters(LINE))
         self.assertEqual(page.coded, 10)
+
+    def test_a_glyph_number_that_falls_on_a_right_to_left_letter_is_no_letter(self):
+        # 56K1328001: the bullet of a Calibri-like font is glyph 1658, the number of an Arabic letter. PDFium's
+        # right-to-left handling gives it, and the neutral characters beside it, without the mark "no Unicode value".
+        page = pdfwords.read_document(pdf([[(50, 100, LINE), coded(50, 200, (1059, 1658, 1, 34, 40, 49))]], fonts={"F2": CODED_FONT}))[0]
+        self.assertEqual(pdfwords.letters(page.text), pdfwords.letters(LINE))
+        self.assertEqual(page.coded, 4)
+        # alone on its page: the font's other glyphs without a value stand on another page of the file
+        pages = pdfwords.read_document(pdf([[(50, 100, LINE), coded(50, 200, (1658,))], [coded(50, 200, (1059, 1060))]], fonts={"F2": CODED_FONT}))
+        self.assertEqual((pdfwords.letters(pages[0].text), pages[0].coded), (pdfwords.letters(LINE), 1))
+
+    def test_a_right_to_left_letter_of_a_font_that_gives_its_letters_is_kept(self):
+        arabic = "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding << /Type /Encoding /BaseEncoding /WinAnsiEncoding /Differences [128 /uni0627] >> >>"
+        page = pdfwords.read_document(pdf([[(50, 100, LINE), b"BT /F3 10 Tf 1 0 0 1 50 500 Tm (\x80) Tj ET\n", coded(50, 600)]], fonts={"F2": CODED_FONT, "F3": arabic}))[0]
+        self.assertEqual(pdfwords.letters(page.text), pdfwords.letters(LINE) + "\u0627")
 
     def test_ordinary_pages_are_read_as_before(self):
         raw = pdf([[(50, 100, LINE), (50, 112, "Tweede regel van de bladzijde.")], [(50, 100, "tweede bladzijde")]])
@@ -215,14 +235,14 @@ class NotTextAreaTests(SimpleTestCase):
                 with self.subTest(mediabox=mediabox, rotate=rotate):
                     raw = pdf([[(50, 100, LINE), coded(50, 400)]], fonts={"F2": CODED_FONT}, rotate=rotate, mediabox=mediabox)
                     _, blocks = extract_blocks(raw)
-                    area = [(b.x0, b.top, b.x1, b.bottom) for b in blocks if pdfwords.CODED in b.text]
+                    area = unread_areas(blocks)
                     self.assertEqual(len(area), 1, [b.text for b in blocks])
                     page = pdfwords.read_document(raw, not_text={1: area})[0]
                     self.assertEqual((page.in_not_text, page.coded, pdfwords.letters(page.text)), (5, 0, pdfwords.letters(LINE)))
 
     def test_a_not_text_area_of_text_set_sideways_is_placed_as_the_stored_blocks(self):
         raw = pdf([[(50, 100, LINE), b"BT /F2 10 Tf 0 1 -1 0 300 300 Tm <005A002F0004017D018C> Tj ET\n"]], fonts={"F2": CODED_FONT})
-        area = [(b.x0, b.top, b.x1, b.bottom) for b in extract_blocks(raw)[1] if pdfwords.CODED in b.text]
+        area = unread_areas(extract_blocks(raw)[1])
         self.assertEqual(len(area), 1)
         page = pdfwords.read_document(raw, not_text={1: area})[0]
         self.assertEqual((page.in_not_text, page.coded, pdfwords.letters(page.text)), (5, 0, pdfwords.letters(LINE)))
@@ -278,21 +298,46 @@ class TextRuleTests(Stored):
 
     def test_a_coded_annex_marked_not_text_is_left_out_of_both_counts(self):
         pages = COVER + [BODY, [(50, 80, "Bijlage: impactanalyse")] + [coded(50, 120 + 13 * n) for n in range(20)]]
-
-        def not_text(text):  # what PDF-6 stores: the coded passage as one block of kind not-text, with its area
-            coded_blocks = TextBlock.objects.filter(doc_text=text, text__contains="(cid:")
-            self.assertTrue(coded_blocks.exists())  # the first way before PDF-6
-            box = [min(b.x0 for b in coded_blocks), min(b.top for b in coded_blocks), max(b.x1 for b in coded_blocks), max(b.bottom for b in coded_blocks)]
-            coded_blocks.update(role="not-text", text="the font of this passage gives no letters (font JTEJOL+Calibri)", x0=box[0], top=box[1], x1=box[2], bottom=box[3])
-        out = self.verdict(self.store(pages, fonts={"F2": CODED_FONT}, edit=not_text))
+        text = self.store(pages, fonts={"F2": CODED_FONT})
+        self.assertTrue(TextBlock.objects.filter(doc_text=text, role="not-text").exists())
+        out = self.verdict(text)
         self.assertEqual(out.verdict, AGREE, out.summary)
         self.assertEqual((out.detail["pages_coded"], out.detail["coded_second"] + out.detail["in_not_text"] > 0, out.detail["readable_in_not_text"]), (1, True, 0))
         self.assertIn("a font that gives no letters", out.summary)
+        stored, second = (m["answer"]["characters"] for m in out.methods)  # the reason of an area is no stored text
+        self.assertEqual(stored, second)
 
     def test_font_codes_still_stored_are_left_out_of_both_counts(self):
+        def as_before_pdf6(text):  # what readers before pdftext-0.8 stored: the codes, as the text of body blocks
+            areas = TextBlock.objects.filter(doc_text=text, role="not-text")
+            self.assertTrue(areas.exists())
+            areas.update(role="body", text="(cid:90)(cid:47)(cid:4)(cid:381)(cid:396)")
         pages = COVER + [BODY, [(50, 80, "Bijlage: impactanalyse")] + [coded(50, 120 + 13 * n) for n in range(20)]]
-        out = self.verdict(self.store(pages, fonts={"F2": CODED_FONT}))
-        self.assertEqual((out.verdict, out.detail["only_stored"], out.detail["only_second"], out.detail["lines_coded"] > 0), (AGREE, 0, 0, True), out.summary)
+        out = self.verdict(self.store(pages, fonts={"F2": CODED_FONT}, edit=as_before_pdf6))
+        self.assertEqual((out.verdict, out.detail["only_stored"], out.detail["only_second"], out.detail["lines_coded"] > 0, out.detail["not_text_blocks"]),
+                         (AGREE, 0, 0, True, 0), out.summary)
+
+    def test_a_line_with_letters_missing_is_counted_and_reads_the_same_in_both(self):
+        mixed = b"BT /F1 10 Tf 1 0 0 1 50 200 Tm (Een regel met een gat ) Tj /F2 10 Tf <005A002F0004> Tj /F1 10 Tf ( en het einde ervan) Tj ET\n"
+        text = self.store(COVER + [BODY[:10] + [mixed]], fonts={"F2": CODED_FONT})
+        self.assertTrue(TextBlock.objects.filter(doc_text=text, role="body", text__contains="\ufffd").exists())
+        out = self.verdict(text)
+        self.assertEqual((out.verdict, out.detail["lines_coded"], out.detail["only_stored"], out.detail["only_second"]), (AGREE, 1, 0, 0), out.summary)
+        self.assertIn("1 stored line(s) with letters missing", out.summary)
+
+    def test_a_footer_without_letters_is_left_out_and_counted_apart_whatever_its_language(self):
+        text = self.store(COVER + [BODY[:10] + [coded(50, 30)]], fonts={"F2": CODED_FONT})
+        self.assertEqual(list(TextBlock.objects.filter(doc_text=text, role="not-text").values_list("margin", flat=True)), [True])
+        out = self.verdict(text)
+        self.assertEqual((out.verdict, out.detail["not_text_blocks"], out.detail["not_text_margin"], out.detail["readable_in_not_text"]), (AGREE, 1, 1, 0), out.summary)
+        self.assertIn("1 of them in a page header or footer", out.summary)
+        TextBlock.objects.filter(doc_text=text, role="not-text").update(language="nl")
+        self.assertEqual(self.verdict(text).detail, out.detail)
+
+    def test_a_glyph_number_on_a_right_to_left_letter_in_an_unread_area_is_no_readable_letter(self):
+        annex = [(50, 80, "Bijlage: impactanalyse")] + [coded(50, 120 + 13 * n, (1658, 1059, 1, 381)) for n in range(5)]
+        out = self.verdict(self.store(COVER + [BODY, annex], fonts={"F2": CODED_FONT}))
+        self.assertEqual((out.verdict, out.detail["readable_in_not_text"]), (AGREE, 0), out.summary)
 
     def test_a_document_wholly_in_a_font_that_gives_no_letters_is_not_comparable(self):
         out = self.verdict(self.store([[coded(50, 100 + 13 * n) for n in range(20)] for _ in range(3)], fonts={"F2": CODED_FONT}))
@@ -337,10 +382,8 @@ class TextRuleTests(Stored):
         self.assertEqual((out.verdict, out.detail["left_out"]), (AGREE, {"not-painted": ink("Nr. 8 van de heer Van Quickenborne")}), out.summary)
 
 
-@tag("waits-for-pdf6")
-@skipUnless("not-text" in dict(TextBlock._meta.get_field("role").choices), "waits for PDF-6: the first way does not yet store blocks of kind not-text")
 class NotTextFromTheFirstWayTests(Stored):
-    """Runs by itself once PDF-6 adds the role "not-text" to the stored blocks."""
+    """The blocks of kind "not-text" as the first way stores them (fix item PDF-6), end to end."""
 
     def test_the_first_way_marks_a_coded_passage_and_the_check_leaves_its_area_out(self):
         text = self.store(COVER + [BODY, [(50, 80, "Bijlage: impactanalyse")] + [coded(50, 120 + 13 * n) for n in range(20)]], fonts={"F2": CODED_FONT})

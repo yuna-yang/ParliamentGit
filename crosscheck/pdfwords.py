@@ -25,8 +25,14 @@ must keep its spaces. Of the other characters:
   (a ligature: "ﬀ" as "f" and "f", with one box) are never copies of each other;
 * a glyph PDFium marks as having no Unicode value (a font with no table of characters): not a letter, counted as
   coded. PDFium would give its glyph number as a letter ("Z/ĨŽƌŵ" for "RIA-form");
+* a glyph number that falls on a right-to-left letter (bidirectional class R or AL, or ON for a letter), in a font for
+  which PDFium gives no Unicode value elsewhere in the file: coded too. PDFium's right-to-left handling loses the mark
+  for such a character and the neutral ones beside it (56K1328001: a bullet, glyph 1658, given as U+067A). The file is
+  scanned for the font's name only when a page holds such a character, which text in the three languages of the Chamber
+  does not. Limits: a real right-to-left letter of a font that lacks other values is left out (the row then disagrees
+  where the stored text holds it); a glyph number alone of its font in the whole file is still taken for a letter;
 * a character in an area the stored text marks as not text (a block of kind "not-text": the first way's passage whose
-  font gives no letters) is left out, and counted.
+  font gives no letters), in the body or in a page margin, in any language, is left out, and counted.
 
 PDFium writes U+0002 for a hyphen at a line end and no line end after it ("supplémen\x02Nr. 7 van ..."): it is written
 as a line end. Where PDFium's boxes show letters of different characters on one spot (two texts drawn over each other:
@@ -57,8 +63,9 @@ agrees. The two readers order a page differently by design (the first rebuilds t
 words, band by band and column by column; the second follows the order of the file), so their orders cannot be set
 side by side without a rule of their own.
 
-The font codes "(cid:12)" the first way stores for a glyph whose font has no table of characters are not letters: they
-are left out of the stored letters, and a stored line that holds one is counted as coded.
+A stored line marks letters missing where a font gives none with U+FFFD; texts stored before pdftext-0.8 hold the font
+codes "(cid:12)" instead. Neither is a letter: both are left out of the stored letters, and a stored line that holds one
+is counted as coded.
 
 Pure apart from read_document: strings in, counts out.
 """
@@ -86,7 +93,8 @@ LAYER = 0.1
 # stored blocks give it: their lines lie one under the other, so a line's share of its block's height is its place.
 # Upright, upside-down and turned pages measure 0; text set sideways 90
 ACROSS = 1.0
-CODED = "(cid:"  # what pdfminer writes for a glyph whose font has no table of characters
+CODED = "(cid:"  # what pdfminer writes for a glyph whose font has no table of characters (texts stored before pdftext-0.8)
+UNREAD = "\ufffd"  # in a stored line: letters are missing here, the font gives none
 _CODE = re.compile(r"\(cid:\d+\)")
 _LINE_ENDS = re.compile(r"[\r\n\x02]+")
 _HYPHEN_MARK = 0x02  # PDFium's character for a hyphen at a line end
@@ -164,6 +172,58 @@ class _Objects:
         return self.seen[key]
 
 
+def _font_name(obj) -> bytes:
+    """The name of the font of a text object, the tag of a subset included."""
+    import pypdfium2.raw as raw
+
+    font = raw.FPDFTextObj_GetFont(obj)
+    size = raw.FPDFFont_GetBaseFontName(font, None, 0) if font else 0
+    if not size:
+        raise SecondReadError("PDFium gives no font name for a text object")
+    name = ctypes.create_string_buffer(size)
+    raw.FPDFFont_GetBaseFontName(font, name, size)
+    return name.value
+
+
+def _right_to_left(code: int) -> bool:
+    """Whether PDFium takes this character into its right-to-left handling, where a letter of it could be counted."""
+    ch = chr(code)
+    direction = unicodedata.bidirectional(ch)
+    return direction in ("R", "AL") or (direction == "ON" and ch.isalnum())
+
+
+class _UnmappedFonts:
+    """The names of the fonts for which PDFium gives no Unicode value for some character of the file. Asked only about a
+    right-to-left character (see the module's text): the file is read for it once at most, and for ordinary text never."""
+
+    def __init__(self, pdf):
+        self.pdf, self.names = pdf, None
+
+    def __contains__(self, name: bytes) -> bool:
+        if self.names is None:
+            self.names = set()
+            for index in range(len(self.pdf)):
+                self._add(index)
+        return name in self.names
+
+    def _add(self, index: int) -> None:
+        import pypdfium2.raw as raw
+
+        page = self.pdf[index]
+        try:
+            textpage = page.get_textpage()
+            try:
+                for i in range(raw.FPDFText_CountChars(textpage)):
+                    if raw.FPDFText_HasUnicodeMapError(textpage, i) == 1:
+                        obj = raw.FPDFText_GetTextObject(textpage, i)
+                        if obj:
+                            self.names.add(_font_name(obj))
+            finally:
+                textpage.close()
+        finally:
+            page.close()
+
+
 def _rendered(page, hide) -> tuple[bytes, int, tuple[int, int]]:
     """The page rendered at 72 dpi in colour (3 bytes a pixel), with the text objects in `hide` made invisible: its
     pixels, the bytes per row and its size."""
@@ -228,7 +288,7 @@ def _to_stored(box, frame):
     return round(min(ax, bx), 1), round(min(ay, by), 1), round(max(ax, bx), 1), round(max(ay, by), 1)
 
 
-def _read_page(pdf, index, areas) -> PageReading:
+def _read_page(pdf, index, areas, unmapped_fonts) -> PageReading:
     import pypdfium2.raw as raw
 
     page = pdf[index]
@@ -261,7 +321,8 @@ def _read_page(pdf, index, areas) -> PageReading:
                     # other with exactly the same box: they share a glyph number, and are never copies or a spot of each other.
                     glyph = glyphs if previous == (i - 1, box) else glyphs + 1
                     glyphs, previous = glyph, (i, box)
-                    chars.append([code, box, handle if doubtful else None, raw.FPDFText_HasUnicodeMapError(textpage, i) == 1, glyph,
+                    unmapped = raw.FPDFText_HasUnicodeMapError(textpage, i) == 1 or (_right_to_left(code) and _font_name(obj) in unmapped_fonts)
+                    chars.append([code, box, handle if doubtful else None, unmapped, glyph,
                                   chr(code).isalnum() and _across(textpage, i, matrix, frame[1])])
             doubtful = {ctypes.cast(c[2], ctypes.c_void_p).value: c[2] for c in chars if c[2] is not None}
             if doubtful:
@@ -358,12 +419,12 @@ def read_document(raw: bytes, not_text: dict | None = None) -> list[PageReading]
     except pypdfium2.PdfiumError as exc:
         raise SecondReadError(f"PDFium cannot open the file: {exc}") from exc
     try:
-        pages, count = [], len(pdf)
+        pages, count, unmapped_fonts = [], len(pdf), _UnmappedFonts(pdf)
         for index in range(count):
             # A file PDFium opens can hold a page it cannot load (an entry in the list of pages that is no page): the
             # first reader passes over such an entry, so a text can be stored for a file the second reader refuses.
             try:
-                pages.append(_read_page(pdf, index, (not_text or {}).get(index + 1)))
+                pages.append(_read_page(pdf, index, (not_text or {}).get(index + 1), unmapped_fonts))
             except pypdfium2.PdfiumError as exc:
                 raise SecondReadError(f"PDFium cannot read page {index + 1} of {count}: {exc}") from exc
         return pages
@@ -384,7 +445,7 @@ class PageCount:
     lines: int  # stored lines long enough to look for
     apart: int  # ... that do not stand as one run in the second reader's text, and lie over no spot of overlapping letters
     backwards: int  # ... of those, lines whose mirror image does
-    coded: int  # stored lines that hold "(cid:12)" in place of text: the font gives no characters for its glyphs
+    coded: int  # stored lines with letters missing (U+FFFD, or "(cid:12)" of earlier readers): the font gives none
     layered: int = 0  # stored lines that do not stand as one run and lie over a spot of overlapping letters
 
 
@@ -417,5 +478,5 @@ def compare_page(stored_lines: list[str], second_text, *, characters_only: list[
                 continue
             apart += 1
             backwards += key[::-1] in second
-    coded = sum(1 for line in [*stored_lines, *characters_only] if CODED in line)
+    coded = sum(1 for line in [*stored_lines, *characters_only] if CODED in line or UNREAD in line)
     return PageCount(len(second), sum((have - other).values()), sum((other - have).values()), lines, apart, backwards, coded, layered)
