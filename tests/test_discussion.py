@@ -20,7 +20,7 @@ from legislation.models import DiscussedCount, DiscussionReading, DocumentSectio
 from sources.models import Document, Dossier, ImportRun
 
 from .crosscheck_builder import ARTICLES, adopted_text, government_page
-from .discussion_builder import FOUR_ARTICLE_DRAFT, bill, report
+from .discussion_builder import FOUR_ARTICLE_DRAFT, OPINION, bill, report
 from .test_bulkamendments import BulkAmendmentBase
 from .test_bulktexts import Site, page, policy
 
@@ -91,6 +91,20 @@ class StorageTests(DiscussionBase):
         page_ = self.client.get("/d/56K7/discussion/").content.decode()
         self.assertIn("listed only, shown beside no change", page_)
         self.assertIn("The preliminary draft prints 5 article(s) and the bill 4", page_)
+
+    def test_an_opinion_on_an_agreement_ends_at_its_signatures_and_numbers_no_draft(self):
+        agreement = (("Texte de l'accord de coopération", "Tekst van het samenwerkingsakkoord"), *OPINION[2:], ("Le greffier,", "De griffier,"))
+        self.load(self.site(main=bill(opinion=agreement)), reports=False)
+        opinion = self.section("opinion")
+        self.assertEqual((opinion.numbering, opinion.basis_document), ("uncertain", None))
+        self.assertIn("2 of the 2 passages of this opinion stand under a sub-heading of its examination of an agreement", opinion.basis_note)
+        blocks = DocumentText.objects.get(document__code_raw="56K0007001").blocks
+        for passage in opinion.passages.all():
+            held = [b.text for b in blocks.filter(order__gte=passage.from_order, order__lte=passage.to_order)]
+            self.assertFalse([t for t in held if "griffier" in t or "greffier" in t], held)
+        page_ = self.client.get("/d/56K7/discussion/").content.decode()
+        self.assertIn("2 of the 2 passages of this opinion stand under a sub-heading of its examination of an agreement", page_)
+        self.assertNotIn("numbers of the preliminary draft", page_)
 
     def test_whose_numbering_a_report_follows_is_taken_from_the_dossier_page_or_left_open(self):
         self.read_pages(Site({7: page(7, kinds=[("002", "ARTIKELEN BIJ 1E STEMMING AANGENOMEN"), ("003", "VERSLAG"), ("004", "AANVULLEND VERSLAG")]),
@@ -210,8 +224,8 @@ class ReadDiscussionTests(DiscussionBase):
         with mock.patch("sources.importer.fetch", side_effect=AssertionError("read_discussion asks the official site for nothing")):
             call_command("read_discussion", "56", stdout=out)
         text = out.getvalue()
-        self.assertIn("main documents of bills (sections-0.4 passages-0.4 basis-0.3): 1 read in this run", text)
-        self.assertIn("committee reports (reports-0.7 passages-0.4 basis-0.3): 0 read in this run, 1 already current", text)
+        self.assertIn("main documents of bills (sections-0.4 passages-0.5 basis-0.4): 1 read in this run", text)
+        self.assertIn("committee reports (reports-0.7 passages-0.5 basis-0.4): 0 read in this run, 1 already current", text)
         nl = DiscussedCount.objects.get(language="nl")
         self.assertEqual((nl.changed, nl.with_passage, nl.not_counted), (1, 1, ""))
         self.assertIn("Dutch: 1 of 1 reworded or removed paragraphs have a passage shown beside them", text)

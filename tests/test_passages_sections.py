@@ -7,7 +7,7 @@ from django.test import SimpleTestCase
 from legislation import discussion, passages, reports, sections
 from legislation.passages import Heading, article_key, articles_of, find_passages, heading_lines, numbered_articles, opening_article, passage_lines, read_heading
 
-B = namedtuple("B", "anchor page language text")
+B = namedtuple("B", "anchor page language text top bottom", defaults=(0.0, 10.0))  # ten points high: a line of body text
 
 
 def blocks(*rows):
@@ -283,7 +283,7 @@ class OpinionBasisTests(SimpleTestCase):
         half = len(text(draft_divided))
         parts = [sections.Section(sections.OPINION, 0, 0), sections.Section(sections.DRAFT, 0, half - 1), sections.Section(sections.BILL, half, len(rows) - 1)]
         kinds = {sections.OPINION: 1, sections.DRAFT: 1, sections.BILL: 1}
-        return discussion.opinion_basis(rows, parts, kinds)
+        return discussion.opinion_basis(rows, parts, kinds, parts[0], [])
 
     def test_an_opinion_is_listed_only_even_when_the_draft_and_the_bill_print_alike(self):
         numbering, document, note = self.basis(True, True)
@@ -334,7 +334,7 @@ class ReportTests(SimpleTestCase):
         found = reports.read_report(rows)
         self.assertEqual((found.reading, [p.kind for p in found.parts], len(found.passages), len(found.votes)), ("", [reports.VOTES], 1, 1))
         self.assertEqual([key for key, _, _ in found.notes], ["unsigned"])
-        both = reports.read_report(blocks((1, "nl", "VERSLAG VAN DE EERSTE LEZING"), (1, "nl", "VERSLAG VAN DE TWEEDE LEZING"), *[tuple(b)[1:] for b in rows[2:]]))
+        both = reports.read_report(blocks((1, "nl", "VERSLAG VAN DE EERSTE LEZING"), (1, "nl", "VERSLAG VAN DE TWEEDE LEZING"), *[tuple(b)[1:4] for b in rows[2:]]))
         self.assertEqual((both.reading, [key for key, _, _ in both.notes][0]), ("", "reading"))
 
     def test_article_headings_outside_a_part_this_reader_reads_are_refused_not_read(self):
@@ -400,4 +400,109 @@ class ReportTests(SimpleTestCase):
                          ["M. Tester présente l'amendement n° 150, qui vise à supprimer l'article 57, § 1.", "L'amendement n° 150 est rejeté."])
 
     def test_modules_state_their_versions(self):
-        self.assertEqual((passages.PASSAGES_VERSION, sections.SECTIONS_VERSION, reports.REPORTS_VERSION), ("passages-0.4", "sections-0.4", "reports-0.7"))
+        self.assertEqual((passages.PASSAGES_VERSION, sections.SECTIONS_VERSION, reports.REPORTS_VERSION), ("passages-0.5", "sections-0.4", "reports-0.7"))
+
+
+class OpinionEndTests(SimpleTestCase):
+    """Where a passage of an opinion of the Council of State ends, and whose articles its headings number. The lines
+    are those of 56K0288001, 56K0768001 and 56K1822001 as the stored text holds them."""
+
+    def cut(self, *rows, opinion=True):
+        all_blocks = blocks(*rows)
+        found = find_passages(all_blocks, 0, len(all_blocks) - 1, opinion=opinion)
+        return all_blocks, found, {f"{p.heading.printed}": printed(all_blocks, p) for p in found}
+
+    def test_a_sub_heading_in_small_capitals_ends_the_passage_in_the_middle_of_a_block(self):
+        rows = ((1, "nl", "Artikel 20\n8. Het aantal dagen moet worden bepaald waarna\nhet samenwerkingsakkoord in werking treedt.\n"
+                          "onderzoek Van de Voorontwerpen Van wet en Van decreet\nVoorontwerp Van decreet Van de VlaaMse geMeenschap\n9. In het opschrift."),
+                (1, "fr", "Article 20\n8. On précisera le nombre de jours.\naVant-projet de décret de la coMMunauté FlaMande\n9. La date sera insérée."))
+        _, _, held = self.cut(*rows)
+        self.assertEqual(held["Artikel 20"], ["Artikel 20\n8. Het aantal dagen moet worden bepaald waarna\nhet samenwerkingsakkoord in werking treedt."])
+        self.assertEqual(held["Article 20"], ["Article 20\n8. On précisera le nombre de jours."])
+
+    def test_sub_headings_of_one_block_and_signatures_end_the_passage(self):
+        for block in ("Slotopmerking", "slotoPMerkinGen", "Bijlage", "Algemeen", "Voorontwerp Van wet", "B. samenwerkinGsakkoorD", "inwerkinGtredinG",
+                      "Afdeling 3 van hoofdstuk 2 van het voorontwerp - algemeen", "onDerzoek Van De VoorontwerPen Van wet,\nVan Decreet en Van orDonnantie",
+                      "hoofDstuk 2. Wijzigingen Van het Wetboek Van\nstrafVorDering", "De griffier,", "De griffier,\nDe voorzitter,", "*",
+                      "Sous-section 4 de la section 3 du chapitre 2 - généralités"):
+            with self.subTest(block=block):
+                _, _, held = self.cut((1, "nl", "Artikel 5\n1. Men schrijve dit."), (1, "nl", block), (1, "nl", "2. Wat volgt."))
+                self.assertEqual(held["Artikel 5"], ["Artikel 5\n1. Men schrijve dit."])
+
+    def test_the_same_words_in_a_sentence_end_nothing(self):
+        for block in ("Zoals blijkt uit het\nvoorontwerp van wet dat aan de\nRaad van State is voorgelegd.", "De griffier, die de zitting bijwoont, stelt vast.",
+                      "Het verdrag *\nbepaalt dit.", "Dat volgt uit het\nsamenwerkingsakkoord", "overeenkomst\nwaarvan sprake is.",
+                      "Men verwijst naar het\nonderzoek Van het VoorontwerP",
+                      "Dit geldt ook voor de\nVoorontwerp van wet\ntot wijziging van de wet."):
+            with self.subTest(block=block):
+                _, _, held = self.cut((1, "nl", "Artikel 5\n1. Men schrijve dit."), (1, "nl", block))
+                self.assertEqual(held["Artikel 5"], ["Artikel 5\n1. Men schrijve dit.", block])
+
+    def test_a_line_that_ends_on_a_colon_is_no_sub_heading(self):
+        block, = blocks((1, "nl", "Dat staat vast.\nTitel 2 – Hoofdstuk 2:"))
+        self.assertEqual(passages.opinion_lines(block), [])
+
+    def test_a_commentary_and_a_report_are_cut_as_before(self):
+        rows = ((1, "nl", "Artikel 5\nDit artikel behoeft geen commentaar."), (1, "nl", "Algemeen"), (1, "nl", "De griffier,"))
+        _, _, held = self.cut(*rows, opinion=False)
+        self.assertEqual(held["Artikel 5"], ["Artikel 5\nDit artikel behoeft geen commentaar.", "Algemeen", "De griffier,"])
+
+    def test_a_sub_heading_of_undetermined_language_ends_both_passages(self):
+        _, _, held = self.cut((1, "nl", "Artikel 5\n1. Men schrijve dit."), (1, "fr", "Article 5\n1. On écrira ceci."), (1, "und", "Général"),
+                              (1, "nl", "Nog over artikel 5."))
+        self.assertEqual(held["Artikel 5"], ["Artikel 5\n1. Men schrijve dit."])
+        self.assertEqual(held["Article 5"], ["Article 5\n1. On écrira ceci."])
+
+    def test_a_closing_asterisk_of_nine_points_ends_the_passage(self):
+        all_blocks = blocks((72, "nl", "Artikel 3\n1. Men schrijve dit."), (72, "und", "*"), (72, "nl", "Wat volgt."))
+        all_blocks[1] = all_blocks[1]._replace(top=390.0, bottom=399.0)
+        found = find_passages(all_blocks, 0, 2, opinion=True)
+        self.assertEqual(printed(all_blocks, found[0]), ["Artikel 3\n1. Men schrijve dit."])
+
+    def test_a_footnote_mark_at_the_foot_of_a_page_ends_nothing(self):
+        all_blocks = blocks((72, "nl", "Artikel 3\nDe gemachtigden hebben aangegeven:"), (72, "und", "*"), (73, "nl", "Het voorstel is verantwoord."))
+        all_blocks[1] = all_blocks[1]._replace(top=682.0, bottom=686.7)
+        found = find_passages(all_blocks, 0, 2, opinion=True)
+        self.assertEqual(printed(all_blocks, found[0]), ["Artikel 3\nDe gemachtigden hebben aangegeven:", "*", "Het voorstel is verantwoord."])
+
+    def test_headings_that_run_on_in_lower_case_end_the_passage(self):
+        above = "Men schrijve dit."
+        for block in ("exaMen des aVant-projets de loi et de décrets\naVant-projet de décret de la coMMunauté FlaMande\n9. La date.",
+                      "titeL 8 – justitie\nenig HooFdstuk – BekRacHtiging van Het BesLuit\nvan 12 decemBeR 2024",
+                      "TITRE 8 – JUSTICE\ncHapitRe unique – conFiRmation de L’aRRêté RoyaL",
+                      "aFDeling 9 – wijziging van De wet van 22 apRil 2019 inzake De\nkwaliteitsvolle pRaktijkvoeRing\nOver deze afdeling zijn geen opmerkingen te maken.",
+                      "Section 4. ‑ Modifications de la loi\ndu 28 décembre 2011\nCette section n’appelle aucune observation.",
+                      "Hoofstuk 3 – Diverse bepalingen", "*\nDe griffier,\nDe voorzitter,",
+                      "La poRtée De l’aVant-pRojet",
+                      "tekst Van het saMenwerkingsakkoorD tussen De staat"):
+            with self.subTest(block=block):
+                _, _, held = self.cut((1, "nl", f"Artikel 5\n{above}\n{block}"))
+                self.assertEqual(held["Artikel 5"], [f"Artikel 5\n{above}"])
+
+    def test_a_signature_title_is_printed_with_a_capital(self):
+        _, _, held = self.cut((1, "nl", "Artikel 5\nHij wordt bijgestaan door\nde voorzitter,\nvan het comité."))
+        self.assertEqual(held["Artikel 5"], ["Artikel 5\nHij wordt bijgestaan door\nde voorzitter,\nvan het comité."])
+
+    def numbering_the_agreement(self, *rows):
+        all_blocks, found, _ = self.cut(*rows)
+        return passages.under_agreement(all_blocks, 0, len(all_blocks) - 1, found)
+
+    def test_article_headings_under_the_examination_of_an_agreement_number_the_agreement(self):
+        article = ((1, "nl", "Artikel 1\n6. In artikel 1 staat dit."), (1, "fr", "Article 1er\n6. L’article 1er dit ceci."))
+        for heading in ("tekst Van het saMenwerkingsakkoorD", "onDerzoek Van De oVereenkomSt", "onderzoek Van het Verdrag", "B. samenwerkinGsakkoorD",
+                        "onDerzoek Van het Voorontwerp Van wet en De tekSt Van De oVereenkomSt", "tekst Van het saMenwerkingsakkoorD\nAanhef"):
+            with self.subTest(heading=heading):
+                self.assertEqual(self.numbering_the_agreement((1, "nl", heading), article[0]), 1)
+        self.assertEqual(self.numbering_the_agreement((1, "nl", "Onderzoek van de Overeenkomst"), (1, "fr", "Examen de l’Accord"), *article), 2)
+
+    def test_article_headings_under_the_draft_again_or_under_no_sub_heading_keep_the_draft(self):
+        article = (1, "nl", "Artikel 3\n2. In het voorontwerp staat dit.")
+        for above in ((), ((1, "nl", "onDerzoek Van De oVereenkomst"), (1, "nl", "onDerzoek Van het VoorontwerP")),
+                      ((1, "nl", "onDerzoek Van De oVereenkomst"), (1, "nl", "Voorontwerp Van instemminGswet")),
+                      ((1, "nl", "onderzoek Van de inStemmingSwet"),), ((1, "nl", "Voorontwerp van wet houdende instemming met het akkoord"),),
+                      ((1, "nl", "Zie het verdrag van de Raad van Europa."),),
+                      ((1, "fr", "Examen de l’avant-projet de loi portant assentiment au protocole"),),
+                      ((1, "nl", "tekst Van De inStemmingSwet bij het akkoorD"),),
+                      ((1, "nl", "onDerzoek Van het VoorontwerP Van wet tot uitVoering Van het saMenwerkingsakkoorD"),)):
+            with self.subTest(above=above):
+                self.assertEqual(self.numbering_the_agreement(*above, article), 0)
