@@ -2600,10 +2600,12 @@ Council of State opinion (56K0288001 p. 50, 56K0768001 p. 27, 56K1822001 p. 24),
 (56K1177001 p. 73, 56K1181001 p. 119) and the subject of an employers' federation note (56K1780001 pp. 324, 374). Every
 genuine draft heading not in capitals carries the line saying it was submitted to the Council of State. All 1,700
 stored main documents of bills were read before and after: these 6 differ and no other (5,064 to 5,055 parts, 16,906 to
-16,932 passages). 26 passages are added, the Council of State's remarks on the articles of the cooperation agreement in
+16,932 passages; "before" is `sections-0.3`, not the earlier `sections-0.2`). 26 passages are added, the Council of State's remarks on the articles of the cooperation agreement in
 56K1822001, which stood in the false draft; opinion passages are listed only, so none stands beside a change. Two
 passages there before now run on over what the false part held (56K0288001 article 20, 56K0768001 article 13): remarks
 on the draft as a whole, the signatures and, in 56K0288001, a footnote, which are not about that article. In 56K1780001
 the annexed note now stands in the part headed as coordination that runs before it. `cross_check 56 --check
-document-parts`: 211 agree and 12 disagree before, 217 and 6 after.
+document-parts`: 211 agree and 12 disagree before, 217 and 6 after. None of the 6 is a false draft heading: second
+drafts the bookmarks do not name (56K1379001, 56K1897001, 56K1932001), further bill headings (56K1538001, 56K1951001)
+and an opinion the headings do not find (56K1593001).
 1,532 tests run on SQLite in memory and pass (38 skipped).
