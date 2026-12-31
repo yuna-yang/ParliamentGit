@@ -25,7 +25,7 @@ def image(x, y, width, height, grey=0x80):
 
 class HiddenTests(SimpleTestCase):
     def check(self, items, *seen, **options):
-        raw = pdf([[LINE, *items]], extra=STATES, **options)
+        raw = pdf([[LINE, *items]], entries=STATES, **options)
         want = sorted(letters("".join((LINE[2], *seen))))
         stored, dropped = painted_text(raw)
         page = pdfwords.read_document(raw)[0]
