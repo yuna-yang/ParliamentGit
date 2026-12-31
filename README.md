@@ -32,9 +32,11 @@ letters PDFium shows to be painted, each once, glyphs without a letter left out,
 tolerated; since fix item PDF-8, `pdftext-0.9`, of a PDF that holds its whole document twice only the first copy is
 stored, the pages and the data say from which page the second starts, and the check confirms it with PDFium's own
 text, `text-rules-0.3`), checks a case
-against expectations declared by an editor, reads each amendment on an amendment sheet into its own record (since fix item AMD-1, `amendments-0.4`, all the names
-printed under an amendment sign it, however many, also where a bracket is misprinted, and an amendment whose text would
-keep a line that reads like a signature is not read), and
+against expectations declared by an editor, reads each amendment on an amendment sheet into its own record (since fix
+item AMD-1, `amendments-0.4`, all the names printed under an amendment sign it, however many, also where a bracket is
+misprinted, and an amendment whose text would keep a line that reads like a signature is not read; since fix item AMD-2,
+`amendments-0.5`, a heading may lack its "van" or "de" or stand in the other language, and the language of a column is
+told by its running text), and
 serves an overview page per dossier, a text page per document, an amendments page and a votes page. From the plenary report it stores each
 roll call with every member's ballot, and each decision with the report's own sentences; an editor links
 decisions to amendments in the manifest.
@@ -2971,3 +2973,21 @@ this reason too, so the rebuild above was not repeated. Three amendments that ar
 have no signature line (56K0909017 no. 63, 56K1113002 no. 3, 56K1532004 no. 5): their sheets print none. Known limit: a
 misprinted name whose group the sheet prints nowhere correctly can still stay in the text when more text follows it, or
 when it ends on a punctuation mark.
+
+2026-12-31, cross-check fix item AMD-2 (misprinted headings; `amendments-0.5`), on branch `fix/amendment-headings`. No
+request to any site. The reader before and after was run on the stored text of all 804 sheets of legislature 56 read in
+bulk and compared amendment by amendment: 351 amendments not read before, 289 after; 62 are gained, none is lost, one
+that no heading had been found for is found and read (56K1480003 no. 14, on a page in three languages), and no amendment
+read before has other text or names. Dutch is the left column and French the right one on all 804 sheets by their running
+text; eight sheets print a heading in the other column's language. Two amendments are not read because the headings side
+by side print different numbers (56K0743003 no. 48 and 56K1435005 no. 31). `import_amendments 56 --archive-only`,
+`match_names 56` and `cross_check 56 --check amendment-numbers --check sheet-signatories` on a copy of the work database:
+sheet-signatories 730 agree, 10 disagree and 64 not comparable before and 741, 10 and 53 after; amendment-numbers 768
+agree and 36 disagree before and 769 and 35 after; no row got worse. The 35 left were listed with the lines the second
+reading finds: they come from the counter's own patterns or from a misprint of the sheet, which is a later item.
+
+Two independent reviews built sheets the reader got wrong without a word (a name that begins with "De" or "Van", two
+numbers exchanged, a withdrawal under a heading in the other language, German text on a page without the three columns, a
+numbered sentence taken for a heading); each is now read rightly or not read, with a test. None occurs on the 804
+sheets, whose result is the same before and after these changes. The gained amendments were compared with the extracted
+text blocks by a script, not with the printed pages.

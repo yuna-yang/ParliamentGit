@@ -15,7 +15,8 @@ legislature 55, Dutch left and French right in legislature 56):
 The reader is a state machine over those printed markers, one per column of the page: number line, lines in brackets
 under it, target, instruction and proposed wording, justification, signatures. A paragraph of the PDF may hold one of
 these or several of them on successive lines, so the markers are looked for line by line. Which language a column
-holds is read from its own number line ("Nr. N van" / "N° N de"), never from its position.
+holds is told by its running text, never by its position, and by its number line only when the text does not tell: a
+number line may be printed in the other language ("N° 99 de M. De Witte" over Dutch text on 56K1405010).
 
 Rule: nothing is guessed. An amendment whose markers do not come in that order, or that holds something the reader
 cannot place (no target line it knows, a table, a line across both columns, a heading in one language only, a line in
@@ -39,19 +40,31 @@ from .pdftext import NOT_TEXT
 #      name ("Roberto d’Amico") does not end the names above it; the last words of a sentence that end on a bracket are no
 #      signature; names between a heading and its target sign that amendment; a sentence that opens
 #      with "De minister" is no signature.
-PARSER_VERSION = "amendments-0.4"
+# 0.5: a heading may lack its preposition or stand in the other language; the language of a column comes from its running
+#      text; a lower-case "nr. 6 van" is a citation; two columns that number an amendment differently are told apart
+#      from a heading met twice; a German third column is left out, with a note.
+PARSER_VERSION = "amendments-0.5"
 MID = 297.5  # points: the middle of an A4 page, between the two columns
 MARGIN = 8.0  # a block may reach this far over the middle and still belong to one column
 
-# "Nr. 12 van ..." / "N° 12 de ...". The preposition gives the language; the sheets also print "N 12 de" and "Nr° 12 de".
-# A capital N and no number after the preposition: "nr. 20 van 20 juli 1970" at the start of a line is a royal decree.
-_HEAD = (
-    ("nl", re.compile(r"^N(?:[rR]\.?)?\s?[°ºo]?\s*(\d+)\s+(?:van|VAN)\s+(?!\d)(\S.*)$")),
-    ("fr", re.compile(r"^N(?:[rR]\.?)?\s?[°ºo]?\s*(\d+)\s+(?:(?:des?|du|DES?|DU)\s+|[dD][’'])(?!\d)(\S.*)$")),
+# "Nr. 12 van ..." / "N° 12 de ..."; the sheets also print "N 12 de", "Nr° 12 de" and "Nr. 6. van". A capital N, a number,
+# and then who tables it: behind a preposition, or by a title ("Nr. 1 mevrouw Pas"), or a name with "et consorts". In
+# lower case it is a citation: "nr. 6 van mevrouw Van den Bosch, dat ..." (56K0251006), "nr. 20 van 20 juli 1970".
+_HEAD = re.compile(r"^N(?:[rR]\.?)?\s?[°ºo]?\s*(\d+)(\.?)\s+(\S.*)$")
+_BY_TITLE = (  # looked for before the preposition: "Nr. 10 de heren Vereeck en Vermeersch"
+    ("nl", re.compile(r"^((?:de\s+(?:heer|heren|dames|regering)|mevrouw|mevr\.|dhr\.)(?=\s|$).*)$", re.I)),
+    ("fr", re.compile(r"^((?:MM?\.|Mmes?(?=\s)|le\s+gouvernement(?=\s|$)).*)$", re.I)),
 )
-_HEAD_LIKE = re.compile(r"^N(?:[rR]\.?)?\s?[°ºo]?\s*\d+\s+(?:van|des?|du|d[’'])\s*(?!\d)\S", re.I)
+# With a capital it is a preposition only before a title ("N° 10 De Mme Merckx"): otherwise it begins a name ("De Smet").
+_TITLE_NEXT = r"(?=(?i:de\s+(?:heer|heren|dames|regering)|mevrouw|mevr\.|dhr\.|mm?\.|mmes?|gouvernement)(?:\s|$))"
+_BY_PREPOSITION = (
+    ("nl", re.compile(rf"^(?:(?:van|VAN)\s+(?!\d)|(?i:van)\s+{_TITLE_NEXT})(\S.*)$")),
+    ("fr", re.compile(rf"^(?:(?:des?|du|DES?|DU)\s+(?!\d)|(?i:des?|du)\s+{_TITLE_NEXT}|[dD][’'](?!\d))(\S.*)$")),
+)
+_BY_NAME = (("fr", re.compile(r"^([A-ZÀ-Ý][a-zà-ÿ].* et consorts)$")), ("nl", re.compile(r"^([A-ZÀ-Ý][a-zà-ÿ].* (?:c\.s\.|en consorten))$")))
+_HEAD_LIKE = re.compile(r"^N(?:[rR]\.?)?\s?[°ºo]?\s*\d+\.?\s+(?i:van|von|des?|du|d[’'])\s*(?!\d)\S")
 _MARKER = re.compile(r"\(([^()]{3,40})\)\s*$")
-_WITHDRAWN = {"fr": ("retiré", "retirés", "retirée"), "nl": ("ingetrokken",)}
+_WITHDRAWN = ("retiré", "retirés", "retirée", "retrait", "ingetrokken")  # in either column: a heading may stand in the other language
 _SUB = re.compile(r"(?:subamendement|sous-amendement)", re.I)
 _SUB_OF = re.compile(r"amendement\s+n(?:r\.?|\s?[°ºo])\s*(\d+)", re.I)
 _JUSTIFICATION = {"fr": ("JUSTIFICATION",), "nl": ("VERANTWOORDING", "TOELICHTING")}
@@ -88,6 +101,7 @@ TITLE_MAX = 100  # characters; "De minister van Asiel en Migratie," is a line of
 # any provision marked as new. Before the first heading either is the sign of an amendment. Inside a justification a
 # provision marked as new is one too; an article alone is not, since a justification may comment article by article
 # ("Art. 134/1" over "Dit artikel ..." on 56K0963003), unless quoted wording follows it as it does in an amendment.
+CITED_REACH = 3  # lines: a second line of names and a line in brackets may stand between a heading and its target
 ARTICLE_REACH = 2  # paragraphs after an article line in which wording in quotation marks makes it a target
 _ARTICLE_ALONE = re.compile(r"^(?:Art\.|Artikel(?:en)?|Articles?)\s*\d[\w./\-]*(?:\s+(?:tot(?:\s+en\s+met)?|à|en|et)\s+\d[\w./\-]*)?(?:\s*\([^()]{1,20}\))?$")
 _NEW = re.compile(r"\((?:nieuw|nieuwe|nouveau|nouveaux|nouvelle|nouvelles)\)$")
@@ -184,6 +198,31 @@ def _title(line: str) -> bool:
     return bool(_MINISTER.match(line)) and line.endswith(",") and len(line) <= TITLE_MAX
 
 
+def _heading(line: str) -> tuple[str, int, str] | None:
+    """(language of the wording, number, who tables it as printed) of an amendment's number line."""
+    m = _HEAD.match(line)
+    if m is None:
+        return None
+    # "Nr. 6. van de heer ..." is a heading; "Nr. 2. De Koning ..." and "Nr. 2. Mevrouw ..." are numbered sentences.
+    for language, pattern in _BY_PREPOSITION if m[2] else (*_BY_TITLE, *_BY_PREPOSITION, *_BY_NAME):
+        if who := pattern.match(m[3]):
+            if m[2] and not re.match(_TITLE_NEXT, who[1]):
+                return None
+            return language, int(m[1]), " ".join(who[1].split())
+    return None
+
+
+def _languages(blocks) -> list[str]:
+    """The language of the left and of the right column of the sheet: the one most of its text is in, "" when the text
+    does not tell two languages apart. On the 804 sheets of legislature 56 the left one is Dutch, the right one French."""
+    letters: list[dict] = [{}, {}]
+    for b in blocks:
+        if b.role == "body" and b.columns == 2 and b.language in LANGUAGE_NAMES:
+            letters[b.column][b.language] = letters[b.column].get(b.language, 0) + len(b.text)
+    found = [max(side, key=side.get, default="") for side in letters]
+    return found if all(found) and found[0] != found[1] else ["", ""]
+
+
 def _ends(line: str) -> bool:
     """Whether a sentence may end with this line; the mark of a footnote after it does not count."""
     return line.rstrip("0123456789").endswith(_SENTENCE_END)
@@ -257,7 +296,7 @@ def _tail(lines: list[str], labels: frozenset) -> int:
         else:
             break
     if (0 < tail < len(lines) and not _title(lines[tail]) and not _ends(lines[tail - 1])
-            and not any(pattern.match(lines[tail - 1]) for _, pattern in _HEAD)):
+            and _heading(lines[tail - 1]) is None):
         tail += 1
     return tail
 
@@ -283,16 +322,40 @@ _ENUMERATOR = re.compile(r"^(?:\(?[a-z0-9]{1,3}[)°.]|[-–—•])$", re.I)
 
 
 def _placed(blocks) -> dict:
-    """What to do with each body block of a band of three or more columns: {anchor: (side, text, footnote) | "skip" |
-    "table" | "wide"}. Two layouts are read. A footnote: a mark (digits) and the note beside it. A point of a list whose
-    letter or number stands apart ("b)" and its words): the two are one paragraph. Anything else in several columns
-    within one language is a table, which is not rebuilt."""
+    """What to do with each body block that does not simply stand left or right: {anchor: (side, text, footnote) |
+    "skip" | "german" | "table" | "wide"}. Three layouts of three or more columns are read. A page in Dutch, French and
+    German (56K1480003), whose German column is left out. A footnote: a mark (digits) and the note beside it. A point of
+    a list whose letter or number stands apart ("b)" and its words): the two are one paragraph. Anything else in several
+    columns within one language is a table, which is not rebuilt."""
     bands: dict = {}
     for b in blocks:
         if b.role == "body" and b.columns >= 3:
             bands.setdefault((b.page, b.band), []).append(b)
     out = {}
-    for members in bands.values():
+    three: dict = {}  # page -> [(left, right) of its Dutch, French and German column]
+    for (page, _), members in bands.items():
+        if [b.language for b in members] == ["nl", "fr", "de"]:
+            before = three.get(page, [(b.x0, b.x1) for b in members])
+            three[page] = [(min(x0, b.x0), max(x1, b.x1)) for (x0, x1), b in zip(before, members)]
+    for b in blocks:  # every paragraph of such a page goes by the column it stands in, whatever stands beside it
+        if b.role != "body" or not three:
+            continue
+        if b.page not in three:
+            if b.language == "de":  # German where the three columns are not known: it is not told what stands beside it
+                out[b.anchor] = "wide"
+            continue
+        lines = [line.strip() for line in b.text.split("\n") if line.strip()]
+        names = [bool(_misprinted(line) or _MINISTER.match(line)) for line in lines]
+        place = next((i for i, (x0, x1) in enumerate(three[b.page]) if x0 - MARGIN <= b.x0 and b.x1 <= x1 + MARGIN), None)
+        if place is None or (place == 2 and any(names) and not all(map(_name_line, lines))):
+            out[b.anchor] = "wide"
+        elif place == 2 and not any(names):
+            out[b.anchor] = "german"
+        else:  # the names stand in the last column, once
+            out[b.anchor] = (min(place, 1), b.text, False)
+    for (page, _), members in bands.items():
+        if page in three:
+            continue
         sides: dict = {0: [], 1: []}
         for b in members:
             if b.x1 <= MID + MARGIN:
@@ -333,6 +396,7 @@ class _Column:
         self.quote = 0  # quotation marks of the proposed wording that are still open
         self.straight = False
         self.previous = ""
+        self.cited = 0  # lines in which a target would make a heading of the lower-case "nr. 2 van ..." just met
         self.title: tuple[int, str] | None = None  # a minister's title whose name has not come: (place among the signatures, anchor)
         self.signed = ""  # where names were read under the text of this amendment in this column
         self.count = 0  # paragraphs of this column gone through
@@ -348,7 +412,10 @@ def read_sheet(blocks) -> SheetRec:
     first_side: dict[int, int] = {}
     columns = [_Column(), _Column()]
     latest: AmendmentRec | None = None
-    placed, labels = _placed(blocks), _labels(blocks)
+    placed, labels, languages = _placed(blocks), _labels(blocks), _languages(blocks)
+    headings: dict[tuple, dict] = {}  # (page, band) -> {side: [(number, language)]}
+    foreign: dict[tuple, dict] = {}  # (number, language) of a heading in the other language -> {language: letters under it}
+    doubles: list[tuple] = []  # headings met twice: (page and band, amendment, language, anchor, line, what the column was in, its language)
 
     def fail(am: AmendmentRec, kind: str, message: str, anchor: str = "", language: str = "") -> None:
         key = f"{kind}-{am.number}" + (f"-{language}" if language else "")
@@ -366,7 +433,7 @@ def read_sheet(blocks) -> SheetRec:
         text = " ".join(col.bracket)
         col.bracket = []
         inner = text.strip("() ").casefold()
-        if inner in _WITHDRAWN[col.language]:
+        if inner in _WITHDRAWN:
             col.am.withdrawn_printed[col.language] = text
         elif _SUB.search(inner):
             parent = _SUB_OF.search(text)
@@ -409,8 +476,10 @@ def read_sheet(blocks) -> SheetRec:
             continue
         if b.role != "body":
             continue
-        where = placed.get(b.anchor) if b.columns >= 3 else _side(b)
-        if where == "skip":
+        where = placed[b.anchor] if b.anchor in placed else _side(b)
+        if where == "german" and not any(n.key == "german" for n in sheet.notes):
+            sheet.notes.append(Issue("german", f"from {b.anchor} on, a third column in German stands beside the Dutch and French ones; it was not read", b.anchor))
+        if where in ("skip", "german"):
             continue
         side, text, footnote = where if isinstance(where, tuple) else (where, b.text, False)
         lines = [line.strip() for line in text.split("\n") if line.strip()]
@@ -447,7 +516,7 @@ def read_sheet(blocks) -> SheetRec:
         # its heading to its two names, under the justification of no. 20). A column that has only met its heading so far
         # keeps the names apart too, whether its target stands above them in this paragraph or is still to come.
         closing = []
-        if tail < len(lines) and (col.phase == "head" or any(pattern.match(line) for line in lines[:tail] for _, pattern in _HEAD)):
+        if tail < len(lines) and (col.phase == "head" or any(map(_heading, lines[:tail]))):
             closing, lines = _signatures(lines[tail:], b.anchor), lines[:tail]
             tail = len(lines)
         if col.am is not None and col.phase in ("body", "just"):
@@ -470,10 +539,11 @@ def read_sheet(blocks) -> SheetRec:
                     col.title = (len(col.am.signatures) - 1, b.anchor)
                 continue
         for i, line in enumerate(lines):
-            head = next(((language, m) for language, pattern in _HEAD if (m := pattern.match(line))), None)
+            head = _heading(line)
             if head is not None:
-                language, m = head
-                number, rest = int(m.group(1)), " ".join(m.group(2).split())
+                language, number, rest = head
+                printed, language = language, languages[side] or language
+                headings.setdefault((b.page, b.band), {}).setdefault(side, []).append((number, language))
                 leave(col)
                 left, left_language = col.am, col.language
                 am = amendments.get(number)
@@ -482,23 +552,22 @@ def read_sheet(blocks) -> SheetRec:
                     order.append(number)
                     beside[number], first_side[number] = [columns[1 - side].am, left], side
                 col.am, col.language, col.phase, col.head_anchor = am, language, "head", b.anchor
-                col.bracket, col.bracketed, col.quote, col.straight, col.previous, col.article, col.signed = [], False, 0, False, "", None, ""
-                latest = am
+                col.bracket, col.bracketed, col.quote, col.straight, col.previous, col.article, col.signed, col.cited = [], False, 0, False, "", None, "", 0
                 if language in am.sponsors_printed:
-                    fail(am, "duplicate", f"two {LANGUAGE_NAMES[language]} headings carry this number", b.anchor, language)
-                    if left is not None and left is not am:  # if the line is running text of that amendment, its text was cut here
-                        fail(left, "cut", f"a line at {b.anchor} reads as a second {LANGUAGE_NAMES[language]} heading of amendment {number} "
-                                          f"({line[:60]!r}); what follows it in this column was not read", b.anchor, left_language)
+                    doubles.append(((b.page, b.band), am, language, b.anchor, line, left, left_language))
                     col.phase = "lost"
                     continue
+                latest = am
                 marker = _MARKER.search(rest)
                 if marker:
-                    if marker.group(1).casefold() in _WITHDRAWN[language]:
+                    if marker.group(1).casefold() in _WITHDRAWN:
                         am.withdrawn_printed[language] = marker.group(0).strip()
                     else:
                         fail(am, "marker", f"unrecognised marker {marker.group(0)!r} in the heading", b.anchor, language)
                     rest = rest[: marker.start()].strip()
                 am.sponsors_printed[language] = rest
+                if printed != language:
+                    foreign[number, language] = {}
                 add(col, "heading", line, b.anchor)
                 continue
             capitals = _capitals(line)
@@ -513,7 +582,11 @@ def read_sheet(blocks) -> SheetRec:
                                                              "recognised, and it was not read", b.anchor))
                 continue
             am, language = col.am, col.language
-            if _HEAD_LIKE.match(line):
+            if (under := foreign.get((am.number, language))) is not None and b.language in LANGUAGE_NAMES:
+                under[b.language] = under.get(b.language, 0) + len(line)
+            over = col.cited > 0 and (_article_alone(line) or _new_target(line) or line.casefold() in ("opschrift", "intitulé"))
+            col.cited = CITED_REACH if line[:1] == "n" and _heading("N" + line[1:]) else col.cited - 1
+            if _HEAD_LIKE.match(line) or over:
                 fail(am, "heading-like", f"a line at {b.anchor} looks like the heading of another amendment and was not read as one ({line[:60]!r})", b.anchor, language)
             if col.phase == "head":
                 if col.bracket or line.startswith("("):
@@ -586,12 +659,38 @@ def read_sheet(blocks) -> SheetRec:
         if col.am is not None and col.phase == "head":
             fail(col.am, "target", "no target line (article) found after the heading", col.head_anchor, col.language)
     result = [amendments[n] for n in sorted(amendments)]
+    # Headings side by side with different numbers: one is a misprint ("Nr. 48" beside a second "N° 47" on 56K0743003),
+    # and which one is not told, so the two texts side by side are given to no amendment. A number that is met there for
+    # the second time leaves the amendment read under its first headings alone.
+    again = {(place, language) for place, _, language, *_ in doubles}
+    differ = set()
+    for place, pair in headings.items():
+        if len(pair) == 2 and len(pair[0]) == len(pair[1]) == 1 and pair[0][0][0] != pair[1][0][0]:
+            for side, ((number, own),) in pair.items():
+                other, language = pair[1 - side][0]
+                if (place, own) not in again:
+                    fail(amendments[number], "numbers", f"the {LANGUAGE_NAMES[language]} heading beside this one prints number {other}", "", language)
+                    if language not in amendments[number].sponsors_printed:
+                        differ.add(place)
+    for (number, language), under in foreign.items():
+        if max(under, key=under.get, default="") != language:
+            fail(amendments[number], "language", f"the heading is not in {LANGUAGE_NAMES[language]}, the language of its column on this sheet, and the "
+                                                 "text under it does not show that it is", "", language)
+    for place, am, language, anchor, line, left, left_language in doubles:
+        if place in differ:
+            continue
+        fail(am, "duplicate", f"two {LANGUAGE_NAMES[language]} headings carry this number", anchor, language)
+        if left is not None and left is not am:  # if the line is running text of that amendment, its text was cut here
+            fail(left, "cut", f"a line at {anchor} reads as a second {LANGUAGE_NAMES[language]} heading of amendment {am.number} "
+                              f"({line[:60]!r}); what follows it in this column was not read", anchor, left_language)
     for am in result:
         for part in am.parts:  # whatever let a name into the text: an amendment that is read holds none
             line = _name_left(part.text.split("\n"), labels) if part.role not in ("marker", "target") else ""
             if line:
                 fail(am, "signature", f"a line of the {part.role} at {part.anchor} reads like a signature ({line[:60]!r}): it may sign the amendment", part.anchor, part.language)
         for language in ("fr", "nl"):
+            if any(i.key == f"numbers-{am.number}-{language}" for i in am.problems):
+                continue
             if language not in am.sponsors_printed:
                 fail(am, "heading", f"no {LANGUAGE_NAMES[language]} heading found", "", language)
                 for victim in beside.get(am.number, []):
