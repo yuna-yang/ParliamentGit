@@ -103,7 +103,9 @@ LIGHT_STEP = 64  # of 255: a letter on a shape whose colour is nearer than this 
 APART = 2.0  # points between text objects that are hidden together
 SEEN = 0.5  # share of a letter's height and of its width over which the page changes without it
 FINE = 4  # dots per point of the second drawing: a hairline leaves nothing at one dot per point
-MOST_PIXELS = 24_000_000  # of the second drawing of a large page
+MOST_PIXELS = 24_000_000  # of a drawing of a page: a page that is larger at one dot per point is not drawn, and all its letters count as seen
+MOST_DRAWINGS = 200  # of one page: letters that would need more of them count as seen
+BOUNDLESS = (-1e6, -1e6, 1e6, 1e6)
 # share of the smaller box two letters of different characters, at least three glyphs apart in PDFium's order, overlap
 # by to be drawn over each other: no such pair overlaps at all on every page of 44 documents of agree and tolerance rows;
 # the page number drawn half over the footer of 56K0659001 p. 32 overlaps by 0.13 to 0.19, the two layers of 56K1821001
@@ -222,12 +224,15 @@ class _Objects:
                 if not raw.FPDFPageObj_GetMatrix(obj, own):
                     raise SecondReadError("PDFium gives no matrix for a form")
                 inner = _times((own.a, own.b, own.c, own.d, own.e, own.f), matrix)
-                within = clipped or self._clipped(obj)
+                # what holds for the form as a whole (its opacity, a blend) is not told of the objects in it
+                within = clipped or self._clipped(obj) or bool(raw.FPDFPageObj_HasTransparency(obj))
                 stack += [(raw.FPDFFormObj_GetObject(obj, i), inner, within) for i in reversed(range(raw.FPDFFormObj_CountObjects(obj)))]
                 continue
             if not raw.FPDFPageObj_GetBounds(obj, *numbers):
                 continue  # nothing drawn
             box = _moved(tuple(n.value for n in numbers), matrix)
+            if not all(map(math.isfinite, box)):  # numbers beyond what a page can hold: it may lie anywhere
+                box = BOUNDLESS
             if kind == raw.FPDF_PAGEOBJ_TEXT:
                 mode = raw.FPDFTextObj_GetTextRenderMode(obj)
                 colours = [self._colour(obj, stroke) for stroke, modes in ((False, (0, 2, 4, 6)), (True, (1, 2, 5, 6))) if mode in modes]
@@ -430,7 +435,7 @@ class _Seen:
     names one text object for a letter that is drawn more than once, and that may be the one that is not seen."""
 
     def __init__(self, page, objects, given):
-        self.page, self.objects, self.given = page, objects, given
+        self.page, self.objects, self.given, self.drawings = page, objects, given, 0
 
     def _draw(self, scale) -> tuple[bytes, int, tuple[int, int]]:
         bitmap = self.page.render(scale=scale, rev_byteorder=False, prefer_bgrx=False)
@@ -508,10 +513,16 @@ class _Seen:
     def _unchanged(self, letters, scale) -> list[tuple]:
         """Those of the letters whose box does not change when their text objects are hidden."""
         size = self.page.get_size()
-        scale = min(scale, max(1.0, math.sqrt(MOST_PIXELS / max(size[0] * size[1], 1))))
+        most = math.sqrt(MOST_PIXELS / max(size[0] * size[1], 1))
+        if most < 1:
+            return []
+        scale = min(scale, most)
         before, stride, pixels = self._draw(scale)
         left = []
         for group in _apart({id(t): t for _, _, t in letters}.values()):
+            if self.drawings >= MOST_DRAWINGS:
+                break
+            self.drawings += 1
             self._hide(group.values(), True)
             after, _, _ = self._draw(scale)
             self._hide(group.values(), False)
