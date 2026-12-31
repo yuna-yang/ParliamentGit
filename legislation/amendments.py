@@ -47,7 +47,7 @@ from .pdftext import NOT_TEXT
 # 0.6: more forms of a target ("Punt 1", "Verzoeken 5 en 6", "A: Art. 2/1", "Art.203"), and an instruction directly under
 #      the heading of an amendment that prints none; wording is told from instruction by both columns together, so that a
 #      misprinted quotation mark no longer decides; an instruction that announces wording must have some.
-PARSER_VERSION = "amendments-0.6"
+PARSER_VERSION = "amendments-0.7"
 MID = 297.5  # points: the middle of an A4 page, between the two columns
 MARGIN = 8.0  # a block may reach this far over the middle and still belong to one column
 
@@ -67,12 +67,14 @@ _BY_PREPOSITION = (
 )
 _BY_NAME = (("fr", re.compile(r"^([A-ZÀ-Ý][a-zà-ÿ].* et consorts)$")), ("nl", re.compile(r"^([A-ZÀ-Ý][a-zà-ÿ].* (?:c\.s\.|en consorten))$")))
 _HEAD_LIKE = re.compile(r"^N(?:[rR]\.?)?\s?[°ºo]?\s*\d+\.?\s+(?i:van|von|des?|du|d[’'])\s*(?!\d)\S")
+_NUMBERED = re.compile(r"^N(?:[rR]|\s?[°ºo])\.?\s*\d+\b(?![./]\d)")  # "Nr. 2 vn de heer Tester": looser still, for what stands behind the names
+_AMENDMENT = re.compile(r"^(?:sub|sous-)?amendement\s+n(?:r\.?|\s?[°ºo])\s*\d+", re.I)
 _MARKER = re.compile(r"\(([^()]{3,40})\)\s*$")
 _WITHDRAWN = ("retiré", "retirés", "retirée", "retrait", "ingetrokken")  # in either column: a heading may stand in the other language
 _SUB = re.compile(r"(?:subamendement|sous-amendement)", re.I)
 _SUB_OF = re.compile(r"amendement\s+n(?:r\.?|\s?[°ºo])\s*(\d+)", re.I)
 _WHY = re.compile(r"^[A-Z]{8,} ?\([^()]*\)?$")  # "VERANTWOORDING (amendementen nrs. 1 tot 3)"
-_JUSTIFICATION = {"fr": ("JUSTIFICATION",), "nl": ("VERANTWOORDING", "TOELICHTING")}
+_JUSTIFICATION = {"fr": ("JUSTIFICATION", "REMARQUE"), "nl": ("VERANTWOORDING", "TOELICHTING")}
 # The provision an amendment is about, as the sheets name it. A form that is not here is not guessed at.
 _NEW_WORD = r"\((?:nieuw|nieuwe|nouveau|nouveaux|nouvelle|nouvelles)\)"
 _TARGET = re.compile(
@@ -104,6 +106,20 @@ _NAMES = re.compile(r"\bart(?:\.|ikel(?:en)?|icles?)\s*\d|\bamend\w+\s+n(?:rs?\.
 _ABOUT_ITSELF = re.compile(r"(?:(?:Met|Door|Via|Par|Avec) )?(?:Dit|Deze|Het|Cet|Cette|Ces|Le|L[’']) ?(?:voorliggende?|présente?)? ?(?:sub|sous-)?amend"
                            r"|(?:De|Les) (?:indieners?|auteurs?)\b|(?:Wij|We|Nous)\b", re.I)  # a justification
 _PART = re.compile(r"^(?:([A-Z])[:.)]\s?|(\d{1,2})/\s)(?=\S)")
+# A proposal annexed to an amendment (56K1480002): "Bijlage bij amendement nr. 2" opens a part of its own. Its text stands
+# under VOORSTEL; the amendment's own justification follows that, and may be preceded by its last numbered change.
+_ANNEX = re.compile(r"^(?:Bijlagen? bij (?:het )?amendement nr\.?|Annexes? à l[’']amendement n\s?[°ºo])\s*(\d+)$", re.I)
+_ANNEX_TO_ALL = re.compile(r"^(?:Bijlagen? bij het geheel van de amendementen|Annexes? à l[’']ensemble des amendements)$", re.I)
+# An instruction whose wording is the annex behind the names (56K0651002).
+_ATTACHED = re.compile(r"\b(?:bijlagen?|gevoegde?|annexe?s?|annexée?s?|jointe?s?)\W+(?:\w+\W+){0,3}(?:dit|huidige?|présent)\s+(?:sous-|sub)?amend|\bbij\s+dit\s+amendement\s+(?:\w+\s+)?gevoegde?\b|"
+                       r"\b(?:bij|hierbij\s+ge|als\s+bijlage\s+ge)(?:ge)?voegde?\b|\bci-(?:jointe?s?|annexée?s?|après\s+annexée?s?)\b", re.I)
+_PROPOSAL = ("VOORSTEL", "PROPOSITION")
+# Words that only one of the two languages has: they tell to which a line of a paragraph across both columns belongs.
+_ONLY = {
+    "nl": frozenset("het een van voor in op te is aan bij met wordt worden dit zie dat er niet naar ook hoe tot door".split()),
+    "fr": frozenset("le la les des du et pour dans au aux est à avec par ce cet cette voir que il ne sur une qui sont l d s n un".split()),
+}
+PROSE_MIN = 20  # characters; a paragraph this long that ends a sentence is no cell of a table
 CAPITALS_MIN = 8  # letters; a shorter line in capitals ("§ 2", "II") is not a heading
 TARGET_LINES_MAX = 240  # characters; a target over several lines, as a list of articles is
 TARGET_MAX = 120  # characters; a longer line that opens with one of these words is a sentence, not a target
@@ -151,7 +167,7 @@ LANGUAGE_NAMES = {"fr": "French", "nl": "Dutch"}
 @dataclass
 class PartRec:
     language: str
-    role: str  # heading | marker | target | instruction | proposed | justification | footnote
+    role: str  # heading | marker | target | instruction | proposed | annex | justification | footnote
     text: str
     anchor: str
 
@@ -172,7 +188,7 @@ class AmendmentRec:
     signatures: list = field(default_factory=list)  # [(text, anchor)]
     parts: list = field(default_factory=list)
     problems: list = field(default_factory=list)  # [Issue]: why this amendment is not read
-    notes: list = field(default_factory=list)  # [Issue]: how a misprint of the sheet was settled; the amendment is read
+    notes: list = field(default_factory=list)  # [Issue]: how a misprint of the sheet was settled, or what was left out; the amendment is read
 
     def text(self, language: str, role: str) -> str:
         return "\n\n".join(p.text for p in self.parts if p.language == language and p.role == role)
@@ -196,11 +212,16 @@ class SheetRec:
 
     @property
     def issues(self) -> list:
-        return [i for a in self.amendments for i in a.problems] + self.notes
+        return [i for a in self.amendments for i in a.problems] + self.left_out + self.notes
+
+    @property
+    def left_out(self) -> list:
+        """What the sheet prints with the amendments that were read, and was not read: tables and annexes."""
+        return [n for n in self.settled if n.key.startswith(("table-", "annex-"))]
 
     @property
     def settled(self) -> list:
-        """Of the amendments that were read, how a misprint of the sheet was settled: nothing is missing, so it is no issue."""
+        """Of the amendments that were read, how a misprint of the sheet was settled, which is no issue, and what was left out."""
         return [n for a in self.amendments if not a.problems for n in a.notes]
 
     @property
@@ -209,7 +230,7 @@ class SheetRec:
         read = sum(1 for a in self.amendments if not a.problems)
         if not read:
             return "refused"
-        return "full" if read == len(self.amendments) and not self.notes else "part"
+        return "full" if read == len(self.amendments) and not self.notes and not self.left_out else "part"
 
 
 def sponsor_names(printed: str) -> list[str]:
@@ -226,6 +247,83 @@ def sponsor_names(printed: str) -> list[str]:
 
 def _capitals(line: str) -> bool:
     return line == line.upper() and sum(ch.isalpha() for ch in line) >= CAPITALS_MIN
+
+
+@dataclass
+class _Piece:
+    """The lines of one column, or the names under both, of a paragraph that the text layer gives as one across the page."""
+    text: str
+    column: int
+    columns: int
+    language: str
+    whole: object
+
+    def __getattr__(self, name):  # anchor, page, band and role are those of the paragraph
+        return getattr(self.whole, name)
+
+
+def _apart(b, languages: list[str], labels: frozenset) -> list:
+    """The two columns of a paragraph across the page whose lines are those of the left and the right column in turn, as
+    short lines side by side come out of the text layer ("VERANTWOORDING", "JUSTIFICATION", "Zie ...", "Voir ...", then the
+    names). They are told apart only when the two halves are the same words ("Art. 3" twice), or when the words of
+    one prove Dutch, those of the other French, and no line of either says otherwise, as it does where one column has
+    more lines. [b] when they do not."""
+    if b.role != "body" or b.columns != 1 or not all(languages) or _side(b) != "wide":
+        return [b]
+    lines = [line.strip() for line in b.text.split("\n") if line.strip()]
+    lines, names = lines[:(tail := _tail(lines, labels))], lines[tail:]
+    if len(lines) == 1 and len(lines[0].split()) == 2 and len(set(lines[0].split())) == 1:
+        lines = lines[0].split()  # "A) A)"
+    if len(lines) < 2:
+        return [b]
+    halves = [lines[0::2], lines[1::2]]
+    if halves[0] == halves[1]:
+        order = [0, 1]
+    else:
+        def proof(line: str) -> int:
+            """1 for a line that proves Dutch, -1 for one that proves French, 0 for one that proves neither."""
+            head, words = line.strip(" .,;:-"), re.findall(r"[^\W\d_]+", line.casefold())
+            found = (sum(w in _ONLY["nl"] for w in words) + 5 * (head in _JUSTIFICATION["nl"])
+                     - sum(w in _ONLY["fr"] for w in words) - 5 * (head in _JUSTIFICATION["fr"]))
+            return (found > 0) - (found < 0)
+        if len(lines) % 2:  # the longer column has a line more at the end
+            last = halves[0].pop()
+            side = next((k for k, half in enumerate(halves) if proof(last) and proof(last) in map(proof, half)), None)
+            if side is None:
+                return [b]
+            halves[side].append(last)
+        said = [set(map(proof, half)) - {0} for half in halves]
+        if (len(lines) == 2 and sorted(map(len, said)) == [0, 1] and max(map(len, lines)) <= 2 * min(map(len, lines))
+                and all(line[:1].isupper() and not _ends(line) and not _TARGET.match(line) and not any(does.search(line) for does in _DOES.values()) for line in lines)):
+            k = 0 if not said[0] else 1  # two titles, of which one proves its language ("Gegevensbescherming", "Protection des données")
+            said[k] = {-min(said[1 - k])}
+        if sorted(said, key=sum) != [{-1}, {1}] or any("\t" in line for line in lines) or _why(halves[0][-1]) != _why(halves[1][-1]):
+            return [b]
+        order = [0, 1] if (said[0] == {1}) == (languages[0] == "nl") else [1, 0]
+    out = [_Piece("\n".join(halves[k]), side, 2, languages[side], b) for side, k in enumerate(order)]
+    return out + ([_Piece("\n".join(names), 0, 1, "und", b)] if names else [])
+
+
+def _names_a_party(line: str, labels: frozenset) -> bool:
+    """Whether a line holds the label of a party in brackets, closed or not: it may be a signature, and is never left out."""
+    return any(_label(label) in labels for label in re.findall(r"\(\s*([^()]+?)\s*(?:\)|$)", line))
+
+
+def _why(line: str) -> bool:
+    """Whether a line is the heading of a justification, in either language and whatever mark stands before or behind it."""
+    return line.strip(" .,;:-") in _JUSTIFICATION["nl"] + _JUSTIFICATION["fr"]
+
+
+def _headline(lines: list[str], i: int) -> bool:
+    """Whether line i is a line in capitals that stands as a heading: the heading of a justification wherever it stands;
+    any other when it opens its paragraph, or when each line above it in the paragraph is in capitals or ends a sentence,
+    or when a new sentence follows it. Capitals that go on with a sentence are the name of a ministry ("Sectie 14 – FOD
+    BUITENLANDSE ZAKEN," over "BUITENLANDSE HANDEL EN") or a case number (ECLI:BE:CASS:...)."""
+    if not _capitals(lines[i]) or lines[i].startswith("("):
+        return False
+    after = lines[i + 1] if i + 1 < len(lines) else ""
+    return (_why(lines[i]) or i == 0 or _ends(lines[i - 1]) or all(map(_capitals, lines[:i]))
+            or bool(re.match(r"[A-ZÀ-Ý][^\W\d_]*[a-zà-ÿ]", after)) and not re.search(r"(?:[,–—-]|\b(?:EN|ET))$", lines[i]))
 
 
 def _article_alone(line: str) -> bool:
@@ -423,6 +521,69 @@ def _placed(blocks) -> dict:
                 out[texts[0].anchor] = (side, f"{marks[0].text.strip()} {texts[0].text}", False)
             else:
                 out.update({b.anchor: "table" for b in found})
+    return out
+
+
+def _last_changes(blocks) -> frozenset:
+    """The numbered orders that stand directly over a justification heading in both columns: under an annexed proposal they
+    are the amendment's own last changes ("3° in bijlage VI, ... het eerste lid doen vervallen."). A list that begins at
+    1° belongs to the proposal."""
+    runs: list[dict] = [{}, {}]  # per column: (page of the heading, numbers of the orders over it) -> their anchors
+    for side in (0, 1):
+        column = [b for b in blocks if b.role == "body" and b.columns == 2 and b.column == side]
+        for i, heading in enumerate(column):
+            if not _why(heading.text.strip()):
+                continue
+            orders: list[tuple[int, str]] = []
+            for b in reversed(column[:i]):
+                number = re.match(r"(\d{1,2})° ", b.text)
+                if number is None or not any(_tells(b.text, language) for language in LANGUAGE_NAMES) or (orders and int(number.group(1)) != orders[0][0] - 1):
+                    break
+                orders.insert(0, (int(number.group(1)), b.anchor))
+            if orders and orders[0][0] > 1:
+                runs[side][heading.page, tuple(n for n, _ in orders)] = [anchor for _, anchor in orders]
+    return frozenset(anchor for key in runs[0].keys() & runs[1].keys() for side in runs for anchor in side[key])
+
+
+def _open_order(am, language: str) -> str:
+    """The anchor of a numbered order above 1° that ends an annexed proposal, with or without points under it, when the
+    annex holds no order with the number before it; "" when there is none."""
+    annex = [p for p in am.parts if p.role == "annex" and p.language == language]
+    numbers = [re.match(r"(\d{1,2})° ", p.text) for p in annex]
+    last = len(annex) - 1
+    while last > 0 and re.match(r"(?:[a-z]\)|[-–—•]) ?", annex[last].text):
+        last -= 1
+    if last < 0 or not numbers[last] or (number := int(numbers[last].group(1))) < 2:
+        return ""
+    return "" if any(m and int(m.group(1)) == number - 1 for m in numbers[:last]) else annex[last].anchor
+
+
+def _table_rows(blocks, placed: dict) -> set:
+    """The paragraphs that are rows of a table although they stand in two columns, as a wide table's do: those between
+    the first and the last row that shows it, one row in between at most, and no sentence of some length. A row shows it by standing in several columns
+    within one language, by reaching from the left over the middle, or by words of the other column's language."""
+    pages: dict = {}
+    for b in blocks:
+        if b.role == "body" and (b.columns >= 2 or placed.get(b.anchor) in ("table", "wide")):
+            pages.setdefault(b.page, {}).setdefault(b.band, []).append(b)
+    languages, out = _languages(blocks), set()
+    for bands in pages.values():
+        rows = [bands[k] for k in sorted(bands)]
+        table = [any(placed.get(b.anchor) in ("table", "wide") for b in row) for row in rows]
+        if not any(table):
+            continue
+        prose = [any(len(b.text) >= PROSE_MIN and b.text.rstrip().endswith(".") for b in row) for row in rows]
+        shows = [cells or not text and any(b.columns == 2 and b.anchor not in placed and ((b.column == 0 and b.x1 > MID + MARGIN) or b.language in LANGUAGE_NAMES and all(languages)
+                                                       and b.language != languages[b.column]) for b in row) for cells, text, row in zip(table, prose, rows)]
+        for start in (k for k, cells in enumerate(table) if cells):
+            for step in (1, -1):
+                k = start
+                while (near := next((k + step * n for n in (1, 2) if 0 <= k + step * n < len(rows) and shows[k + step * n]), None)) is not None:
+                    between = rows[min(k, near):max(k, near) + 1]
+                    if any(prose[min(k, near) + 1:max(k, near)]) or any(_capitals(line) or _heading(line) for row in between for b in row for line in b.text.split("\n")):
+                        break
+                    out |= {b.anchor for row in between for b in row if b.anchor not in placed}
+                    k = near
     return out
 
 
@@ -766,6 +927,7 @@ class _Column:
         self.part = ""  # the letter or number of the part the amendment is in, "" when it has none
         self.lettered = False  # a part letter stood on a line of its own just before
         self.unclosed = ""  # where a part began while a mark of the wording before it was open: an instruction has to follow
+        self.annexed = ""  # "text" in an annex before its proposal, "proposal" in the proposal, "after" behind it
         self.count = 0  # paragraphs of this column gone through
         self.article: tuple[str, int] | None = None  # the last article line met inside the justification: (anchor, count then)
 
@@ -779,7 +941,11 @@ def read_sheet(blocks) -> SheetRec:
     first_side: dict[int, int] = {}
     columns = [_Column(), _Column()]
     latest: AmendmentRec | None = None
+    latest_signed = 0  # the page on which names under both columns, or in each of them, signed `latest`
+    over = ""  # where an annex began that belongs to no amendment
     placed, labels, languages = _placed(blocks), _labels(blocks), _languages(blocks)
+    placed |= {anchor: "table" for anchor in _table_rows(blocks, placed)}
+    blocks = [piece for b in blocks for piece in _apart(b, languages, labels)]
     places = {b.anchor: (b.page, b.band) for b in blocks}
     headings: dict[tuple, dict] = {}  # (page, band) -> {side: [(number, language)]}
     foreign: dict[tuple, dict] = {}  # (number, language) of a heading in the other language -> {language: letters under it}
@@ -821,7 +987,10 @@ def read_sheet(blocks) -> SheetRec:
         if col.title is not None:
             fail(am, "title", f"the minister's title at {col.title[1]} is not followed by a name", col.title[1], col.language)
             col.title = None
-        if col.phase not in ("body", "just"):
+        if col.annexed == "text" and col.phase == "annex":
+            fail(am, "annex", "the proposal annexed to the amendment does not begin with a line “VOORSTEL” or “PROPOSITION”, so its end is not known",
+                 am.parts[-1].anchor, col.language)
+        if col.phase not in ("body", "just", "annex"):
             return
         if col.unclosed:
             unsure(col)
@@ -838,12 +1007,23 @@ def read_sheet(blocks) -> SheetRec:
                 fail(am, "signature", f"the last line at {last.anchor} reads like a signature and is not one the reader knows ({line[:60]!r})",
                      last.anchor, col.language)
 
+    last_changes = _last_changes(blocks)
+    sides: dict[int, set] = {}  # page -> the columns its text stands in, up to its first heading
+    headed: set[int] = set()
+    for b in blocks:
+        if b.role == "body" and b.page not in headed:
+            if _heading(b.text.strip().split("\n")[0].strip()):
+                headed.add(b.page)
+            else:
+                sides.setdefault(b.page, set()).add(_side(b))
+    nameless: dict[int, tuple] = {}  # number -> (anchor, first line) of words left out there that may be names without a party
+    pieces: dict[int, int] = {}  # number -> paragraphs of tables, or across both columns, left out of its justification
     for b in blocks:
         if b.role == NOT_TEXT and b.margin:  # a page header or footer: left out, as a readable one is
             continue
         if b.role == NOT_TEXT:  # part of an amendment may be in it: that amendment is not read
             if latest is None:
-                sheet.notes.append(Issue(f"unread-{b.anchor}", f"a passage at {b.anchor} before the first amendment heading could not be read "
+                sheet.notes.append(Issue(f"unread-{b.anchor}", f"a passage at {b.anchor} {'in an annex' if over else 'before the first amendment heading'} could not be read "
                                                                f"({b.text}): an amendment may stand there", b.anchor))
             for col in columns:
                 if col.am is not None and col.phase != "lost":
@@ -856,6 +1036,32 @@ def read_sheet(blocks) -> SheetRec:
             sheet.notes.append(Issue("german", f"from {b.anchor} on, a third column in German stands beside the Dutch and French ones; it was not read", b.anchor))
         if where in ("skip", "german"):
             continue
+        first = [line.strip() for line in b.text.split("\n") if line.strip()]
+        if _ANNEX_TO_ALL.match(" ".join(first)) and (latest is not None or over):
+            for c in columns:
+                leave(c)
+                c.am, c.phase = None, "over"
+            latest, over = None, over or b.anchor
+            if not any(n.key == "annex-to-all" for n in sheet.notes):
+                sheet.notes.append(Issue("annex-to-all", f"from {b.anchor} on, the sheet prints annexes to all its amendments ({first[0][:60]!r}); they belong to no "
+                                                         "single amendment and were not read", b.anchor))
+            continue
+        # One column alone goes on over the page, and no name stands in it: it is the longer of the two (56K1378029 no. 6).
+        goes_on = sides.get(b.page) in ({0}, {1}) and not columns[min(sides[b.page])].signed
+        if (latest is not None and latest_signed and b.page > latest_signed and not goes_on and first and not _NOTE_TEXT.match(b.text) and all(c.am is latest for c in columns)
+                and _tail(first, labels) and not _title(first[0]) and not _names_a_party(first[0], labels) and not _heading(first[0])):
+            # The names close an amendment. What begins on a later page is a letter, an opinion or a table annexed to it
+            # (56K0963003 no. 6): it is not read into the amendment, which says so. More names, and what reads like the
+            # beginning of another amendment, are no annex.
+            if _NUMBERED.match(first[0]) or _new_target(first[0]):
+                fail(latest, "heading-like", f"behind the names, a line at {b.anchor} reads like the beginning of another amendment and was not read as one "
+                                             f"({first[0][:60]!r})", b.anchor)
+            latest.notes.append(Issue(f"annex-{latest.number}", f"amendment {latest.number}: from {b.anchor} on, behind the names, the sheet prints an annex "
+                                      f"({' '.join(first)[:60]!r}); it was not read", b.anchor))
+            for c in columns:
+                leave(c)
+                c.am, c.phase = None, "over"
+            latest, over = None, b.anchor
         side, text, footnote = where if isinstance(where, tuple) else (where, b.text, False)
         lines = [line.strip() for line in text.split("\n") if line.strip()]
         if not lines:
@@ -877,6 +1083,15 @@ def read_sheet(blocks) -> SheetRec:
                 continue  # the cover page
             if signed:
                 latest.signatures.extend(_signatures(lines, b.anchor))
+                latest_signed = b.page
+            elif all(c.am is latest and c.phase == "just" for c in columns) and not any(_misprinted(line) or _MINISTER.match(line) or _names_a_party(line, labels) for line in lines):
+                # A table or a line across both columns inside the justification: the amendment is read without it, and says so.
+                pieces[latest.number] = pieces.get(latest.number, 0) + 1
+                if all(map(_BARE_NAME.match, lines)):
+                    nameless[latest.number] = (b.anchor, lines[0])
+                if pieces[latest.number] == 1:
+                    latest.notes.append(Issue(f"table-{latest.number}", f"amendment {latest.number}: a table, or text across both columns, in the justification, from {b.anchor} on, "
+                                              "was not read; cells of it may stand among the paragraphs of the justification; see the PDF", b.anchor))
             elif side == "wide":
                 fail(latest, "wide", f"the text at {b.anchor} runs across both columns and cannot be given to one language ({lines[0][:60]!r})", b.anchor)
             else:
@@ -884,7 +1099,7 @@ def read_sheet(blocks) -> SheetRec:
             continue
         col = columns[side]
         col.count += 1
-        if unknown and col.phase in ("body", "just"):
+        if unknown and col.phase in ("body", "just", "annex"):
             fail(col.am, "signature", f"a line at {b.anchor} reads like a signature whose group the reader does not know ({lines[tail - 1][:60]!r})", b.anchor, col.language)
         # The names that close a paragraph sign the amendment that paragraph ends in. When a heading stands in it, that
         # is the amendment the heading starts, not the one the column was in (56K0909002: no. 21 is one paragraph, from
@@ -894,7 +1109,7 @@ def read_sheet(blocks) -> SheetRec:
         if tail < len(lines) and (col.phase == "head" or any(map(_heading, lines[:tail]))):
             closing, lines = _signatures(lines[tail:], b.anchor), lines[:tail]
             tail = len(lines)
-        if col.am is not None and col.phase in ("body", "just"):
+        if col.am is not None and col.phase in ("body", "just", "annex"):
             if col.title is not None:  # the paragraph before this one was a minister's title: this one has to be the name
                 place, at = col.title
                 col.title = None
@@ -904,6 +1119,8 @@ def read_sheet(blocks) -> SheetRec:
                 fail(col.am, "title", f"the minister's title at {at} is not followed by a name ({lines[0][:60]!r})", at, col.language)
             if tail < len(lines):
                 col.signed = b.anchor
+                if b.columns == 1 or (columns[1 - side].am is col.am and columns[1 - side].signed):
+                    latest_signed = b.page
             col.am.signatures.extend(_signatures(lines[tail:], b.anchor))
             lines = lines[:tail]
             if not lines:
@@ -928,12 +1145,12 @@ def read_sheet(blocks) -> SheetRec:
                     beside[number], first_side[number] = [columns[1 - side].am, left], side
                 col.am, col.language, col.phase, col.head_anchor = am, language, "head", b.anchor
                 col.bracket, col.bracketed, col.quote, col.straight, col.previous, col.article, col.signed, col.cited = [], False, 0, False, "", None, "", 0
-                col.part, col.lettered, col.unclosed = "", False, ""
+                col.part, col.lettered, col.unclosed, col.annexed = "", False, "", ""
                 if language in am.sponsors_printed:
                     doubles.append(((b.page, b.band), am, language, b.anchor, line, left, left_language))
                     col.phase = "lost"
                     continue
-                latest = am
+                latest, latest_signed = am, 0
                 marker = _MARKER.search(rest)
                 if marker:
                     if marker.group(1).casefold() in _WITHDRAWN:
@@ -946,8 +1163,13 @@ def read_sheet(blocks) -> SheetRec:
                     foreign[number, language] = {}
                 add(col, "heading", line, b.anchor)
                 continue
-            capitals = _capitals(line)
+            capitals = _headline(lines, i)
             if col.am is None or col.phase == "lost":
+                if col.phase == "over":
+                    if (_NUMBERED.match(line) or _new_target(line) or _why(line) or _AMENDMENT.match(line)) and not any(n.key in ("behind-annex", "annex-to-all") for n in sheet.notes):
+                        sheet.notes.append(Issue("behind-annex", f"behind the annex that begins at {over}, a line at {b.anchor} reads like part of an amendment "
+                                                                 f"({line[:60]!r}); it was not read as one", b.anchor))
+                    continue
                 if col.am is None and latest is not None and _HEAD_LIKE.match(line):
                     sheet.notes.append(Issue(f"heading-like-{b.anchor}", f"a line at {b.anchor} looks like an amendment heading and was not read as one ({line[:60]!r})", b.anchor))
                 elif col.am is None and not any(n.key == "before-first" for n in sheet.notes) and (
@@ -958,11 +1180,13 @@ def read_sheet(blocks) -> SheetRec:
                                                              "recognised, and it was not read", b.anchor))
                 continue
             am, language = col.am, col.language
+            if col.phase in ("body", "just") and i == 0 and (annex := _ANNEX.match(" ".join(lines))) and int(annex.group(1)) == am.number and not col.annexed:
+                col.phase, col.annexed, col.quote, col.straight = "annex", "text", 0, False
             if (under := foreign.get((am.number, language))) is not None and b.language in LANGUAGE_NAMES:
                 under[b.language] = under.get(b.language, 0) + len(line)
-            over = col.cited > 0 and (_article_alone(line) or _new_target(line) or line.casefold() in ("opschrift", "intitulé"))
+            cited = col.cited > 0 and (_article_alone(line) or _new_target(line) or line.casefold() in ("opschrift", "intitulé"))
             col.cited = CITED_REACH if line[:1] == "n" and _heading("N" + line[1:]) else col.cited - 1
-            if _HEAD_LIKE.match(line) or over:
+            if _HEAD_LIKE.match(line) or cited:
                 fail(am, "heading-like", f"a line at {b.anchor} looks like the heading of another amendment and was not read as one ({line[:60]!r})", b.anchor, language)
             if col.phase == "head":
                 if col.bracket or line.startswith("("):
@@ -991,18 +1215,27 @@ def read_sheet(blocks) -> SheetRec:
             if col.signed and col.signed != b.anchor and not _NOTE_TEXT.match(lines[0]):  # a footnote stands under the names
                 fail(am, "signature", f"text at {b.anchor} follows the names at {col.signed} in the same column: they may be part of it and sign nothing", b.anchor, language)
             if col.phase == "body":
+                if line == "REMARQUE" and (col.quote or col.straight):
+                    capitals = False  # a line of the quoted wording
+                elif capitals and _why(line):
+                    line = _JUSTIFICATION[language][0]  # "VERANTWOORDING" over French text (56K0743003)
+                elif capitals and (bare := line.lstrip(" .,;:-")).startswith(_JUSTIFICATION[language]):
+                    line = bare  # ".JUSTIFICATION" (56K1378035)
+                if capitals and _new_target(line.capitalize()) and am.parts[-1 - (am.parts[-1].language != language)].role == "target":
+                    add(col, "target", line, b.anchor)  # "HOOFDSTUK 3 (NIEUW)" under "Art. 128"
+                    continue
                 named = len(lines) == 1 and line.rstrip(" :").upper() in _JUSTIFICATION[language]  # "Verantwoording"
                 if named and not capitals and (col.quote or col.straight):
                     fail(am, "justification", f"a line at {b.anchor} reads like the heading of the justification ({line[:60]!r}) inside wording whose quotation "
                                               "mark is not closed: it may be part of the wording", b.anchor, language)
-                if named or (capitals or _WHY.match(line)) and line.startswith(_JUSTIFICATION[language]):  # also inside wording whose quotation marks never close
+                if named or (capitals or _WHY.match(line)) and line.startswith(_JUSTIFICATION[language]) and (line != "REMARQUE" or not (col.quote or col.straight)):  # also inside wording whose quotation marks never close
                     if col.unclosed:
                         unsure(col)
                     col.phase, col.quote, col.straight = "just", 0, False
                     if line.rstrip(" :").upper() not in _JUSTIFICATION[language]:
                         add(col, "justification", line, b.anchor)  # "VERANTWOORDING (AMENDEMENTEN 5 TOT 9)": kept as printed
                     continue
-                if capitals and not col.quote and not col.straight:
+                if capitals and not col.quote and not col.straight and not line.startswith(_QUOTE_OPEN):
                     fail(am, "capitals", f"a line in capitals at {b.anchor} is not a heading the reader knows ({line[:60]!r})", b.anchor, language)
                     col.phase = "lost"
                     continue
@@ -1047,6 +1280,19 @@ def read_sheet(blocks) -> SheetRec:
                     role = "instruction"
                 add(col, role, line, b.anchor)
                 col.previous = line
+                continue
+            if col.phase == "annex":
+                if line in _PROPOSAL and col.annexed == "text":
+                    col.annexed = "proposal"
+                elif col.annexed != "text" and (capitals and (_why(line) or line.startswith(_JUSTIFICATION[language])) or len(lines) == 1 and line.rstrip(" :").upper() in _JUSTIFICATION[language]):
+                    if col.annexed == "proposal" and (change := _open_order(am, language)):
+                        fail(am, "annex", f"the numbered change at {change} stands between the proposal and the justification, and the two columns or its number do not "
+                                          "show whether it belongs to the amendment or to the proposal", change, language)
+                    col.phase, col.previous = "just", ""
+                    continue
+                elif col.annexed == "proposal" and i == 0 and b.anchor in last_changes:
+                    col.annexed = "after"
+                add(col, "instruction" if col.annexed == "after" else "annex", line, b.anchor)
                 continue
             # The justification runs to the next heading. What an amendment does not print there is not taken into it:
             # it is the sign of an annex, or of another amendment under a heading the reader does not know.
@@ -1127,6 +1373,16 @@ def read_sheet(blocks) -> SheetRec:
             else:
                 fail(am, "quote", f"a quotation mark at {anchor} closes wording that the instruction did not open, so the "
                                   "proposed wording cannot be told from the instruction", anchor, language)
+        if am.number in nameless and not am.signatures:
+            fail(am, "wide", f"the text at {nameless[am.number][0]} runs across both columns and may be names ({nameless[am.number][1][:60]!r}), and no other names sign the "
+                             "amendment", nameless[am.number][0])
+        if (more := pieces.get(am.number, 0) - 1) > 0:
+            note = next(n for n in am.notes if n.key == f"table-{am.number}")
+            note.message += f" ({more} more paragraph{'s' if more > 1 else ''} left out)"
+        if not am.problems and any(n.key == f"annex-{am.number}" for n in am.notes) and (
+                attached := next((p for p in am.parts if p.role == "instruction" and _ATTACHED.search(p.text)), None)):
+            fail(am, "annex", f"the instruction at {attached.anchor} puts an annex in place that the sheet prints behind the names, and the annex was not read",
+                 attached.anchor, attached.language)
         if not am.problems:
             sides = {language: _paragraphs(am, language) for language in ("nl", "fr")}
             nested = {language: _nested(side) for language, side in sides.items()}
