@@ -36,7 +36,11 @@ against expectations declared by an editor, reads each amendment on an amendment
 item AMD-1, `amendments-0.4`, all the names printed under an amendment sign it, however many, also where a bracket is
 misprinted, and an amendment whose text would keep a line that reads like a signature is not read; since fix item AMD-2,
 `amendments-0.5`, a heading may lack its "van" or "de" or stand in the other language, and the language of a column is
-told by its running text), and
+told by its running text; since fix item AMD-3, `amendments-0.6`, more forms of the line that names the article are
+read, and where the sheet misprints a quotation mark the proposed wording is told from the instruction by both columns
+together, with a note on the amendment, or the amendment is not read; since fix item AMD-4, `amendments-0.7`, a proposal
+annexed to an amendment has its own part, and a table in the justification or a letter behind the names is left out
+with a note), and
 serves an overview page per dossier, a text page per document, an amendments page and a votes page. From the plenary report it stores each
 roll call with every member's ballot, and each decision with the report's own sentences; an editor links
 decisions to amendments in the manifest.
@@ -3005,3 +3009,65 @@ heading not counted (56K1480003 no. 14 in German, a column the reader leaves out
 judged wrongly, among them a lost amendment under a number printed twice in one column; each has a test now. The
 counter and the reader know nearly the same forms of a heading, each by its own rules, so a form neither knows is missed
 by both. No printed page was compared by eye.
+
+2026-12-31, cross-check fix item AMD-3 (targets and proposed wording; `amendments-0.6`), on branch
+`fix/amendment-targets-wording`. No request to any site. The reader before and after was run on the stored text of all
+804 sheets of legislature 56 and compared amendment by amendment: 289 of 5,964 amendments not read before, 127 after;
+164 are gained and 2 are no longer read (56K0909027 no. 91 and 56K1754005 no. 7: their marks do not tell the wording
+from the instruction, and they had been read wrongly). Of the amendments read before, 38 have other parts: some thirty
+had wording stored as instruction or the reverse, others a second article or a footnote stored as an instruction.
+90 amendments carry a note that says which quotation mark of the sheet failed and by what the wording was told.
+`import_amendments 56 --archive-only`, `match_names 56` and `cross_check 56 --check amendment-numbers --check
+sheet-signatories` on a copy of the work database: sheet-signatories 741 agree, 10 disagree and 53 not comparable before
+and 753, 11 and 40 after; amendment-numbers 802 agree and 2 "the sources differ", unchanged. One sheet that agreed is not
+comparable now, since an amendment gained on it carries a misprinted name (56K1532004), and one that could not be
+compared disagrees: an author listed on the dossier page signed no amendment (56K0289004).
+
+The result was checked by a means the reader does not use: the sheets print instructions in bold and wording in italic.
+Over all amendments that are read one has a paragraph whose type does not fit its part, 56K1018002 no. 1, where the
+sheet sets the first line of the wording in bold. The printed pages of the amendments that had been read wrongly and of
+26 gained ones drawn at random were looked at, and agree. Three independent reviews built sheets the reader got wrong
+without a word (a lettered list inside the wording, "2 euro" under "m2", an instruction behind wording that never
+closes); those are now read rightly or not read, with tests. Known limits: columns that both misprint the same mark in
+the same way, and wording that itself gives orders in the words of an amendment, can still be divided wrongly when
+nothing on the sheet shows it. The 127 left are mostly lines in capitals, text across both columns and tables, a later item.
+
+2026-12-31, cross-check fix item AMD-4 (lines in capitals, annexes, tables; `amendments-0.7`), on branch
+`fix/amendment-capitals-annexes-tables`. No request to any site. The reader before and after was run on the stored text
+of all 804 sheets of legislature 56 and compared amendment by amendment: 127 of 5,964 amendments not read before, 27
+after; 100 are gained, none is lost, and the parts and names of those read before are the same. 22 amendments carry a
+proposal annexed to them as parts of their own. 11 say that an annex behind the names was not read, and 12 that a table,
+or text across both columns, was left out of the justification. `import_amendments 56 --archive-only`, `match_names 56`
+and `cross_check 56 --check amendment-numbers --check sheet-signatories` on a copy of the work database:
+sheet-signatories 753 agree, 11 disagree and 40 not comparable before and 757, 11 and 36 after; amendment-numbers 802
+agree and 2 "the sources differ", unchanged.
+
+The 27 left, by what the reader says (some amendments have two reasons): seven print a table inside the amendment, six
+no article after the heading, four a quotation mark that nothing pairs, four a line in capitals of unknown meaning, two
+different numbers side by side, and the others an instruction or its wording that is missing, a second justification, or
+an annex that the instruction puts in place and that is not read.
+
+Two independent reviews: the first compared the gained amendments with the printed pages and found three stored wrongly
+and five with cells of a table as justification; the second found none stored wrongly. Sheets they built that the reader
+got wrong without a word are now read rightly or not read, with tests. Known limits: single cells of a table can stand
+among the paragraphs of a justification, which the note says; a justification that goes on in both columns on the page
+after the names is called an annex; names without a party on that page are not read as signatures.
+
+2026-12-31, cross-check fix item SIG-1 (who put a sheet forward: what each source prints; `signatories-0.2`,
+`signatories-rules-0.2`, `sheets-rules-0.3`), on branch `fix/sheet-signatories-search`. No request to any site.
+`cross_check 56 --check sheet-signatories --check amendment-numbers` on a copy of the work database whose sheets were read
+by `amendments-0.7`: of 804 sheets 757 agreed, 11 disagreed and 36 could not be compared before; 756 agree, 42 are "the
+sources differ", 6 cannot be compared and none disagrees after. In the 42 the sheet misspells a member (28 sheets), the
+dossier page misprints one ("Alexis, Rons", "Alfred, Ronse"), the page lists an author who signs nothing (13), or a
+person signs whom the page does not list (2); some have two of these. Each difference was found again by a second search,
+of all stored text of the sheet and of the stored page. The 6: no signature line was read on 56K0125004, 56K0651002 and
+56K0714007, the names under three amendments of 56K0502004 could not be read, the page lists no author for 56K0990004, and
+56K1280045 agreed by mistake before: a name stands under its amendment 84, which was not read.
+amendment-numbers is unchanged (802 agree, 2 "the sources differ"); the seven sheets that print a heading in the wrong
+language now show both printed headings in the row.
+
+An independent review compared each of the 42 with the text of the archived PDF and with the stored page and found no mistake
+of a program. It found the wrong agreement of 56K1280045 and built sheets the check judged wrongly (a signature printed with
+the family name first or as an initial, one misprint in both sources, an unknown member key); each has a test now. Known
+limits: the second search reads the same stored text as the reader, so a name the PDF text itself lacks is missed by both, and
+a name the reader took from a list for a signature is found again there; the nearest name is a hint and joins nobody.

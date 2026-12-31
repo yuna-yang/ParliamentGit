@@ -16,7 +16,7 @@ from .. import outcome, pdfwords, sheets
 from ..models import AGREE, CONFLICT, DISAGREE
 from ..outcome import SHARES_BLOCKS, Outcome, Unit, method, unanswered, unit_key
 
-RULES = "sheets-rules-0.2"  # 0.2: a heading in the language of the other column counts for its column; columns with different numbers
+RULES = "sheets-rules-0.3"  # 0.3: both printed headings of a misprinted one in the row; 0.2: a heading in the language of the other column counts for its column; columns with different numbers
 _BESIDE = re.compile(r"the (Dutch|French) heading beside this one prints number (\d+)")  # the reader's reason (legislation.amendments)
 LANGUAGES = {"nl": "Dutch", "fr": "French"}
 REASONS = {
@@ -112,23 +112,25 @@ def verdict(reading, numbers: list[int], beside: list, single: list) -> Outcome:
     # A heading in the other column's language is the heading of its own column: which numbers a sheet holds is asked here,
     # not in which words. The row says so. This text has no columns: it is so only when the reader has a heading in each.
     moved = [h for h in sheets.one_language(found) if h.number not in single]
+    twice = {h.number: [one.text for one in found if one.number == h.number] for h in moved}
     lines = [replace(h, language="fr" if h.language == "nl" else "nl") if h in moved else h for h in found]
     found = sheets.numbers(lines)
     methods = [first] + [method(name, sheets.COUNTER, {"count": len(found[language]), "numbers": sorted(found[language])}, shares="the stored PDF file and the second reader")
                          for language, name in names]
-    misprint = "".join(f" The sheet prints the heading of amendment {h.number} in {LANGUAGES[h.language]} in both columns (page {h.page})." for h in moved)
+    misprint = "".join(f" The sheet prints the heading of amendment {h.number} in {LANGUAGES[h.language]} in both columns (page {h.page}): {' and '.join(f'“{text}”' for text in twice[h.number])}." for h in moved)
+    shown = {"misprinted_headings": [{"number": h.number, "page": h.page, "language": h.language, "printed": twice[h.number]} for h in moved]} if moved else {}
     if reading.refused:
         return unanswered(methods, "reader-refused",
-                          f"The amendment reader refused the sheet; the second reading finds {len(found['nl'])} Dutch and {len(found['fr'])} French headings." + misprint)
+                          f"The amendment reader refused the sheet; the second reading finds {len(found['nl'])} Dutch and {len(found['fr'])} French headings." + misprint, **shown)
     lists = [numbers, sorted(found["nl"]), sorted(found["fr"])]
     if lists[0] == lists[1] == lists[2] and not beside:
-        return Outcome(methods, AGREE, f"Three counts give the same {len(numbers)} amendment number(s)." + misprint)
+        return Outcome(methods, AGREE, f"Three counts give the same {len(numbers)} amendment number(s)." + misprint, 0, shown)
     if printed := columns_differ(lines, numbers, beside):
         return Outcome(methods, CONFLICT, "The sources differ. " + " ".join(
             f"The {LANGUAGES[language]} heading beside amendment {number} prints number {other}." for number, _, language, other in beside)
-            + " The reader and the second reading find the same two headings; nothing is corrected." + misprint, len(printed[0]["value"].split(", ")), {"printed": printed})
+            + " The reader and the second reading find the same two headings; nothing is corrected." + misprint, len(printed[0]["value"].split(", ")), {"printed": printed, **shown})
     everything = set().union(*map(set, lists))
     odd = sorted(n for n in everything if not all(lst.count(n) == 1 for lst in lists))
     halves = " The second half of the file holds other amendment headings than the first, so both halves are counted." if other_headings else ""
     return Outcome(methods, DISAGREE, f"The counts are {len(lists[0])} (reader), {len(lists[1])} (Dutch headings) and {len(lists[2])} (French headings); "
-                   f"numbers not found once by all three: {', '.join(map(str, odd[:30]))}{' …' if len(odd) > 30 else ''}." + halves + misprint, len(odd))
+                   f"numbers not found once by all three: {', '.join(map(str, odd[:30]))}{' …' if len(odd) > 30 else ''}." + halves + misprint, len(odd), shown)

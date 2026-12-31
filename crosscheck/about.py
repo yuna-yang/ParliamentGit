@@ -181,9 +181,11 @@ ABOUT = {
         "shares": "The two are printed apart, one in the PDF and one on the dossier page. Both rest on the roster of the legislature, and a line of the dossier "
                   "page without a member key is joined by the same rules as a signature. The names in the headings of the amendments are not used: a heading "
                   "prints the first names only and “c.s.” for the others. A side with a name that could not be joined to one person gives no answer.",
-        "agreement": "Agree: the same set of persons, and the government named by both or by neither. There is no tolerance. Not compared when a side gives no "
-                     "answer, and also when the dossier page lists persons no signature line names while an amendment of the sheet has no signature line "
-                     "read: the signatures are then incomplete. Nothing here says who signed which amendment.",
+        "agreement": "Agree: the same set of persons, and the government named by both or by neither. There is no tolerance. The sources differ when the sheet and "
+                     "the dossier page print different names and a second search of each, of all stored text of the sheet and of the stored page, finds the same; a "
+                     "printed name that nobody in the register has is shown beside the nearest name of the register and joined to nobody. Not compared when a side "
+                     "gives no answer, and also when the dossier page lists persons no signature line names while the names under an amendment of the sheet could "
+                     "not be read: the signatures are then incomplete. Nothing here says who signed which amendment.",
     },
 }
 

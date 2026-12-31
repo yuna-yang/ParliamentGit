@@ -127,11 +127,12 @@ class HeadingOnASheetTests(SimpleTestCase):
         return sheet
 
     def test_what_the_third_column_holds_besides_german(self):
-        for text, language, page in (("Ann Tester (N-VA)\nBob Mock (PS", "und", 1), ("Dieser Absatz steht hier.", "de", 2)):
-            sheet = self.three_languages().single(text, x=self.PLACES[2])
-            sheet.blocks[-1].language, sheet.blocks[-1].page = language, page
-            am, = read(sheet).amendments
-            self.assertIn("runs across both columns", am.not_read, text)
+        am, = read(self.three_languages().single("Ann Tester (N-VA)\nBob Mock (PS", x=self.PLACES[2])).amendments
+        self.assertIn("runs across both columns", am.not_read)  # it may be a signature
+        sheet = self.three_languages().single("Dieser Absatz steht hier.", x=self.PLACES[2])
+        sheet.blocks[-1].language, sheet.blocks[-1].page = "de", 2
+        am, = read(sheet).amendments
+        self.assertEqual((am.not_read, [n.key for n in am.notes]), ("", ["table-1"]))
         am, = read(self.three_languages().single("De minister van Justitie,\nAnn Example", x=self.PLACES[2])).amendments
         self.assertEqual((am.not_read, [s[0] for s in am.signatures]), ("", ["De minister van Justitie, Ann Example"]))
 

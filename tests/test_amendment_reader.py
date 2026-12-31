@@ -215,14 +215,15 @@ class LayoutTests(SimpleTestCase):
         self.assertEqual([p.role for p in am.parts if p.language == "nl"], ["heading", "target", "instruction", "proposed", "instruction"])
         self.assertEqual(am.text("fr", "proposed"), "“Le texte nouveau.”")  # words in quotation marks inside an instruction stay there
 
-    def test_quotation_mark_that_closes_what_was_not_opened_is_not_guessed(self):  # a misprint on 56K1378041 no. 159
+    def test_quotation_mark_that_closes_what_was_not_opened_is_settled_by_the_other_column(self):  # a misprint on 56K1378041 no. 159
         s = Sheet().rows(
             ("Nr. 1 van de heer Tester", "N° 1 de M. Tester"), ("Art. 88/1 (nieuw)", "Art. 88/1 (nouveau)"),
             ("Een hoofdstuk 7 invoegen, luidende:", "Insérer un chapitre 7, rédigé comme suit:"),
             ("“Hoofdstuk 7. Annualisering van de index” en\nverbeterde meting van de prijzen”", "“Chapitre 7. Annualisation de l’indice et\nmeilleure mesure des prix”"))
         am, = read(s).amendments
-        self.assertIn("amendment 1 (nl): a quotation mark at p1-7 closes wording that the instruction did not open", am.not_read)
-        self.assertEqual(am.text("fr", "proposed"), "")  # the French side read well; the amendment as a whole is not read
+        self.assertEqual(am.not_read, "")
+        self.assertEqual(am.text("nl", "proposed"), "“Hoofdstuk 7. Annualisering van de index” en\nverbeterde meting van de prijzen”")  # as printed
+        self.assertEqual(am.text("nl", "instruction"), "Een hoofdstuk 7 invoegen, luidende:")
 
     def test_unknown_line_in_capitals_is_not_guessed(self):
         s = plain()
@@ -247,8 +248,9 @@ class LayoutTests(SimpleTestCase):
     def test_table_and_text_across_both_columns_are_not_rebuilt(self):  # 56K0963003 (four columns), 56K1378019 (a chart legend)
         s = plain()
         s.band_of(("De griffier,", (91.0, 133.0)), ("De voorzitter,", (203.0, 257.0)), ("Le greffier,", (348.0, 392.0)), ("Le président,", (460.0, 520.0)))
-        self.assertIn("stands in several columns within one language (a table?)", read(s).amendments[0].not_read)
-        s = plain().single("Légende Tableau", x=(263.0, 324.0))
+        am, = read(s).amendments  # in the justification only the table is left out, and the amendment says so
+        self.assertEqual((am.not_read, [n.key for n in am.notes], "griffier" in am.text("nl", "justification")), ("", ["table-1"], False))
+        s = Sheet().rows(*plain_rows()[:4]).single("Légende Tableau", x=(263.0, 324.0)).rows(*plain_rows()[4:])
         self.assertIn("runs across both columns and cannot be given to one language ('Légende Tableau')", read(s).amendments[0].not_read)
 
     def test_signatures_that_close_a_paragraph_and_a_last_line_that_only_looks_like_one(self):  # 56K0909029 no. 155

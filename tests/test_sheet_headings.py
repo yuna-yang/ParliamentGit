@@ -89,7 +89,8 @@ class VerdictTests(SimpleTestCase):
         row = self.verdict(["N° 1 de M. Tester\nN° 1 de M. Tester", "Nr. 2 van de heer Tester\nN° 2 de M. Tester"], [1, 2])
         self.assertEqual(row.verdict, AGREE)
         self.assertEqual([m["answer"]["numbers"] for m in row.methods], [[1, 2]] * 3)
-        self.assertEqual(row.summary, "Three counts give the same 2 amendment number(s). The sheet prints the heading of amendment 1 in French in both columns (page 1).")
+        self.assertEqual(row.summary, "Three counts give the same 2 amendment number(s). The sheet prints the heading of amendment 1 in French in both columns (page 1): “N° 1 de M. Tester” and “N° 1 de M. Tester”.")
+        self.assertEqual(row.detail, {"misprinted_headings": [{"number": 1, "page": 1, "language": "fr", "printed": ["N° 1 de M. Tester"] * 2}]})
 
     def test_two_headings_in_one_column_do_not_count_for_the_other(self):
         """The French column prints 5 twice, the second for amendment 6; no Dutch heading is found and 6 is lost."""

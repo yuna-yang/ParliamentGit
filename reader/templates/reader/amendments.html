@@ -17,14 +17,15 @@
     {% if card.named %}<p class="small">Names in the heading: {% for n in card.named %}{{ n.printed }} {% include "reader/_name_match.html" with m=n.match %}{% if not forloop.last %}; {% endif %}{% endfor %}</p>{% endif %}
     {% if card.withdrawn %}<p><span class="tag">Marked on the sheet: {{ card.withdrawn }}</span> Withdrawn by its sponsor; it was not put to a vote.</p>{% endif %}
     {% if card.am.parent_number %}<p><span class="tag">Sub-amendment</span> The sheet prints that it is about amendment {{ card.am.parent_number }}.</p>{% endif %}
+    {% for note in card.am.reader_notes %}<p class="gap">Note of the reader, {{ note.message }}. <a class="anchor" href="{% url 'document' dossier.code card.doc.number %}#{{ note.anchor }}">{{ note.anchor }}</a></p>{% endfor %}
     <div class="cols">
       {% for lang, lang_name, side in card.sides %}
       <div lang="{{ lang }}">
         <h3 lang="en">{{ lang_name }}</h3>
         {% for p in side.marker %}<p class="small"><span lang="en">Printed under the heading:</span> {{ p.text }} <a class="anchor" lang="en" href="{% url 'document' dossier.code card.doc.number %}#{{ p.anchor }}">{{ p.anchor }}</a></p>{% endfor %}
-        {% for p in side.target %}<p><strong>{{ p.text }}</strong> <a class="anchor" lang="en" href="{% url 'document' dossier.code card.doc.number %}#{{ p.anchor }}">{{ p.anchor }}</a></p>{% endfor %}
-        {% for p in side.instruction %}<p>{{ p.text }} <a class="anchor" lang="en" href="{% url 'document' dossier.code card.doc.number %}#{{ p.anchor }}">{{ p.anchor }}</a></p>{% endfor %}
-        {% for p in side.proposed %}<blockquote class="src">{{ p.text }} <a class="anchor" lang="en" href="{% url 'document' dossier.code card.doc.number %}#{{ p.anchor }}">{{ p.anchor }}</a></blockquote>{% endfor %}
+        {% for p in side.text %}{% if p.role == "target" %}<p><strong>{{ p.text }}</strong> <a class="anchor" lang="en" href="{% url 'document' dossier.code card.doc.number %}#{{ p.anchor }}">{{ p.anchor }}</a></p>{% elif p.role == "instruction" %}<p>{{ p.text }} <a class="anchor" lang="en" href="{% url 'document' dossier.code card.doc.number %}#{{ p.anchor }}">{{ p.anchor }}</a></p>{% else %}<blockquote class="src">{{ p.text }} <a class="anchor" lang="en" href="{% url 'document' dossier.code card.doc.number %}#{{ p.anchor }}">{{ p.anchor }}</a></blockquote>{% endif %}{% endfor %}
+        {% if side.annex %}<details><summary lang="en">Proposal annexed to the amendment ({{ side.annex|length }} paragraph{{ side.annex|length|pluralize }})</summary>
+          {% for p in side.annex %}<p>{{ p.text }} <a class="anchor" lang="en" href="{% url 'document' dossier.code card.doc.number %}#{{ p.anchor }}">{{ p.anchor }}</a></p>{% endfor %}</details>{% endif %}
         {% if side.justification %}<details><summary lang="en">Justification given by the sponsor ({{ side.justification|length }} paragraph{{ side.justification|length|pluralize }})</summary>
           {% for p in side.justification %}<p>{{ p.text }} <a class="anchor" lang="en" href="{% url 'document' dossier.code card.doc.number %}#{{ p.anchor }}">{{ p.anchor }}</a></p>{% endfor %}
           {% for p in side.footnote %}<p class="small"><span lang="en">Footnote as printed:</span> {{ p.text }} <a class="anchor" lang="en" href="{% url 'document' dossier.code card.doc.number %}#{{ p.anchor }}">{{ p.anchor }}</a></p>{% endfor %}</details>
@@ -42,7 +43,7 @@
     <ul>
     {% for card in not_read %}<li id="a-{{ card.doc.number }}-{{ card.am.number }}">Amendment {{ card.am.number }} on sheet <a href="{% url 'document' dossier.code card.doc.number %}{% if card.heading_anchor %}#{{ card.heading_anchor }}{% endif %}">{{ card.doc.code_raw }}</a>{% if card.pdf_href %} (<a href="{{ card.pdf_href }}">official PDF</a>){% endif %}, heading as printed: <span lang="fr">{{ card.am.sponsor_printed_fr|default:"(none read)" }}</span> / <span lang="nl">{{ card.am.sponsor_printed_nl|default:"(none read)" }}</span>. Not read: {{ card.am.not_read }}.</li>{% endfor %}
     {% for d in unparsed %}<li>No amendment could be read from the sheet <a href="{% url 'document' dossier.code d.number %}">{{ d.code_raw }}</a>{% if d.sheet_reading.refused %}: {{ d.sheet_reading.refused }}{% endif %}; read it there or in the {% if d.pdf_href %}<a href="{{ d.pdf_href }}">official PDF</a>{% else %}official PDF{% endif %}.</li>{% endfor %}
-    {% for d in noted %}{% for note in d.sheet_reading.notes %}<li>Sheet <a href="{% url 'document' dossier.code d.number %}{% if note.anchor %}#{{ note.anchor }}{% endif %}">{{ d.code_raw }}</a>: {{ note.message }}.</li>{% endfor %}{% endfor %}
+    {% for d in noted %}{% for note in d.sheet_reading.open_notes %}<li>Sheet <a href="{% url 'document' dossier.code d.number %}{% if note.anchor %}#{{ note.anchor }}{% endif %}">{{ d.code_raw }}</a>: {{ note.message }}.</li>{% endfor %}{% endfor %}
     {% for d in unread %}<li>The sheet {{ d.code_raw }} is listed for this dossier but its text has not been imported{% if d.pdf_href %}; read it in the <a href="{{ d.pdf_href }}">official PDF</a>{% endif %}.</li>{% endfor %}
     </ul>
   </section>
