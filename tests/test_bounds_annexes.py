@@ -162,7 +162,7 @@ class ReasonTests(SimpleTestCase):
 
     def test_a_partial_pointer(self):  # 56K1378040
         from legislation.stagefinder import NotFound
-        with mock.patch("legislation.stagefinder.find_in_adopted", side_effect=NotFound("holds only articles 56 to 88 of the bill, and none of them is printed in it")):
+        with mock.patch("legislation.stagefinder.find_in_adopted", side_effect=NotFound("holds only articles 56 to 88 of the bill, and none of them is printed in it", "partial-pointer")):
             self.assertEqual(self.reason(self.same("De tekst is dezelfde.")), "partial-pointer")
 
     def test_a_rewritten_resolution(self):  # 56K0206001

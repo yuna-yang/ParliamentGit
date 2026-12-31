@@ -1,0 +1,115 @@
+"""Main documents of other kinds than a bill or a resolution, the tables behind a budget, and the code of a refusal."""
+from django.test import SimpleTestCase
+
+from crosscheck.rules.bounds import REASONS
+from legislation import stagefinder
+from legislation.stagefinder import NotFound, find_in_adopted, find_in_main
+
+from .test_stagefinder import blocks, span
+
+ARTICLES = [(3, "nl", "Artikel 1"), (3, "fr", "Article 1er"), (3, "nl", "Deze tekst regelt iets."), (3, "fr", "Ce texte règle quelque chose."),
+            (3, "nl", "Art. 2"), (3, "fr", "Art. 2"), (3, "nl", "Zij treedt in werking in 2026."), (3, "fr", "Elle entre en vigueur en 2026.")]
+TEXT = [text for _, _, text in ARTICLES]
+SIGNED = [(4, "nl", "8 januari 2025"), (4, "fr", "8 janvier 2025"), (4, "und", "Ann Example (N-VA)")]
+
+
+class ProposalTests(SimpleTestCase):
+    def found(self, bl, kind):
+        return span(find_in_main(bl, kind), bl)
+
+    def test_a_proposal_to_change_the_rules(self):  # 56K0637001
+        bl = blocks((1, "nl", "VOORSTEL TOT WIJZIGING VAN HET REGLEMENT"), (2, "nl", "TOELICHTING"), (3, "nl", "VOORSTEL"), (3, "fr", "PROPOSITION"), *ARTICLES, *SIGNED,
+                    (5, "und", "TABEL | TABLEAU"), (5, "nl", "Artikel 1"))
+        self.assertEqual(self.found(bl, "VOORSTEL REGLEMENT - KAMER"), TEXT)
+        self.assertEqual(self.found(bl, "VOORSTEL ONDERZOEKSCOMMISSIE - KAMER"), TEXT)  # 56K0228001 has the same heading
+
+    def test_the_text_before_the_signatures_is_the_proposal_and_not_a_second_one_behind_them(self):  # 56K1634001
+        second = [(9, "nl", "VOORSTEL"), (9, "fr", "PROPOSITION"), (9, "nl", "HOOFDSTUK 1"), (9, "fr", "CHAPITRE 1ER"), (9, "nl", "Het verslag."), (9, "fr", "Le compte rendu.")]
+        bl = blocks((1, "nl", "VOORSTEL TOT WIJZIGING VAN HET REGLEMENT"), (3, "nl", "VOORSTEL"), (3, "fr", "PROPOSITION"), *ARTICLES, *SIGNED,
+                    (5, "nl", "VOORSTEL"), (5, "fr", "PROPOSITION"), (5, "nl", "tot vervanging van het reglement"), (5, "nl", "TOELICHTING"), *second)
+        self.assertEqual(self.found(bl, "VOORSTEL REGLEMENT - KAMER"), TEXT)
+
+    def test_a_bracket_printed_twice_in_the_signatures(self):  # 56K1364001, 56K0193001
+        bl = blocks((1, "nl", "WETSVOORSTEL"), (3, "nl", "WETSVOORSTEL"), *ARTICLES, (4, "nl", "29 augustus 2024"), (4, "fr", "29 août 2024"), (4, "und", "Ann Example (cd&v) Bea Sample (cd&v))"))
+        self.assertEqual(self.found(bl, "WETSVOORSTEL - KAMER"), TEXT)
+
+    def test_a_declaration_of_revision(self):  # 56K0558001
+        article = [(5, "nl", "Enig artikel"), (5, "fr", "Article unique"), (5, "nl", "Er bestaat grond tot herziening."), (5, "fr", "Il y a lieu à révision.")]
+        for dutch, french in (("VOORSTEL VAN VERKLARING", "PROPOSITION DE DÉCLARATION"), ("VOORSTEL TOT HERZIENING", "PROPOSITION DE RÉVISION"), ("VOORSTEL", "PROPOSITION")):
+            with self.subTest(dutch):
+                bl = blocks((1, "nl", dutch), (5, "nl", dutch), (5, "fr", french), *article, *SIGNED)
+                self.assertEqual(self.found(bl, "VOORSTEL TOT HERZIENING - KAMER"), [text for _, _, text in article])
+
+    def test_a_budget_is_read_as_a_government_bill(self):  # 56K0450001
+        bl = blocks((1, "nl", "WETSONTWERP"), (2, "nl", "WETSONTWERP"), (2, "fr", "PROJET DE LOI"), (2, "nl", "FILIP, Koning der Belgen,"), *ARTICLES,
+                    (4, "nl", "Gegeven te Brussel, 28 oktober 2024."), (4, "fr", "Donné à Bruxelles, le 28 octobre 2024."), (4, "nl", "FILIP"), (5, "nl", "TABEL 1"), (5, "und", "12.000"))
+        self.assertEqual(self.found(bl, "BEGROTING - KAMER"), TEXT)
+
+    def test_a_bill_sent_by_the_senate(self):  # 56K0953001
+        bl = blocks((1, "nl", "WETSONTWERP"), (1, "fr", "PROJET DE LOI"), (2, "nl", "Afkortingen"), *ARTICLES, (3, "nl", "Brussel, 20 juni 2025"),
+                    (3, "fr", "Bruxelles, le 20 juin 2025"), (3, "nl", "De voorzitter van de Senaat,"))
+        self.assertEqual(self.found(bl, "OVERGEZONDEN ONTWERP"), TEXT)
+        with self.assertRaisesMessage(NotFound, "no first article"):
+            find_in_main(blocks((1, "nl", "Artikel 1"), (2, "nl", "Afkortingen")), "OVERGEZONDEN ONTWERP")
+
+
+class ReportTests(SimpleTestCase):
+    KIND = "VERSLAG - KAMER"
+    HEAD = [(1, "nl", "VOORSTEL VAN RESOLUTIE"), (3, "nl", "I. — PROCEDURE"), (3, "fr", "I. — PROCÉDURE"), (3, "nl", "De commissie gaat uit van een basistekst.")]
+    BODY = [(3, "nl", "A. gelet op iets;"), (3, "fr", "A. vu quelque chose;"), (3, "nl", "II. – de Staten die iets doen;"), (3, "nl", "1. vraagt iets."), (3, "fr", "1. demande quelque chose.")]
+    NEXT = [(4, "nl", "II. — ALGEMENE BESPREKING"), (4, "fr", "II. — DISCUSSION GÉNÉRALE"), (4, "nl", "Een lid vraagt het woord.")]
+
+    def test_the_base_text_runs_from_behind_the_address_to_the_next_section(self):  # 56K0742001, and 56K1315001: all in one block
+        apart = [(3, "nl", "Basistekst voor de bespreking"), (3, "fr", "Texte de base pour la discussion"), (3, "nl", "Voorstel van resolutie over iets"),
+                 (3, "fr", "Proposition de résolution"), (3, "nl", "De Kamer van volksvertegenwoordigers,"), (3, "fr", "La Chambre des représentants,")]
+        joined = [(3, "nl", "BASISTEKST VOOR DE BESPREKING\nVoorstel van resolutie\nDe Kamer van volksvertegenwoordigers,"),
+                  (3, "fr", "TEXTE DE BASE POUR LA DISCUSSION\nProposition de résolution\nLa Chambre des représentants,")]
+        for heading in (apart, joined):
+            with self.subTest(len(heading)):
+                bl = blocks(*self.HEAD, *heading, *self.BODY, *self.NEXT)
+                found = find_in_main(bl, self.KIND)
+                self.assertEqual(span(found, bl), [text for _, _, text in self.BODY])
+                self.assertEqual(found.label, "Base text of the discussion in committee")
+
+    def test_a_report_without_a_text_or_without_a_mark(self):  # 56K1131001 prints hearings
+        heading = [(3, "nl", "Basistekst voor de bespreking"), (3, "nl", "De Kamer van volksvertegenwoordigers,")]
+        for rows, message, code in (([*self.HEAD, *self.NEXT], "prints no text under", "no-text-heading"), ([*self.HEAD, heading[0], *self.BODY], "no address", "not-found"),
+                                    ([*self.HEAD, *heading, *self.BODY], "no next section", "not-found")):
+            with self.subTest(message), self.assertRaisesMessage(NotFound, message) as caught:
+                find_in_main(blocks(*rows), self.KIND)
+            self.assertEqual(caught.exception.code, code)
+
+
+class TableTests(SimpleTestCase):
+    def found(self, *rows):
+        bl = blocks((1, "nl", "WETSONTWERP"), *ARTICLES, *rows)
+        return span(find_in_adopted(bl, 56, "853", "007"), bl)
+
+    def test_the_tables_of_a_budget_start_an_annex(self):  # 56K0450003, 56K0530004, 56K0853007 with a part's heading above
+        for rows in (["TABEL 1", "TABLEAU 1"], ["TABEL VAN DE VOORLOPIGE KREDIETEN\nPER PROGRAMMA", "TABLEAU DES CREDITS PROVISOIRES"],
+                     ["EERSTE DEEL", "PREMIÈRE PARTIE", "TABEL GEVOEGD BIJ DE WET", "TABLEAU ANNEXE À LA LOI"]):
+            with self.subTest(rows[0]):
+                self.assertEqual(self.found(*[(5, "und", t) for t in rows], (5, "und", "12.000")), TEXT)
+
+    def test_a_table_named_in_a_sentence_or_a_part_of_the_text_starts_none(self):
+        for rows in (["Tabel 1 van dezelfde wet wordt vervangen."], ["EERSTE DEEL", "PREMIÈRE PARTIE", "Nog een regel van de wet."]):
+            with self.subTest(rows[0]):
+                self.assertEqual(self.found(*[(5, "nl", t) for t in rows]), TEXT + rows)
+
+
+class RefusalCodeTests(SimpleTestCase):
+    def test_every_code_is_a_reason_of_the_check_and_no_other_can_be_raised(self):
+        self.assertLessEqual(set(stagefinder.REFUSALS), set(REASONS))
+        self.assertEqual(NotFound("no heading").code, "not-found")
+        with self.assertRaisesMessage(ValueError, "unknown refusal code 'other'"):
+            NotFound("no heading", "other")
+
+    def test_the_code_of_each_refusal(self):
+        same = (2, "nl", "De tekst is dezelfde als de tekst van de commissie.")
+        for refuse, code in ((lambda: find_in_main(blocks((2, "nl", "x")), "BELEIDSNOTA - KAMER"), "no-text-heading"),
+                             (lambda: find_in_main(blocks((2, "nl", "x")), "WETSVOORSTEL - KAMER"), "not-found"),
+                             (lambda: find_in_adopted(blocks((1, "nl", "x"), same), 56, "216", "3"), "ambiguous-pointer"),
+                             (lambda: find_in_adopted(blocks((1, "nl", "(art. 56 tot 88)"), same), 56, "216", "3"), "partial-pointer")):
+            with self.subTest(code), self.assertRaises(NotFound) as caught:
+                refuse()
+            self.assertEqual(caught.exception.code, code)
