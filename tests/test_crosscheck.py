@@ -133,13 +133,13 @@ class AlignmentTests(SimpleTestCase):
     def test_the_bill_is_the_part_whose_paragraphs_the_adopted_text_prints_not_the_draft_before_it(self):
         bl, chapter, _, last = hefboom()
         adopted = blocks((1, "nl", "Tekst aangenomen door de commissie"), *text_rows(3))
-        self.assertEqual(bounds.by_alignment(bl, adopted), Span(chapter, last))
+        self.assertEqual(bounds.by_alignment(bl, adopted).span, Span(chapter, last))
 
     def test_it_ends_where_the_two_documents_stop_saying_the_same(self):
         bl, chapter, _, last = hefboom()
         amended = text_rows(3)[:-2] + [(3, "nl", "De Koning bepaalt de datum waarop elk van de artikelen uitwerking heeft."),
                                        (3, "fr", "Le Roi fixe la date à laquelle chacun des articles produit ses effets.")]
-        self.assertEqual(bounds.by_alignment(bl, blocks(*amended)), Span(chapter, last - 2))  # shorter, by the reworded last article
+        self.assertEqual(bounds.by_alignment(bl, blocks(*amended)).span, Span(chapter, last - 2))  # shorter, by the reworded last article
 
     def test_a_text_printed_twice_under_a_heading_of_its_own_is_two_runs_and_the_later_one_is_the_text(self):
         def copy(page):
@@ -151,7 +151,7 @@ class AlignmentTests(SimpleTestCase):
         front = [(1, "nl", "WETSONTWERP"), (2, "nl", "Afkorting bij de nummering van de publicaties")]
         heading = [(6, "nl", "WETSONTWERP"), (6, "fr", "PROJET DE LOI")]
         bl = blocks(*front, *copy(3), *heading, *copy(6))
-        self.assertEqual(bounds.by_alignment(bl, blocks(*front, *copy(3))), Span(2 + 60 + 2, 2 + 60 + 2 + 59))
+        self.assertEqual(bounds.by_alignment(bl, blocks(*front, *copy(3))).span, Span(2 + 60 + 2, 2 + 60 + 2 + 59))
 
     def test_no_shared_wording_is_no_answer(self):
         bl, *_ = hefboom()
@@ -564,20 +564,28 @@ class CommandTests(Base):
         senate = Document(dossier=main.dossier, code_raw="56S0121001", body="S", number="001")
         self.assertEqual((runner.unit_key(main), runner.unit_key(senate)), ("001", "56S0121001"))
 
-    def test_a_last_paragraph_that_differs_is_a_disagreement_however_small(self):
-        # The last article reads otherwise in the adopted text: the shared wording stops before it. At the start the heading of a
-        # chapter explains up to 6 blocks; at the end nothing measured explains a difference, so there is no tolerance there.
+    def test_an_amended_last_article_leaves_the_end_open_and_is_not_counted_as_agreement(self):
+        # The last article reads otherwise in the adopted text: the shared wording stops before it and cannot say where the text ends.
         amended = (*ARTICLES[:-1], ("Le Roi fixe la date à laquelle chacun des articles produit ses effets.", "De Koning bepaalt de datum waarop elk van de artikelen uitwerking heeft."))
         self.load(**{"56K0007004": adopted_text(articles=amended)})
         self.check("--check", "version-bounds")
         main = self.row("version-bounds", "001")
-        self.assertEqual(main.detail["against_first"], {ARTICLE_RUN: [4, 0], WORDING: [0, -2]})
-        self.assertEqual((main.verdict, main.measure, main.detail["starts_apart"], main.detail["ends_apart"], main.detail["alone"]), (DISAGREE, 4, 4, 2, WORDING))
-        self.assertIn("the wording shared with another document ends 2 blocks earlier", main.summary)
-        self.assertIn("Tolerance: 6 blocks at the start, none at the end. Without the wording shared with another document the other methods agree within the tolerance.", main.summary)
+        self.assertEqual(main.detail["against_first"], {ARTICLE_RUN: [4, 0], WORDING: [0, 0]})
+        self.assertEqual((main.verdict, main.measure, main.detail["unconfirmed_blocks"], main.detail["paragraph_methods"]), (TOLERANCE, 4, [0, 2], 2))
+        self.assertIn("The wording shared with another document cannot say where the text ends: it was amended there. It allows the first way's answer and does not confirm it.", main.summary)
+        line = self.client.get("/d/56K7/").content.decode()
+        self.assertIn("document 001: 2 program methods agree on the last paragraph and within 6 blocks on the first; the text was amended where it starts or ends, "
+                      "and the wording shared with another document leaves that open; the text lies on the pages", line)
+        # A last paragraph that differs is a disagreement however small: here the stored version ends one paragraph early.
+        stage = TextStage.objects.get(document__code_raw="56K0007001")
+        TextStage.objects.filter(pk=stage.pk).update(to_anchor=next(m["answer"] for m in main.methods if m["name"] == WORDING)["to"])
+        self.check("--check", "version-bounds")
+        main = self.row("version-bounds", "001")
+        self.assertEqual((main.verdict, main.detail["ends_apart"], main.detail["alone"]), (DISAGREE, 2, ARTICLE_RUN))
+        self.assertIn("Tolerance: 6 blocks at the start, none at the end.", main.summary)
         line = self.client.get("/d/56K7/").content.decode()
         # The line names the one method that differs, so a reader can tell this from methods that all differ; it stays a disagreement.
-        self.assertIn("document 001: the 4 program methods disagree (only the wording shared with another document differs beyond the tolerance): see the check", line)
+        self.assertIn("document 001: the 4 program methods disagree (only the run of numbered articles differs beyond the tolerance): see the check", line)
         self.assertIn('class="gap" id="cross-check"', line)
 
     def test_number_and_date_say_so_when_the_second_reader_cannot_open_the_file(self):

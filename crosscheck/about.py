@@ -33,10 +33,10 @@ ABOUT = {
              "It starts at article 1 by construction, so it starts a few blocks after a first way that includes the heading of the first chapter. "
              "An adopted text prints no dating line: there this way ends with the document and cannot tell an annex from the text."),
             ("wording shared with another document", "The run of paragraphs whose wording another document of the same dossier also prints (for the main "
-             "document: the first adopted text). It never crosses what is printed around a text: the address of a resolution, a heading such as WETSVOORSTEL, the "
+             "document: every adopted text). It never crosses what is printed around a text: the address of a resolution, a heading such as WETSVOORSTEL, the "
              "dating line, the signatures. Where several parts of a file hold the articles (the draft, the bill, the coordinated text), it takes the part of whose words "
-             "the other document holds the largest share. It ends where the two documents stop saying the same: it is shorter where the first or last articles were "
-             "amended, and longer where an adopted text prints an annex behind the articles. Most disagreements of this check are this method alone, for one of these two reasons."),
+             "the other document holds the largest share. Where the first or last articles were amended, shared words cannot say which paragraph is the edge: the "
+             "method then gives a range, contradicts a paragraph outside it and confirms none inside it. It is too long where an adopted text prints an annex behind the articles."),
             ("bookmarks of the PDF", "Government bills only: the bookmark the Chamber's typesetting leaves on the part of the file that is the bill. "
              "It gives pages, not paragraphs: all it can say is that a text starts on the first page of that part and ends somewhere inside it. "
              "Of a file that holds its document twice, only the bookmarks of the first copy are read. "
@@ -48,7 +48,8 @@ ABOUT = {
                      f"first page of the bill's part and ends inside it. Within tolerance: the last paragraphs are the same and the first paragraphs lie at most "
                      f"{BOUNDS_START_BLOCKS} blocks apart (the heading of a first chapter with its title, in two languages, is 4 blocks, which the first way includes and "
                      f"the run of articles does not). There is no tolerance at the end: nothing printed explains a difference there, and 4 blocks is a whole article "
-                     f"in two languages, so any difference in the last paragraph is a disagreement. Also within tolerance, and never agreement: only the bookmark "
+                     f"in two languages, so any difference in the last paragraph is a disagreement. Where the shared wording gives a range, it is not counted among the "
+                     f"methods that agree, and when no other method gives paragraphs the row cannot be compared. Also within tolerance, and never agreement: only the bookmark "
                      f"answered beside the first way and the text lies on its pages; no paragraph was compared.",
     },
     "pdf-text": {

@@ -201,12 +201,17 @@ def bounds_line(dossier, stages=None) -> dict | None:
             # A bookmark gives pages, not paragraphs: it is named apart and never added to the methods that agree.
             gave = sum(1 for m in check.methods if m["answer"] and "from" in m["answer"])
             marked = "the text lies on the pages the PDF's bookmark gives" if any(m["answer"] and "first_page" in m["answer"] for m in check.methods) else ""
+            # Shared wording that stops at an amended article allows the version and does not confirm it: not counted as agreeing.
+            left_open = bool(check.detail.get("unconfirmed_blocks"))
+            agreed = gave - left_open
+            if left_open:
+                marked = "the text was amended where it starts or ends, and the wording shared with another document leaves that open" + (f"; {marked}" if marked else "")
             if gave < 2:
                 text = f"no second program method gives paragraphs; {marked}"
             elif check.verdict == AGREE:
-                text = f"{gave} of {gave} program methods agree on the first and the last paragraph" + (f"; {marked}" if marked else "")
+                text = f"{agreed} of {gave} program methods agree on the first and the last paragraph" + (f"; {marked}" if marked else "")
             else:
-                text = f"{gave} program methods agree on the last paragraph and within {BOUNDS_START_BLOCKS} blocks on the first" + (f"; {marked}" if marked else "")
+                text = f"{agreed} program methods agree on the last paragraph and within {BOUNDS_START_BLOCKS} blocks on the first" + (f"; {marked}" if marked else "")
             verdict = check.verdict
         elif check.verdict == DISAGREE:
             alone = check.detail.get("alone")  # the one method without which the others agree within the tolerance, when there is exactly one
@@ -214,7 +219,9 @@ def bounds_line(dossier, stages=None) -> dict | None:
         elif check.verdict == CONFLICT:
             text, verdict = "the program methods agree on what each source prints, and the sources print different values: see the check", CONFLICT
         else:
-            text, verdict = "no second program method could answer", UNANSWERED
+            open_edge = check.detail.get("reason_class") == "amended-edge"
+            text, verdict = ("the text was amended where it starts or ends: the one other program method allows this version and cannot confirm it" if open_edge else
+                             "no second program method could answer"), UNANSWERED
         rows.append({"number": stage.document.number, "label": stage.label, "text": text, "verdict": verdict})
     return {"rows": rows, "href": f"{reverse('checks', args=[dossier.legislature])}?dossier={dossier.code}",
             "disagree": any(row["verdict"] == DISAGREE for row in rows)}

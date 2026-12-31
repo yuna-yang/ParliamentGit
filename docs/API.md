@@ -562,7 +562,9 @@ An entry of `cross_checks` in `/api/v1/dossiers/<code>/`:
 
 For `version-bounds` an answer holds `from` and `to` (anchors of the first and last paragraph), `from_index` and
 `to_index` (their place among the paragraphs of the document), `from_page`, `to_page`, the first words of both
-paragraphs, and for the shared-wording method `aligned_with`; the bookmark method gives `first_page` and
+paragraphs, and for the shared-wording method `aligned_with` and, where the text was amended at its start or end,
+`from_range` or `to_range` (the earliest and the latest paragraph it allows; the row then does not count this method
+among those that agree); the bookmark method gives `first_page` and
 `last_page` only, so it is not counted among the methods that "give the same first and last paragraph": `summary`
 names the bookmark apart, and when the bookmark is the only answer beside the first way the verdict is `tolerance`,
 never `agree` (its summary begins "No other method gives paragraphs"). In the CSV file `methods_answered` counts
