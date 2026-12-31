@@ -3162,5 +3162,8 @@ were within the tolerance, 29 disagreed and 470 could not be compared before; 74
 The 4 "within the tolerance" compare the stored version with the PDF's bookmark only, which gives pages; all are laws that
 approve a treaty printed behind them. Of the 25 that disagree, 22 have an annex or tables behind the text that another
 method takes for text, 56K0619001 is a treaty too, 56K0713003 has tables behind its three articles, and 56K1620001 is one
-file with two bills. All are a later item. Known limit: a first division whose heading has no number, or is numbered in a
-form the rule does not know, would be a disagreement; none is in legislature 56.
+file with two bills. All are a later item. An independent review built bills the first form of the rule got wrong (a title such as "de
+rechtbanken van eerste aanleg" taken for a first division, a chapter with a very long title, a code whose articles open with
+"§ 1", a code after a memorandum that comments on article 1); each is corrected, with a test. Known limit: a first division
+whose heading has no number, or numbers itself in a form the rule does not know, would be a disagreement; none is in
+legislature 56.
