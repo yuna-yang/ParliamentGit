@@ -159,7 +159,7 @@ ABOUT = {
         "unit": "one main document of a government bill whose parts were marked from its printed headings",
         "methods": [
             ("printed headings", "The first way, whose answer the site uses: the headings the Chamber prints over each part (“VOORONTWERP VAN WET”, "
-             "“ADVIES VAN DE RAAD VAN STATE NR. …”, “WETSONTWERP”), read from the stored text after the first page."),
+             "“ADVIES VAN DE RAAD VAN STATE NR. …” or “RAAD VAN STATE AFDELING WETGEVING ADVIES …”, “WETSONTWERP”), read from the stored text after the first page."),
             ("bookmarks of the PDF", "The bookmarks the Chamber's typesetting leaves on the first page of each file the document was put together from, named after "
              "the part (AVP, RVS, PRJ). It reads the names of the bookmarks and nothing of the text; of a file that holds its document twice, those of the first copy."),
         ],
@@ -168,7 +168,9 @@ ABOUT = {
                   "on the articles from the rest of the memorandum, and those of impact analyses, coordinated texts and annexes are named in too many ways. "
                   "So this check says nothing about where the commentary on the articles starts, and nothing about committee reports. " + SECOND_COPY_PAGE,
         "agreement": "Agree: for each of the three parts both ways give the same page or pages, and a part one way does not find the other does not find either. "
-                     "There is no tolerance: a part starts on the page its file starts on.",
+                     "There is no tolerance: a part starts on the page its file starts on. A heading that numbers the next part of its kind "
+                     "(“VOORONTWERP VAN WET (2)” after the first) and stands behind a bookmark of that kind, before the bookmark of any other file, is printed in the "
+                     "same file: it is no difference, and the row names it.",
     },
     "sheet-signatories": {
         "question": "Which persons put an amendment sheet forward?",
