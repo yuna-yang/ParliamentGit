@@ -303,6 +303,9 @@ version-bounds and document-parts row out of date once more. Only a text that le
 is compared otherwise than before: PDFium's words of its two halves are compared first, which took 0.7 s on 56K1538001
 (328 pages; reading the file with PDFium, 21 s, is what the check did before too).
 
+Fix item HDG-1 (heading counter `heading-count-0.3`, rules `sheets-rules-0.2`) makes every amendment-numbers row out of
+date once: run `cross_check 56 --check amendment-numbers` after `import_amendments 56`. It reads the 804 PDFs again.
+
 Route B differs in the first command on the laptop (add `--exclude legislation.DocumentText --exclude
 legislation.TextBlock --exclude legislation.BlockSearch`) and on the server replaces `build_search_index` by
 `import_texts 56`, `import_texts 56 --scope main`, `import_amendments 56`, `find_versions 56`,
