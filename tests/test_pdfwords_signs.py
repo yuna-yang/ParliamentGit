@@ -71,6 +71,11 @@ class SignTests(SimpleTestCase):
         self.assertEqual(self.compare(second, "bepaald in artikel 145²⁶ van dit Wetboek", "bepaald in artikel 145²⁷ van dit Wetboek"), (0, 0, 0, 1))
         self.assertEqual(self.compare(second, "bepaald in artikel 145²⁷ van dit Wetboek"), (0, 33, 0, 0))
 
+    def test_a_letter_that_is_given_elsewhere_does_not_answer_for_a_sign(self):
+        """56K1076001 p.40: PDFium gives a letter where it is drawn, later than the line, and a space without a name in the line."""
+        second = "de landen Argentinië" + SIGN + " Australië en Oostenrijk\n1"
+        self.assertEqual(self.compare(second, "de landen Argentinië1 Australië en Oostenrijk"), (0, 0, 1, 0))
+
     def test_a_sign_with_too_few_letters_around_it_names_nothing(self):
         self.assertEqual(self.compare("CO" + SIGN, "CO₂"), (1, 0, 0, 0))
 
