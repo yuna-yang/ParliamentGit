@@ -224,7 +224,7 @@ class MainDocumentTests(SimpleTestCase):
         table = [(4, "nl", "WETSVOORSTEL"), (4, "nl", "Artikel 1"), (4, "nl", "De kredieten zijn:")] + [(4, "und", "12.345")] * 6 + [(4, "nl", "Slot.")]
         with self.assertRaisesMessage(NotFound, "tables or figures"):
             find_in_main(blocks(*table), "WETSVOORSTEL - KAMER")
-        long = [(4, "nl", "WETSVOORSTEL"), (4, "nl", "Artikel 1")] + [(4, "nl", "Een zin.")] * (MAX_BLOCKS + 1)
+        long = [(4, "nl", "WETSVOORSTEL"), (4, "nl", "Artikel 1")] + [(4, "nl", "Een zin."), (4, "und", "1.234")] * (MAX_BLOCKS // 2 + 1)
         with self.assertRaisesMessage(NotFound, "too long to compare"):
             find_in_main(blocks(*long), "WETSVOORSTEL - KAMER")
 
@@ -264,12 +264,11 @@ class AdoptedTextTests(SimpleTestCase):
         found = self.find(bl)
         self.assertEqual((span(found, bl), found.label), (["A. gelet op iets;", "1. vraagt iets."], "Text adopted in plenary"))
 
-    def test_document_holding_part_of_a_bill_or_a_split_off_bill_is_refused(self):
+    def test_document_holding_part_of_a_bill_or_a_split_off_bill_says_so(self):
         part = blocks((1, "nl", "Artikelen aangenomen in eerste lezing"), (1, "nl", "(Art. 65 tot 74)"), (3, "nl", "HOOFDSTUK 1"), (3, "nl", "Art. 65 Iets."))
-        with self.assertRaisesMessage(NotFound, "holds only articles 65 to 74"):
-            self.find(part)
+        self.assertEqual((self.find(part).part, span(self.find(part), part)), ("articles 65 to 74", ["HOOFDSTUK 1", "Art. 65 Iets."]))
         french = blocks((1, "fr", "Art. (56 à 88)"), (1, "nl", "(art. 56 tot 88)"), (3, "nl", "De tekst is dezelfde als de artikelen (DOC 56 0288/003, blz. 36-54)."))
-        with self.assertRaisesMessage(NotFound, "holds only articles 56 to 88"):
+        with self.assertRaisesMessage(NotFound, "holds only articles 56 to 88 of the bill, and none of them is printed in it"):
             self.find(french)
         split = blocks((1, "nl", "Door de commissie gesplitst wetsvoorstel (toepassing van artikel 72.2 van het Reglement)"), (3, "nl", "Artikel 1 (nieuw)"), (3, "nl", "Iets."))
         self.assertTrue(self.find(split).split)  # which of the split bills continues this one is decided when storing

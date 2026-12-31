@@ -8,7 +8,7 @@ from __future__ import annotations
 from typing import Iterator
 
 from legislation.bulktexts import version_documents
-from legislation.models import TextBlock, TextStage
+from legislation.models import TextBlock, TextPart, TextStage
 from sources.models import Dossier
 
 from .. import bounds, outcome
@@ -53,7 +53,8 @@ def units(legislature: int, dossier: Dossier | None) -> Iterator[Unit]:
         docs = [doc for doc in version_documents(d) if hasattr(doc, "text")]
         if not docs:
             continue
-        stages = {s.document_id: s for s in d.text_stages.select_related("same_as__document")}
+        # What the first way located in a document: a version, or the text of a document that holds a part of the bill.
+        stages = {p.document_id: p for p in TextPart.objects.filter(document__dossier=d)} | {s.document_id: s for s in d.text_stages.select_related("same_as__document")}
         held: dict[int, list] = {}
 
         def blocks_of(doc, held=held):
@@ -64,10 +65,15 @@ def units(legislature: int, dossier: Dossier | None) -> Iterator[Unit]:
         texts = [(doc.code_raw, doc.text.snapshot.sha256, doc.text.extractor_version) for doc in docs]
         for doc in docs:
             stage = stages.get(doc.pk)
-            located = None if stage is None else (stage.from_anchor, stage.to_anchor, stage.same_as.document.number if stage.same_as_id else "", stage.finder_version)
+            located = None if stage is None else (stage.from_anchor, stage.to_anchor, pointed_to(stage), stage.finder_version)
             yield Unit(d, doc, doc.number, [FINDER_VERSION, bounds.ARTICLE_RUN, bounds.ALIGNMENT, bounds.BOOKMARKS, BOUNDS_START_BLOCKS, BOUNDS_END_BLOCKS, MIN_ALIGN_BLOCKS,
                                            doc.type_label, texts, located],
                        lambda d=d, doc=doc, docs=docs, stage=stage, blocks_of=blocks_of: verdict(d, doc, docs, stage, blocks_of))
+
+
+def pointed_to(stage: TextStage | TextPart) -> str:
+    """The number of the document whose text a version says it has; "" for a version or a part with its own text."""
+    return stage.same_as.document.number if isinstance(stage, TextStage) and stage.same_as_id else ""
 
 
 def verdict(dossier, doc, docs, stage, blocks_of) -> Outcome:
@@ -88,7 +94,7 @@ def verdict(dossier, doc, docs, stage, blocks_of) -> Outcome:
     # 1. the first way: what the site shows (the stored version), with the finder's own reason when there is none
     if stage is None:
         try:
-            found = find_in_main(blocks, doc.type_label) if doc.is_main else find_in_adopted(blocks, dossier.legislature, dossier.number, doc.number)
+            found = find_in_main(blocks, doc.type_label, dossier.title) if doc.is_main else find_in_adopted(blocks, dossier.legislature, dossier.number, doc.number)
             reason = ("the finder locates a text here, but no version is stored for the document: it was refused when the dossier's versions were "
                       "stored (see find_versions)" if not found.same_as else f"the finder reads that the text is that of document {found.same_as}, and no version is stored")
             no_first = "pointer-not-stored" if found.same_as else "refused-at-store"
@@ -96,8 +102,8 @@ def verdict(dossier, doc, docs, stage, blocks_of) -> Outcome:
             reason = f"no version found: {exc}"
             no_first = "not-found"
         methods.append(method(FIRST_WAY, FINDER_VERSION, None, reason))
-    elif stage.same_as_id:
-        pointer = stage.same_as.document.number
+    elif pointed_to(stage):
+        pointer = pointed_to(stage)
         methods.append(method(FIRST_WAY, stage.finder_version, {"same_as": pointer}))
     elif stage.from_anchor not in index or stage.to_anchor not in index:
         methods.append(method(FIRST_WAY, stage.finder_version, None, "the stored version names a paragraph that is not among the stored blocks"))
