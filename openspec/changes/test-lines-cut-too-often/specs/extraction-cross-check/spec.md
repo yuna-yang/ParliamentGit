@@ -16,7 +16,7 @@ right of it begin at one place. Numbers and signs of one or two letters keep the
 
 ### Requirement: Lines cut too often are counted
 Two stored lines that are neighbours on one printed row SHALL count as one cut when the space between them is at most
-1.35 times another word space of that row and no column begins there. Page headers and footers SHALL NOT count.
+1.35 times the median space that the stored text keeps in that row and no column begins there. Page headers and footers SHALL NOT count.
 
 #### Scenario: A stretched line
 - **WHEN** a justified line with wide word spaces is stored as two lines

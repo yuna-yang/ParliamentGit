@@ -73,6 +73,11 @@ class CutTests(SimpleTestCase):
         page = rows(*cell(50, 100, self.WORDS, (3, 14)))
         self.assertEqual(cuts(page, ["wijzigingenvan", "richtlijn"]), [])
 
+    def test_cells_as_far_apart_as_each_other_are_no_cut(self):
+        """56K1038001 p.24: figures of a table row, stored cell by cell."""
+        page = rows(*cell(50, 100, ("772 749 755", "93 365 367", "866 115 122"), (14, 14)))
+        self.assertEqual(cuts(page, ["772749755", "93365367", "866115122"]), [])
+
     def test_a_cut_in_the_header_does_not_count(self):
         page = rows(*cell(50, 100, self.WORDS, (14, 14)))
         self.assertEqual(cuts(page, ["van", "richtlijn"], ["wijzigingenvanrichtlijn"]), [])
@@ -97,6 +102,11 @@ class SpaceTests(SimpleTestCase):
     def test_a_figure_with_points_is_one_word(self):
         page = rows((50, 100, "van 11.986 medewerkers"))
         self.assertEqual(spaces(page, [["van", "11986", "medewerkers"]], 8), [])
+
+    def test_scraps_of_letters_do_not_tell_where_a_word_ends(self):
+        """56K1386001 p.23: text set wide apart, whose words PDFium itself cuts."""
+        page = rows(*cell(50, 100, ("ver", "sl", "ag", "va", "n", "de"), (6, 6, 6, 6, 6)))
+        self.assertEqual(spaces(page, [["verslag", "van", "de"]], 8), [])
 
     def test_letters_that_stand_twice_on_the_page_are_not_judged(self):
         page = rows((50, 100, "Volksgezondheid"), (50, 112, "Volksgezondheid"))

@@ -16,6 +16,7 @@ in a narrow cell are as wide as the gaps between columns.
 """
 from __future__ import annotations
 
+import statistics
 from array import array
 from dataclasses import dataclass, field
 
@@ -23,7 +24,9 @@ ROWS = 4  # printed rows, the row itself among them, through which a strip must 
 ALIGNED = 1.0  # points
 STRIP = 1.5  # points: the least width of that strip
 REACH = 40.0  # points: how far the next of those rows may lie from the one before
-LIKE = 1.35  # a gap up to this many times another word space of its line is a word space
+PAIR = 7  # letters of two words that say which place of the stored text they are
+SCRAP = 2  # letters: words this short, half of a line or more, are pieces of words
+LIKE = 1.35  # a gap up to this many times the median word space of its line is a word space
 WORD = 0.3  # of the height of a word: a narrower space may be the setting of two letters
 SAME_ROW = 0.5  # of the lower of two words' heights that they must share to stand in one row
 MARK = 7  # letters: numbers and signs of one or two letters, together at most this long, keep the label beside them (a line of a
@@ -208,17 +211,20 @@ def _cut_at(page, first, last, whole, cells) -> list[int]:
     keys = page.keys[first:last + 1]
     if "".join(keys) in whole:
         return []
+    sides = [("".join(keys[:i]), "".join(keys[i:])) for i in range(1, len(keys))]
+    kept = [left[-CONTEXT:] + right[:CONTEXT] in whole or one + two in whole for (left, right), one, two in zip(sides, keys, keys[1:])]
+    # the spaces that the stored text keeps within a line: those between the cells of a table are as wide as each other
+    # (two figures of a digit or three beside each other stand together somewhere by chance)
+    others = [gap for i, keeps in enumerate(kept) if keeps and len(keys[i] + keys[i + 1]) >= PAIR and (gap := _gap(page, first + i)) is not None and gap > 0]
     out = []
-    for i in range(1, len(keys)):
-        left, right = "".join(keys[:i]), "".join(keys[i:])
-        if left[-CONTEXT:] + right[:CONTEXT] in whole or keys[i - 1] + keys[i] in whole:
+    for i, (left, right) in enumerate(sides):
+        if kept[i]:
             continue
         if not any(_ends(cell, left) for cell in cells) or not any(_ends(cell[::-1], right[::-1]) for cell in cells):
             continue
-        a = first + i - 1
-        gap, others = _gap(page, a), [_gap(page, m) for m in range(first, last) if m != a]
-        others = [other for other in others if other is not None and other > 0]
-        if gap is None or not others or gap > LIKE * max(others) or page.column(a, a + 1):
+        a = first + i
+        gap = _gap(page, a)
+        if gap is None or not others or gap > LIKE * statistics.median(others) or page.column(a, a + 1):
             continue
         out.append(a)
     return out
@@ -240,7 +246,8 @@ def _gap(page, a) -> float | None:
 def spaces(pages: dict[int, Page], stored: list[list[str]], least: int) -> list[tuple[str, str, bool]]:
     """The places where a stored line parts its words otherwise than the page: (the letters before, the letters after, whether
     the stored line runs two printed words together; else it cuts one). stored: the letters of each word of each stored
-    line that has at least `least` letters. A line is looked at where PDFium gives its letters once on the page."""
+    line that has at least `least` letters. A line is looked at where PDFium gives its letters once on the page. Where PDFium itself parts a line into
+    scraps of a letter or two (text set wide apart), its spaces do not tell where a word ends."""
     found = []
     joined = [(page, "".join(page.keys), _starts(page)) for page in pages.values()]
     for words in stored:
@@ -255,11 +262,13 @@ def spaces(pages: dict[int, Page], stored: list[list[str]], least: int) -> list[
             for word in words[:-1]:
                 place += len(word)
                 own.add(place)
+            printed = [len(page.keys[starts[place]]) for place in range(at, at + len(key)) if place in starts]
+            scraps = bool(printed) and statistics.median(printed) <= SCRAP
             for place in range(at + 1, at + len(key)):
                 word = starts.get(place)
                 if (word is None) == (place not in own):
                     continue
-                if word is not None and not _wide(page, word - 1):
+                if word is not None and (scraps or not _wide(page, word - 1)):
                     continue
                 found.append((text[max(at, place - CONTEXT):place], text[place:place + CONTEXT], word is not None))
     return found
