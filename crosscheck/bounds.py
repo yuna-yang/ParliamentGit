@@ -75,7 +75,8 @@ _HEADING = re.compile(r"^(?:[Aa]rt(?:ikel|icle)?\.?|ARTIKEL|ARTICLE|ART\.)\s*(\d
 _ONLY_ARTICLE = re.compile(r"^(?:enig artikel|article unique)\b", re.IGNORECASE)
 _MONTH = ("januari|februari|maart|april|mei|juni|juli|augustus|september|oktober|november|december|"
           "janvier|février|fevrier|mars|avril|mai|juin|juillet|août|aout|septembre|octobre|novembre|décembre|decembre")
-_GIVEN_AT = r"(?i:gegeven|gedaan|donné|fait)\s+(?:te|à)\s+"  # "Gegeven te Brussel 18 januari 2026," needs no comma (56K1314001)
+# The King's line needs no comma: "Gegeven te Brussel 18 januari 2026," (56K1314001). "Gedaan te", "Fait à" close a treaty.
+_GIVEN_AT = r"(?i:gegeven|donné)\s+(?:te|à)\s+"
 _DATE = rf"\d{{1,2}}(?:er)?\s+(?:{_MONTH})\s+\d{{4}}"
 # A dating line alone in its block: a date, or a place and a date ("Brussel, 12 juni 2025", "Donné à Bruxelles, le 18
 # mai 2026"). "Deze wet treedt in werking op 1 januari 2026." has no comma before the date and is an article. The
@@ -258,6 +259,7 @@ _NEW_TITLE = re.compile(r"^\((?:nieuw opschrift|nouvel intitulé)\)$", re.IGNORE
 _ORDER = re.compile(r"^(?:(?:de|les?|la)\s[^.;:]*?\bminist\w+\b[^.;:]*?\b(?:belast|chargée?s?)\b[^.;:]*?\b(?:onze|notre)\b"
                     r"|hebben wij besloten en besluiten wij\b|nous avons arrêté et arrêtons\b)", re.IGNORECASE)
 _SEE = re.compile(r"^(?:zie|voir)\s*:", re.IGNORECASE)  # the list of the dossier's documents
+_DOCUMENTS = re.compile(r"^Doc\.?\s+\d{2}\s+\d{4}\s*/")  # ... and the list itself: "Doc 56 0674/ (2024/2025): 001: ..."
 _PLACE_AND_DATE = re.compile(rf"^(?:(?i:gegeven|gedaan|donné|fait)\s+(?:te|à)\s+[^\d;:()]{{2,30}}?|[A-ZÀ-Ý][^\d,.;:()]{{1,30}},\s*(?:le\s+|op\s+|de\s+|den\s+)?){_DATE}\s*\.?$")
 _BARE_DATE = re.compile(rf"^{_DATE}\s*\.?$")
 _NAME = r"(?:(?:[A-ZÀ-Ý][\w.’'-]*|van|den?|der|du|la)\s+){2,6}\([^()\d]{1,25}\)\s*"  # "Els Van Hoof (cd&v)"
@@ -269,13 +271,16 @@ _LONGEST_EDGE = 60  # words; more signatures than this are not printed under one
 
 def edges(blocks) -> set[int]:
     """The blocks that stand around a text and belong to none: the address of a resolution, a type heading
-    ("WETSVOORSTEL", "PROJET DE LOI"), "Zie:", the dating line, the signatures, the King's name and his order to present the bill. A date alone, or one
-    name with a party, is also printed in tables and headings: it counts beside another date or below one."""
+    ("WETSVOORSTEL", "PROJET DE LOI"), "Zie:" and the list of documents, the dating line, the signatures, the King's
+    name, his order to present the bill and his order to publish it. A date alone, or one name with a party, is also
+    printed in tables and headings: it counts beside another date or below one."""
     found, dates, single, title = set(), set(), {}, True  # title: no article 1 was read yet
     for i, block in enumerate(blocks):
         text = one_line(block.text)
         said = words(text)
-        title = title and article_number(text) != 1
+        title = title and not opens_articles(text)
+        if _DOCUMENTS.match(text):
+            found.add(i)
         if not said or len(said) > _LONGEST_EDGE:
             continue
         if tuple(said) in _ADDRESS or said in (["filip"], ["philippe"]) or _SEE.match(text) or _ORDER.match(text) or _PROMULGATION.match(text) or (title and _NEW_TITLE.match(text)) or (said[0] in _KINDS and _KIND_WORDS.issuperset(said)):
@@ -450,7 +455,7 @@ def _ranges(blocks, stretch: Stretch, span: Span, earliest: int) -> Shared:
     anywhere between the last sentence held and the next edge. Before the run the text may start as early as the first
     run of the same stretch (earliest): long amended articles split the wording of one text. Above that, only short
     paragraphs may belong to it (the reworded title of a chapter, a new heading): a long one is the text of a
-    memorandum."""
+    memorandum, except below the address of a resolution or the King's order."""
     held = {i: gain > 0 for i, gain, _, _ in stretch.scored}
     order = list(held)
     size = {i: len(words(blocks[i].text)) for i in order}
@@ -459,6 +464,9 @@ def _ranges(blocks, stretch: Stretch, span: Span, earliest: int) -> Shared:
         at -= 1
     last = (order[at], order[-1])
     at = order.index(earliest)
+    above = next((one_line(blocks[i].text) for i in range(order[0] - 1, -1, -1) if blocks[i].text.strip()), "")
+    if tuple(words(above)) in _ADDRESS or _ORDER.match(above):
+        at = 0  # nothing is printed between these and the text: whatever follows them is the text, however long
     while at and size[order[at - 1]] <= SHORT:  # a run opens behind words that are not held, or at an edge
         at -= 1
     return Shared(span, (order[at], span.start), last)
