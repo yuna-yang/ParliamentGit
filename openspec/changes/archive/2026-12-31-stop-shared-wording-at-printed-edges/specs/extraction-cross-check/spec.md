@@ -19,7 +19,7 @@ A date alone in its block SHALL count as printed around a text only beside anoth
 - **THEN** the run goes on past it
 
 ### Requirement: What the comparison of words leaves out
-For the shared wording of version-bounds, the words SHALL be compared without the hyphens between letters. The cover SHALL be left out, and the second page only when it holds the list of abbreviations.
+For the shared wording of version-bounds, the words SHALL be compared without the hyphens between letters. The cover SHALL be left out, and the second page only when it holds the list of abbreviations. One shared paragraph SHALL be no answer.
 
 #### Scenario: A word cut at a line end
 - **WHEN** one document prints "parlemen-taire" and the other "parlementaire"

@@ -360,11 +360,11 @@ def by_alignment(blocks, *others) -> Span:
     other document holds the largest share, and never an annex. In that stretch, or among all when none has articles
     (a resolution), the text is the run with the most words in paragraphs the other document holds word for word: an
     explanatory memorandum quotes the bill inside its own sentences, the bill is the paragraphs themselves. Between
-    equals, the later one."""
+    equals, the later one. One paragraph is a quotation: a text in two languages has at least two."""
     wording = Wording([b for other in others for front in (_front(other),) for b in other if b.page not in front])
     if not wording.shingles:
         raise NoAnswer("the document to align with holds no text after its first pages")
-    found = [(stretch, [run for run in _runs(stretch.scored) if run[1] >= MIN_WORDS]) for stretch in _stretches(blocks, wording)]
+    found = [(stretch, [run for run in _runs(stretch.scored) if run[1] >= MIN_WORDS and run[2].start < run[2].end]) for stretch in _stretches(blocks, wording)]
     found = [(stretch, runs) for stretch, runs in found if runs]
     if not found:
         raise NoAnswer("no part of the document shares enough wording with the other document")

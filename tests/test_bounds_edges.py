@@ -170,6 +170,13 @@ class ChoiceTests(SimpleTestCase):
         other = [*last[:2], (5, "nl", "De inwerkingtreding valt op een datum die de Koning voor elk artikel vaststelt."), last[3]]
         self.assertEqual(bounds.by_alignment(blocks(*COVER, *articles(3, (1, 2)), *last), blocks(*COVER, *articles(3, (1, 2)), *other)), Span(3, 14))
 
+    def test_one_shared_paragraph_is_a_quotation_and_no_answer(self):
+        # 56K0206001: the committee rewrote the resolution and kept one long request.
+        request = "vraagt de federale regering " + " ".join(f"maatregel {word}" for word in "een twee drie vier vijf zes zeven acht negen tien elf twaalf dertien veertien vijftien zestien".split())
+        rows = [(3, "nl", "Gelet op een eerder advies."), (3, "nl", request), (3, "nl", "Deze tekst staat enkel hier, in het voorstel zelf.")]
+        with self.assertRaisesMessage(NoAnswer, "shares enough wording"):
+            bounds.by_alignment(blocks(*COVER, *rows), blocks(*COVER, (3, "nl", request)))
+
     def test_a_document_without_shared_wording_between_its_edges_gives_no_answer(self):
         with self.assertRaisesMessage(NoAnswer, "shares enough wording"):
             bounds.by_alignment(blocks(*COVER, *ADDRESS, *REQUESTS[:1]), blocks(*COVER, *articles(3)))
