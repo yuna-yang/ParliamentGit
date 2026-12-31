@@ -92,11 +92,12 @@ from . import pdfdeclared, pdfglyphs
 
 logger = logging.getLogger(__name__)
 
-EXTRACTOR_VERSION = "pdftext-0.9"  # 0.2: control characters are removed from the words; 0.3: only painted letters, once;
+EXTRACTOR_VERSION = "pdftext-0.10-dev1"  # 0.2: control characters are removed from the words; 0.3: only painted letters, once;
 # 0.4: sideways text is read in its own direction; 0.5: columns measured against the page's own text, tables by rows;
 # 0.6: lines and paragraphs from the height of the letters; 0.7: the text the file declares for its glyphs (ActualText);
 # 0.8: a passage whose font gives no letters is a block of role "not-text", never "(cid:N)" (fix item PDF-6);
-# 0.9: of a file that holds its document twice, the second copy is not stored (fix item PDF-8)
+# 0.9: of a file that holds its document twice, the second copy is not stored (fix item PDF-8);
+# 0.10: a false depth of a font moves its letters no more (fix item PDF-9)
 NOT_TEXT = "not-text"
 UNREAD = "\ufffd"  # in a stored line: glyphs stand here whose font gives no letters (their area: a not-text block)
 NO_LETTERS = "the font of this passage gives no letters (font %s)"
@@ -129,6 +130,10 @@ _MARK = re.compile(r"^(?:\(?\d{1,3}[).°:]|\(?(?:[a-zA-Z]{1,2}|[ivxlcIVXLC]{1,6}
 # A figure: digits with their signs and separators ("1.208", "-343", "+66.545", "0,00", "12 %"), at least three digits
 # or a decimal separator (a two-digit number alone is as likely a mark or a footnote number).
 _FIGURE = re.compile(r"^[-+−–(]*\d[\d .,'’/%()+−–-]*$")
+# pdfminer puts the box of a letter as far below its baseline as the font's Descent says, one type height tall. Cambria
+# declares 2.46 type heights, so that the box holds none of the letter (56K1766001 p.139: 528 letters taken for clipped).
+DEEPEST = 0.5  # type heights: no letter reaches lower under its baseline; the fonts of legislature 56 with letters declare 0.44 at most, or 0.68 and more
+DEPTH = 0.25  # type heights: what is taken for a font that declares more, a common value
 PAGE_MARGIN = 2.0  # points around the CropBox inside which a letter's centre still counts as on the page
 REPEAT_TOLERANCE = 1.0  # points: the same letter drawn again within this distance (and half its width) is the same letter
 MAX_PAGES = 600
@@ -1329,6 +1334,8 @@ def _painting():
                     self.ground.append((x0 - half, y0 - half, x1 + half, y1 + half))
 
         def render_char(self, matrix, font, fontsize, scaling, rise, cid, ncs, graphicstate):
+            if font.get_descent() < -DEEPEST:
+                font.descent = -DEPTH / font.vscale
             advance = super().render_char(matrix, font, fontsize, scaling, rise, cid, ncs, graphicstate)
             char = self.cur_item._objs[-1]
             char._text = pdfglyphs.character(char._text, char.fontname, font, getattr(font, "spec", None), cid)
