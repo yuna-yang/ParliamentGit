@@ -3132,13 +3132,32 @@ same number printed twice, a second bill behind the coordinated text); each is c
 under an annex heading behind the bill can still open a second bill, and a table before the bill can open it too early; the
 coordinated text of 56K1593001, whose heading is not known, still counts as part of its bill.
 
+2026-12-31, cross-check fix item BND-3 (a range where the words at the edge of a text are not shared; `alignment-0.3`), on
+branch `fix/bounds-amended-edges`. No request to any site. Where the first or last article was amended, the words shared
+with another document stop before the edge of the text. The method now says from which to which paragraph the edge may lie;
+a paragraph outside that range is a difference, and one inside it is allowed but not confirmed. `cross_check 56 --check
+version-bounds` on a copy of the work database, 1,240 documents: 317 agreed, 322 were within the tolerance, 150 disagreed
+and 451 could not be compared before; 365, 376, 29 and 470 after. No row that agreed changed, and the two that
+BND-2 made worse (56K1181009, 56K1549006) are as they were before it. In 145 documents an edge is left open; in 47 of them
+two other methods still give the same paragraphs. In 19 the shared wording is the only other method and leaves an edge
+open: they are "cannot be compared" now, and the row says why (18 disagreed before; 56K0931001 was within the tolerance).
+
+Of the 29 left, 20 are texts with an annex behind them that the methods end differently, 2 number their articles with
+decimals, 4 are versions BND-6a corrected and that other methods still read too long, and 56K0619001, 56K0713003 and
+56K1620001 have causes of their own; all are later items. Two independent reviews built documents the first forms got wrong (a
+version that ends exactly where the shared words end, or starts below a first article rewritten at length, was counted as
+confirmed; the tolerance at the start was added to the range; a sentence about a minister was taken for the King's order);
+all are corrected, with tests. Known limits: a wrong version whose edge lies inside the range is not found by the
+shared wording, only by the other methods; an annex behind an adopted text that the bill does not print can be taken for
+an amended last article.
+
 2026-12-31, cross-check fix item CNT-1 (how the paragraphs of two versions are paired; `diff-0.4`, `summary-0.4`), on branch
 `fix/one-alignment`. No request to any site. `build_change_summary 56`, `read_discussion 56` and `cross_check 56 --check
 change-counts` on a copy of the work database, 588 comparisons: 397 agreed, 161 were within the tolerance and 30 disagreed
 before; 402, 163 and 23 after; no comparison is further from the count without order than before. The counts of 31
 comparisons change. In 56K1803 (Dutch) a list of three documents printed in two articles had tied the wrong articles together:
 five paragraphs more are unchanged and six more reworded. Over all dossiers 147 paragraphs fewer are counted as removed and
-147 fewer as added.An independent review solved 6,000 random texts and
+147 fewer as added. An independent review solved 6,000 random texts and
 185 real comparisons with another algorithm and found no better pairing; of the pairs that change, those of an article with
 the paragraph whose printed note names it ("vroeger art. 3") went from 8 to 87 and those that contradict the note from 42 to
 11. Known and left to CNT-2: in seven comparisons an article loses such a partner to a paragraph that shares more words, and

@@ -63,7 +63,7 @@ def government_bill(dossier="0007", articles=ARTICLES, bookmarks=True, bill_book
         lines(("AVANT-PROJET DE LOI", "VOORONTWERP VAN WET"), *text_pairs(DRAFT)),
         lines(("AVIS DU CONSEIL D'ÉTAT", "ADVIES VAN DE RAAD VAN STATE"), *ADVICE),
         lines(("PROJET DE LOI", "WETSONTWERP"), ("PHILIPPE,", "FILIP,"), ("Roi des Belges,", "Koning der Belgen,"),
-              ("À tous, présents et à venir, Salut.", "Aan allen die nu zijn en hierna wezen zullen, Onze Groet."), *text[:6]),
+              ("Nous avons arrêté et arrêtons:", "hebben Wij besloten en besluiten Wij:"), *text[:6]),
         lines(*text[6:], ("Donné à Bruxelles, le 18 mai 2026", "Gegeven te Brussel, 18 mei 2026"), ("PHILIPPE", "FILIP")),
     ]
     code = f"56K{dossier}001"
