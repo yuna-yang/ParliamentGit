@@ -23,7 +23,7 @@ Two kinds of letters a file does name are not letters either (fix item PDF-10), 
 * a private-use character that none of the tables above knows: only the maker of the font can say what it stands for
   (56K1641001, a form whose fonts give U+F065 for every "e");
 * every letter of a font whose table contradicts its own glyphs: it names a space for glyphs that draw something
-  (56K1626001 pp. 96-109: the "e" is a space and the space an "n"). See `false_table`.
+  (56K1626001 pp. 96-102: the "e" is a space and the space an "n"). See `false_table`.
 
 Only digests of outlines are held here, computed from the Wingdings and Symbol fonts of Windows; no font data.
 """
@@ -156,8 +156,8 @@ class TrueType:
             return None
         if len(data) < 10:
             return False
-        x0, y0, x1, y1 = struct.unpack(">4h", data[2:10])
-        return x1 > x0 and y1 > y0
+        contours, x0, y0, x1, y1 = struct.unpack(">5h", data[:10])
+        return contours != 0 and x1 > x0 and y1 > y0
 
     def outline_digest(self, gid: int, depth: int = 0) -> str | None:
         """SHA-256 of a glyph's outline. A composite glyph names its parts by their number, which a subset may change:
@@ -194,9 +194,11 @@ def _program(font, spec: dict) -> tuple[TrueType, object] | None:
     descriptor = dict_value(spec.get("FontDescriptor", {}))
     if "FontFile2" not in descriptor:
         return None
-    mapping = resolve1(spec.get("CIDToGIDMap"))
+    mapping, file = resolve1(spec.get("CIDToGIDMap")), resolve1(descriptor["FontFile2"])
+    if not isinstance(file, PDFStream):  # it names an object the file does not hold
+        return None
     try:
-        program = TrueType(resolve1(descriptor["FontFile2"]).get_data())
+        program = TrueType(file.get_data())
     except ValueError:
         return None  # its glyphs stay without letters, and the passage is stored as not text
     return program, mapping.get_data() if isinstance(mapping, PDFStream) else None
@@ -208,12 +210,15 @@ def _glyph_number(mapping, cid: int) -> int:
 
 def false_table(font, outlines) -> bool:
     """Whether a font's table of characters names a space for more glyphs that draw something than for glyphs that draw
-    nothing: such a table was made for other glyphs, and none of its letters can be trusted."""
+    nothing: such a table was made for other glyphs, and none of its letters can be trusted. Glyph 0, the sign for "no such
+    glyph", is no evidence, nor is a control character, which some tables give for a ligature. Only a CID font with an
+    embedded TrueType program can be judged."""
     named = getattr(getattr(font, "unicode_map", None), "cid2unichr", None)
     if outlines is None or not named:
         return False
     program, mapping = outlines
-    spaces = [program.draws(_glyph_number(mapping, cid)) for cid, text in named.items() if text and text.isspace()]
+    glyphs = {_glyph_number(mapping, cid) for cid, text in named.items() if len(text) == 1 and unicodedata.category(text) == "Zs"}
+    spaces = [program.draws(glyph) for glyph in glyphs - {0}]
     return spaces.count(True) > spaces.count(False)
 
 

@@ -14,7 +14,7 @@ from django.test import SimpleTestCase
 from legislation import pdfglyphs
 from legislation.pdftext import PdfTextError, extract_blocks
 
-from .pdf_builder import CODED_FONT, declared, embedded_font, pdf, show, turned, width
+from .pdf_builder import CODED_FONT, Font, declared, embedded_font, pdf, show, truetype, turned, width
 
 REASON = "the font of this passage gives no letters (font Calibri)"
 BEFORE = "De Kamer van volksvertegenwoordigers heeft het ontwerp aangenomen."
@@ -206,11 +206,29 @@ class GlyphTests(SimpleTestCase):
         names = {1: "n", 2: " ", 3: "a"}
         self.assertEqual(self.named(names, self.GLYPHS, (3, 2, 1, 3, 3)), [("body", BEFORE), ("not-text", REASON), ("body", AFTER)])
 
-    def test_a_thin_space_with_an_outline_of_no_area_is_a_space(self):
+    def test_a_space_whose_outline_encloses_nothing_is_a_space(self):
         flat = struct.pack(">hhhhh", 1, 0, 0, 0, 0) + bytes(6)
-        names = {1: " ", 2: "\u2009", 3: "a"}
-        self.assertEqual(self.named(names, (outline(0), b"", flat, outline(3)), (3, 2, 3, 1, 3)),
-                         [("body", BEFORE), ("body", "a a a"), ("body", AFTER)])
+        stale = struct.pack(">hhhhh", 0, 0, 0, 500, 500)  # no contour, and a box left from another glyph
+        for glyph in (flat, stale):
+            self.assertEqual(self.named({2: "\u2009", 3: "a"}, (outline(0), b"", glyph, outline(3)), (3, 2, 3)),
+                             [("body", BEFORE), ("body", "a a"), ("body", AFTER)])
+
+    def test_a_private_code_without_ink_is_a_space(self):
+        flat = struct.pack(">hhhhh", 1, 0, 0, 0, 0) + bytes(6)
+        font = SimpleNamespace(outlines=(pdfglyphs.TrueType(truetype([outline(0), flat])), None), false_table=False)
+        self.assertEqual(pdfglyphs.character("\uf065", "ABCDEF+Calibri", font, None, 1), " ")
+        self.assertEqual(pdfglyphs.character("\uf020", "ABCDEF+Calibri", SimpleNamespace(), None, 1), " ")  # no outlines to look at
+
+    def test_no_glyph_and_control_characters_are_no_evidence_of_a_false_table(self):
+        for names in ({0: " ", 3: "a"}, {2: "\x1f", 3: "a"}, {2: "\x1c", 1: " ", 3: "a"}):
+            with self.subTest(names=names):
+                self.assertEqual(self.named(names, self.GLYPHS, (3, 3, 3))[1], ("body", "aaa"))
+
+    def test_a_font_program_the_file_does_not_hold_leaves_the_text_readable(self):
+        font = embedded_font(self.GLYPHS, "ABCDEF+Calibri", {3: "a"})
+        broken = Font(str(font), (font.extra[0], font.extra[1].replace("{1}", "999 0 R"), font.extra[2]))
+        blocks = extract([(50, 100, BEFORE), coded(50, 150, (3, 3))], fonts={"F2": broken})
+        self.assertEqual(texts(blocks), [("body", BEFORE), ("body", "aa")])
 
     def test_one_odd_space_beside_true_ones_leaves_the_font_its_letters(self):
         names = {1: " ", 2: "\u202f", 3: "a"}
@@ -225,8 +243,6 @@ class GlyphTests(SimpleTestCase):
     def test_a_composite_glyph_is_known_by_its_parts_whatever_their_numbers(self):
         def composite(part):  # one part, byte arguments, no scale
             return struct.pack(">hhhhh", -1, 0, 0, 500, 500) + struct.pack(">HHbb", 0, part, 0, 0)
-
-        from .pdf_builder import truetype
 
         first = pdfglyphs.TrueType(truetype([outline(0), outline(7), composite(1)]))
         second = pdfglyphs.TrueType(truetype([outline(0), b"", outline(7), composite(2)]))
