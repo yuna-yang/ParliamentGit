@@ -2,8 +2,9 @@
 
 Deterministic and dependency-free (difflib with autojunk off). Two steps:
 
-1. paragraphs are aligned: identical ones pair up; inside a changed stretch, paragraphs are paired in order when
-   they are at least SIMILAR alike, the others are whole insertions or deletions;
+1. paragraphs are aligned, in one step over the whole text and in order: of all ways to pair them without crossing, the
+   one with the most identical pairs, then the most pairs that are at least SIMILAR alike, then the highest similarity
+   in all (each rounded to a thousandth); the others are whole insertions or deletions;
 2. paired paragraphs are compared word by word.
 
 Words are compared by a key that ignores case-preserving noise the PDF extraction introduces: hyphens (a word
@@ -26,12 +27,14 @@ from __future__ import annotations
 
 import re
 import unicodedata
+from collections import Counter, defaultdict
 from dataclasses import dataclass, field
 from difflib import SequenceMatcher
 
 # 0.2: a heading "Art. 4 (vroeger art. 3)" or "Art. 3 (nieuw)" is joined to its paragraph
 # 0.3: read with the stored line ends: a word broken there, and a heading on a line of its own inside a block
-ENGINE_VERSION = "diff-0.3"
+# 0.4: one alignment of the whole text (_chain); before, identical paragraphs that repeat could tie the wrong places together
+ENGINE_VERSION = "diff-0.4"
 SIMILAR = 0.5
 _TOKEN = re.compile(r"\s+|[^\W_]+(?:[-’'][^\W_]+)*-?|[^\w\s]|_", re.UNICODE)
 _QUOTES = str.maketrans({"’": "'", "‘": "'", "“": '"', "”": '"', "«": '"', "»": '"', "\u00a0": " ", "\u202f": " "})
@@ -437,8 +440,68 @@ def _segments(ta: list[str], tb: list[str], opcodes: list) -> list[Segment]:
     return [seg for seg in merged if seg.text]
 
 
-def _similarity(a: str, b: str) -> float:
-    return SequenceMatcher(None, _keys(a), _keys(b), autojunk=False).ratio()
+_IDENTICAL, _PAIR = 10**18, 10**9  # what an identical pair and any pair weigh beside the similarity, in thousandths: more than all pairs of a text together
+
+
+def _weights(left: list[str], right: list[str]) -> dict[int, list[tuple[int, int]]]:
+    """For each paragraph of the earlier version (its keys, one space between two) the paragraphs of the later one it can be
+    paired with and the weight of that pair. The words two paragraphs share, whatever their order, bound their similarity
+    from above: only pairs that reach SIMILAR by it are compared."""
+    texts = list(dict.fromkeys(right))
+    places: dict[str, list[int]] = defaultdict(list)
+    for j, text in enumerate(right):
+        places[text].append(j)
+    words = [text.split(" ") if text else [] for text in texts]
+    holders: dict[tuple[str, int], list[int]] = defaultdict(list)  # (word, its nth occurrence) -> the texts that hold it
+    for t, own in enumerate(words):
+        for word, count in Counter(own).items():
+            for n in range(count):
+                holders[word, n].append(t)
+    pairs: dict[str, list[tuple[int, int]]] = {}
+    for text in dict.fromkeys(left):
+        own = text.split(" ") if text else []
+        shared: Counter = Counter()
+        for word, count in Counter(own).items():
+            for n in range(count):
+                shared.update(holders.get((word, n), ()))
+        found = [(j, _IDENTICAL + _PAIR + 1000) for j in places.get(text, ())]
+        for t, common in shared.items():
+            if texts[t] != text and 2 * common >= SIMILAR * (len(own) + len(words[t])):
+                similarity = SequenceMatcher(None, own, words[t], autojunk=False).ratio()
+                if similarity >= SIMILAR:
+                    found += [(j, _PAIR + round(1000 * similarity)) for j in places[texts[t]]]
+        pairs[text] = found
+    return {i: pairs[text] for i, text in enumerate(left) if pairs[text]}
+
+
+def _chain(weights: dict[int, list[tuple[int, int]]], size: int) -> list[tuple[int, int]]:
+    """The heaviest set of pairs in which both numbers rise (size: paragraphs of the later version). The best chain that ends
+    before each place of the later version is kept in a tree of prefix maxima, so the work grows with the number of
+    pairs that can be made."""
+    best: list[tuple[int, tuple | None]] = [(0, None)] * (size + 1)
+    for i in sorted(weights):
+        ending = []
+        for j, weight in weights[i]:
+            before, at = (0, None), j
+            while at > 0:
+                before = max(before, best[at], key=lambda entry: entry[0])
+                at -= at & -at
+            ending.append((j, (before[0] + weight, (i, j, before[1]))))
+        for j, entry in ending:  # after all of paragraph i were weighed: it is paired once
+            at = j + 1
+            while at <= size:
+                if entry[0] > best[at][0]:
+                    best[at] = entry
+                at += at & -at
+    last, at = (0, None), size
+    while at > 0:
+        last = max(last, best[at], key=lambda entry: entry[0])
+        at -= at & -at
+    pairs, link = [], last[1]
+    while link is not None:
+        pairs.append(link[:2])
+        link = link[2]
+    return pairs[::-1]
 
 
 def _paired(left: tuple, right: tuple) -> Row:
@@ -464,28 +527,14 @@ def compare(left: list[tuple], right: list[tuple]) -> Comparison:
     def inserted(j):
         rows.append(Row("inserted", [Segment("insert", right[j][1])], right_ref=right[j][0], right_text=right[j][1]))
 
-    for op, i1, i2, j1, j2 in SequenceMatcher(None, lk, rk, autojunk=False).get_opcodes():
-        if op == "equal":
-            for i, j in zip(range(i1, i2), range(j1, j2)):
-                rows.append(Row("equal", [Segment("equal", right[j][1])], left[i][0], right[j][0], left[i][1], right[j][1]))
-        elif op == "delete":
-            for i in range(i1, i2):
-                deleted(i)
-        elif op == "insert":
-            for j in range(j1, j2):
-                inserted(j)
-        else:  # a stretch where both sides differ: pair similar paragraphs in order
-            j = j1
-            for i in range(i1, i2):
-                best = next((jj for jj in range(j, j2) if _similarity(left[i][1], right[jj][1]) >= SIMILAR), None)
-                if best is None:
-                    deleted(i)
-                    continue
-                for jj in range(j, best):
-                    inserted(jj)
-                rows.append(_paired(left[i], right[best]))
-                j = best + 1
-            for jj in range(j, j2):
-                inserted(jj)
+    i = j = 0
+    for x, y in [*_chain(_weights(lk, rk), len(right)), (len(left), len(right))]:
+        for n in range(i, x):
+            deleted(n)
+        for n in range(j, y):
+            inserted(n)
+        if x < len(left) and y < len(right):
+            rows.append(Row("equal", [Segment("equal", right[y][1])], left[x][0], right[y][0], left[x][1], right[y][1]) if lk[x] == rk[y] else _paired(left[x], right[y]))
+        i, j = x + 1, y + 1
     counts = {k: sum(1 for r in rows if r.kind == k) for k in ("equal", "changed", "inserted", "deleted")}
     return Comparison(rows, counts)

@@ -1,7 +1,7 @@
 """A second way to count what changed between two versions of a text.
 
-The first way (legislation.diffing) reads both versions in order: it aligns the paragraphs as two sequences and pairs
-what stands between identical stretches, in order. This way ignores the order: a paragraph is unchanged when the
+The first way (legislation.diffing) reads both versions in order: it aligns the paragraphs as two sequences, in
+one step over the whole text. This way ignores the order: a paragraph is unchanged when the
 other version holds the same paragraph (hyphens at line ends, the kind of quotation mark and spaces aside), wherever it stands; of the rest, a paragraph is
 reworded when the other version holds an unpaired paragraph that shares at least half of its words (best pairs
 first); the others are removed or added.

@@ -3131,3 +3131,15 @@ right. It built documents the first form of the rules got wrong (a numbered head
 same number printed twice, a second bill behind the coordinated text); each is corrected, with a test. Known limits: a table
 under an annex heading behind the bill can still open a second bill, and a table before the bill can open it too early; the
 coordinated text of 56K1593001, whose heading is not known, still counts as part of its bill.
+
+2026-12-31, cross-check fix item CNT-1 (how the paragraphs of two versions are paired; `diff-0.4`, `summary-0.4`), on branch
+`fix/one-alignment`. No request to any site. `build_change_summary 56`, `read_discussion 56` and `cross_check 56 --check
+change-counts` on a copy of the work database, 588 comparisons: 397 agreed, 161 were within the tolerance and 30 disagreed
+before; 402, 163 and 23 after; no comparison is further from the count without order than before. The counts of 31
+comparisons change. In 56K1803 (Dutch) a list of three documents printed in two articles had tied the wrong articles together:
+five paragraphs more are unchanged and six more reworded. Over all dossiers 147 paragraphs fewer are counted as removed and
+147 fewer as added.An independent review solved 6,000 random texts and
+185 real comparisons with another algorithm and found no better pairing; of the pairs that change, those of an article with
+the paragraph whose printed note names it ("vroeger art. 3") went from 8 to 87 and those that contradict the note from 42 to
+11. Known and left to CNT-2: in seven comparisons an article loses such a partner to a paragraph that shares more words, and
+the longest comparison (56K1256, French) takes about 4 seconds in place of 0.5 (12.8 against 1.65 on a busy computer).

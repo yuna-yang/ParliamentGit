@@ -804,7 +804,7 @@ a script for the trial and rolled back afterwards (no refresh has recorded a cha
 - `row` and `change` number the changes as the comparison software counts them, written as the site writes them:
   digits only, from 0, no sign, space, separator or leading zero. Any other spelling (`+2`, `0_2`, `02`, digits of
   another script) names no change and answers 404; it is never read as the number it resembles.
-- `engine` names the version of the comparison software the numbers belong to (now `diff-0.3`). When the site runs
+- `engine` names the version of the comparison software the numbers belong to (now `diff-0.4`). When the site runs
   another version, the address answers 404 and says so, with or without a selected change, because the numbers may
   point elsewhere. An address copied while the site ran `diff-0.2` therefore answers 404 with that explanation.
 - A dossier with fewer than two versions has no comparison: its plain address `/d/<code>/compare/` is a page that

@@ -1,3 +1,6 @@
+import random
+from difflib import SequenceMatcher
+
 from django.test import SimpleTestCase
 
 from legislation.diffing import _paired, compare, cut_headings, diff_words, key, normalise_paragraphs, tokens
@@ -71,6 +74,39 @@ class DiffEngineTests(SimpleTestCase):
         self.assertFalse(c.identical)
         self.assertTrue(compare(left, left).identical)
         self.assertEqual(compare([], []).rows, [])
+
+    def test_a_list_printed_elsewhere_does_not_draw_the_text_around_it_along(self):  # as in 56K1803
+        def text(side, minister, days, moved):
+            rows = ["Artikel 1. Deze wet regelt iets.", f"Artikel 2. De {minister} beslist over de aanvraag.", "Artikel 3. De Koning bepaalt de vorm.",
+                    f"Artikel 4. Het beroep wordt ingesteld binnen {days} dagen.", "Artikel 5. Deze wet treedt in werking."]
+            items = ["de gemeenten;", "de provincies;"]
+            return [(f"{side}{n}", row) for n, row in enumerate(items + rows if moved else rows + items)]
+
+        c = compare(text("a", "minister", "dertig", False), text("b", "directeur", "zestig", True))
+        self.assertEqual(c.counts, {"equal": 3, "changed": 2, "inserted": 2, "deleted": 2})
+        self.assertEqual([r.right_ref for r in c.rows if r.right_ref], [f"b{n}" for n in range(7)])
+        self.assertEqual([r.left_ref for r in c.rows if r.left_ref], [f"a{n}" for n in range(7)])
+
+    def test_no_other_way_to_pair_in_order_is_better(self):
+        """On small random texts: the most identical pairs, then the most pairs at least half alike, then the highest similarity."""
+        def value(a, b):
+            if a == b:
+                return (1, 1, 1000)
+            alike = SequenceMatcher(None, a.split(), b.split(), autojunk=False).ratio()
+            return (0, 1, round(1000 * alike)) if alike >= 0.5 else None
+
+        draw = random.Random(56)
+        for _ in range(400):
+            left, right = ([" ".join(draw.choices("abcde", k=draw.randint(1, 4))) for _ in range(draw.randint(0, 8))] for _ in range(2))
+            best = [[(0, 0, 0)] * (len(right) + 1) for _ in range(len(left) + 1)]
+            for i, a in enumerate(left):
+                for j, b in enumerate(right):
+                    pair = value(a, b)
+                    best[i + 1][j + 1] = max(best[i][j + 1], best[i + 1][j], *([tuple(map(sum, zip(best[i][j], pair)))] if pair else []))
+            rows = compare([(f"a{n}", t) for n, t in enumerate(left)], [(f"b{n}", t) for n, t in enumerate(right)]).rows
+            pairs = [value(r.left_text, r.right_text) for r in rows if r.left_ref and r.right_ref]
+            self.assertNotIn(None, pairs)
+            self.assertEqual(tuple(map(sum, zip((0, 0, 0), *pairs))), best[-1][-1], (left, right))
 
     def test_result_is_deterministic(self):
         a, b = "een twee drie vier vijf zes", "een drie twee vier zes zeven"

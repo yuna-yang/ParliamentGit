@@ -320,6 +320,10 @@ change-counts --check document-parts` (7 minutes on a work copy, without the sea
 Fix item PRT-1 (`sections-0.5`, `parts-rules-0.2`) needs `read_discussion 56`, then `cross_check 56 --check document-parts`.
 Where BND-6a is not yet deployed, one `read_discussion 56` serves both.
 
+Fix item CNT-1 (`diff-0.4`, `summary-0.4`) hides the stored counts until they are made again: `build_change_summary 56`,
+`read_discussion 56`, `cross_check 56 --check change-counts` (13 minutes on a busy work computer). No migration.
+Deploy it together with CNT-2 when both are there: until then the longest comparison pages take seconds longer.
+
 Route B differs in the first command on the laptop (add `--exclude legislation.DocumentText --exclude
 legislation.TextBlock --exclude legislation.BlockSearch`) and on the server replaces `build_search_index` by
 `import_texts 56`, `import_texts 56 --scope main`, `import_amendments 56`, `find_versions 56`,
