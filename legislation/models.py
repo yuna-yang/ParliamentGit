@@ -246,15 +246,13 @@ class TextStage(models.Model):
         blocks = list(src.document.text.blocks.filter(role="body"))
         anchors = [b.anchor for b in blocks]
         start, end = anchors.index(src.from_anchor), anchors.index(src.to_anchor)
-        # A block whose language could not be determined (a centred "Art. 3", a number) belongs to every language's text.
-        out = [(b.anchor, flow(b.text), b.text) for b in blocks[start : end + 1] if b.language in (language, "und")]
-        if src.origin == "detected":  # closing lines and formulas the PDF runs into the first or last article
-            from .stagefinder import FORMULA_BLOCKS, TAIL_BLOCKS, own_text
+        if src.origin == "detected":  # without closing lines, formulas and dates that stand in or between its paragraphs
+            from .stagefinder import own_blocks
 
-            main, last = src.document.is_main, len(out) - TAIL_BLOCKS
-            own = [(anchor, text, own_text(text, main, i < FORMULA_BLOCKS, i >= last), lines) for i, (anchor, text, lines) in enumerate(out)]
-            out = [(anchor, part, lines if part == text else lines_of(lines, part)) for anchor, text, part, lines in own if part]
-        return out
+            own = own_blocks(blocks[start : end + 1], src.document.is_main, language)
+            return [(b.anchor, part, b.text if part == flow(b.text) else lines_of(b.text, part)) for b, part in own]
+        # A block whose language could not be determined (a centred "Art. 3", a number) belongs to every language's text.
+        return [(b.anchor, flow(b.text), b.text) for b in blocks[start : end + 1] if b.language in (language, "und")]
 
     def unread(self, language: str | None = None) -> list[tuple[str, int, str]]:
         """(anchor, page, language) of the passages of this stage that could not be read (blocks of role "not-text"),

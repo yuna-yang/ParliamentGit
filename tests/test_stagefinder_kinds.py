@@ -33,6 +33,22 @@ class ProposalTests(SimpleTestCase):
         bl = blocks((1, "nl", "WETSVOORSTEL"), (3, "nl", "WETSVOORSTEL"), *ARTICLES, (4, "nl", "29 augustus 2024"), (4, "fr", "29 août 2024"), (4, "nl", "Ann Example (cd&v) Bea Sample (cd&v)) Carl Voorbeeld (N-VA) Dora Exemple (PS)"))
         self.assertEqual(self.found(bl, "WETSVOORSTEL - KAMER"), TEXT)
 
+    def test_names_with_a_misprint_are_signatures(self):  # 56K0160001, 56K1120001, 56K0040001, 56K0599001
+        for names in ("Ann Example (PS)\nBea Sample (PS)#", "Ann Example (cd&v)\nBea Sample (cd&v", "Ann Example (Ecolo-Groen)\nBea Van der Sample Ecolo-Groen)\nCarl Voorbeeld (Ecolo-Groen)"):
+            with self.subTest(names):
+                bl = blocks((1, "nl", "WETSVOORSTEL"), (3, "nl", "WETSVOORSTEL"), *ARTICLES, (4, "nl", "10 juli 2024"), (4, "fr", "10 juillet 2024"), (4, "nl", names))
+                self.assertEqual(self.found(bl, "WETSVOORSTEL - KAMER"), TEXT)
+
+    def test_lines_with_a_bracket_that_are_no_names(self):
+        for text in ("De Koning (bis)\nkan het bedrag aanpassen (jaarlijks", "1° het bedrag (euro)\n2° de datum (dag"):
+            with self.subTest(text):
+                bl = blocks((1, "nl", "WETSVOORSTEL"), (3, "nl", "WETSVOORSTEL"), *ARTICLES, (4, "nl", text))
+                self.assertEqual(self.found(bl, "WETSVOORSTEL - KAMER")[-1], text)
+
+    def test_a_date_with_a_comma(self):  # 56K1321001
+        bl = blocks((1, "nl", "WETSVOORSTEL"), (3, "nl", "WETSVOORSTEL"), *ARTICLES, (4, "nl", "15 januari 2026,"), (4, "fr", "15 janvier 2026"), (4, "nl", "Ann Example (N-VA)"))
+        self.assertEqual(self.found(bl, "WETSVOORSTEL - KAMER"), TEXT)
+
     def test_a_long_list_of_names_is_read_at_once(self):
         names = " ".join(f"Ann Example{n} (cd&v)" for n in range(60)) + " en"  # a pattern that tries every split never ends
         bl = blocks((1, "nl", "WETSVOORSTEL"), (3, "nl", "WETSVOORSTEL"), *ARTICLES, (4, "nl", "29 augustus 2024"), (4, "nl", names))
