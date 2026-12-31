@@ -8,7 +8,7 @@ from django.test import SimpleTestCase
 from crosscheck import pdfwords
 from legislation.pdfpaint import no_ink
 
-from .pdf_builder import pdf
+from .pdf_builder import Font, pdf
 from .test_pdftext_painted import painted_text
 
 LINE = (50, 100, "Een gewone regel van de tekst")
@@ -111,6 +111,13 @@ class HiddenTests(SimpleTestCase):
         self.check([b"BT /F1 10 Tf .05 0 0 .05 50 642 Tm (Onleesbaar) Tj ET\n"])
         self.check([b"q .05 0 0 .05 50 642 cm BT /F1 10 Tf (Onleesbaar) Tj ET Q\n"])
         self.check([b"BT /F1 .1 Tf 100 0 0 100 50 642 Tm (Leesbaar) Tj ET\n"], "Leesbaar")
+        for box in ("0 0 0 0", "0 0 20 80"):  # a Type 3 font whose glyphs are drawn in points: 8 points high in type of 0.1
+            glyph = b"18 0 d0 2 0 14 80 re f"
+            font = Font("<< /Type /Font /Subtype /Type3 /FontBBox [%s] /FontMatrix [1 0 0 1 0 0] /CharProcs << /a {1} >> /FirstChar 97 /LastChar 97 "
+                        "/Encoding << /Type /Encoding /Differences [97 /a] >> /Widths [18] /Resources << >> >>" % box,
+                        (b"<< /Length %d >>\nstream\n" % len(glyph) + glyph + b"\nendstream",))
+            letters, dropped = painted_text(pdf([[b"BT /T .1 Tf 1 0 0 1 50 642 Tm (aa) Tj ET\n"]], fonts={"T": font}))
+            self.assertEqual((letters, dropped.get("tiny", 0)), ("aa", 0))
         raw = pdf([[(50, 200, "1 . . . . 7")]])
         self.assertEqual(painted_text(raw)[0].count("."), 4)
         self.assertEqual(pdfwords.read_document(raw)[0].text.count("."), 4)

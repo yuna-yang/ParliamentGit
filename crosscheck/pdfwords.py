@@ -99,7 +99,7 @@ LIGHT = 192  # a paint colour whose every channel is at least this is near white
 # share of the smaller box two letters of one character overlap by to be one letter drawn twice: the copies measured
 # overlap by 0.97 to 1, the second text layer of 56K1821001 p. 157 (drawn 1.3 to 2 pt off) by 0.53 to 0.73
 SAME_SPOT = 0.8
-TINY = 1.0  # points: the type size under which nothing is printed text; the box counts too, for a Type 3 font has a scale of its own
+TINY = 1.0  # points: the type size under which nothing is printed text; the box counts too (PDFium gives the glyph's own), for a Type 3 font has a scale of its own
 COPY = 1.0  # points: text objects whose boxes differ by at most this on every side are one text drawn more than once
 LIGHT_STEP = 64  # of 255: a letter on a shape whose colour is nearer than this in every channel is rendered to decide
 APART = 2.0  # points between text objects that are hidden together
