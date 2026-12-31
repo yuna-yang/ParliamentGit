@@ -1,0 +1,184 @@
+"""What is painted on a page beside its letters, in drawing order (fix item PDF-11).
+
+A letter is stored when a reader of the printed page sees it. Whether a shape lies under or over a letter is judged at
+the letter's centre: the colour of the last thing painted there before the letter is its ground, and an opaque shape or
+image painted there after the letter covers it. What cannot be judged (what an image or a shading shows, a colour of
+an index or a pattern, a blend, a soft mask, a slanted stroke) never makes a letter disappear.
+"""
+from __future__ import annotations
+
+from dataclasses import dataclass, field, replace
+
+CELL = 40.0  # points: the side of the squares that the shapes are looked up by
+SAME_COLOUR = 0.006  # of a channel from 0 to 1: a step and a half of 255, the finest a screen shows
+UNKNOWN = None  # a colour that cannot be judged
+WHITE = (1.0, 1.0, 1.0)
+_CURVE_STEPS = 8
+_COMPONENTS = {"DeviceGray": 1, "CalGray": 1, "DeviceRGB": 3, "CalRGB": 3, "DeviceCMYK": 4, "ICCBased": None}
+_INKS = ("Separation", "DeviceN")
+
+
+def colour(value, space):
+    """The colour as (red, green, blue) from 0 to 1; a separation without any ink is white; another separation is
+    its inks and tints, which equal only themselves; UNKNOWN for a pattern, an index or anything malformed."""
+    values = value if isinstance(value, (tuple, list)) else (value,)
+    name = getattr(space, "name", None)
+    if not values or not all(isinstance(v, (int, float)) for v in values):
+        return UNKNOWN
+    if name in _INKS:
+        return WHITE if all(v <= 0 for v in values) else (getattr(space, "inks", None) or id(space), *values)
+    if name not in _COMPONENTS or _COMPONENTS[name] not in (None, len(values)):
+        return UNKNOWN
+    values = [min(max(float(v), 0.0), 1.0) for v in values]
+    if len(values) == 1:
+        return tuple(values * 3)
+    if len(values) == 3:
+        return tuple(values)
+    if len(values) == 4:
+        c, m, y, k = values
+        return tuple((1 - v) * (1 - k) for v in (c, m, y))
+    return UNKNOWN
+
+
+def same(a, b) -> bool:
+    """Whether two colours cannot be told apart; never for an unknown one."""
+    if a is UNKNOWN or b is UNKNOWN:
+        return False
+    if isinstance(a[0], float) and isinstance(b[0], float):
+        return all(abs(x - y) <= SAME_COLOUR for x, y in zip(a, b))
+    return a == b
+
+
+@dataclass(frozen=True)
+class Look:
+    """How much the graphics state lets through: the opacity of fills and strokes (group: of the forms around, which are
+    painted as one), and whether a blend mode or a soft mask makes the result unknown."""
+    ca: float = 1.0
+    stroking: float = 1.0
+    group: float = 1.0
+    mixed: bool = False
+    group_mixed: bool = False
+
+    def with_state(self, spec: dict) -> Look:
+        def number(key, before):
+            value = spec.get(key, before)
+            return min(max(float(value), 0.0), 1.0) if isinstance(value, (int, float)) else before
+
+        mixed = self.mixed
+        if "BM" in spec or "SMask" in spec:
+            mode = spec.get("BM", "Normal")
+            mode = mode[0] if isinstance(mode, list) and mode else mode
+            mixed = str(getattr(mode, "name", mode)) not in ("Normal", "Compatible") or isinstance(spec.get("SMask"), dict)
+        return replace(self, ca=number("ca", self.ca), stroking=number("CA", self.stroking), mixed=mixed)
+
+    def of_group(self) -> Look:
+        return Look(group=self.group * self.ca, group_mixed=self.mixed or self.group_mixed)
+
+    @property
+    def fill(self) -> bool:
+        """Whether a fill hides what lies under it."""
+        return self.ca * self.group > 0.999 and not (self.mixed or self.group_mixed)
+
+    @property
+    def stroke(self) -> bool:
+        return self.stroking * self.group > 0.999 and not (self.mixed or self.group_mixed)
+
+    def nothing(self, fills_only: bool, strokes_only: bool) -> bool:
+        """Whether letters painted now leave nothing at all."""
+        shown = self.ca if fills_only else self.stroking if strokes_only else max(self.ca, self.stroking)
+        return shown * self.group <= 0.001
+
+
+@dataclass
+class Shape:
+    """One thing painted: where (its outlines, or its box when they are None), its colour, whether it hides what lies
+    under it. clip: the box in force when it was painted."""
+    box: tuple[float, float, float, float]
+    colour: object
+    opaque: bool
+    outlines: list | None = None  # closed polygons in the page's device space
+    evenodd: bool = False
+
+    def holds(self, x, y) -> bool:
+        x0, y0, x1, y1 = self.box
+        if not (x0 <= x <= x1 and y0 <= y <= y1):
+            return False
+        if self.outlines is None:
+            return True
+        winding = 0
+        for points in self.outlines:
+            for (ax, ay), (bx, by) in zip(points, points[1:] + points[:1]):
+                if (ay <= y) != (by <= y) and ax + (y - ay) * (bx - ax) / (by - ay) > x:
+                    winding += 1 if by > ay else -1
+                    # the parity of the crossings is that of the winding number, so even-odd needs no count of its own
+        return winding % 2 == 1 if self.evenodd else winding != 0
+
+
+@dataclass
+class Painted:
+    """The things painted on one page, in drawing order."""
+    shapes: list[Shape] = field(default_factory=list)
+    _cells: dict = field(default_factory=dict)
+    _large: list = field(default_factory=list)  # numbers of the shapes that reach over many cells
+
+    def add(self, shape: Shape, clip=None) -> None:
+        if clip is not None:
+            a, b = shape.box, clip
+            shape.box = max(a[0], b[0]), max(a[1], b[1]), min(a[2], b[2]), min(a[3], b[3])
+        x0, y0, x1, y1 = shape.box
+        if not (x0 < x1 and y0 < y1):  # nothing, or no area
+            return
+        number = len(self.shapes)
+        self.shapes.append(shape)
+        if (x1 - x0) * (y1 - y0) > 100 * CELL * CELL:
+            self._large.append(number)
+            return
+        for cx in range(int(x0 // CELL), int(x1 // CELL) + 1):
+            for cy in range(int(y0 // CELL), int(y1 // CELL) + 1):
+                self._cells.setdefault((cx, cy), []).append(number)
+
+    def _at(self, x, y) -> list[int]:
+        return sorted(self._cells.get((int(x // CELL), int(y // CELL)), []) + self._large)
+
+    def ground(self, x, y):
+        """The colour under what is painted next at this point: white where nothing is."""
+        for number in reversed(self._at(x, y)):
+            shape = self.shapes[number]
+            if shape.holds(x, y):
+                return shape.colour if shape.opaque else UNKNOWN
+        return WHITE
+
+    def covered(self, x, y, since: int) -> bool:
+        """Whether something opaque was painted at this point after the first `since` shapes."""
+        return any(number >= since and self.shapes[number].opaque and self.shapes[number].holds(x, y) for number in self._at(x, y))
+
+
+def polygons(path, m) -> list:
+    """The closed outlines of a pdfminer path in device space, curves as short lines."""
+    a, b, c, d, e, f = m
+    out, points = [], []
+    for seg in path:
+        if seg[0] == "m":
+            if len(points) > 2:
+                out.append(points)
+            points = [(seg[1], seg[2])]
+        elif seg[0] == "h" or not points:
+            continue
+        elif seg[0] == "l":
+            points.append((seg[1], seg[2]))
+        else:
+            x0, y0 = points[-1]
+            values = seg[1:]
+            if seg[0] == "c":
+                (x1, y1), (x2, y2), (x3, y3) = values[:2], values[2:4], values[4:6]
+            elif seg[0] == "v":
+                (x1, y1), (x2, y2), (x3, y3) = (x0, y0), values[:2], values[2:4]
+            else:  # y
+                (x1, y1), (x2, y2), (x3, y3) = values[:2], values[2:4], values[2:4]
+            for step in range(1, _CURVE_STEPS + 1):
+                t = step / _CURVE_STEPS
+                k0, k1, k2, k3 = (1 - t) ** 3, 3 * t * (1 - t) ** 2, 3 * t * t * (1 - t), t ** 3
+                points.append((k0 * x0 + k1 * x1 + k2 * x2 + k3 * x3, k0 * y0 + k1 * y1 + k2 * y2 + k3 * y3))
+    if len(points) > 2:
+        out.append(points)
+    return [[(a * x + c * y + e, b * x + d * y + f) for x, y in points] for points in out]
