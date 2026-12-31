@@ -3222,12 +3222,15 @@ passages marked are pictures of a symbol font or that form. A census of the
 sees it. The stored text now follows what is painted in order: a letter under a later opaque shape, without opacity, or in
 the colour of its ground is left out. PDFium decides by itself: it hides the text and looks whether the picture of the page
 changes. On 1,017 pages of the 240 documents whose readings differed most, the letters that only one reading has fell from
-2,524 (1,941 only stored, 583 only PDFium) to 373 (133 and 240); 177 pages came closer and 13 moved further apart, by 1 to
+2,524 (1,941 only stored, 583 only PDFium) to 327 (97 and 230); 180 pages came closer and 12 moved further apart, by 1 to
 16 letters. What is left on them: letters half under the edge of a cover or under a shaded arrow, which the stored text keeps because
 a shading cannot be judged, and letters that PDFium gives of the hidden text where a hidden and a visible one lie on one spot
 (56K1821001 pp. 158-169). 491 sample pages that agreed before are stored as they were. One choice differs from the plan: an
 image hides no letter, since programs that remove transparency redraw parts of words as images over the letters
-(56K1231001 p. 7, "Rechtvaardige").
+(56K1231001 p. 7, "Rechtvaardige"). Known limit: on 42 of the 1,508 pages looked at, 483 letters lie under an image that
+does change what is seen (most on 56K0715001 pp. 67-68, 80 each); they are stored, whether the image shows them or not. What cannot
+be judged hides nothing either: a clip that is not one upright box, a soft mask or a blend, overprinting in a colour
+other than black, a dashed or slanted line, a layer that may be switched off.
 
 2026-12-31, cross-check fix item PDF-12 (type too small to read; `pdftext-0.10` and `pdfium-text-0.3`), on branch
 `fix/pdf-tiny-type` into `pdf-series-2`. No request to any site. Both readers leave out a letter in type below 1 point: a mark
