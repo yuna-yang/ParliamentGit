@@ -55,7 +55,7 @@ TEXT_LINES = 0
 COVER_PAGES = 2
 OWN_WORDS = {"fr": ("le", "la", "les", "des", "du", "et", "une", "dans", "pour", "que", "qui", "par", "sur", "est", "aux", "au"),
              "nl": ("het", "een", "van", "voor", "dat", "op", "zijn", "aan", "wordt", "niet", "bij", "door", "deze")}
-TOLD = 4  # of these words that a block must hold to tell its language
+TOLD = 4  # of these words that a column must hold to tell its language
 NAMED_PAGES = 20  # pages a summary names; the detail lists every page with a font that gives no letters
 TWICE_SHARE = 0.95  # of the words of the longer copy, as PDFium reads them, the share the other copy holds in order
 TWICE_PAGE = 0.5  # the least share of one page
@@ -79,12 +79,21 @@ def line_boxes(box: tuple, count: int) -> list[tuple]:
     return [(x0, top + n * step, x1, top + (n + 1) * step) for n in range(count)]
 
 
-def other_language(block: str, language: str) -> bool:
-    """Whether the common words of a block are those of the other language than the one it is stored in: at least TOLD of
-    them and none of its own. The words are ones that the two languages do not share."""
-    words = Counter(re.findall(r"[^\W\d_]+", block.casefold()))
-    told = {name: sum(words[word] for word in own) for name, own in OWN_WORDS.items()}
-    return language in told and told[language] == 0 and max(told.values()) >= TOLD
+def other_language(blocks: list[tuple]) -> int:
+    """How many columns of a page are stored in a language that their own words contradict. blocks: (text, language, x0, x1)
+    of its body blocks. A column is the blocks of one language on one half of what is printed: judged as a whole, since a
+    Dutch column may quote a French sentence. It is contradicted when it holds at least TOLD of the common words of the
+    other language and none of its own; the words are ones that the two languages do not share."""
+    middle = (min(b[2] for b in blocks) + max(b[3] for b in blocks)) / 2 if blocks else 0
+    columns: dict[tuple, list[str]] = defaultdict(list)
+    for block, language, x0, x1 in blocks:
+        columns[language, (x0 + x1) / 2 > middle].append(block)
+    wrong = 0
+    for (language, _), texts in columns.items():
+        words = Counter(re.findall(r"[^\W\d_]+", "\n".join(texts).casefold()))
+        told = {name: sum(words[word] for word in own) for name, own in OWN_WORDS.items()}
+        wrong += language in told and told[language] == 0 and max(told.values()) >= TOLD
+    return wrong
 
 
 def second_copy_share(first: list[str], second: list[str]) -> tuple[float, float]:
@@ -133,7 +142,7 @@ def verdict(text) -> Outcome:
     boxes: dict[int, list[tuple]] = defaultdict(list)
     edge: dict[int, list[str]] = defaultdict(list)  # header and footer, and everything on the first pages: characters only
     areas: dict[int, list[tuple]] = defaultdict(list)
-    tongues: dict[int, int] = defaultdict(int)  # page -> body blocks stored in a language their own words contradict
+    spoken: dict[int, list[tuple]] = defaultdict(list)  # page -> (text, language, x0, x1) of its body blocks
     held: dict[int, list[tuple]] = defaultdict(list)  # (text, box) of every block that is text: where the stored letters are
     margin_areas = 0  # not-text areas that are page headers or footers: left out as any other, counted apart
     for page, role, block, margin, language, *box in TextBlock.objects.filter(doc_text=text).order_by("order").values_list("page", "role", "text", "margin", "language", "x0", "top", "x1", "bottom"):
@@ -144,7 +153,7 @@ def verdict(text) -> Outcome:
         held[page].append((block, tuple(box)))
         if role == "body" and page > COVER_PAGES:
             printed = block.split("\n")
-            tongues[page] += other_language(block, language)
+            spoken[page].append((block, language, box[0], box[2]))
             body[page].extend(printed)
             boxes[page].extend(line_boxes(tuple(box), len(printed)))
         else:
@@ -178,21 +187,22 @@ def verdict(text) -> Outcome:
     left_out: Counter = Counter()
     differing, coded_pages, spot_pages = [], [], []
     for number, reading in enumerate(pages, start=1):
+        tongue = other_language(spoken.get(number, []))
         page = pdfwords.compare_page(body.get(number, []), reading, characters_only=edge.get(number, []), boxes=boxes.get(number, []),
                                      blocks=held.get(number, []))
         stored_letters = sum(len(pdfwords.stored_letters(line)) for line in [*body.get(number, []), *edge.get(number, [])])
         total.update(characters=page.characters, only_stored=page.only_stored, only_second=page.only_second, lines=page.lines, apart=page.apart,
                      backwards=page.backwards, coded=page.coded, layered=page.layered, coded_second=reading.coded, in_not_text=reading.in_not_text,
                      readable_in_not_text=page.readable_unstored, stored_letters=stored_letters, spots_sideways=reading.sideways_spots,
-                     cut=page.cut, spaces=page.spaces, signs=page.signs, tongues=tongues[number])
+                     cut=page.cut, spaces=page.spaces, signs=page.signs, tongues=tongue)
         left_out.update(reading.left_out)
         if page.coded or reading.coded or areas.get(number):
             coded_pages.append(number)
         if reading.spots:
             spot_pages.append(number)
-        if page.only_stored or page.only_second or page.readable_unstored or page.apart or page.layered or page.cut or page.spaces or tongues[number]:
+        if page.only_stored or page.only_second or page.readable_unstored or page.apart or page.layered or page.cut or page.spaces or tongue:
             differing.append({"page": number, "only_stored": page.only_stored, "only_second": page.only_second, "readable_unstored": page.readable_unstored,
-                              "lines": page.lines, "apart": page.apart, "backwards": page.backwards, "coded": page.coded, "layered": page.layered, "cut": page.cut, "spaces": page.spaces, "other_language": tongues[number]})
+                              "lines": page.lines, "apart": page.apart, "backwards": page.backwards, "coded": page.coded, "layered": page.layered, "cut": page.cut, "spaces": page.spaces, "other_language": tongue})
     stored["answer"].update(characters=total["stored_letters"], lines=total["lines"])
     second["answer"].update(characters=total["characters"])
     # Letters PDFium reads with a Unicode value inside an area the stored text marks as not text, and that the stored text
@@ -230,7 +240,7 @@ def verdict(text) -> Outcome:
                + (f"; {total['layered']} more where two texts are drawn over each other" if total["layered"] else "")
                + (f"; {total['cut']} place(s) where a printed line is cut at a word space" if total["cut"] else "")
                + (f"; {total['spaces']} place(s) where words are run together or cut" if total["spaces"] else "")
-               + (f"; {total['tongues']} block(s) in another language than stored" if total["tongues"] else "")
+               + (f"; {total['tongues']} column(s) in another language than stored" if total["tongues"] else "")
                + (f"; {total['readable_in_not_text']} letter(s) or digit(s) the second reading reads in areas the stored text marks as not text"
                   if total["readable_in_not_text"] else "")
                + f"; {len(differing)} of {len(pages)} page(s) differ." + coded_note)

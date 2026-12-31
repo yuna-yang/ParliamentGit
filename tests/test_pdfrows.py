@@ -106,13 +106,19 @@ class SpaceTests(SimpleTestCase):
 class LanguageTests(SimpleTestCase):
     FRENCH = "La Chambre adopte la proposition de loi et le rapport de la commission"
 
-    def test_a_block_in_the_words_of_the_other_language(self):
-        self.assertTrue(other_language(self.FRENCH, "nl"))
-        self.assertFalse(other_language(self.FRENCH, "fr"))
-        self.assertFalse(other_language(self.FRENCH, "und"))
+    DUTCH = "Het woord wordt vervangen:"
 
-    def test_a_block_that_quotes_the_other_language_is_not_judged(self):
-        self.assertFalse(other_language("Het woord wordt vervangen: " + self.FRENCH, "nl"))
+    def test_a_column_in_the_words_of_the_other_language(self):
+        self.assertEqual(other_language([(self.FRENCH, "nl", 50, 290)]), 1)
+        self.assertEqual(other_language([(self.FRENCH, "fr", 50, 290)]), 0)
+        self.assertEqual(other_language([(self.FRENCH, "und", 50, 290)]), 0)
+        self.assertEqual(other_language([]), 0)
+
+    def test_a_column_that_quotes_the_other_language_is_not_contradicted(self):
+        self.assertEqual(other_language([(self.DUTCH, "nl", 50, 290), (self.FRENCH, "nl", 50, 290)]), 0)
+
+    def test_each_half_of_the_page_is_judged_by_itself(self):
+        self.assertEqual(other_language([(self.DUTCH, "nl", 50, 290), (self.FRENCH, "nl", 300, 540)]), 1)
 
 
 class AreaTests(SimpleTestCase):
