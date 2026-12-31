@@ -40,8 +40,8 @@ for them (painted_page):
 * a letter that is never painted is dropped: text render mode 3 (invisible), outside the clipping area in force
   (the bounding box of each clipping path, and the box of each form XObject, intersected through q/Q and into forms),
   drawn without any opacity, or in the colour of its ground (what was painted last under its centre; the page is white);
-* a letter under an opaque shape or image painted after it is dropped (legislation.pdfpaint says what counts as opaque
-  and what cannot be judged and so hides nothing);
+* a letter under an opaque shape painted after it is dropped (legislation.pdfpaint says what counts as opaque and what
+  cannot be judged and so hides nothing, an image among them);
 * a letter whose centre lies outside the page's CropBox (with a margin of PAGE_MARGIN) is dropped; the box is turned
   by the page's /Rotate exactly as the letters are;
 * a letter drawn again at the same place (a bold effect, a page number printed twice) is kept once: same text,
@@ -1348,7 +1348,7 @@ def _painting():
             return len(again)
 
         def drop_covered(self) -> None:
-            """A letter under opaque shapes or images painted after it is not seen. Before drop_redrawn: a letter that is
+            """A letter under opaque shapes painted after it is not seen. Before drop_redrawn: a letter that is
             covered may be drawn again on top."""
             def under(glyph) -> bool:
                 return not glyph["text"].isspace() and self.painted.covers((glyph["x0"], glyph["top"], glyph["x1"], glyph["bottom"]), glyph["since"])
@@ -1416,12 +1416,9 @@ def _painting():
 
         def render_image(self, name, stream):
             super().render_image(name, stream)
-            # the figure the image fills; what it shows there is not known. It hides what lies under it unless it is a
-            # stencil or has a mask, or stands turned in its box
-            masked = any(key in stream.attrs for key in ("SMask", "Mask")) or resolve1(stream.attrs.get("ImageMask", stream.attrs.get("IM")))
-            a, b, c, d, _, _ = self.ctm
-            upright = abs(b) + abs(c) < 0.01 or abs(a) + abs(d) < 0.01
-            self.painted.add(pdfpaint.Shape(self.cur_item.bbox, pdfpaint.UNKNOWN, not masked and upright and self.look.fill), self.clip)
+            # What an image shows is not known, so it hides nothing: programs that remove transparency from a page draw
+            # pieces of it, words included, again as images over the letters (56K1231001 p.7: "Rechtvaardige").
+            self.painted.add(pdfpaint.Shape(self.cur_item.bbox, pdfpaint.UNKNOWN, False), self.clip)
 
         def render_string(self, textstate, seq, ncs, graphicstate):
             objs = self.cur_item._objs
