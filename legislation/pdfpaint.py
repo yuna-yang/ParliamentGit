@@ -2,11 +2,13 @@
 
 A letter is stored when a reader of the printed page sees it. Whether a shape lies under or over a letter is judged at
 the letter's centre and near its corners, all of them: the colour of the last thing painted there before the letter is
-its ground, and an opaque shape painted there after the letter covers it. What cannot be judged (what an image or a shading shows, a colour of
-an index or a pattern, a blend, a soft mask, a slanted stroke) never makes a letter disappear.
+its ground, and an opaque shape painted there after the letter covers it. What cannot be judged never makes a letter disappear: what an image
+or a shading shows, a colour of an index or a pattern, a blend, a soft mask, overprinting, a slanted or dashed stroke, what
+is cut by a clip that is not one upright box, a layer that can be switched off, a very complicated outline.
 """
 from __future__ import annotations
 
+import math
 from dataclasses import dataclass, field, replace
 
 CELL = 40.0  # points: the side of the squares that the shapes are looked up by
@@ -14,20 +16,23 @@ SAME_COLOUR = 0.006  # of a channel from 0 to 1: a step and a half of 255, the f
 CORNER = 0.25  # share of a letter's width and height that lies outside the points looked at
 UNKNOWN = None  # a colour that cannot be judged
 WHITE = (1.0, 1.0, 1.0)
+MOST_POINTS = 2000  # of an outline that is judged: each letter near it is compared with all of them
+MOST_CELLS = 100  # a shape that reaches over more is kept in one list
+EVERYWHERE = (-math.inf, -math.inf, math.inf, math.inf)
 _CURVE_STEPS = 8
 _COMPONENTS = {"DeviceGray": 1, "CalGray": 1, "DeviceRGB": 3, "CalRGB": 3, "DeviceCMYK": 4, "ICCBased": None}
 _INKS = ("Separation", "DeviceN")
 
 
 def colour(value, space):
-    """The colour as (red, green, blue) from 0 to 1; a separation without any ink is white; another separation is
-    its inks and tints, which equal only themselves; UNKNOWN for a pattern, an index or anything malformed."""
+    """The colour as (red, green, blue) from 0 to 1; a separation without any ink is white where its own table says so (`bare`, from no_ink); another
+    separation is its inks and tints, which equal only themselves; UNKNOWN for a pattern, an index or anything malformed."""
     values = value if isinstance(value, (tuple, list)) else (value,)
     name = getattr(space, "name", None)
     if not values or not all(isinstance(v, (int, float)) for v in values):
         return UNKNOWN
     if name in _INKS:
-        return WHITE if all(v <= 0 for v in values) else (getattr(space, "inks", None) or id(space), *values)
+        return WHITE if all(v <= 0 for v in values) and getattr(space, "bare", False) else (getattr(space, "inks", None) or id(space), *values)
     if name not in _COMPONENTS or _COMPONENTS[name] not in (None, len(values)):
         return UNKNOWN
     values = [min(max(float(v), 0.0), 1.0) for v in values]
@@ -39,6 +44,25 @@ def colour(value, space):
         c, m, y, k = values
         return tuple((1 - v) * (1 - k) for v in (c, m, y))
     return UNKNOWN
+
+
+def no_ink(alternate, function: dict, data: bytes = b"") -> bool:
+    """Whether a separation shows white where its tints are 0, from the function that turns tints into the alternate colour
+    space: an exponential one or a table (data: its samples). False where that cannot be told."""
+    kind = function.get("FunctionType")
+    if kind == 2:
+        first = function.get("C0", [0.0])
+    elif kind == 0 and function.get("BitsPerSample") in (8, 16) and all(low == 0 for low in function.get("Encode", [0])[::2]):
+        wide, bounds = function["BitsPerSample"] // 8, function.get("Decode", function.get("Range", ()))
+        if len(data) < wide * (len(bounds) // 2):
+            return False
+        shares = [int.from_bytes(data[wide * n:wide * (n + 1)], "big") / (256 ** wide - 1) for n in range(len(bounds) // 2)]
+        first = [low + share * (high - low) for share, low, high in zip(shares, bounds[::2], bounds[1::2])]
+    else:
+        return False
+    if alternate not in _COMPONENTS or _COMPONENTS[alternate] not in (None, len(first)) or len(first) not in (1, 3, 4):
+        return False
+    return all(abs(v - (0 if len(first) == 4 else 1)) <= SAME_COLOUR for v in first)
 
 
 def same(a, b) -> bool:
@@ -53,36 +77,47 @@ def same(a, b) -> bool:
 @dataclass(frozen=True)
 class Look:
     """How much the graphics state lets through: the opacity of fills and strokes (group: of the forms around, which are
-    painted as one), and whether a blend mode or a soft mask makes the result unknown."""
+    painted as one), and what makes the result unknown: a blend mode, a soft mask, overprinting (which leaves the inks under a
+    fill where its own colour has none), and vague: a clip that is not one upright box, or a layer."""
     ca: float = 1.0
     stroking: float = 1.0
     group: float = 1.0
-    mixed: bool = False
+    blend: bool = False
+    mask: bool = False
+    over: bool = False
+    over_stroke: bool = False
     group_mixed: bool = False
+    vague: bool = False
 
     def with_state(self, spec: dict) -> Look:
         def number(key, before):
             value = spec.get(key, before)
             return min(max(float(value), 0.0), 1.0) if isinstance(value, (int, float)) else before
 
-        mixed = self.mixed
-        if "BM" in spec or "SMask" in spec:
-            mode = spec.get("BM", "Normal")
+        blend = self.blend
+        if "BM" in spec:
+            mode = spec["BM"]
             mode = mode[0] if isinstance(mode, list) and mode else mode
-            mixed = str(getattr(mode, "name", mode)) not in ("Normal", "Compatible") or isinstance(spec.get("SMask"), dict)
-        return replace(self, ca=number("ca", self.ca), stroking=number("CA", self.stroking), mixed=mixed)
+            blend = str(getattr(mode, "name", mode)) not in ("Normal", "Compatible")
+        return replace(self, ca=number("ca", self.ca), stroking=number("CA", self.stroking), blend=blend,
+                       mask=isinstance(spec["SMask"], dict) if "SMask" in spec else self.mask,
+                       over=bool(spec.get("op", spec.get("OP", self.over))), over_stroke=bool(spec.get("OP", self.over_stroke)))
 
     def of_group(self) -> Look:
-        return Look(group=self.group * self.ca, group_mixed=self.mixed or self.group_mixed)
+        return Look(group=self.group * self.ca, group_mixed=self.mixed, over=self.over, over_stroke=self.over_stroke, vague=self.vague)
+
+    @property
+    def mixed(self) -> bool:
+        return self.blend or self.mask or self.group_mixed
 
     @property
     def fill(self) -> bool:
         """Whether a fill hides what lies under it."""
-        return self.ca * self.group > 0.999 and not (self.mixed or self.group_mixed)
+        return self.ca * self.group > 0.999 and not (self.mixed or self.over or self.vague)
 
     @property
     def stroke(self) -> bool:
-        return self.stroking * self.group > 0.999 and not (self.mixed or self.group_mixed)
+        return self.stroking * self.group > 0.999 and not (self.mixed or self.over_stroke or self.vague)
 
     def nothing(self, fills_only: bool, strokes_only: bool) -> bool:
         """Whether letters painted now leave nothing at all."""
@@ -93,7 +128,7 @@ class Look:
 @dataclass
 class Shape:
     """One thing painted: where (its outlines, or its box when they are None), its colour, whether it hides what lies
-    under it. clip: the box in force when it was painted."""
+    under it."""
     box: tuple[float, float, float, float]
     colour: object
     opaque: bool
@@ -123,15 +158,19 @@ class Painted:
     _large: list = field(default_factory=list)  # numbers of the shapes that reach over many cells
 
     def add(self, shape: Shape, clip=None) -> None:
+        if not all(map(math.isfinite, shape.box)):  # a number beyond what a page can hold: where it is, is not known
+            shape = Shape(EVERYWHERE, UNKNOWN, False)
         if clip is not None:
             a, b = shape.box, clip
             shape.box = max(a[0], b[0]), max(a[1], b[1]), min(a[2], b[2]), min(a[3], b[3])
+        if shape.outlines is not None and sum(map(len, shape.outlines)) > MOST_POINTS:
+            shape = Shape(shape.box, UNKNOWN, False)
         x0, y0, x1, y1 = shape.box
         if not (x0 < x1 and y0 < y1):  # nothing, or no area
             return
         number = len(self.shapes)
         self.shapes.append(shape)
-        if (x1 - x0) * (y1 - y0) > 100 * CELL * CELL:
+        if not ((x1 - x0) / CELL + 1) * ((y1 - y0) / CELL + 1) <= MOST_CELLS:
             self._large.append(number)
             return
         for cx in range(int(x0 // CELL), int(x1 // CELL) + 1):
@@ -167,6 +206,15 @@ def _points(box) -> list[tuple[float, float]]:
     x0, y0, x1, y1 = box
     wide, high = (x1 - x0) * CORNER, (y1 - y0) * CORNER
     return [((x0 + x1) / 2, (y0 + y1) / 2), *((x, y) for x in (x0 + wide, x1 - wide) for y in (y0 + high, y1 - high))]
+
+
+def upright(outlines) -> bool:
+    """Whether outlines are one box with sides along the page."""
+    if len(outlines) != 1:
+        return False
+    points = [p for n, p in enumerate(outlines[0]) if math.dist(p, outlines[0][n - 1]) > 0.01]  # the closing point, given twice
+    sides = list(zip(points, points[1:] + points[:1]))
+    return len(points) == 4 and all((abs(a[0] - b[0]) <= 0.01) != (abs(a[1] - b[1]) <= 0.01) for a, b in sides)
 
 
 def polygons(path, m) -> list:
