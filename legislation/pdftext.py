@@ -39,7 +39,7 @@ for them (painted_page):
 
 * a letter that is never painted is dropped: text render mode 3 (invisible), outside the clipping area in force
   (the bounding box of each clipping path, and the box of each form XObject, intersected through q/Q and into forms),
-  drawn without any opacity, or in the colour of its ground (what was painted last under its centre; the page is white);
+  drawn without any opacity, or in the colour of its ground (what was painted last under its centre and near its corners; the page is white);
 * a letter under an opaque shape painted after it is dropped (legislation.pdfpaint says what counts as opaque and what
   cannot be judged and so hides nothing, an image among them);
 * a letter whose centre lies outside the page's CropBox (with a margin of PAGE_MARGIN) is dropped; the box is turned
@@ -1433,7 +1433,7 @@ def _painting():
                     x, y = (obj.x0 + obj.x1) / 2, (obj.y0 + obj.y1) / 2
                     obj.shapes_before = len(self.painted.shapes)
                     reason = ("not-painted" if mode in _INVISIBLE or unseen else "clipped" if not _inside(self.clip, x, y)
-                              else "same-as-background" if pdfpaint.same(ink, self.painted.ground(x, y))
+                              else "same-as-background" if self.painted.is_ground(ink, (obj.x0, obj.y0, obj.x1, obj.y1))
                               else "off-page" if not _inside(self.visible, x, y) else "")
                     self.drawn.append((objs, obj, not reason))
                     if reason:
