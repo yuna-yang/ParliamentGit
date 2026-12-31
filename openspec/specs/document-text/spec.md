@@ -150,7 +150,7 @@ complicated outline; or a large letter under a small one.
 
 #### Scenario: Overprinting
 - **WHEN** a box without ink overprints a line
-- **THEN** the line is stored: on paper the box leaves nothing there
+- **THEN** the line is stored: on paper the box leaves nothing there; under a black box it is not
 
 #### Scenario: A separation whose tint 0 shows ink
 - **WHEN** letters are drawn with tint 0 in a separation whose function gives red for it
