@@ -17,7 +17,7 @@ from .. import outcome, signatories
 from ..models import AGREE, CONFLICT, UNANSWERED
 from ..outcome import Outcome, Unit, method, unit_key
 
-RULES = "signatories-rules-0.2"  # 0.2: the sources differ, when a second search of both confirms it; an amendment that prints no name leaves no hole
+RULES = "signatories-rules-0.3"  # 0.3: signatories-0.3; 0.2: the sources differ, when a second search of both confirms it; an amendment that prints no name leaves no hole
 REASONS = {
     "no-signature-read": "no signature line was read on the sheet",
     "signature-not-joined": "a signature line could not be joined to exactly one person",

@@ -38,6 +38,8 @@ class SearchTests(SimpleTestCase):
             with self.subTest(printed):
                 self.assertEqual(nearest(printed, REGISTER), key)
         self.assertEqual(nearest("Ann Test", {"1": ["Ana Test"], "2": ["Anna Test"]}), "")  # two come equally near
+        self.assertEqual(nearest("Ann Tester", {"1": ["Ana Tester"], "2": ["Anna Testes"]}), "")  # one is a letter further
+        self.assertEqual(nearest("Ann Tester", {"1": ["Ana Tester"], "2": ["Anna Mester Q"]}), "1")
 
     def test_a_signature_line_with_half_a_bracket(self):
         for printed, key in {"Bea Sample Groep A)": "1", "Bea Sample (Groep A": "1", "Bea Sample (Groep A))": "1", "Bea Sample (Groep A)": "", "Bea Sample": "",

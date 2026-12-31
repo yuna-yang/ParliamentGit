@@ -124,7 +124,7 @@ def amendment_entry(am) -> dict:
                      for s in am.sponsors.all()],
         "parts": [{"language": p.language, "role": p.role, "anchor": p.anchor, "text": p.text} for p in am.parts.all()],
         "parser": am.parser_version,
-        "origin": am.origin, "not_read": am.not_read, "sub_amendment_of": am.parent_number, "signed_printed": am.signatures, "reader_notes": am.reader_notes,
+        "origin": am.origin, "not_read": am.not_read, "incomplete": am.incomplete, "sub_amendment_of": am.parent_number, "signed_printed": am.signatures, "reader_notes": am.reader_notes,
     }
 
 

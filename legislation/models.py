@@ -100,8 +100,13 @@ class SheetReading(models.Model):
 
     def notes_on(self, number: int) -> list:
         """The notes on one amendment that was read: how a misprint was settled (key "wording-<number>-<language>"), and what the
-        sheet prints with it that was not read ("table-<number>", "annex-<number>")."""
-        return [note for note in self.notes if note.get("key", "").startswith(f"wording-{number}-") or note.get("key") in (f"table-{number}", f"annex-{number}")]
+        sheet prints with it that was not read."""
+        return [note for note in self.notes if note.get("key", "").startswith(f"wording-{number}-")] + self.left_out_of(number)
+
+    def left_out_of(self, number: int) -> list:
+        """The notes on what the sheet prints with one amendment and was not read: a table in its justification ("table-<number>"),
+        an annex behind its names ("annex-<number>"), annexes to all the amendments of the sheet ("annex-to-all")."""
+        return [note for note in self.notes if note.get("key") in (f"table-{number}", f"annex-{number}", "annex-to-all")]
 
 
 class BlockSearch(models.Model):
@@ -146,6 +151,13 @@ class Amendment(models.Model):
         quotation mark, and what is printed with it and was not read, as a table in the justification."""
         reading = getattr(self.document, "sheet_reading", None)
         return [{"message": n["message"], "anchor": n["anchor"]} for n in reading.notes_on(self.number)] if reading else []
+
+    @property
+    def incomplete(self) -> bool:
+        """Whether something the sheet prints with this amendment is not in its parts: it was not read at all, or a table or
+        an annex was left out."""
+        reading = getattr(self.document, "sheet_reading", None)
+        return bool(self.not_read or reading and reading.left_out_of(self.number))
 
     def __str__(self) -> str:
         return f"{self.document} amendment {self.number}"

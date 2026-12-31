@@ -27,7 +27,7 @@ from dataclasses import dataclass
 
 from .models import AGREE, DISAGREE, UNANSWERED
 
-VERSION = "signatories-0.2"  # 0.2: a second search of the sheet and of the page for every name that differs; the nearest name of the register
+VERSION = "signatories-0.3"  # 0.3: no nearest name when another person's is only one letter further; 0.2: a second search of the sheet and of the page for every name that differs; the nearest name of the register
 SEARCH = "signatory-search-0.1"
 LINE_MAX = 60  # characters of a signature line
 NEAR_MAX, NEAR_SHARE = 3, 5  # a near name differs in at most 3 letters, and in at most one letter of five
@@ -158,7 +158,8 @@ def _distance(a: str, b: str) -> int:
 
 def nearest(printed: str, register: dict) -> str:
     """The key of the one person of the register ({key: [names]}) whose name comes nearest to a printed name that nobody
-    has: a few letters differ, or one of the two is the beginning of the other. "" when none or more than one do."""
+    has: a few letters differ, or one of the two is the beginning of the other. "" when none does, or when another person's
+    name is as near or only one letter further."""
     name = plain(printed.split("(")[0])
     if len(name.split()) < 2:
         return ""
@@ -167,9 +168,10 @@ def nearest(printed: str, register: dict) -> str:
         for form in forms:
             other = plain(form)
             apart = 1 if other.startswith(name + " ") or name.startswith(other + " ") else _distance(name, other)
-            if apart <= min(NEAR_MAX, len(name) // NEAR_SHARE):
-                found.setdefault(apart, set()).add(key)
-    best = found[min(found)] if found else set()
+            found.setdefault(apart, set()).add(key)
+    if not found or min(found) > min(NEAR_MAX, len(name) // NEAR_SHARE):
+        return ""
+    best = {key for apart, keys in found.items() if apart <= min(found) + 1 for key in keys}
     return next(iter(best)) if len(best) == 1 else ""
 
 

@@ -380,6 +380,8 @@ TABLES = (
                    lambda am: next((p.anchor for p in am.parts.all() if p.role == "heading"), "")),
             Column("not_read", "Empty when the amendment was read. Otherwise the reason the software gave for not placing its text; read the amendment in the official PDF.",
                    lambda am: am.not_read),
+            Column("incomplete", "yes when something the sheet prints with the amendment is not in this row: it was not read (not_read says why), or a table in its justification or an "
+                   "annex was left out (reader_notes says what, and where it stands); no otherwise.", lambda am: "yes" if am.incomplete else "no"),
             Column("reader_notes", "What the software says about an amendment it read, separated by “ | ”: where the quotation marks of the sheet did not tell the proposed wording from the instruction, which mark, and "
                    "by what it told the two apart; and where a table in the justification, or an annex behind the names, was left out. Empty when there is nothing to say, also where a "
                    "misprinted mark left the division clear.", lambda am: " | ".join(n["message"] for n in am.reader_notes)),

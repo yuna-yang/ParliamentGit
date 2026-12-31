@@ -40,7 +40,8 @@ told by its running text; since fix item AMD-3, `amendments-0.6`, more forms of 
 read, and where the sheet misprints a quotation mark the proposed wording is told from the instruction by both columns
 together, with a note on the amendment, or the amendment is not read; since fix item AMD-4, `amendments-0.7`, a proposal
 annexed to an amendment has its own part, and a table in the justification or a letter behind the names is left out
-with a note), and
+with a note; since fix item AMD-6, `amendments-0.8`, a paragraph has the same role in both languages, and `incomplete`
+says for each amendment whether something printed with it was not read), and
 serves an overview page per dossier, a text page per document, an amendments page and a votes page. From the plenary report it stores each
 roll call with every member's ballot, and each decision with the report's own sentences; an editor links
 decisions to amendments in the manifest.
@@ -3227,3 +3228,21 @@ the comparison (CNT-4). What agreement does not
 show: both start from the stored text. In 15 of the 588 comparisons the plan names an error in that text (footnotes stored
 as paragraphs, paragraphs cut by a page, words or columns read wrongly); these now agree on the same wrong paragraphs, and only
 the items about the stored text (PDF-17, PDF-18, CNT-4) can correct them.
+
+2026-12-31, cross-check fix item AMD-6 (one role in both languages, tables, what was left out; `amendments-0.8`,
+`signatories-0.3`), on branch `fix/roles-tables-notes`. No request to any site. A comparison of 75 amendments with the
+printed page had found 67 right, 2 wrong and 6 doubtful. On all 804 stored sheets before and after: 5,937 amendments
+read and 27 not, as before; the parts of 72 differ. In 17 a passage was proposed wording in one language and instruction
+in the other: the page of each was opened, and both columns now have the same role. One more, 56K1315003 no. 1, prints
+two different changes in the two languages and has a note that says so. In 53 a note at the foot of the page (108
+paragraphs) stood among the justification in one language or both. In 2 the header row and some cells of a table did
+(56K0963028 no. 76, 56K0963031 no. 19). The 25 amendments gained by AMD-4 that nobody had compared were compared with
+all their 138 pages: 24 right; in 56K1508003 no. 12 a footnote was justification, which led to the rule on small
+letters. `incomplete` is true for 60 amendments: the 27 not read and 33 read without a table or an annex. The checks are
+as before: amendment-numbers 802 agree, 2 where the sources differ; sheet-signatories 756 agree, 42 where the sources
+differ, 6 not comparable. Among the 177 persons of the register no two names are within two letters of each other and
+one pair is within four, so the stricter rule for the nearest name takes no hint away today (17 of the 20 names nobody
+has keep theirs). An independent review compared every stored line with the parts: no text is lost or in the wrong
+language. Not settled: 99 instructions still end on quoted words behind a colon in the running line, alike in both
+languages; some are new wording, some words to delete, and telling them apart needs a rule of its own. A centred title
+directly over a table would be left out with it (no case in the stored sheets).

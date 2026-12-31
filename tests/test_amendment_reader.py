@@ -20,7 +20,8 @@ class Sheet:
 
     def _add(self, text, column, columns, x, language="und"):
         self.blocks.append(SimpleNamespace(text=text, anchor=f"p1-{len(self.blocks) + 1}", role="body", page=1, band=self.band,
-                                           column=column, columns=columns, x0=x[0], x1=x[1], language=language))
+                                           column=column, columns=columns, x0=x[0], x1=x[1], language=language,
+                                           top=0.0, bottom=10.0 * (text.count("\n") + 1)))
         return self.blocks[-1].anchor
 
     def row(self, nl=None, fr=None):
