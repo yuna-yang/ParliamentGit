@@ -93,6 +93,7 @@ import math
 import re
 import unicodedata
 from collections import Counter
+from functools import lru_cache
 from dataclasses import dataclass, field, replace
 
 from .pdfrows import Page, cuts, spaces, stands, turned
@@ -103,12 +104,14 @@ LIGHT = 192  # a paint colour whose every channel is at least this is near white
 # share of the smaller box two letters of one character overlap by to be one letter drawn twice: the copies measured
 # overlap by 0.97 to 1, the second text layer of 56K1821001 p. 157 (drawn 1.3 to 2 pt off) by 0.53 to 0.73
 SAME_SPOT = 0.8
-TINY = 1.0  # points: the type size under which nothing is printed text; the box counts too, for a Type 3 font has a scale of its own
+TINY = 1.0  # points: the type size under which nothing is printed text; the box counts too (PDFium gives the glyph's own), for a Type 3 font has a scale of its own
 SIGN = "\ufffc"  # stands in the text for a sign whose glyph has no shape and for which the file declares no text
+SIGN_LINE = 200  # characters on each side of such a sign that are looked at for them
 SIGN_CONTEXT = 8  # letters on each side of such a sign, on its line, that say where the stored text holds it
 PAPER = 250  # of 255: a line at least this light in every channel is not seen on paper
 RULE = 4.0  # points: the least length of a drawn line that can part two cells
 MOST_SEGMENTS = 5000  # of a path; one with more is a drawing
+AHEAD, BESIDE = 2.0, 0.75  # of the type size: how far such a sign may lie from the text drawn before it, along its line and across it
 NEAR = 0.1  # of the type size: a letter drawn again lies no further from the first (a narrow "i" overlaps it by less than SAME_SPOT)
 COPY = 1.0  # points: text objects whose boxes differ by at most this on every side are one text drawn more than once
 LIGHT_STEP = 64  # of 255: a letter on a shape whose colour is nearer than this in every channel is rendered to decide
@@ -293,16 +296,36 @@ class _Objects:
             before = point
         return found
 
-    def _declared(self, obj) -> str:
-        """The text the file declares for a text object (/ActualText), or SIGN."""
-        size, data = ctypes.c_ulong(), (ctypes.c_ubyte * 64)()
+    def _spans(self, obj) -> dict[int, str]:
+        """The text the file declares for the spans of marked content (/ActualText) a text object lies in, by span."""
+        size, data, found = ctypes.c_ulong(), (ctypes.c_ubyte * 64)(), {}
         for n in range(self.raw.FPDFPageObj_CountMarks(obj)):
             mark = self.raw.FPDFPageObj_GetMark(obj, n)
             if self.raw.FPDFPageObjMark_GetParamBlobValue(mark, b"ActualText", data, len(data), size) and size.value <= len(data):
                 value = bytes(data)[:size.value]
-                if value.startswith(b"\xfe\xff"):
-                    return value[2:].decode("utf-16-be", "replace")
-        return SIGN
+                code = "utf-16-be" if value.startswith(b"\xfe\xff") else "utf-8" if value.startswith(b"\xef\xbb\xbf") else "latin-1"
+                found[ctypes.cast(mark, ctypes.c_void_p).value] = value.decode(code, "replace").lstrip("\ufeff\xfe\xff")
+        return found
+
+    def _signs(self, texts) -> None:
+        """The signs without a shape, each beside the text object drawn before it. A declared text is taken for one sign
+        alone: not where its span also holds letters that are drawn, nor a second time."""
+        before, signs = None, []
+        for _, _, text in texts:
+            if text.text:
+                before = text
+            elif before is not None and text.mode != 3 and (text.box[0] == text.box[2] or text.box[1] == text.box[3]):
+                size, (a, b) = math.hypot(*before.line[2:4]), before.line[:2]
+                along, across = (AHEAD * size, BESIDE * size) if abs(a) >= abs(b) else (BESIDE * size, AHEAD * size)
+                x, y = (text.box[0] + text.box[2]) / 2, (text.box[1] + text.box[3]) / 2
+                if before.box[0] - along <= x <= before.box[2] + along and before.box[1] - across <= y <= before.box[3] + across:
+                    signs.append((before, text))
+        used = {span for _, _, text in texts if text.text for span in self._spans(text.obj)} if signs else set()
+        for before, text in signs:
+            spans = self._spans(text.obj)
+            declared = next((value for span, value in spans.items() if span not in used), SIGN if not spans else "")
+            used.update(spans)
+            self.silent.append((before, text.box, declared))
 
     def _line(self, obj, matrix) -> tuple:
         own, size = self.raw.FS_MATRIX(), ctypes.c_float()
@@ -340,13 +363,9 @@ class _Objects:
                 for cy in range(y0, y1 + 1):
                     cells.setdefault((cx, cy), []).append(shape)
         same: dict[tuple, list] = {}
-        before = None
+        self._signs(texts)
         for order, colours, text in texts:
             self.texts[_address(text.obj)] = text
-            if text.text:
-                before = text
-            elif before is not None and text.mode != 3 and (text.box[0] == text.box[2] or text.box[1] == text.box[3]):
-                self.silent.append((before, text.box, self._declared(text.obj)))
             if text.mode == 3:
                 continue
             x0, y0, x1, y1 = text.box
@@ -922,27 +941,45 @@ class PageCount:
     spaces: int = 0  # places in lines that stand where the stored text runs two printed words together, or cuts one
 
 
+def _raised(ch: str) -> bool:
+    """Whether a character is a raised or lowered letter or digit ("²", "₂")."""
+    return unicodedata.decomposition(ch).startswith(("<super>", "<sub>"))
+
+
 def _with_signs(text: str, stored: list[str]) -> tuple[str, int]:
     """The second text with the letters of the signs it cannot name (SIGN), and how many. PDFium does not say which letter such
-    a sign is, only that one is drawn there: it is the stored one where a stored line has the same letters on both sides
-    (at least MIN_LINE of them) and at most as many letters more as there are signs. A stored place answers for one sign: of
-    "145²⁶ van" and "145²⁷ van", the one that the second text already gives is taken. And only letters answer that the stored
-    text holds more of than the second gives: PDFium can give the letter elsewhere, in the order it is drawn, and the sign
-    is then a space without a name."""
+    a sign is, only that something without a shape is drawn there, and that can be a space. So it answers only for raised
+    and lowered letters ("CO₂", "145²⁶"), never for a letter on the line, and only where a stored line has the same letters
+    on both sides (at least MIN_LINE of them) and at most as many more as there are signs. A stored place answers for one
+    sign: of "145²⁶ van" and "145²⁷ van", the one that the second text already gives is taken. And only letters answer that
+    the stored text holds more of than the second gives: PDFium can give the letter elsewhere, in the order it is drawn.
+    stored: the stored lines as they are."""
+    if SIGN not in text:
+        return text, 0
+    lines = []  # (its letters as compared, for each of them whether it is raised)
+    for line in stored:
+        kept = [(key, _raised(ch)) for ch in unicodedata.normalize("NFC", _CODE.sub("", line)) if (key := letters(ch))]
+        lines.append(("".join(key for key, _ in kept), [flag for key, flag in kept for _ in key]))
     found, given, taken = 0, letters(text), Counter()
-    missing = Counter("".join(stored)) - Counter(given)
+    missing = Counter("".join(key for key, _ in lines)) - Counter(given)
+    lines = [(key, flags) for key, flags in lines if any(flags)] if missing else []
+
+    @lru_cache(maxsize=None)
+    def held_between(before, after, signs) -> tuple:
+        """The raised letters, at most so many, that stored lines hold between these, how often, and how often the second text does."""
+        between = re.compile(re.escape(before) + "(.{1,%d})" % signs + re.escape(after))
+        held = Counter(m.group(1) for line, flags in lines for m in between.finditer(line) if all(flags[m.start(1):m.end(1)]))
+        return tuple((letter, times - given.count(before + letter + after)) for letter, times in held.items())
 
     def named(match) -> str:
         nonlocal found
-        before = letters(_LINE_ENDS.split(text[:match.start()])[-1])[-SIGN_CONTEXT:]
-        after = letters(_LINE_ENDS.split(text[match.end():])[0])[:SIGN_CONTEXT]
-        if len(before) + len(after) < MIN_LINE:
+        before = letters(_LINE_ENDS.split(text[max(match.start() - SIGN_LINE, 0):match.start()])[-1])[-SIGN_CONTEXT:]
+        after = letters(_LINE_ENDS.split(text[match.end():match.end() + SIGN_LINE])[0])[:SIGN_CONTEXT]
+        if not lines or len(before) + len(after) < MIN_LINE:
             return ""
-        between = re.compile(re.escape(before) + "(.{0,%d})" % len(match.group()) + re.escape(after))
-        held = Counter(m.group(1) for line in stored for m in between.finditer(line))
-        for letter, times in held.items():
+        for letter, times in held_between(before, after, len(match.group())):
             place = before + letter + after
-            if letter and times > given.count(place) + taken[place] and not Counter(letter) - missing:
+            if times > taken[place] and not Counter(letter) - missing:
                 missing.subtract(letter)
                 taken[place] += 1
                 found += len(letter)
@@ -973,7 +1010,7 @@ def compare_page(stored_lines: list[str], second_text, *, characters_only: list[
     cells = [(n, stored_letters(cell)) for n, line in enumerate(stored_lines) for cell in line.split("\t")]
     words = [[key for word in cell.split() if (key := stored_letters(word))] for line in stored_lines for cell in line.split("\t")]
     edges = [stored_letters(line) for line in characters_only]
-    second_text, signs = _with_signs(second_text, [key for _, key in cells] + edges)
+    second_text, signs = _with_signs(second_text, [cell for line in [*stored_lines, *characters_only] for cell in line.split("\t")])
     second = letters(second_text)
     have = Counter("".join(key for _, key in cells) + "".join(edges))
     other = Counter(second)
