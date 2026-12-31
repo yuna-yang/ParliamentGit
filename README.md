@@ -3198,3 +3198,12 @@ where only the heading shows it (56K1378028, 56K1531004, 56K1531007 and 56K16340
 independent review built texts the first form of the rule got wrong (a new last article that resembles a treaty behind the
 bill, a decree the King closed in an annex, a replaced annex inside an article, an annex whose first pages were amended);
 each is corrected, with a test.
+
+2026-12-31, cross-check fix item PDF-9 (fonts that declare a false depth; `pdftext-0.10`, not final before the last item of
+the second PDF series), on branch `fix/pdf-false-font-height` into `pdf-series-2`. No request to any site. The box of a
+letter was placed by the font's own `Descent`; Cambria declares 2.46 type heights, so on pages that clip each line to its
+area its letters were left out. They are read again: 1,379 letters on pages 139 to 141 of 56K1766001 and page 49 of
+56K1382001, and the second reader (PDFium) gives the same letters there. On page 49 three lines of a formula with fractions
+now stand in another order than PDFium gives; a formula has no single reading order. In 5 other documents with such
+fonts 13 of 302 pages change: words that were broken are whole ("stem opneming" is "stemopneming", 56K0014001), and on 2 pages
+of 56K0449001 a bullet "o" set in Courier stands apart from its line, which the item on columns and list marks must join.
