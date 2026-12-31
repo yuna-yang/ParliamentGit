@@ -125,7 +125,7 @@ ABOUT = {
         "question": "How many paragraphs are unchanged, reworded, removed and added between the first and the last version of a dossier?",
         "unit": "one compared dossier in one language (not those whose two versions are the same text by the document's own statement)",
         "methods": [
-            ("pairing in reading order", "The first way, whose counts the site shows: the two versions aligned as sequences."),
+            ("pairing in reading order", "The first way, whose counts the site shows: the two versions aligned in one step over the whole text and in order, with the most identical pairs, then the most pairs at least half alike, then the highest similarity."),
             ("pairing without order", "The same paragraphs paired wherever they stand: identical ones first, then the most alike that share half their words."),
         ],
         "shares": "Both count the same paragraphs: the two versions as located and cut into paragraphs by the site. An error in where a version starts or ends is in "
