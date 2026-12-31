@@ -254,6 +254,9 @@ _ADDRESS = {("de", "kamer", "van", "volksvertegenwoordigers"), ("la", "chambre",
 _KINDS = {"wetsvoorstel", "wetsontwerp", "voorstel", "ontwerp", "voorontwerp", "proposition", "projet", "avantprojet"}  # opens a type heading ...
 _KIND_WORDS = _KINDS | {"van", "wet", "bijzondere", "resolutie", "de", "loi", "spéciale", "résolution"}  # ... which holds no other words
 _NEW_TITLE = re.compile(r"^\((?:nieuw opschrift|nouvel intitulé)\)$", re.IGNORECASE)  # behind the amended title an adopted text prints above its articles
+# The King's order above a government bill: "De minister van Justitie is ermee belast in onze naam ...", "Nous avons arrêté et arrêtons:".
+_ORDER = re.compile(r"^(?:(?:de|les?|la)\s[^.;:]*?\bminist\w+\b[^.;:]*?\b(?:belast|chargée?s?)\b[^.;:]*?\b(?:onze|notre)\b"
+                    r"|hebben wij besloten en besluiten wij\b|nous avons arrêté et arrêtons\b)", re.IGNORECASE)
 _SEE = re.compile(r"^(?:zie|voir)\s*:", re.IGNORECASE)  # the list of the dossier's documents
 _PLACE_AND_DATE = re.compile(rf"^(?:(?i:gegeven|gedaan|donné|fait)\s+(?:te|à)\s+[^\d;:()]{{2,30}}?|[A-ZÀ-Ý][^\d,.;:()]{{1,30}},\s*(?:le\s+|op\s+|de\s+|den\s+)?){_DATE}\s*\.?$")
 _BARE_DATE = re.compile(rf"^{_DATE}\s*\.?$")
@@ -266,15 +269,16 @@ _LONGEST_EDGE = 60  # words; more signatures than this are not printed under one
 
 def edges(blocks) -> set[int]:
     """The blocks that stand around a text and belong to none: the address of a resolution, a type heading
-    ("WETSVOORSTEL", "PROJET DE LOI"), "Zie:", the dating line, the signatures, the King's name. A date alone, or one
+    ("WETSVOORSTEL", "PROJET DE LOI"), "Zie:", the dating line, the signatures, the King's name and his order to present the bill. A date alone, or one
     name with a party, is also printed in tables and headings: it counts beside another date or below one."""
-    found, dates, single = set(), set(), {}
+    found, dates, single, title = set(), set(), {}, True  # title: no article 1 was read yet
     for i, block in enumerate(blocks):
         text = one_line(block.text)
         said = words(text)
+        title = title and article_number(text) != 1
         if not said or len(said) > _LONGEST_EDGE:
             continue
-        if tuple(said) in _ADDRESS or said in (["filip"], ["philippe"]) or _SEE.match(text) or _PROMULGATION.match(text) or _NEW_TITLE.match(text) or (said[0] in _KINDS and _KIND_WORDS.issuperset(said)):
+        if tuple(said) in _ADDRESS or said in (["filip"], ["philippe"]) or _SEE.match(text) or _ORDER.match(text) or _PROMULGATION.match(text) or (title and _NEW_TITLE.match(text)) or (said[0] in _KINDS and _KIND_WORDS.issuperset(said)):
             found.add(i)
         elif _SEVERAL_NAMES.match(text) or _SEVERAL_DATES.match(text) or all(_PLACE_AND_DATE.match(line.strip()) for line in block.text.strip().split("\n")) or _PLACE_AND_DATE.match(text):
             found.add(i)
@@ -445,19 +449,18 @@ def _ranges(blocks, stretch: Stretch, span: Span, earliest: int) -> Shared:
     last articles, amended, or something that is not the text; nothing in the words tells which, so the text ends
     anywhere between the last sentence held and the next edge. Before the run the text may start as early as the first
     run of the same stretch (earliest): long amended articles split the wording of one text. Above that, only short
-    paragraphs may belong to it (the reworded title of a chapter, a new heading), and only when the one right above is
-    not held: a long one is the text of a memorandum."""
+    paragraphs may belong to it (the reworded title of a chapter, a new heading): a long one is the text of a
+    memorandum."""
     held = {i: gain > 0 for i, gain, _, _ in stretch.scored}
     order = list(held)
     size = {i: len(words(blocks[i].text)) for i in order}
     at = order.index(span.end)
-    while order[at] > span.start and (size[order[at]] < SHINGLE or not held[order[at]]):
+    while span.end != order[-1] and order[at] > span.start and (size[order[at]] < SHINGLE or not held[order[at]]):
         at -= 1
     last = (order[at], order[-1])
     at = order.index(earliest)
-    if at and not held[order[at - 1]]:
-        while at and size[order[at - 1]] <= SHORT:
-            at -= 1
+    while at and size[order[at - 1]] <= SHORT:  # a run opens behind words that are not held, or at an edge
+        at -= 1
     return Shared(span, (order[at], span.start), last)
 
 

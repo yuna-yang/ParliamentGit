@@ -270,6 +270,25 @@ class TextStage(models.Model):
         return [lang for lang in ("nl", "fr", "de") if lang in found]
 
 
+class TextPart(models.Model):
+    """Where the bill's text stands in a document that is no version of the whole bill: only some of its articles (one
+    committee's share of a programme law), or a second bill the committee split off. Found by software, checked by nobody.
+    Kept apart from TextStage so that no page compares or counts it as if the other articles had been removed."""
+
+    KINDS = [("articles", "some articles of the bill"), ("split-off", "a bill the committee split off")]
+
+    document = models.OneToOneField(Document, on_delete=models.CASCADE, related_name="text_part")
+    kind = models.CharField(max_length=10, choices=KINDS)
+    holds = models.CharField(max_length=200, help_text="What the cover says it holds: “articles 65 to 74”")
+    label = models.TextField()
+    from_anchor = models.CharField(max_length=20)
+    to_anchor = models.CharField(max_length=20)
+    finder_version = models.CharField(max_length=40)
+
+    class Meta:
+        ordering = ["document_id"]
+
+
 # The counting rule of reader.changes; raise it when the meaning of a count changes.
 # 0.2: a version that runs on into an annex is not counted; an opening "Artikel 12 van ..." is wording, not a heading.
 # 0.3: a paragraph that differs only by a word broken at a line end is unchanged; what was set aside is counted.

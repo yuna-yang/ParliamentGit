@@ -313,6 +313,10 @@ amendment sheets out of date once: run `cross_check 56 --check sheet-signatories
 Fix item BND-2 (shared wording `alignment-0.2`) makes every version-bounds row out of date once: run
 `cross_check 56 --check version-bounds` (1,240 documents, 151 s on a work copy). No version is found or stored again.
 
+Fix item BND-6a (`stagefinder-0.4`, migration `legislation.0015_text_part`) needs `migrate`, then `find_versions 56`,
+`build_change_summary 56`, `read_discussion 56`, `build_search_index` and `cross_check 56 --check version-bounds --check
+change-counts --check document-parts` (7 minutes on a work copy, without the search index).
+
 Route B differs in the first command on the laptop (add `--exclude legislation.DocumentText --exclude
 legislation.TextBlock --exclude legislation.BlockSearch`) and on the server replaces `build_search_index` by
 `import_texts 56`, `import_texts 56 --scope main`, `import_amendments 56`, `find_versions 56`,

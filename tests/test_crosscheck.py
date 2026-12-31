@@ -571,21 +571,20 @@ class CommandTests(Base):
         self.check("--check", "version-bounds")
         main = self.row("version-bounds", "001")
         self.assertEqual(main.detail["against_first"], {ARTICLE_RUN: [4, 0], WORDING: [0, 0]})
-        self.assertEqual((main.verdict, main.measure, main.detail["unconfirmed_blocks"], main.detail["paragraph_methods"]), (TOLERANCE, 4, [0, 2], 2))
-        self.assertIn("The wording shared with another document cannot say where the text ends: it was amended there. It allows the first way's answer and does not confirm it.", main.summary)
+        self.assertEqual((main.verdict, main.measure, main.detail["unconfirmed_blocks"], main.detail["paragraph_methods"]), (TOLERANCE, 4, [0, 4], 2))
+        self.assertIn("The wording shared with another document cannot say where the text ends, because the words there are not shared: it allows the last paragraph the first way gives and does not confirm it.", main.summary)
         line = self.client.get("/d/56K7/").content.decode()
-        self.assertIn("document 001: 2 program methods agree on the last paragraph and within 6 blocks on the first; the text was amended where it starts or ends, "
-                      "and the wording shared with another document leaves that open; the text lies on the pages", line)
+        self.assertIn("document 001: 2 program methods agree on the last paragraph and within 6 blocks on the first; the wording shared with another document "
+                      "stops before an edge of the text and leaves that open; the text lies on the pages", line)
         # A last paragraph that differs is a disagreement however small: here the stored version ends one paragraph early.
         stage = TextStage.objects.get(document__code_raw="56K0007001")
         TextStage.objects.filter(pk=stage.pk).update(to_anchor=next(m["answer"] for m in main.methods if m["name"] == WORDING)["to"])
         self.check("--check", "version-bounds")
         main = self.row("version-bounds", "001")
-        self.assertEqual((main.verdict, main.detail["ends_apart"], main.detail["alone"]), (DISAGREE, 2, ARTICLE_RUN))
+        self.assertEqual((main.verdict, main.detail["ends_apart"]), (DISAGREE, 2))
         self.assertIn("Tolerance: 6 blocks at the start, none at the end.", main.summary)
         line = self.client.get("/d/56K7/").content.decode()
-        # The line names the one method that differs, so a reader can tell this from methods that all differ; it stays a disagreement.
-        self.assertIn("document 001: the 4 program methods disagree (only the run of numbered articles differs beyond the tolerance): see the check", line)
+        self.assertIn("document 001: the 4 program methods disagree: see the check", line)
         self.assertIn('class="gap" id="cross-check"', line)
 
     def test_number_and_date_say_so_when_the_second_reader_cannot_open_the_file(self):
@@ -636,7 +635,9 @@ class CommandTests(Base):
         answers = self.answers(adopted)
         self.assertEqual((answers[FIRST]["to_page"], answers[ARTICLE_RUN]["to_page"]), (3, 4))  # the first way stops at "Bijlage", the articles run on
         self.assertEqual(answers[ARTICLE_RUN]["to_text"], "De minister maakt de lijst elk jaar bekend.")
-        self.assertEqual((adopted.verdict, adopted.detail["beyond_tolerance"], adopted.detail["alone"]), (DISAGREE, [ARTICLE_RUN], ARTICLE_RUN))
+        # The shared wording stops at "Bijlage" too, but what follows is shared by no document: it allows both ends and names neither way.
+        self.assertEqual((adopted.verdict, adopted.detail["beyond_tolerance"]), (DISAGREE, [ARTICLE_RUN]))
+        self.assertNotIn("alone", adopted.detail)
         self.assertEqual(adopted.measure, adopted.detail["against_first"][ARTICLE_RUN][1])
         self.assertIn("the run of numbered articles starts 4 blocks later and ends 8 blocks later", adopted.summary)
 
@@ -686,7 +687,7 @@ class PageTests(Base):
         self.assertIn('id="c-56K7-version-bounds-004"', html)
         self.assertNotIn('id="c-56K7-version-bounds-001"', html)
         for needed in ('<a href="/d/56K7/">56K7</a>', '<a href="/d/56K7/compare/">comparison of the versions</a>', '<a href="/d/56K7/doc/004/">text of 56K0007004 on this site</a>',
-                       '<a href="https://www.dekamer.be/FLWB/PDF/56/0007/56K0007004.pdf">official PDF of 56K0007004</a>', "run of numbered articles", "stagefinder-0.3",
+                       '<a href="https://www.dekamer.be/FLWB/PDF/56/0007/56K0007004.pdf">official PDF of 56K0007004</a>', "run of numbered articles", "stagefinder-0.4",
                        "article-run-0.1", "De minister maakt de lijst elk jaar bekend.", "ends 8 blocks later"):
             self.assertIn(needed, html)
         self.assertIn('href="/d/56K7/doc/004/#p3-1">first paragraph, p3-1</a>', html)
@@ -744,7 +745,7 @@ class PageTests(Base):
                 line = unescape(html[html.index('id="cross-check"'):].split("</p>")[0])
                 self.assertIn("document 001: 3 program methods agree on the last paragraph and within 6 blocks on the first; "
                               "the text lies on the pages the PDF's bookmark gives", line)
-                self.assertIn("document 004: the 3 program methods disagree (only the run of numbered articles differs beyond the tolerance): see the check", line)
+                self.assertIn("document 004: the 3 program methods disagree: see the check", line)
                 self.assertNotIn("document 005", line)  # it only says its text is that of another document
                 self.assertIn("Agreement of methods is evidence, not proof, and no editor has checked it.", line)
                 self.assertIn('<a href="/checks/56/?dossier=56K7#rows">', line)
@@ -753,6 +754,14 @@ class PageTests(Base):
         TextStage.objects.filter(document__number="001").update(from_anchor="p6-13")
         self.assertIn("document 001: not cross-checked since this version was last stored", self.client.get("/d/56K7/").content.decode())
         self.assertNotIn('id="cross-check"', self.client.get("/d/56K7/compare/", headers={"HX-Request": "true"}).content.decode())  # outside the fragment
+
+    def test_the_line_names_the_one_method_that_differs(self):
+        # So a reader can tell this from methods that all differ; it stays a disagreement.
+        self.check()
+        row = CrossCheck.objects.get(kind="version-bounds", key="004")
+        CrossCheck.objects.filter(pk=row.pk).update(detail={**row.detail, "alone": ARTICLE_RUN})
+        self.assertIn("document 004: the 3 program methods disagree (only the run of numbered articles differs beyond the tolerance): see the check",
+                      self.client.get("/d/56K7/").content.decode())
 
 
 class DataTests(Base):

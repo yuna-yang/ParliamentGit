@@ -35,7 +35,9 @@ class EdgeTests(SimpleTestCase):
 
     def test_what_is_printed_around_a_text(self):
         for text in ("De Kamer van volksvertegenwoordigers,", "La Chambre des représentants", "WETSVOORSTEL", "PROJET DE LOI SPÉCIALE", "AVANT-PROJET DE LOI",
-                     "VOORONTWERP VAN BIJZONDERE WET", "Wetsontwerp – Projet de loi", "PROPOSITION DE\nRÉSOLUTION", "VOORSTEL", "Zie:", "Voir:", "FILIP,", "PHILIPPE", "(nieuw opschrift)", "(nouvel intitulé)",
+                     "VOORONTWERP VAN BIJZONDERE WET", "Wetsontwerp – Projet de loi", "PROPOSITION DE\nRÉSOLUTION", "VOORSTEL", "Zie:", "Voir:", "FILIP,", "PHILIPPE", "Le ministre du Budget est chargé de présenter, en Notre nom, à la Chambre des représentants le projet de loi dont la teneur suit:",
+                     "De eerste minister en de minister van Justitie zijn ermee belast in onze naam bij de Kamer het ontwerp van wet in te dienen, waarvan de tekst hierna volgt:",
+                     "hebben Wij besloten en besluiten Wij:", "Nous avons arrêté et arrêtons:", "(nieuw opschrift)", "(nouvel intitulé)",
                      "Gegeven te Brussel, op 17 november 2025.", "Gegeven te Brussel,23 november 2025", "Donné à L’Île-d’Yeu, le 1er août 2026", "Gedaan te Brussel op 9 mei 2026",
                      "Gegeven te Brussel, 18 mei 2026\nDonné à Bruxelles, le 18 mai 2026", "3 april 2026\n3 avril 2026", "3 april 2026\nEls Van Hoof (cd&v)",
                      "Brussel, 16 juli 2026.", "Bruxelles, le 16 juillet 2026.", "Els Van Hoof (cd&v)\nJean-Luc Crucke (Les Engagés)"):
@@ -45,10 +47,13 @@ class EdgeTests(SimpleTestCase):
     def test_what_a_text_itself_holds_is_no_edge(self):
         for text in ("Artikel 1", "Art. 2", "HOOFDSTUK 1", "Inwerkingtreding", "HOOFDSTUK II (NIEUW)", "Deze wet treedt in werking op 1 januari 2025.",
                      "La présente loi produit ses effets le 19 août 2023.", "Assentiment est donné à l’accord de coopération du 13 février 2024",
-                     "Wetsontwerp tot wijziging van de wet van 3 juli 1978", "Projet pilote de points train", "Zie artikel 3.", "2 september 2024", "TOTAAL KOSTEN (II. A. & B.)",
+                     "Wetsontwerp tot wijziging van de wet van 3 juli 1978", "Projet pilote de points train", "Zie artikel 3.", "De minister van Justitie is belast met de uitvoering van deze wet.", "2 september 2024", "TOTAAL KOSTEN (II. A. & B.)",
                      "Dotation spécifique à l'Observatoire (ORB) pour le centre d'excellence (projet STCE)"):  # 56K0272001, 56K1038003, 56K0714006
             with self.subTest(text=text):
                 self.assertEqual(self.edge("Een paragraaf.", text, "Een andere paragraaf."), set())
+
+    def test_a_changed_title_is_marked_above_the_articles_only(self):
+        self.assertEqual(self.edge("Artikel 1", "Een zin.", "(nieuw opschrift)", "Art. 2"), set())
 
     def test_a_date_alone_counts_beside_another_date_or_above_a_name_and_one_name_below_a_date(self):
         self.assertEqual(self.edge("Laatste zin.", "3 april 2026", "3 avril 2026", "Els Van Hoof (cd&v)"), {1, 2, 3})

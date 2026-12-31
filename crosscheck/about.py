@@ -35,8 +35,8 @@ ABOUT = {
             ("wording shared with another document", "The run of paragraphs whose wording another document of the same dossier also prints (for the main "
              "document: every adopted text). It never crosses what is printed around a text: the address of a resolution, a heading such as WETSVOORSTEL, the "
              "dating line, the signatures. Where several parts of a file hold the articles (the draft, the bill, the coordinated text), it takes the part of whose words "
-             "the other document holds the largest share. Where the first or last articles were amended, shared words cannot say which paragraph is the edge: the "
-             "method then gives a range, contradicts a paragraph outside it and confirms none inside it. It is too long where an adopted text prints an annex behind the articles."),
+             "the other document holds the largest share. Where the words at its edge are not shared (the first or last article was amended, or an annex follows), "
+             "it cannot say which paragraph is the first or the last: it then gives a range, contradicts a paragraph outside it and confirms none inside it. It is too long where an adopted text prints an annex behind the articles."),
             ("bookmarks of the PDF", "Government bills only: the bookmark the Chamber's typesetting leaves on the part of the file that is the bill. "
              "It gives pages, not paragraphs: all it can say is that a text starts on the first page of that part and ends somewhere inside it. "
              "Of a file that holds its document twice, only the bookmarks of the first copy are read. "
