@@ -3264,7 +3264,7 @@ paragraphs of the French text were read in the stored text, not on the page. The
 with six of the new versions, and was wrong in five: the methods took the tables of four budgets for text, and the second of two
 proposals in 56K1634001 for the first. In the sixth, 56K0853007, it was wrong about the tables and right that the heading of the
 part above article 1 belongs to the text. The rules were corrected, not the rows: tables are told by the share of figures (0.21 and more
-behind the ten budgets and accounts, 0.11 and less where articles go on), and an explanatory text behind a signed proposal
+behind the ten budgets and accounts; 0.12 and less where articles go on, but up to 0.19 behind other annexes: see BND-8), and an explanatory text behind a signed proposal
 introduces another one.
 
 Known limits: "Algemene bepaling" above article 1 of 56K1481001, a title without a number, stays outside the version. A

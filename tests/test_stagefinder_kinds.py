@@ -119,10 +119,58 @@ class ReportTests(SimpleTestCase):
     def test_a_report_without_a_text_or_without_a_mark(self):  # 56K1131001 prints hearings
         heading = [(3, "nl", "Basistekst voor de bespreking"), (3, "nl", "De Kamer van volksvertegenwoordigers,")]
         for rows, message, code in (([*self.HEAD, *self.NEXT], "prints no text under", "no-text-heading"), ([*self.HEAD, heading[0], *self.BODY], "no address", "not-found"),
-                                    ([*self.HEAD, *heading, *self.BODY], "no next section", "not-found")):
+                                    ([*self.HEAD, *heading, *self.BODY], "not the next one of the report", "not-found"),
+                                    ([*self.HEAD[3:], *heading, *self.BODY, *self.NEXT], "no numbered section", "not-found")):
             with self.subTest(message), self.assertRaisesMessage(NotFound, message) as caught:
                 find_in_main(blocks(*rows), self.KIND)
             self.assertEqual(caught.exception.code, code)
+
+
+    def test_the_next_section_in_small_letters_or_unread(self):  # 56K1232001, altered: the text ran on to the end of the report
+        heading = [(3, "nl", "Basistekst voor de bespreking"), (3, "nl", "De Kamer van volksvertegenwoordigers,")]
+        later = [(6, "nl", "III. — STEMMINGEN"), (6, "nl", "Er wordt gestemd.")]
+        small = [(4, "nl", "II. — Algemene bespreking"), *self.NEXT[2:], *later]
+        bl = blocks(*self.HEAD, *heading, *self.BODY, *small)
+        self.assertEqual(span(find_in_main(bl, self.KIND), bl), [text for _, _, text in self.BODY])
+        for unread in ([(4, "nl", "Algemene bespreking"), *self.NEXT[2:], *later], [*self.NEXT[2:]]):
+            with self.assertRaisesMessage(NotFound, "not the next one of the report"):
+                find_in_main(blocks(*self.HEAD, *heading, *self.BODY, *unread), self.KIND)
+
+
+class ClosingMarkTests(SimpleTestCase):
+    """Names under a date that are printed otherwise, and a second text behind a first one whose names were not read."""
+    KIND = "VOORSTEL REGLEMENT - KAMER"
+    TEXT = [(3, "nl", "Artikel 1"), (3, "fr", "Article 1er"), (3, "nl", "Het Reglement wordt vervangen."), (3, "fr", "Le Règlement est remplacé.")]
+    HEADING = [(3, "nl", "VOORSTEL"), (3, "fr", "PROPOSITION")]
+    DATES = [(3, "nl", "8 juni 2026"), (3, "fr", "8 juin 2026")]
+    BEHIND = [(4, "nl", "Vergelijkende tabel van de bepalingen."), (4, "fr", "Tableau comparatif des dispositions.")]
+
+    def last(self, *rows):
+        bl = blocks((1, "nl", "VOORSTEL"), *self.HEADING, *self.TEXT, *rows)
+        return span(find_in_main(bl, self.KIND), bl)[-1]
+
+    def test_names_under_a_date_in_both_languages(self):
+        for names in ("Ann Example (PS)", "Ann Example", "Ann Example (PS", "Ann Example PS)", "Ann Example (PS)*", "Bea Van der Sample\nCarl D’Voorbeeld"):
+            for dates in (self.DATES, [(3, "nl", "8 juni 2026\n8 juin 2026")]):
+                with self.subTest(names=names, dates=len(dates)):
+                    self.assertEqual(self.last(*dates, (3, "und", names), *self.BEHIND), "Le Règlement est remplacé.")
+
+    def test_a_name_alone_under_one_date_is_no_signature(self):
+        for under in ("Moniteur Belge", "Hoofdstuk Twee", "Art. Een"):
+            with self.subTest(under):
+                self.assertEqual(self.last(self.DATES[0], (3, "nl", under), *self.BEHIND), "Tableau comparatif des dispositions.")
+        self.assertEqual(self.last(*self.DATES, (3, "nl", "Hoofdstuk Twee"), *self.BEHIND), "Tableau comparatif des dispositions.")
+
+    def test_a_second_text_ends_the_first_when_its_names_were_not_read(self):  # 56K1634001, altered
+        second = [(5, "nl", "VOORSTEL"), (5, "fr", "PROPOSITION"), (5, "nl", "Artikel 1"), (5, "nl", "Een ander reglement."), (5, "nl", "8 juni 2026"), (5, "nl", "Ann Example (PS)")]
+        for behind in (second, [(5, "nl", "BIJLAGE"), *second[2:]]):
+            with self.subTest(behind[0][2]):
+                self.assertEqual(self.last(*self.DATES, (3, "und", "?"), *behind), "Le Règlement est remplacé.")
+
+    def test_a_list_of_articles_of_the_constitution_is_no_text(self):  # 56K1949001
+        rows = [(1, "nl", "VOORSTEL VAN VERKLARING"), (3, "nl", "VOORSTEL VAN VERKLARING"), (3, "nl", "Artikel 1"), (3, "nl", "Art. 2")]
+        with self.assertRaises(NotFound):
+            find_in_main(blocks(*rows), "VOORSTEL VAN VERKLARING - KAMER")
 
 
 class TableTests(SimpleTestCase):

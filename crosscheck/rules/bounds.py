@@ -15,7 +15,7 @@ from .. import bounds, outcome
 from ..models import AGREE, DISAGREE, TOLERANCE
 from ..outcome import SHARES_BLOCKS, Outcome, Unit, method, unanswered
 
-RULES = "bounds-rules-0.6"
+RULES = "bounds-rules-0.7"
 # Where the methods agree on the last paragraph and all of them take it from one and the same thing: agreement, and no
 # confirmation by a second method. Counted apart (detail["last_paragraph_rests_on"]).
 RESTS_ON = {
@@ -44,6 +44,7 @@ MIN_ALIGN_BLOCKS = 8  # an adopted document with fewer blocks behind its front p
 
 FIRST_WAY = "headings and closing lines"
 SHARED_WORDING = "wording shared with another document"
+REQUESTS = "run of recitals and requests"
 
 
 def units(legislature: int, dossier: Dossier | None) -> Iterator[Unit]:
@@ -81,7 +82,7 @@ def units(legislature: int, dossier: Dossier | None) -> Iterator[Unit]:
         for doc in docs:
             stage = stages.get(doc.pk)
             located = sorted(stages) if stage is None else (stage.from_anchor, stage.to_anchor, pointed_to(stage), stage.finder_version)
-            yield Unit(d, doc, doc.number, [FINDER_VERSION, bounds.ARTICLE_RUN, bounds.ALIGNMENT, bounds.BOOKMARKS, MIN_ALIGN_BLOCKS,
+            yield Unit(d, doc, doc.number, [FINDER_VERSION, bounds.ARTICLE_RUN, bounds.REQUEST_RUN, bounds.ALIGNMENT, bounds.BOOKMARKS, MIN_ALIGN_BLOCKS,
                                            doc.type_label, texts, located],
                        lambda d=d, doc=doc, docs=docs, stage=stage, blocks_of=blocks_of, bill_of=bill_of, stages=stages: verdict(d, doc, docs, stage, blocks_of, bill_of, stages))
 
@@ -135,16 +136,18 @@ def verdict(dossier, doc, docs, stage, blocks_of, bill_of, stages) -> Outcome:
     before_annex = {} if annex is None else {"annex_from": blocks[annex].anchor}
     shares_annex = "" if annex is None else "; where the annex behind the text starts"
     no_articles = not_shared = jump = False
-    # 2. the run of numbered articles
-    name = "run of numbered articles"
+    # 2. the run of numbered articles; in a report, that of the recitals and requests of the resolution it prints
+    report = doc.is_main and doc.type_label.upper().startswith("VERSLAG")
+    name = REQUESTS if report else "run of numbered articles"
     try:
         if not_run:
             raise bounds.NoAnswer(not_run)
-        spans[name] = bounds.by_article_run(text, needs_closing=doc.is_main)
-        methods.append(method(name, bounds.ARTICLE_RUN, {**shown(spans[name]), **before_annex}, shares=SHARES_BLOCKS + "; the dating line that closes the text" + shares_annex))
+        spans[name] = bounds.by_requests(text) if report else bounds.by_article_run(text, needs_closing=doc.is_main)
+        methods.append(method(name, bounds.REQUEST_RUN if report else bounds.ARTICLE_RUN, {**shown(spans[name]), **before_annex},
+                              shares=SHARES_BLOCKS + ("; the section of the report behind the text" if report else "; the dating line that closes the text" + shares_annex)))
     except bounds.NoAnswer as exc:
         no_articles, jump = isinstance(exc, bounds.NoArticles), isinstance(exc, bounds.NumberingJump)
-        methods.append(method(name, bounds.ARTICLE_RUN, None, str(exc)))
+        methods.append(method(name, bounds.REQUEST_RUN if report else bounds.ARTICLE_RUN, None, str(exc)))
     # 3. the wording of another document of the dossier
     name = SHARED_WORDING
     shared: bounds.Shared | None = None
@@ -262,13 +265,13 @@ def verdict(dossier, doc, docs, stage, blocks_of, bill_of, stages) -> Outcome:
                      "the first way gives and does not confirm it.")
         if len(spans) == 2 and start == end == 0 and inside:
             return unanswered(methods, "numbering-jump" if jump else "amended-edge", (f"{methods[1]['reason'][0].upper()}{methods[1]['reason'][1:]}." if jump else
-                              "No run of articles was read to compare with.") + left_open + ("" if pages is None else
+                              f"No {methods[1]['name'].replace('numbered ', '')} was read to compare with.") + left_open + ("" if pages is None else
                               f" The PDF's bookmark puts the bill on pages {pages[0]} to {pages[1]}, where the first way's text lies; it gives no paragraph."), detail)
 
     def last_paragraph_rests(last: int) -> str:
         """What the agreement on the last paragraph rests on, where that is not two methods with marks of their own; noted in detail."""
         at_annex = annex is not None and not any(bounds.words(b.text) and not bounds.is_stray(b.text) for b in blocks[last + 1:annex])
-        given = []
+        given = ["closing line"] if REQUESTS in spans else []  # the report's next section
         if (run := spans.get("run of numbered articles")) is not None:
             given.append("closing line" if run.ends else "annex" if at_annex else "end of document")
         if SHARED_WORDING in spans and not unconfirmed[1]:

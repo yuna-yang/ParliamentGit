@@ -250,6 +250,62 @@ class ReasonTests(SimpleTestCase):
         self.assertEqual(row.verdict, DISAGREE)
         self.assertIn("in Dutch the stored version ends at", row.summary)
 
+    RECITALS = [row for letter in ("A", "B", "C") for row in ((3, "nl", f"{letter}. gelet op {letter};"), (3, "fr", f"{letter}. vu {letter};"))]
+    REQUESTS = [(3, "nl", "verzoekt de regering:"), (3, "fr", "demande au gouvernement:"), (3, "nl", "1. iets te doen;"), (3, "fr", "1. de faire;"), (3, "nl", "2. twee dingen te doen:"),
+                (3, "fr", "2. de faire deux choses:"), (3, "nl", "2.1. eerst dit;"), (3, "fr", "2.1. d'abord ceci;"), (3, "nl", "2.2. dan dat."), (3, "fr", "2.2. puis cela.")]
+    REPORT = [(1, "nl", "VERSLAG"), (3, "nl", "I. — PROCEDURE"), (3, "fr", "I. — PROCÉDURE"), (3, "nl", "Basistekst voor de bespreking"), (3, "nl", "De Kamer van volksvertegenwoordigers,"),
+              (3, "fr", "La Chambre des représentants,")]
+    DISCUSSION = [(4, "nl", "II. — ALGEMENE BESPREKING"), (4, "fr", "II. — DISCUSSION GÉNÉRALE"), (4, "nl", "3. Een lid spreekt."), (5, "nl", "III. — STEMMINGEN")]
+
+    def test_a_report_is_read_by_its_recitals_and_requests(self):  # 56K0742001, 56K1232001, 56K1315001, 56K1514001
+        rows = [*self.REPORT, *self.RECITALS, *self.REQUESTS, *self.DISCUSSION]
+        end = len(rows) - len(self.DISCUSSION) - 1
+        row = self.verdict(rows, stage=(6, end), main=True, label="VERSLAG - KAMER")
+        self.assertEqual((row.verdict, row.methods[1]["name"], row.methods[1]["answer"]["to_index"]), (AGREE, rules.REQUESTS, end), row.summary)
+        self.assertNotIn("last_paragraph_rests_on", row.detail)
+        # A version that runs on to the end of the report is seen now.
+        self.assertEqual(self.verdict(rows, stage=(6, len(rows) - 1), main=True, label="VERSLAG - KAMER").verdict, DISAGREE)
+
+    def test_the_run_of_recitals_and_requests(self):
+        text = [*self.RECITALS, *self.REQUESTS]
+        small = [(4, "nl", "II. — Algemene bespreking"), *self.DISCUSSION[2:]]
+        numbered = [*self.RECITALS[:2], (3, "nl", "1. een punt;"), (3, "nl", "2. nog een;"), (3, "nl", "3. en nog een;"), *self.RECITALS[2:], *self.REQUESTS]  # the points of recital A
+        for name, rows, behind in (("capitals", text, self.DISCUSSION), ("small letters", text, small), ("points in a recital", numbered, self.DISCUSSION)):
+            with self.subTest(name):
+                found = bounds.by_requests(blocks(*self.REPORT, *rows, *behind))
+                self.assertEqual((found.start, found.end), (6, 5 + len(rows)))
+        long = [(4, "nl", f"Een lid zegt {n}.") for n in range(bounds.SECTION_WITHIN + 1)]
+        for name, rows in (("no section", text), ("no requests", [*self.RECITALS, *self.DISCUSSION]), ("a later section", [*text, *long, self.DISCUSSION[-1]])):
+            with self.subTest(name), self.assertRaises(NoAnswer):
+                bounds.by_requests(blocks(*self.REPORT, *rows))
+        self.assertEqual([bounds._next_letter(x) for x in ("A", "Y", "Z", "AA", "ZZ")], ["B", "Z", "AA", "BB", "AAA"])
+
+    def test_tables_need_a_second_mark(self):
+        text = [*COVER, *articles(5)]
+        def tables(heading, rows, extra=()):
+            return bounds.annex_marks(blocks(*text, (7, "nl", heading), *[(7, "und", f"post {n} 100 200 300") for n in range(rows)], *extra), None).get("figures")
+        article = (8, "nl", "Art. 4")
+        self.assertEqual(tables("Overzicht", 300), len(text))
+        self.assertIsNone(tables("Overzicht", 300, [article]))  # articles go on behind the figures
+        self.assertIsNone(tables("Overzicht", 30))
+        self.assertEqual(tables("TABEL 1", 30), len(text))  # a small set below the heading of a table
+        self.assertIsNone(tables("TABEL 1", 5))
+
+    def test_the_title_of_a_budget_is_no_division(self):
+        for title, first in (("Eerste aanpassing van de Middelenbegroting", False), ("eerste aanpassing", False), ("Premier ajustement du budget", False), ("EERSTE DEEL", True), ("PREMIÈRE PARTIE", True),
+                             ("HOOFDSTUK 1", True), ("TITRE PREMIER", True), ("CHAPITRE UN", True), ("Eerste boek", True)):
+            with self.subTest(title):
+                self.assertEqual(bounds._FIRST.match(title) is not None, first)
+
+    def test_a_second_text_behind_the_names(self):  # 56K1634001 without the heading of its explanatory text
+        first = [*COVER, *TITLE, *articles(5), (6, "nl", "8 juni 2026"), (6, "fr", "8 juin 2026")]
+        second = [(8, "nl", "VOORSTEL"), (8, "fr", "PROPOSITION"), *articles(8), (9, "nl", "8 juni 2026"), (9, "fr", "8 juin 2026"), (9, "und", "Ann Example (PS)")]
+        found = bounds.by_article_run(blocks(*first, (6, "und", "Ann Example (PS)"), *second))
+        self.assertEqual((found.start, found.end), (5, len(first) - 3))
+        # No names under the date: a memorandum quotes an act, and the text comes behind it (56K0272001).
+        found = bounds.by_article_run(blocks(*first, *second))
+        self.assertGreater(found.start, len(first))
+
     def test_one_language_without_a_closed_run(self):  # 56K1378037, 56K1751001
         rows = [*COVER, *TITLE, *articles(5), (6, "nl", "Gegeven te Brussel, 18 mei 2026"), (6, "nl", "FILIP")]
         row = self.verdict(rows, stage=(5, len(rows) - 3), main=True)
