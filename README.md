@@ -3167,3 +3167,34 @@ rechtbanken van eerste aanleg" taken for a first division, a chapter with a very
 "§ 1", a code after a memorandum that comments on article 1); each is corrected, with a test. Known limit: a first division
 whose heading has no number, or numbers itself in a form the rule does not know, would be a disagreement; none is in
 legislature 56.
+
+2026-12-31, cross-check fix item CNT-1 (how the paragraphs of two versions are paired; `diff-0.4`, `summary-0.4`), on branch
+`fix/one-alignment`. No request to any site. `build_change_summary 56`, `read_discussion 56` and `cross_check 56 --check
+change-counts` on a copy of the work database, 588 comparisons: 397 agreed, 161 were within the tolerance and 30 disagreed
+before; 402, 163 and 23 after; no comparison is further from the count without order than before. The counts of 31
+comparisons change. In 56K1803 (Dutch) a list of three documents printed in two articles had tied the wrong articles together:
+five paragraphs more are unchanged and six more reworded. Over all dossiers 147 paragraphs fewer are counted as removed and
+147 fewer as added. An independent review solved 6,000 random texts and
+185 real comparisons with another algorithm and found no better pairing; of the pairs that change, those of an article with
+the paragraph whose printed note names it ("vroeger art. 3") went from 8 to 87 and those that contradict the note from 42 to
+11. Known and left to CNT-2: in seven comparisons an article loses such a partner to a paragraph that shares more words, and
+the longest comparison (56K1256, French) takes about 4 seconds in place of 0.5 (12.8 against 1.65 on a busy computer).
+
+2026-12-31, cross-check fix item BND-5 (annexes, treaties, files with two bills, names of the reasons; `article-run-0.3`),
+on branch `fix/bounds-annexes`. No request to any site. No line closes an adopted text, so two methods took the annex behind
+it for text. They now stop where the text begins to print what the main document prints behind the bill, or at
+a page behind the last article that opens with the heading of an annex. Of several closed runs of articles the one the King closes is the
+bill, not the treaty behind it. `cross_check 56 --check version-bounds` on a copy of the work database, 1,240 documents: 741
+agreed, 4 were compared with a bookmark only, 25 disagreed and 470 could not be compared before; 770, 0, 0 and 470 after.
+No row that agreed has changed. In 24 of the 25 the stored version was confirmed; 56K1620001 is one file with two bills and
+an amended last article, and cannot be compared.
+
+The 470 that cannot be compared: 378 only point to another text; 35 point to a document in which no version was found; 23
+are of a kind the first way does not read (reports, budgets, proposals to change the Rules, bills sent by the Senate); 19
+have an amended first or last article and no articles to compare with; 6 are too long for the first way; 5 point to another text without naming one; 3 are resolutions that were rewritten; 1 holds some articles and
+prints none. Agreement is evidence and no proof. Known limits: an annex that the main document does not print behind its
+bill, and that has no heading of its own, would still be taken for text; the first way reads the heading of an annex too, so
+where only the heading shows it (56K1378028, 56K1531004, 56K1531007 and 56K1634004) the methods are less independent. An
+independent review built texts the first form of the rule got wrong (a new last article that resembles a treaty behind the
+bill, a decree the King closed in an annex, a replaced annex inside an article, an annex whose first pages were amended);
+each is corrected, with a test.

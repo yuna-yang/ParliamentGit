@@ -326,6 +326,13 @@ Fix item BND-3 (`alignment-0.3`, `bounds-rules-0.2`) has no migration and needs 
 Fix item BND-4 (`article-run-0.2`, `alignment-0.4`, `bounds-rules-0.3`) has no migration and needs the same command; one
 run serves both.
 
+Fix item CNT-1 (`diff-0.4`, `summary-0.4`) hides the stored counts until they are made again: `build_change_summary 56`,
+`read_discussion 56`, `cross_check 56 --check change-counts` (13 minutes on a busy work computer). No migration.
+Deploy it together with CNT-2 when both are there: until then the longest comparison pages take seconds longer.
+
+Fix item BND-5 (`article-run-0.3`, `alignment-0.5`, `bookmarks-0.3`, `bounds-rules-0.4`) has no migration and needs the same
+command; one run serves all three.
+
 Route B differs in the first command on the laptop (add `--exclude legislation.DocumentText --exclude
 legislation.TextBlock --exclude legislation.BlockSearch`) and on the server replaces `build_search_index` by
 `import_texts 56`, `import_texts 56 --scope main`, `import_amendments 56`, `find_versions 56`,

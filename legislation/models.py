@@ -292,7 +292,8 @@ class TextPart(models.Model):
 # The counting rule of reader.changes; raise it when the meaning of a count changes.
 # 0.2: a version that runs on into an annex is not counted; an opening "Artikel 12 van ..." is wording, not a heading.
 # 0.3: a paragraph that differs only by a word broken at a line end is unchanged; what was set aside is counted.
-SUMMARY_VERSION = "summary-0.3"
+# 0.4: the paragraphs are paired in one alignment of the whole text (diff-0.4).
+SUMMARY_VERSION = "summary-0.4"
 
 
 def code_versions() -> dict:

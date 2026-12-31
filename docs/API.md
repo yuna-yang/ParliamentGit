@@ -564,7 +564,7 @@ For `version-bounds` an answer holds `from` and `to` (anchors of the first and l
 `to_index` (their place among the paragraphs of the document), `from_page`, `to_page`, the first words of both
 paragraphs, and for the shared-wording method `aligned_with` and, where the words at the start or the end are not shared,
 `from_range` or `to_range` (the earliest and the latest paragraph it allows; the row then does not count this method
-among those that agree, and its summary says so; `reason_class` is `amended-edge` when no other method gives a paragraph); the bookmark method gives `first_page` and
+among those that agree, and its summary says so; `reason_class` is `amended-edge` when no other method gives a paragraph). `annex_from` is the anchor of the first paragraph of an annex behind an adopted text, where the run of articles and the shared wording stop reading; the bookmark method gives `first_page` and
 `last_page` only, so it is not counted among the methods that "give the same first and last paragraph": `summary`
 names the bookmark apart, and when the bookmark is the only answer beside the first way the verdict is `tolerance`,
 never `agree` (its summary begins "No other method gives paragraphs"). In the CSV file `methods_answered` counts
@@ -806,7 +806,7 @@ a script for the trial and rolled back afterwards (no refresh has recorded a cha
 - `row` and `change` number the changes as the comparison software counts them, written as the site writes them:
   digits only, from 0, no sign, space, separator or leading zero. Any other spelling (`+2`, `0_2`, `02`, digits of
   another script) names no change and answers 404; it is never read as the number it resembles.
-- `engine` names the version of the comparison software the numbers belong to (now `diff-0.3`). When the site runs
+- `engine` names the version of the comparison software the numbers belong to (now `diff-0.4`). When the site runs
   another version, the address answers 404 and says so, with or without a selected change, because the numbers may
   point elsewhere. An address copied while the site ran `diff-0.2` therefore answers 404 with that explanation.
 - A dossier with fewer than two versions has no comparison: its plain address `/d/<code>/compare/` is a page that
