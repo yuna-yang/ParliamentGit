@@ -401,18 +401,6 @@ asked of a sign two and a half times as tall as the line beside it.
 - **WHEN** lines of 6 pt type are set 5.5 pt apart and the next line leaves 2.5 pt of white
 - **THEN** they are one block
 
-### Requirement: A line too low to be seen
-A line lower than one point SHALL end no paragraph and SHALL be stored at the end of the paragraph it lies in; one
-above the first paragraph of its column is stored at the end of that paragraph.
-
-#### Scenario: A letter too small to be seen
-- **WHEN** a 0.1 pt digit lies between two lines of a paragraph
-- **THEN** the two lines follow each other in the block and the digit is its last line
-
-#### Scenario: A letter too small to be seen above a paragraph
-- **WHEN** a 0.1 pt digit lies above the first line of a column
-- **THEN** the first block of the column begins with that line and the digit is its last line
-
 ### Requirement: A full line closely followed runs on
 A line of justified text whose next line is of its type size (within a tenth) and stands less than two type heights
 below SHALL run on into it, whatever the pitch, since no empty line fits between them. A line is one of justified text when three lines or more of its column or

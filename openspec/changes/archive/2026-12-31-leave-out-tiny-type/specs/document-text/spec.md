@@ -10,3 +10,9 @@ A letter SHALL be left out when its type, the font size as scaled on the page, i
 #### Scenario: A full stop
 - **WHEN** a sentence in type of 10 points ends in a full stop whose ink is smaller than 1 point
 - **THEN** the full stop is stored
+
+## REMOVED Requirements
+
+### Requirement: A line too low to be seen
+**Reason**: such letters are no longer stored, so there is no line to place.
+**Migration**: none; the text is read again when the extractor's version changes.
