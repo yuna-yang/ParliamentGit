@@ -228,7 +228,8 @@ addition, `document_code`, `page` (the amendment on the site) and `source` (the 
   its text, and `parts` then holds only the heading and the lines printed in brackets under it: read the amendment
   in the official PDF. Nothing is guessed.
 - `parts` are in printed order; `role` is `heading`, `marker` (a line in brackets under the heading, as printed),
-  `target`, `instruction`, `proposed`, `justification` or `footnote`; `text` keeps one printed line per line.
+  `target`, `instruction`, `proposed`, `annex` (a proposal the sheet annexes to the amendment), `justification` or
+  `footnote`; `text` keeps one printed line per line.
 - `sub_amendment_of` is the number of the amendment this one amends when the sheet prints that, else `null`.
   `signed_printed` are the signature lines as printed. `withdrawn_printed` is the sheet's own marker. Nothing in an
   entry says whether the amendment was adopted.
@@ -236,7 +237,9 @@ addition, `document_code`, `page` (the amendment on the site) and `source` (the 
   proposed wording from the instruction and the software settled it (`message`, `anchor`): by the other column beside
   it, by the announcements and closing marks of both, or by the heading of the next part. It is no list of every
   misprint: one that left the division clear is not in it. `amendments.csv` has the same in the column
-  `reader_notes`, after `not_read`. The answer below was made before the field was added.
+  `reader_notes`, after `not_read`. Since `amendments-0.7` it also
+  names what is printed with the amendment and was not read: a table in the justification, or a letter or opinion
+  behind the names. The answer below was made before the field was added.
 
 `GET /api/v1/dossiers/56K1957/amendments/` on 2026-12-25 (the envelope said `"count": 1`; of the 24 parts the
 heading, target, instruction and proposed wording in Dutch are shown, and long texts are cut with "…"):

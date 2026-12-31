@@ -19,16 +19,18 @@ from .test_bulktexts import BulkTextBase, Site, page, policy
 KINDS = [("002", "AMENDEMENT"), ("003", "VERSLAG"), ("004", "AANGENOMEN TEKST"), ("005", "AMENDEMENT")]
 
 
-def sheet_pdf(first=1, count=1, target="Art. 3", signed="Cor Tester (Open Vld)", proposed="De nieuwe tekst is die van de wet.", opened="“") -> bytes:
-    """A sheet as legislature 56 prints it: Dutch left, French right, one amendment to a page."""
+def sheet_pdf(first=1, count=1, target="Art. 3", signed="Cor Tester (Open Vld)", proposed="De nieuwe tekst is die van de wet.", opened="“", annex=(), behind=None) -> bytes:
+    """A sheet as legislature 56 prints it: Dutch left, French right, one amendment to a page. `annex`: rows between the
+    wording and the justification; `behind`: the two columns of a last page."""
     pages = []
     for number in range(first, first + count):
         nl = [f"Nr. {number} van de heer Tester", target, "Het eerste lid vervangen als volgt:", f"{opened}{proposed}”",
               "VERANTWOORDING", "Omdat het beter is voor de mensen en voor de wet."]
         fr = [f"N° {number} de M. Tester", target, "Remplacer le premier alinéa par ce qui suit:", "“Le texte nouveau est celui de la loi.”",
               "JUSTIFICATION", "Parce que c'est mieux pour les gens et pour la loi."]
-        pages.append(two_columns(nl, fr, gap_after=(0, 1, 2, 3, 4)) + [(100, 420, signed)])
-    return pdf(pages)
+        nl[4:4], fr[4:4] = [a for a, _ in annex], [b for _, b in annex]
+        pages.append(two_columns(nl, fr, gap_after=tuple(range(len(nl) - 1))) + [(100, 420 + 24 * len(annex), signed)])
+    return pdf(pages + ([two_columns(*behind)] if behind else []))
 
 
 def with_author(number: int) -> bytes:
@@ -127,13 +129,28 @@ class BulkAmendmentTests(BulkAmendmentBase):
         self.assertEqual((report.states, report.amendments_not_read), ({"full": 2, "part": 0, "refused": 0}, 0))
         reading = SheetReading.objects.get(document__code_raw="56K0007002")
         self.assertEqual(([n["key"] for n in reading.notes], reading.open_notes), (["wording-1-nl", "wording-2-nl"], []))
-        self.assertEqual([n["key"] for n in reading.settled_notes(2)], ["wording-2-nl"])
+        self.assertEqual([n["key"] for n in reading.notes_on(2)], ["wording-2-nl"])
         text = self.client.get("/d/56K7/amendments/").content.decode()
         self.assertEqual(text.count("Note of the reader, amendment 1: the quotation marks of the Dutch column are misprinted"), 1)
         self.assertIn("as in the French column beside it", text)
         self.assertNotIn('id="h-not-read"', text)
         entry = self.client.get("/api/v1/dossiers/56K0007/amendments/").json()["results"][0]
         self.assertEqual([m["anchor"] for m in entry["reader_notes"]], ["p1-7"])
+
+    def test_an_annex_is_a_part_and_what_stands_behind_the_names_is_named(self):
+        annex = (("Bijlage bij amendement nr. 1", "Annexe à l'amendement n° 1"), ("VOORSTEL", "PROPOSITION"), ("Het artikel vervalt voor de wet.", "L'article est abrogé pour la loi."))
+        letter = (["Een brief aan de leden van de Kamer."], ["Une lettre aux membres de la Chambre."])
+        site = self.site(**{"56K0007002": sheet_pdf(1, 1, annex=annex, behind=letter), "56K0007005": sheet_pdf(2)})
+        self.read_pages(site)
+        report = self.sheets(site)
+        self.assertEqual((report.states, report.amendments_not_read), ({"full": 1, "part": 1, "refused": 0}, 0))
+        am = Amendment.objects.get(number=1)
+        self.assertEqual([p.text for p in am.parts.filter(role="annex", language="nl")], [nl for nl, _ in annex])
+        text = self.client.get("/d/56K7/amendments/").content.decode()
+        self.assertIn("Proposal annexed to the amendment (3 paragraphs)", text)
+        self.assertEqual(text.count("behind the names, the sheet prints an annex"), 2)  # on the amendment, and under "Not read"
+        entry = self.client.get("/api/v1/dossiers/56K0007/amendments/").json()["results"][0]
+        self.assertEqual(([m["anchor"][:2] for m in entry["reader_notes"]], [p["role"] for p in entry["parts"]].count("annex")), (["p2"], 6))
 
     def test_what_cannot_be_read_is_stored_as_not_read_with_the_reason(self):
         site = self.site(**{"56K0007002": sheet_pdf(1, 2, target="Wat de bepaling betreft"),

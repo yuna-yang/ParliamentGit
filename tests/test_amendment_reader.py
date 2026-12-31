@@ -248,8 +248,9 @@ class LayoutTests(SimpleTestCase):
     def test_table_and_text_across_both_columns_are_not_rebuilt(self):  # 56K0963003 (four columns), 56K1378019 (a chart legend)
         s = plain()
         s.band_of(("De griffier,", (91.0, 133.0)), ("De voorzitter,", (203.0, 257.0)), ("Le greffier,", (348.0, 392.0)), ("Le président,", (460.0, 520.0)))
-        self.assertIn("stands in several columns within one language (a table?)", read(s).amendments[0].not_read)
-        s = plain().single("Légende Tableau", x=(263.0, 324.0))
+        am, = read(s).amendments  # in the justification only the table is left out, and the amendment says so
+        self.assertEqual((am.not_read, [n.key for n in am.notes], "griffier" in am.text("nl", "justification")), ("", ["table-1"], False))
+        s = Sheet().rows(*plain_rows()[:4]).single("Légende Tableau", x=(263.0, 324.0)).rows(*plain_rows()[4:])
         self.assertIn("runs across both columns and cannot be given to one language ('Légende Tableau')", read(s).amendments[0].not_read)
 
     def test_signatures_that_close_a_paragraph_and_a_last_line_that_only_looks_like_one(self):  # 56K0909029 no. 155

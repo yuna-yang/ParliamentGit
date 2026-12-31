@@ -98,9 +98,10 @@ class SheetReading(models.Model):
         """The notes that say something of the sheet may be missing."""
         return [note for note in self.notes if not note.get("key", "").startswith("wording-")]
 
-    def settled_notes(self, number: int) -> list:
-        """The notes that say how a misprint in an amendment that was read was settled (key "wording-<number>-<language>")."""
-        return [note for note in self.notes if note.get("key", "").startswith(f"wording-{number}-")]
+    def notes_on(self, number: int) -> list:
+        """The notes on one amendment that was read: how a misprint was settled (key "wording-<number>-<language>"), and what the
+        sheet prints with it that was not read ("table-<number>", "annex-<number>")."""
+        return [note for note in self.notes if note.get("key", "").startswith(f"wording-{number}-") or note.get("key") in (f"table-{number}", f"annex-{number}")]
 
 
 class BlockSearch(models.Model):
@@ -141,9 +142,10 @@ class Amendment(models.Model):
 
     @property
     def reader_notes(self) -> list:
-        """[{message, anchor}]: what the reader settled in an amendment that it read, as a misprinted quotation mark."""
+        """[{message, anchor}]: what the reader settled in an amendment that it read, as a misprinted
+        quotation mark, and what is printed with it and was not read, as a table in the justification."""
         reading = getattr(self.document, "sheet_reading", None)
-        return [{"message": n["message"], "anchor": n["anchor"]} for n in reading.settled_notes(self.number)] if reading else []
+        return [{"message": n["message"], "anchor": n["anchor"]} for n in reading.notes_on(self.number)] if reading else []
 
     def __str__(self) -> str:
         return f"{self.document} amendment {self.number}"
@@ -152,7 +154,7 @@ class Amendment(models.Model):
 class AmendmentPart(models.Model):
     ROLES = [("heading", "heading"), ("marker", "line in brackets under the heading"), ("target", "provision targeted"),
              ("instruction", "amending instruction"), ("proposed", "proposed text"), ("justification", "justification"),
-             ("footnote", "footnote")]
+             ("annex", "proposal annexed to the amendment"), ("footnote", "footnote")]
 
     amendment = models.ForeignKey(Amendment, on_delete=models.CASCADE, related_name="parts")
     order = models.PositiveIntegerField()

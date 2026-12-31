@@ -291,7 +291,7 @@ def amendment_cards(dossier: Dossier) -> list[dict]:
         for lang in ("fr", "nl"):
             parts = [p for p in am.parts.all() if p.language == lang]
             sides[lang] = {role: [{"text": flow(p.text), "anchor": p.anchor} for p in parts if p.role == role]
-                           for role in ("heading", "marker", "justification", "footnote")}
+                           for role in ("heading", "marker", "annex", "justification", "footnote")}
             # In printed order: an amendment in parts prints each instruction under the article it is about.
             sides[lang]["text"] = [{"role": p.role, "text": flow(p.text), "anchor": p.anchor} for p in parts if p.role in ("target", "instruction", "proposed")]
         doc = am.document
