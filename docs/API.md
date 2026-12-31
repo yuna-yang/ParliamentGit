@@ -568,7 +568,7 @@ among those that agree, and its summary says so; `reason_class` is `amended-edge
 `last_page` only, so it is not counted among the methods that "give the same first and last paragraph": `summary`
 names the bookmark apart, and when the bookmark is the only answer beside the first way the verdict is `tolerance`,
 never `agree` (its summary begins "No other method gives paragraphs"). In the CSV file `methods_answered` counts
-the bookmark too. The tolerance of this check is 6 blocks at the first paragraph and none at the last. For a
+the bookmark too. This check has no tolerance: any difference in the first or the last paragraph is a disagreement. For a
 document of the other house the stored key is its full code, since one dossier can list several under one number. A stored row is about the text as it
 was when `compared_at` was written: a text stored again since then is not cross-checked until the command runs
 again, and the pages say so.
