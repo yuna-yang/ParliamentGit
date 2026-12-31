@@ -40,7 +40,8 @@ told by its running text; since fix item AMD-3, `amendments-0.6`, more forms of 
 read, and where the sheet misprints a quotation mark the proposed wording is told from the instruction by both columns
 together, with a note on the amendment, or the amendment is not read; since fix item AMD-4, `amendments-0.7`, a proposal
 annexed to an amendment has its own part, and a table in the justification or a letter behind the names is left out
-with a note), and
+with a note; since fix item AMD-6, `amendments-0.8`, a paragraph has the same role in both languages, and `incomplete`
+says for each amendment whether something printed with it was not read), and
 serves an overview page per dossier, a text page per document, an amendments page and a votes page. From the plenary report it stores each
 roll call with every member's ballot, and each decision with the report's own sentences; an editor links
 decisions to amendments in the manifest.
@@ -3227,3 +3228,11 @@ the comparison (CNT-4). What agreement does not
 show: both start from the stored text. In 15 of the 588 comparisons the plan names an error in that text (footnotes stored
 as paragraphs, paragraphs cut by a page, words or columns read wrongly); these now agree on the same wrong paragraphs, and only
 the items about the stored text (PDF-17, PDF-18, CNT-4) can correct them.
+
+2026-12-31, cross-check fix item AMD-6 (one role in both languages, tables, what was left out; `amendments-0.8`,
+`signatories-0.3`), on branch `fix/roles-tables-notes`. No request to any site. A comparison of 75 amendments with the printed
+page had found 67 right, 2 wrong and 6 doubtful. On all 804 stored sheets before and after: 5,937 amendments read and 27 not,
+as before. @@PARTS@@
+@@CHECK@@
+@@PAGES@@
+@@NAMES@@

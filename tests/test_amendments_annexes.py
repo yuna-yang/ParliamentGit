@@ -299,6 +299,16 @@ class SameRoleTests(SimpleTestCase):
         self.assertEqual((am.not_read, am.text("nl", "footnote"), am.text("fr", "footnote")), ("", "1 AVG: verordening van 2016.", "1 RGPD: règlement de 2016."))
 
 
+    def test_a_note_under_a_justification_is_told_by_its_small_letters(self):  # 56K1508003, 56K0173003; 56K1378002 begins with "6 uur"
+        for height, role in ((8.1, "f"), (9.0, "j")):
+            with self.subTest(height):
+                sheet = start(DELETE, *WHY).single(NAMES).rows(("1 DOC 55 3434/002.", "1 DOC 55 3434/002."))
+                for b in sheet.blocks[-2:]:
+                    b.bottom = b.top + height
+                am = read_sheet(sheet.blocks).amendments[0]
+                self.assertEqual((am.not_read, roles(am, "nl"), roles(am, "fr"), len(am.signatures)), ("", "tij" + role, "tij" + role, 1))
+
+
 class TableTests(SimpleTestCase):
     CELLS = (("Jaar", (60.0, 90.0)), ("Dagen", (110.0, 140.0)), ("Tekort", (160.0, 190.0)), ("Année", (320.0, 350.0)), ("Jours", (400.0, 430.0)))
 

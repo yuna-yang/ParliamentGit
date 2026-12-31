@@ -340,6 +340,10 @@ and CNT-2 together these three run once.
 Fix item CNT-3 (`second-count-0.2`, `counts-rules-0.3`) has no migration and needs `cross_check 56 --check change-counts`
 (588 comparisons, about 90 seconds).
 
+Fix item AMD-6 (`amendments-0.8`, `signatories-0.3`, `signatories-rules-0.3`) has no migration. Run `import_amendments 56`
+(with `--archive-only` it makes no request), `match_names 56` and `cross_check 56 --check amendment-numbers --check
+sheet-signatories`. The API and `amendments.csv` get the field `incomplete`.
+
 Route B differs in the first command on the laptop (add `--exclude legislation.DocumentText --exclude
 legislation.TextBlock --exclude legislation.BlockSearch`) and on the server replaces `build_search_index` by
 `import_texts 56`, `import_texts 56 --scope main`, `import_amendments 56`, `find_versions 56`,

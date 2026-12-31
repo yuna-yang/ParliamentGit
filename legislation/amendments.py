@@ -122,6 +122,7 @@ _ONLY = {
     "nl": frozenset("het een van voor in op te is aan bij met wordt worden dit zie dat er niet naar ook hoe tot door".split()),
     "fr": frozenset("le la les des du et pour dans au aux est à avec par ce cet cette voir que il ne sur une qui sont l d s n un".split()),
 }
+SMALL_LINES, SMALL_LINE = 9.5, 8.6  # points a line takes at most in a note, and a line that stands alone
 PROSE_MIN = 20  # characters; a paragraph this long that ends a sentence is no cell of a table
 CAPITALS_MIN = 8  # letters; a shorter line in capitals ("§ 2", "II") is not a heading
 TARGET_LINES_MAX = 240  # characters; a target over several lines, as a list of articles is
@@ -809,10 +810,26 @@ def _by_order(paragraphs: list[list], language: str) -> list[bool] | None:
     return out
 
 
-def _footnotes(am, places: dict) -> None:
+def _small_letters(b) -> bool:
+    """Whether a block is set in the small letters of a note: lines of at most 9.2 points, running text at least 9.9; a line
+    alone 8.1 against 9.0 (all sheets of legislature 56)."""
+    lines = b.text.count("\n") + 1
+    return 0 < (b.bottom - b.top) / lines < (SMALL_LINES if lines > 1 else SMALL_LINE)
+
+
+def _footnotes(am, places: dict, small: set) -> None:
     """Give a note at the foot of the page its role, when its number stands in the line of the note itself: both columns
     print a paragraph with the same number side by side, no other text of the amendment follows them on the page, and the
-    text before one of them holds that number set against a word or a mark ("van de EU2;”"), which a unit ("m2") is not."""
+    text before one of them holds that number set against a word or a mark ("van de EU2;”"), which a unit ("m2") is not.
+    In a justification, where a line may begin with any number, the two are notes when both are set in small letters."""
+    notes_below: dict = {}
+    for part in am.parts:
+        if part.role == "justification" and part.anchor in small and (found := _NOTE_TEXT.match(part.text)):
+            notes_below.setdefault((places[part.anchor], part.text.split()[0]), []).append(part)
+    for pair in notes_below.values():
+        if {part.language for part in pair} == {"nl", "fr"}:
+            for part in pair:
+                part.role = "footnote"
     seen: dict = {"nl": "", "fr": ""}
     beside: dict = {}
     for part in am.parts:
@@ -1032,6 +1049,7 @@ def read_sheet(blocks) -> SheetRec:
     placed |= {anchor: "table" for anchor in _table_rows(blocks, placed)}
     blocks = [piece for b in blocks for piece in _apart(b, languages, labels)]
     places = {b.anchor: (b.page, b.band) for b in blocks}
+    small = {b.anchor for b in blocks if b.role == "body" and _small_letters(b)}
     headings: dict[tuple, dict] = {}  # (page, band) -> {side: [(number, language)]}
     foreign: dict[tuple, dict] = {}  # (number, language) of a heading in the other language -> {language: letters under it}
     doubles: list[tuple] = []  # headings met twice: (page and band, amendment, language, anchor, line, what the column was in, its language)
@@ -1454,7 +1472,7 @@ def read_sheet(blocks) -> SheetRec:
                     i.key == f"target-{am.number}-{language}" for i in am.problems):
                 fail(am, "empty", "no amending text found", "", language)
         if not am.problems:
-            _footnotes(am, places)
+            _footnotes(am, places, small)
         if not am.problems and (language := _side_by_side(am, places)):
             anchor = _unpaired(_paragraphs(am, language)) if language != "both" else ""
             if language == "both":
