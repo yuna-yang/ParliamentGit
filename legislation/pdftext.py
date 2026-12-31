@@ -126,6 +126,8 @@ SUPPORT = 4  # lines: a gutter is measured on at least this many
 CROSSING = 0.25  # share of a band's lines that may run through a gutter: they are its full-width lines
 LONE = 2.0  # em: a space this wide on a band of one to three lines that takes no gutter of the page is a gutter
 CLEAR = 1.5  # a space this many times as wide as the spaces beside it, at an aligned edge of a gutter, shows it
+TALLER = 1.3  # em: a drawn rule at least this long parts the words of a line; a shorter one is a sign within it
+HAIR = 0.1  # points: the least width given to a drawn line
 RULE_WIDTH = 2.0  # points: a drawn line or rectangle at most this wide, and taller than wide, is a vertical rule
 # A list mark: "1.", "12)", "3°", "001:", "a)", "b.", "III.", "(ii)", "(a)", or one sign that is no letter or figure (a dash, a bullet,
 # an arrow, the "/" of an unanswered form question). A footnote's bare number is no mark.
@@ -421,9 +423,10 @@ def _gap_at(line, at: float) -> float | None:
 
 def _through(line, at: float, unit: "_Unit") -> bool:
     """The line runs through the cut: a word of it does, or it has words on both sides less than FLOOR em apart (an
-    ordinary space of a full-width line is no gutter)."""
+    ordinary space of a full-width line is no gutter, unless a drawn rule stands in it)."""
     gap = _gap_at(line, at)
-    return _crosses(line, at) or (gap is not None and gap < FLOOR * unit.em - 0.01)
+    narrow = gap is not None and gap < FLOOR * unit.em - 0.01
+    return _crosses(line, at) or (narrow and not any(_gap_at(line, x) == gap for x in _rule_cuts(line)))
 
 
 @dataclass(frozen=True)
@@ -806,6 +809,34 @@ def _distinct(gutters, lines, unit: _Unit) -> list[_Gutter]:
     return sorted(kept, key=lambda g: g.at)
 
 
+def _rule_cuts(line) -> list[float]:
+    """Where drawn vertical rules stand beside a line, or in it (_page_blocks marks them)."""
+    return line[0].get("rules", ()) if line else ()
+
+
+def _ruled(lines) -> list[tuple[int, int, list[_Gutter]]]:
+    """The lines of a column in runs (first, end, gutters): those that the same drawn rules stand beside, none of which
+    runs through a line of the run, with a gutter at each rule that parts two words of a line; and the lines between."""
+    out: list[tuple[int, int, list[_Gutter]]] = []
+    start, cuts = 0, []
+    for i, line in enumerate(lines):
+        xs = [x for x in _rule_cuts(line) if not _crosses(line, x)]
+        same = i > start and all(any(abs(x - y) <= RULE_WIDTH for y in xs) for x in cuts) and all(any(abs(x - y) <= RULE_WIDTH for y in cuts) for x in xs)
+        if i > start and not same:
+            out.append((start, i, cuts))
+            start = i
+        cuts = cuts if same else xs
+    out.append((start, len(lines), cuts))
+    made = [(s, e, [_Gutter(x, x, x, True) for x in xs if any(_gap_at(line, x) is not None for line in lines[s:e])]) for s, e, xs in out]
+    joined = made[:1]
+    for s, e, gutters in made[1:]:  # what no rule parts stays together
+        if not gutters and not joined[-1][2]:
+            joined[-1] = joined[-1][0], e, []
+        else:
+            joined.append((s, e, gutters))
+    return joined
+
+
 def _sub_columns(cells, unit: _Unit, short: bool = False) -> list[list[list[dict]]]:
     """A column (its words on each line of the band, possibly none) and the sub-columns it holds, searched for its own
     gutters (rule d): the "a. | b." rows of an impact-analysis form beside a question. Each sub-column is searched
@@ -818,7 +849,10 @@ def _sub_columns(cells, unit: _Unit, short: bool = False) -> list[list[list[dict
     gutters = _without_marks([g for g in _own_gutters(lines, unit, alone=short) if _applies(g, lines, unit)
                               and not any(_through(line, g.at, unit) for line in lines)], lines, unit)
     if not gutters:
-        return [cells]
+        runs = _ruled(lines)
+        if len(runs) > 1 or not runs[0][2]:
+            return [cells]
+        gutters = runs[0][2]
     split = [_cells(cell, gutters) for cell in cells]
     return [leaf for c in range(len(gutters) + 1) for leaf in _sub_columns([parts[c] for parts in split], unit, short)]
 
@@ -852,8 +886,15 @@ def _band_cells(lines, page: list[_Gutter], unit: _Unit, given: list[_Gutter] | 
                 if part:
                     yield from _band_cells(part, page, unit)
             return
-        yield 1, [lines], [False]
-        return
+        ruled = _ruled(lines)
+        if len(ruled) > 1:
+            for s, e, _ in ruled:
+                yield from _band_cells(lines[s:e], [], unit)
+            return
+        gutters = ruled[0][2]
+        if not gutters:
+            yield 1, [lines], [False]
+            return
     crossing = [i for i, line in enumerate(lines) if any(_through(line, g.at, unit) for g in gutters)]
     if crossing:
         start = 0
@@ -1021,6 +1062,12 @@ def _page_blocks(page_no, words, height, band=0, turn=0, page_box=None, rules=()
                 bands.append([])
             bands[-1].append(line)
         gutters = _page_gutters(bands, unit, rules)
+        for line in body:
+            middle = (_top(line) + max(w["bottom"] for w in line)) / 2
+            beside = [x for x, top, bottom in rules if top <= middle <= bottom and bottom - top >= TALLER * unit.em]
+            if beside and any(w["text"] != "*" for w in line):  # a row of asterisks closes a text across its columns
+                for w in line:
+                    w["rules"] = beside
         for band_lines in bands:
             for columns, cols, tables in _band_cells(band_lines, gutters, unit):
                 band += 1
@@ -1436,7 +1483,8 @@ def _painting():
                 # on its two sides, not beyond its ends. The box of a slanted line holds more than the line, and that of a
                 # dashed one its gaps: it hides nothing, and what it shows is not known.
                 a, b, c, d, _, _ = self.ctm
-                wide, high = gstate.linewidth * math.hypot(a, c) / 2, gstate.linewidth * math.hypot(b, d) / 2
+                # a line of width 0 is the thinnest that can be drawn
+                wide, high = (max(gstate.linewidth * math.hypot(*side), HAIR) / 2 for side in ((a, c), (b, d)))
                 whole = max(abs(b), abs(c)) < 1e-6 or max(abs(a), abs(d)) < 1e-6
                 whole = whole and not (gstate.dash and gstate.dash[0])
                 ink = pdfpaint.colour(gstate.scolor, gstate.scs)
@@ -1517,7 +1565,12 @@ def painted_page(pdf, page, refused: Counter | None = None):
     once = _once(page.chars)
     dropped["repeated"] = redrawn + len(page.chars) - len(once)
     keep = {id(c) for c in once}
-    return page.filter(lambda obj: obj["object_type"] != "char" or id(obj) in keep), dropped
+    seen = page.filter(lambda obj: obj["object_type"] != "char" or id(obj) in keep)
+    seen.drawn_lines = []
+    for x0, y0, x1, y1 in device.painted.seen_lines():
+        (left, bottom), (right, top) = page.point2coord((x0, y0)), page.point2coord((x1, y1))
+        seen.drawn_lines.append((left, top, right, bottom))
+    return seen, dropped
 
 
 def _glyph(char) -> dict:
@@ -1627,13 +1680,24 @@ def _readable(chars) -> list[tuple[float, float]]:
 
 def _rules(boxes) -> list[tuple[float, float, float]]:
     """The vertical rules among drawn boxes (x0, top, x1, bottom): at most RULE_WIDTH wide and taller than wide, as
-    (x, top, bottom)."""
-    return [((x0 + x1) / 2, top, bottom) for x0, top, x1, bottom in boxes if x1 - x0 <= RULE_WIDTH and bottom - top > x1 - x0]
+    (x, top, bottom). The border of a table is often drawn cell by cell: pieces that stand under each other at one place,
+    no more than RULE_WIDTH apart, are one rule."""
+    out: list[tuple[float, float, float]] = []
+    pieces = sorted(((x0 + x1) / 2, top, bottom) for x0, top, x1, bottom in boxes if x1 - x0 <= RULE_WIDTH and bottom - top > x1 - x0)
+    for group in _chains(pieces, lambda piece: piece[0], RULE_WIDTH / 2):
+        for x, top, bottom in sorted(group, key=lambda piece: piece[1]):
+            if out and abs(out[-1][0] - x) <= RULE_WIDTH and top - out[-1][2] <= RULE_WIDTH and top >= out[-1][1]:
+                out[-1] = out[-1][0], out[-1][1], max(out[-1][2], bottom)
+            else:
+                out.append((x, top, bottom))
+    return out
 
 
 def drawn_boxes(page) -> list[tuple[float, float, float, float]]:
-    """The boxes of the lines and rectangles drawn on a pdfplumber page."""
-    return [(o["x0"], o["top"], o["x1"], o["bottom"]) for o in page.lines + page.rects]
+    """The boxes of the drawn lines that a reader sees on a page of painted_page: strokes, the sides of drawn boxes and thin
+    filled shapes. A line under a sheet painted over it is none (the middle line of the Chamber's own page under an added
+    page, 56K1574001 p.16)."""
+    return page.drawn_lines
 
 
 def page_text(page_no, chars, page_box, drawn=()) -> list[BlockRec]:
