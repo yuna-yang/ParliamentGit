@@ -19,8 +19,8 @@ RULES = "bounds-rules-0.6"
 # Where the methods agree on the last paragraph and all of them take it from one and the same thing: agreement, and no
 # confirmation by a second method. Counted apart (detail["last_paragraph_rests_on"]).
 RESTS_ON = {
-    "end-of-document": "the document prints no closing line and no annex, and every method takes its last paragraph for the end of the text",
-    "annex-heading": "every method stops at the heading of the annex behind the text",
+    "end-of-document": "the document prints no closing line and no annex, no other document ends with the same paragraph, and every method takes the last paragraph for the end of the text",
+    "annex-heading": "every method stops at the heading of the annex behind the text, and no other document ends with the same paragraph",
 }
 REASONS = {
     "pointer": "the document only says that its text is that of another document",
@@ -148,6 +148,7 @@ def verdict(dossier, doc, docs, stage, blocks_of, bill_of, stages) -> Outcome:
     # 3. the wording of another document of the dossier
     name = SHARED_WORDING
     shared: bounds.Shared | None = None
+    others = []
     try:
         if not_run:
             raise bounds.NoAnswer(not_run)
@@ -271,12 +272,18 @@ def verdict(dossier, doc, docs, stage, blocks_of, bill_of, stages) -> Outcome:
         if (run := spans.get("run of numbered articles")) is not None:
             given.append("closing line" if run.ends else "annex" if at_annex else "end of document")
         if SHARED_WORDING in spans and not unconfirmed[1]:
-            given.append("annex" if at_annex else "shared words")
+            # The words another document holds say where a text ends only with a line that closes it here, or where it ends there too.
+            given.append("annex" if at_annex else "closing line" if bounds.closes(blocks, last) == "line" else "end of document")
         said = ""
+        # Another version that ends there too is a mark of its own, also where the shared wording leaves the end open.
+        if "closing line" not in given and (like := next((o.number for o in others if bounds.closes_another(blocks, last, blocks_of(o))), "")):
+            detail["ends_like"] = like
+            said = f" Document {like} ends with the same paragraph."
+            given.append("another text")
         if given.count("annex") == 2:
             detail["annex_counts_once"] = True
-            said = f" The run of articles and the {SHARED_WORDING} stop before the annex by one rule: for the last paragraph they count as one method."
-        if "closing line" in given or "shared words" in given or ("annex" in given and any(at == annex for mark, at in marks.items() if mark != "heading")):
+            said += f" The run of articles and the {SHARED_WORDING} stop before the annex by one rule: for the last paragraph they count as one method."
+        if "closing line" in given or "another text" in given or ("annex" in given and any(at == annex for mark, at in marks.items() if mark != "heading")):
             return said
         key = "annex-heading" if "annex" in given else "end-of-document"
         detail["last_paragraph_rests_on"] = key
@@ -297,7 +304,13 @@ def verdict(dossier, doc, docs, stage, blocks_of, bill_of, stages) -> Outcome:
         held = blocks[first.start:first.end + 1]
         names = {"nl": "Dutch", "fr": "French"}
         detail["ends_by_language"] = {}
+        if len(run.ends) == 1 and {block.language for block in held} >= {"nl", "fr"}:
+            other = next(name for language, name in names.items() if language != run.ends[0][0])
+            detail["one_language"] = run.ends[0][0]
+            left_open += f" No run of articles closed by a dating line was read in {other}, so the end of the text was not compared in that language."
         for language, at in run.ends:
+            if blocks[at].language != language:  # no paragraph of its own under the last heading
+                continue
             own = own_blocks(held, doc.is_main, language)
             given = {block.anchor for block, _ in own}
             inner += [block.anchor for block in held if block.language == language and block.anchor not in given and block.text.strip()]

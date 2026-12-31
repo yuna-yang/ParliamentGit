@@ -1,7 +1,7 @@
 ## ADDED Requirements
 
 ### Requirement: Misprinted signatures are signatures
-Under the date of a members' bill, a block with one name per line SHALL be read as its signatures when every line is a name with at least one bracket and at least one line is a name with its party in brackets. A dating line SHALL be read with a full stop or a comma behind the year.
+Right under the date of a members' bill, a block with one name per line SHALL be read as its signatures when every line is a name with at least one bracket and at least one line is a name with its party in brackets. A dating line SHALL be read with a full stop or a comma behind the year.
 
 #### Scenario: A missing bracket
 - **WHEN** the names under a bill are "Ann Example (cd&v)" and "Bea Sample (cd&v"

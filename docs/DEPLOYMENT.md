@@ -348,6 +348,9 @@ Fix item BND-6b (`stagefinder-0.5`, `article-run-0.4`, `alignment-0.6`, `bounds-
 `find_versions 56`, `build_change_summary 56`, `read_discussion 56`, `build_search_index` and `cross_check 56 --check version-bounds
 --check change-counts --check document-parts` (10 minutes on a work copy, without the search index).
 
+Fix item BND-7 (`stagefinder-0.6`, `article-run-0.5`, `alignment-0.7`, `bounds-rules-0.6`) has no migration and needs the same
+commands as BND-6b; one run serves both.
+
 Route B differs in the first command on the laptop (add `--exclude legislation.DocumentText --exclude
 legislation.TextBlock --exclude legislation.BlockSearch`) and on the server replaces `build_search_index` by
 `import_texts 56`, `import_texts 56 --scope main`, `import_amendments 56`, `find_versions 56`,

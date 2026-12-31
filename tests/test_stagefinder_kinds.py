@@ -3,7 +3,7 @@ from django.test import SimpleTestCase
 
 from crosscheck.rules.bounds import REASONS
 from legislation import stagefinder
-from legislation.stagefinder import NotFound, find_in_adopted, find_in_main
+from legislation.stagefinder import NotFound, _signatures, find_in_adopted, find_in_main
 
 from .test_stagefinder import blocks, span
 
@@ -44,6 +44,12 @@ class ProposalTests(SimpleTestCase):
             with self.subTest(text):
                 bl = blocks((1, "nl", "WETSVOORSTEL"), (3, "nl", "WETSVOORSTEL"), *ARTICLES, (4, "nl", text))
                 self.assertEqual(self.found(bl, "WETSVOORSTEL - KAMER")[-1], text)
+
+    def test_a_misprinted_name_counts_only_under_a_date_and_beside_a_right_one(self):
+        museums = "Koninklijk Museum voor Midden-Afrika (Tervuren)\nKoninklijke Bibliotheek van België (Brussel"
+        self.assertEqual(self.found(blocks((1, "nl", "WETSVOORSTEL"), (3, "nl", "WETSVOORSTEL"), *ARTICLES, (4, "nl", museums)), "WETSVOORSTEL - KAMER")[-1], museums)
+        self.assertFalse(_signatures(blocks((1, "nl", "Ann Example (PS\nBea Sample (PS"))[0]))
+        self.assertFalse(_signatures(blocks((1, "nl", "Ann Example (PS)\nBedrag van 300 euro (netto"))[0]))
 
     def test_a_date_with_a_comma(self):  # 56K1321001
         bl = blocks((1, "nl", "WETSVOORSTEL"), (3, "nl", "WETSVOORSTEL"), *ARTICLES, (4, "nl", "15 januari 2026,"), (4, "fr", "15 janvier 2026"), (4, "nl", "Ann Example (N-VA)"))

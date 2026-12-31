@@ -100,7 +100,8 @@ _DATE = rf"\d{{1,2}}(?:er)?\s+(?:{_MONTH})\s+\d{{4}}"
 # A dating line alone in its block: a date, or a place and a date ("Brussel, 12 juni 2025", "Donné à Bruxelles, le 18
 # mai 2026"). "Deze wet treedt in werking op 1 januari 2026." has no comma before the date and is an article. The
 # month is in lower case, as Dutch and French write it: "1 December 2023" in a table of an annex is no dating line.
-_DATING_LINE = re.compile(rf"^(?:(?:[^,.;:\d]{{2,40}},\s*(?:le\s+|op\s+|de\s+|den\s+)?)?{_DATE}\s*\.?|{_GIVEN_AT}[^.;:\d]{{2,30}}?,?\s*(?:le\s+|op\s+)?{_DATE}\s*[.,]?)$")
+_PRINTED = rf"\d{{1,2}}(?:er)?\s+(?:{_MONTH})\s+\d{{3,5}}"  # a line that holds only this is a dating line, also when a digit of the year is misprinted: "Gegeven te Brussel, 22 juni 206." (56K1620001)
+_DATING_LINE = re.compile(rf"^(?:(?:[^,.;:\d]{{2,40}},\s*(?:le\s+|op\s+|de\s+|den\s+)?)?{_PRINTED}\s*\.?|{_GIVEN_AT}[^.;:\d]{{2,30}}?,?\s*(?:le\s+|op\s+)?{_PRINTED}\s*[.,]?)$")
 # ... or run into the end of the last article, after the sentence that closes it: "... bekendgemaakt. Brussel, 24 oktober 2025. FILIP ..."
 _CLOSES = ".;:”\"» \n"
 _DATING_INSIDE = re.compile(rf"[.;:”\"»]\s+(?:[A-ZÀ-Ý][^,.;:\d]{{1,40}},\s*(?:le\s+|op\s+|de\s+|den\s+)?){_DATE}")
@@ -254,15 +255,15 @@ def by_article_run(blocks, *, needs_closing: bool = True) -> Span:
 
 
 def _jump(blocks) -> tuple[int, int] | None:
-    """(7, 10) when the last run of articles stops at article 7 and the numbering goes on at 10, 11."""
+    """(7, 10) when the last run of articles stops at article 7 and the numbering goes on at 10, 11, and no heading of an
+    article 8 is printed behind it in any language: a heading read in the wrong language is no fault of the document."""
     for language in ("nl", "fr"):
         runs = article_runs(blocks, language)
         if not runs or runs[-1].at[0]:
             continue
-        behind = [number for block in blocks[runs[-1].last + 1:] if block.language in (language, "und")
-                  for line in block.text.split("\n") if (number := article_number(line.strip())) is not None]
+        behind = [number for block in blocks[runs[-1].last + 1:] for line in block.text.split("\n") if (number := article_number(line.strip())) is not None]
         after = runs[-1].at[1]
-        if behind and behind[0] > after + 1 and behind[0] + 1 in behind:
+        if behind and after + 1 not in behind and behind[0] > after + 1 and behind[0] + 1 in behind:
             return after, behind[0]
     return None
 
@@ -367,8 +368,8 @@ _ORDER = re.compile(r"^(?:(?:de|les?|la)\s[^.;:]*?\bminist\w+\b[^.;:]*?\b(?:bela
                     r"|hebben wij besloten en besluiten wij\b|nous avons arrêté et arrêtons\b)", re.IGNORECASE)
 _SEE = re.compile(r"^(?:zie|voir)\s*:", re.IGNORECASE)  # the list of the dossier's documents
 _DOCUMENTS = re.compile(r"^Doc\.?\s+\d{2}\s+\d{4}\s*/")  # ... and the list itself: "Doc 56 0674/ (2024/2025): 001: ..."
-_PLACE_AND_DATE = re.compile(rf"^(?:(?i:gegeven|gedaan|donné|fait)\s+(?:te|à)\s+[^\d;:()]{{2,30}}?|[A-ZÀ-Ý][^\d,.;:()]{{1,30}},\s*(?:le\s+|op\s+|de\s+|den\s+)?){_DATE}\s*[.,]?$")
-_BARE_DATE = re.compile(rf"^\d{{1,2}}(?:er)?\s+(?:{_MONTH})\s+\d{{3,5}}\s*[.,]?$")  # "22 juni 206.": a misprinted year is still a dating line
+_PLACE_AND_DATE = re.compile(rf"^(?:(?i:gegeven|gedaan|donné|fait)\s+(?:te|à)\s+[^\d;:()]{{2,30}}?|[A-ZÀ-Ý][^\d,.;:()]{{1,30}},\s*(?:le\s+|op\s+|de\s+|den\s+)?){_PRINTED}\s*[.,]?$")
+_BARE_DATE = re.compile(rf"^{_PRINTED}\s*[.,]?$")
 _NAME = r"(?:(?:[A-ZÀ-Ý][\w.’'-]*|van|den?|der|du|la)\s+){2,6}\([^()\d]{1,25}\)\s*"  # "Els Van Hoof (cd&v)"
 _NAMES = re.compile(rf"^(?:{_NAME})+$")
 _SEVERAL_NAMES = re.compile(rf"^(?:{_NAME}){{2,}}$")
@@ -593,6 +594,51 @@ def _ranges(blocks, stretch: Stretch, span: Span, earliest: int) -> Shared:
     while at and (size[order[at - 1]] <= SHORT or not held[order[at - 1]]):
         at -= 1
     return Shared(span, (order[at], span.start), last)
+
+
+def closes(blocks, last: int) -> str:
+    """What is printed behind this paragraph in its language: "line" for an edge (a dating line, names, a heading), "end" for nothing more, "" for more text."""
+    marks = edges(blocks)
+    for i in range(last + 1, len(blocks)):
+        if i in marks:
+            return "line"
+        other = {blocks[i].language, blocks[last].language} == {"nl", "fr"}
+        if not other and words(blocks[i].text) and not is_stray(blocks[i].text):
+            return ""
+    return "end"
+
+
+def closes_another(blocks, last: int, *others) -> bool:
+    """Whether another document prints this paragraph as the last one of a text: at least half the same words, the same last
+    ones, and nothing but a closing line or the end of the document behind them. A paragraph may be stored in two blocks in either document. That the
+    other document only holds the words somewhere says nothing about where the text ends (56K1066004)."""
+    def windows(of, at: int):
+        """The words of the paragraph that ends at this block, alone and with the block before it in its language."""
+        mine = words(of[at].text)
+        yield mine
+        before = next((i for i in range(at - 1, -1, -1) if of[i].language == of[at].language and words(of[i].text)), None)
+        if before is not None:
+            yield words(of[before].text) + mine
+
+    def alike(a: list[str], b: list[str]) -> bool:
+        if a[-SHINGLE:] != b[-SHINGLE:]:
+            return False
+        a, b = _runs_of_words(a), _runs_of_words(b)
+        return len(a & b) >= ALIKE * max(len(a), len(b))
+
+    here = list(windows(blocks, last))
+    for other in others:
+        pages = own_pages(other)
+        for at, block in enumerate(pages):
+            if block.language not in (blocks[last].language, "und") or not words(block.text):
+                continue
+            if any(alike(a, b) for b in windows(pages, at) for a in here) and closes(pages, at):
+                return True
+    return False
+
+
+def _runs_of_words(tokens: list[str]) -> set[tuple]:
+    return {tuple(tokens[i:i + SHINGLE]) for i in range(max(1, len(tokens) - SHINGLE + 1))}
 
 
 # ---------------------------------------------------------------- the annex behind an adopted text

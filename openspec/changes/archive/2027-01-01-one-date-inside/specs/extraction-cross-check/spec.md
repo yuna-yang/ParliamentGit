@@ -14,6 +14,17 @@ Where the methods agree and every one of them takes the last paragraph from the 
 - **WHEN** an adopted text prints no closing line and no annex, and no other document shares its last words
 - **THEN** the row agrees, says that no second method confirms the last paragraph, and is counted apart
 
+### Requirement: Another document confirms an end only where it ends
+Words that another document holds SHALL confirm the last paragraph only with a closing line behind it, or when that document ends with the same paragraph.
+
+#### Scenario: Another version goes on
+- **WHEN** another document prints the same paragraph and more articles behind it
+- **THEN** it does not confirm the last paragraph
+
+#### Scenario: Another version ends there too
+- **WHEN** another document ends with the same paragraph
+- **THEN** the row names that document and is not counted apart
+
 ### Requirement: A jump in the printed numbering is a reason
 When the article numbers a document prints skip one or more and go on, and the shared wording leaves an edge open, the row SHALL be not comparable with the reason class `numbering-jump` and name both numbers.
 
@@ -21,9 +32,13 @@ When the article numbers a document prints skip one or more and go on, and the s
 - **WHEN** a bill prints articles 1 to 7 and then 10 to 22
 - **THEN** the reason names articles 7 and 10
 
+#### Scenario: An article read in the wrong language
+- **WHEN** the missing number is printed in a block of the other language
+- **THEN** the document is not said to skip it
+
 ### Requirement: A date inside the text and a misprinted year
-The date of one language that stands before the last paragraph of the other SHALL be no edge for the shared wording. A date alone whose year has a digit too few or too many SHALL be read as a dating line where another date or a name stands near it.
+The date of one language that stands before the last paragraph of the other SHALL be no edge for the shared wording. A line that holds only a place and a date, or only a date beside another one, SHALL be read as a dating line also when its year has a digit too few or too many.
 
 #### Scenario: A year with three digits
-- **WHEN** "22 juni 206." stands beside "22 juin 2026."
-- **THEN** both are the edge of the text
+- **WHEN** a bill is closed by "Gegeven te Brussel, 22 juni 206."
+- **THEN** that line is the edge of the text

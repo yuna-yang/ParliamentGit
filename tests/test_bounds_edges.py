@@ -65,11 +65,21 @@ class EdgeTests(SimpleTestCase):
         self.assertEqual(bounds.edges(blocks(*rows)), {4, 5})
         self.assertEqual([b.text for b, _ in own_blocks(blocks(*rows[:4]), True, "nl")], ["Laatste zin."])
         self.assertEqual([b.text for b, _ in own_blocks(blocks(*rows[:4]), True, "fr")], ["Avant-dernière phrase.", "Dernière phrase."])
+        same = [(p, "nl" if text == "2 septembre 2024" else language, text) for p, language, text in rows]
+        self.assertIn(1, bounds.edges(blocks(*same)))  # not two languages
+        named = [*rows[:3], (3, "fr", "Bea Sample (PS)"), *rows[4:]]
+        self.assertIn(1, bounds.edges(blocks(*named)))  # names between the dates: two closing lines
+        far = [*rows[:2], *[(3, "fr", f"Phrase {n}.") for n in range(bounds.OTHER_COLUMN + 1)], *rows[4:]]
+        self.assertNotIn(1, bounds.edges(blocks(*far)))  # alone: no date and no name near it
+        near = [*rows[:2], *[(3, "fr", f"Phrase {n}.") for n in range(8)], (3, "fr", "2 septembre 2024"), (3, "und", "Ann Example (PS)")]
+        self.assertEqual(bounds.edges(blocks(*near)), {10, 11})
         between = [*rows[:2], (3, "nl", "Nog een zin."), *rows[4:]]  # Dutch text goes on: a date in a list
         self.assertIn(1, bounds.edges(blocks(*between)))
 
     def test_a_misprinted_year_is_a_dating_line(self):  # 56K1620001
         self.assertEqual(self.edge("Laatste zin.", "22 juni 206.", "22 juin 2026.", "Een zin."), {1, 2})
+        self.assertEqual(self.edge("Laatste zin.", "Gegeven te Brussel, 22 juni 206.", "Een zin."), {1})
+        self.assertEqual(self.edge("Laatste zin.", "De wet van 22 juni 206.", "Een zin."), set())
 
     def test_a_changed_title_is_marked_above_the_articles_only(self):
         self.assertEqual(self.edge("Artikel 1", "Een zin.", "(nieuw opschrift)", "Art. 2"), set())

@@ -7,6 +7,7 @@ In 56K0272001 the stored range holds the Dutch dating line, because the Dutch co
 - The finder reads a list of names with a misprinted bracket or mark as signatures, and a date with a comma as a dating line.
 - The check compares the last paragraph of each language and names a dating line inside the stored range.
 - The check says when no second method confirms the last paragraph, and those rows are counted apart.
+- Another document confirms the last paragraph only when it ends there too.
 - A jump in the printed article numbers is a reason of its own; a date with a misprinted year is a dating line.
 
 ## Impact

@@ -173,7 +173,7 @@ def own_text(text: str, main: bool, head: bool = True, tail: bool = True) -> str
 
 
 def _signatures(block) -> bool:
-    """Whether a block holds the names under a members' bill. Where one of several lines is misprinted, the others say so."""
+    """Whether a block right under a date holds the names under a members' bill. Where one of several lines is misprinted, the others say so."""
     if _SIGNED.match(norm(block.text)):
         return True
     lines = [line.strip() for line in block.text.strip().split("\n")]
@@ -192,7 +192,7 @@ def own_blocks(blocks, main: bool, language: str) -> list[tuple]:
 
 def _trailing(block) -> bool:
     text = norm(block.text)
-    if _DATE.match(text) or _signatures(block):
+    if _DATE.match(text) or _SIGNED.match(text):
         return True
     return block.language == "und" and len(text) <= 60 and not text.endswith((".", ";", ":", ","))  # a page or note number, a name; not a sentence
 

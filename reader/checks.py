@@ -210,6 +210,8 @@ def bounds_line(dossier, stages=None) -> dict | None:
                 text = f"no second program method gives paragraphs; {marked}"
             elif check.verdict == AGREE:
                 text = f"{agreed} of {gave} program methods agree on the first and the last paragraph" + (f"; {marked}" if marked else "")
+                if check.detail.get("annex_counts_once"):
+                    text += "; for the last paragraph two of them count as one, because they stop before the annex by one rule"
                 if rests := RESTS_ON.get(check.detail.get("last_paragraph_rests_on")):
                     text += f"; no second method confirms the last paragraph: {rests}"
             else:
