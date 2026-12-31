@@ -143,7 +143,7 @@ def index(request):
 def dossier_overview(request, code: str):
     dossier = get_dossier(code)
     docs = sorted(
-        dossier.documents.select_related("snapshot", "text").prefetch_related("authors"),
+        dossier.documents.select_related("snapshot", "text", "text_part").prefetch_related("authors"),
         key=lambda d: (d.filed_on is None, d.filed_on or date.max, d.body, d.number),
     )
     rows = [

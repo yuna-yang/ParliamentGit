@@ -679,7 +679,7 @@ class PageTests(Base):
         self.assertIn('id="c-56K7-version-bounds-004"', html)
         self.assertNotIn('id="c-56K7-version-bounds-001"', html)
         for needed in ('<a href="/d/56K7/">56K7</a>', '<a href="/d/56K7/compare/">comparison of the versions</a>', '<a href="/d/56K7/doc/004/">text of 56K0007004 on this site</a>',
-                       '<a href="https://www.dekamer.be/FLWB/PDF/56/0007/56K0007004.pdf">official PDF of 56K0007004</a>', "run of numbered articles", "stagefinder-0.3",
+                       '<a href="https://www.dekamer.be/FLWB/PDF/56/0007/56K0007004.pdf">official PDF of 56K0007004</a>', "run of numbered articles", "stagefinder-0.4",
                        "article-run-0.1", "De minister maakt de lijst elk jaar bekend.", "ends 8 blocks later"):
             self.assertIn(needed, html)
         self.assertIn('href="/d/56K7/doc/004/#p3-1">first paragraph, p3-1</a>', html)
