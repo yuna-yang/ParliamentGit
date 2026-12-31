@@ -40,6 +40,8 @@ for them (painted_page):
 * a letter that is never painted is dropped: text render mode 3 (invisible), outside the clipping area in force
   (the bounding box of each clipping path, and the box of each form XObject, intersected through q/Q and into forms),
   drawn without any opacity, or in the colour of its ground (what was painted last under its centre; the page is white);
+* a letter set in type smaller than TINY is dropped: a mark nobody can read (a digit on 56K0597001 p.37). The size of the type
+  counts, never the height of the ink, which is as small for a full stop or a dash;
 * a letter under an opaque shape or image painted after it is dropped (legislation.pdfpaint says what counts as opaque
   and what cannot be judged and so hides nothing);
 * a letter whose centre lies outside the page's CropBox (with a margin of PAGE_MARGIN) is dropped; the box is turned
@@ -93,7 +95,7 @@ from . import pdfdeclared, pdfglyphs, pdfpaint
 
 logger = logging.getLogger(__name__)
 
-EXTRACTOR_VERSION = "pdftext-0.10-dev3"  # 0.2: control characters are removed from the words; 0.3: only painted letters, once;
+EXTRACTOR_VERSION = "pdftext-0.10-dev4"  # 0.2: control characters are removed from the words; 0.3: only painted letters, once;
 # 0.4: sideways text is read in its own direction; 0.5: columns measured against the page's own text, tables by rows;
 # 0.6: lines and paragraphs from the height of the letters; 0.7: the text the file declares for its glyphs (ActualText);
 # 0.8: a passage whose font gives no letters is a block of role "not-text", never "(cid:N)" (fix item PDF-6);
@@ -115,6 +117,8 @@ TRIPLE = 3.0  # line heights: a distance this large is no leading
 FLUSH = 0.5  # points: line ends this near each other are one margin
 TOUCH = 0.3  # points: how near a space character stands to the word it separates
 SPECK = 1.0  # points: a line this low is no line a reader sees, and ends no paragraph
+TINY = 1.0  # points: type set smaller (font size times matrix) is not printed text; its box must be small too, since the
+# glyphs of a Type 3 font have a scale of their own
 WHITE = 0.5  # type heights: less white than this between two lines holds no blank line
 # Columns (rules a-f of fix item PDF-3). Lengths are in em, the median height of the page's words, or in word spaces.
 FLOOR = 0.5  # em: the narrowest gutter
@@ -1435,7 +1439,8 @@ def _painting():
                 if isinstance(obj, LTChar):
                     x, y = (obj.x0 + obj.x1) / 2, (obj.y0 + obj.y1) / 2
                     obj.shapes_before = len(self.painted.shapes)
-                    reason = ("not-painted" if mode in _INVISIBLE or unseen else "clipped" if not _inside(self.clip, x, y)
+                    tiny = textstate.fontsize * math.hypot(*obj.matrix[2:4]) < TINY and obj.y1 - obj.y0 < 2 * TINY and obj.x1 - obj.x0 < 2 * TINY
+                    reason = ("not-painted" if mode in _INVISIBLE or unseen else "tiny" if tiny else "clipped" if not _inside(self.clip, x, y)
                               else "same-as-background" if pdfpaint.same(ink, self.painted.ground(x, y))
                               else "off-page" if not _inside(self.visible, x, y) else "")
                     self.drawn.append((objs, obj, not reason))

@@ -41,7 +41,7 @@ def paragraph(y, lines, pitch, x0=48, x1=547, size=10):
 
 class VersionTests(SimpleTestCase):
     def test_version(self):
-        self.assertEqual(EXTRACTOR_VERSION, "pdftext-0.10-dev3")
+        self.assertEqual(EXTRACTOR_VERSION, "pdftext-0.10-dev4")
 
 
 class LineTests(SimpleTestCase):

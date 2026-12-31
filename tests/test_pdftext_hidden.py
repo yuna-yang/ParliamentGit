@@ -85,3 +85,14 @@ class HiddenTests(SimpleTestCase):
         """56K1225001 p.29: a title with a colour gradient is drawn once for each strip of it."""
         slices = [b"q %d 632 6 20 re W n %.2f 0 0 rg BT /F1 10 Tf 1 0 0 1 50 642 Tm (Verloop) Tj ET Q\n" % (48 + 6 * n, n / 10) for n in range(8)]
         self.check(slices, "Verloop")
+
+    def test_type_too_small_to_read_is_not_stored_and_a_full_stop_is(self):
+        """PDF-12: 56K0597001 p.37 holds a digit nobody can read. The type size counts, not the ink."""
+        dropped, left_out = self.check([b"BT /F1 .5 Tf 1 0 0 1 50 642 Tm (Onleesbaar) Tj ET\n"])
+        self.assertEqual((dropped["tiny"], left_out["tiny"]), (10, 10))
+        self.check([b"BT /F1 10 Tf .05 0 0 .05 50 642 Tm (Onleesbaar) Tj ET\n"])
+        self.check([b"q .05 0 0 .05 50 642 cm BT /F1 10 Tf (Onleesbaar) Tj ET Q\n"])
+        self.check([b"BT /F1 .1 Tf 100 0 0 100 50 642 Tm (Leesbaar) Tj ET\n"], "Leesbaar")
+        raw = pdf([[(50, 200, "1 . . . . 7")]])
+        self.assertEqual(painted_text(raw)[0].count("."), 4)
+        self.assertEqual(pdfwords.read_document(raw)[0].text.count("."), 4)
