@@ -6,6 +6,7 @@ embeds Wingdings and Calibri subsets.
 """
 import hashlib
 import struct
+from types import SimpleNamespace
 from unittest import mock
 
 from django.test import SimpleTestCase
@@ -188,9 +189,32 @@ class GlyphTests(SimpleTestCase):
         self.assertEqual(pdfglyphs.character("\uf0fe", "Wingdings-Regular", None, None, 0), "\u2611")
         self.assertEqual(pdfglyphs.character("\uf0b7", "SymbolMT", None, None, 0), "\u2022")
         self.assertEqual(pdfglyphs.character("\uf02d", "SymbolMT", None, None, 0), "\u2212")
-        self.assertEqual(pdfglyphs.character("\uf0a7", "ABCDEF+Calibri", None, None, 0), "\uf0a7")
-        self.assertEqual(pdfglyphs.character("\uf0a7", "Wingdings2", None, None, 0), "\uf0a7")  # another table
-        self.assertEqual(pdfglyphs.character("a", "Wingdings", None, None, 0), "a")
+        self.assertEqual(pdfglyphs.character("\uf0a7", "ABCDEF+Calibri", SimpleNamespace(), None, 7), "(cid:7)")
+        self.assertEqual(pdfglyphs.character("\uf0a7", "Wingdings2", SimpleNamespace(), None, 7), "(cid:7)")  # another table
+        self.assertEqual(pdfglyphs.character("a", "Wingdings", SimpleNamespace(), None, 0), "a")
+
+    def named(self, names, glyphs, *items):
+        font = embedded_font(glyphs, "ABCDEF+Calibri", names)
+        return texts(extract([(50, 100, BEFORE), coded(50, 150, *items), (50, 200, AFTER)], fonts={"F2": font}))
+
+    def test_private_codes_are_not_text(self):
+        # glyph 1 draws nothing: a space, whatever its code
+        names = {1: "\uf020", 2: "\uf065", 3: "\uf06e"}
+        self.assertEqual(self.named(names, self.GLYPHS, (2, 3, 1, 3, 2)), [("body", BEFORE), ("not-text", REASON), ("body", AFTER)])
+
+    def test_a_table_that_names_a_space_for_glyphs_that_draw_is_no_table(self):
+        names = {1: "n", 2: " ", 3: "a"}
+        self.assertEqual(self.named(names, self.GLYPHS, (3, 2, 1, 3, 3)), [("body", BEFORE), ("not-text", REASON), ("body", AFTER)])
+
+    def test_a_thin_space_with_an_outline_of_no_area_is_a_space(self):
+        flat = struct.pack(">hhhhh", 1, 0, 0, 0, 0) + bytes(6)
+        names = {1: " ", 2: "\u2009", 3: "a"}
+        self.assertEqual(self.named(names, (outline(0), b"", flat, outline(3)), (3, 2, 3, 1, 3)),
+                         [("body", BEFORE), ("body", "a a a"), ("body", AFTER)])
+
+    def test_one_odd_space_beside_true_ones_leaves_the_font_its_letters(self):
+        names = {1: " ", 2: "\u202f", 3: "a"}
+        self.assertEqual(self.named(names, self.GLYPHS, (3, 1, 3, 2, 3))[1][0], "body")
 
     def test_every_digest_names_a_code_of_its_table(self):
         for digest, (kind, code) in pdfglyphs.OUTLINES.items():

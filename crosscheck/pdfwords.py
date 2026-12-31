@@ -37,6 +37,10 @@ must keep its spaces. Of the other characters:
   or figures ("R" for glyph 174, "1/2" for glyph 189; 46 of the glyph numbers 1 to 2999 beside glyph 1658): nothing
   tells it from a real letter of such a font. It can only count a letter too many, towards a disagreement; none was
   found in a document;
+* a letter of a font whose table of characters is false: more of the spaces it names in the file have a box with a
+  width and a height, so they draw something, than have none (a space that draws nothing has a box without height).
+  Such a table was made for other glyphs (56K1626001 pp. 96-109), and every character of the font counts as coded. A
+  private-use character is no letter or digit and counts in neither text;
 * a character in an area the stored text marks as not text (a block of kind "not-text": the first way's passage whose
   font gives no letters), in the body or in a page margin, in any language, is left out, and counted.
 
@@ -89,7 +93,7 @@ import unicodedata
 from collections import Counter
 from dataclasses import dataclass, field
 
-READER = "pdfium-text-0.2"
+READER = "pdfium-text-0.3-dev1"
 MIN_LINE = 8  # letters and digits; a shorter line (a number, a name) can stand anywhere on a page by chance
 LIGHT = 192  # a paint colour whose every channel is at least this is near white: such letters are rendered to decide
 # share of the smaller box two letters of one character overlap by to be one letter drawn twice: the copies measured
@@ -104,6 +108,7 @@ LAYER = 0.1
 # stored blocks give it: their lines lie one under the other, so a line's share of its block's height is its place.
 # Upright, upside-down and turned pages measure 0; text set sideways 90
 ACROSS = 1.0
+FLAT = 0.05  # points: a box as high or as wide as this at most is that of a glyph that draws nothing
 CODED = "(cid:"  # what pdfminer writes for a glyph whose font has no table of characters (texts stored before pdftext-0.8)
 UNREAD = "\ufffd"  # in a stored line: letters are missing here, the font gives none
 _CODE = re.compile(r"\(cid:\d+\)")
@@ -195,6 +200,20 @@ def _font_name(obj) -> bytes:
     name = ctypes.create_string_buffer(size)
     raw.FPDFFont_GetBaseFontName(font, name, size)
     return name.value
+
+
+class _SpacesThatDraw:
+    """The fonts whose spaces leave ink, by name, gathered page after page (see the module's text)."""
+
+    def __init__(self):
+        self.count: dict[bytes, list[int]] = {}  # font name -> [spaces that draw nothing, spaces that draw]
+
+    def add(self, obj, box) -> None:
+        draws = box[2] - box[0] > FLAT and box[3] - box[1] > FLAT
+        self.count.setdefault(_font_name(obj), [0, 0])[draws] += 1
+
+    def fonts(self) -> frozenset:
+        return frozenset(name for name, (empty, drawn) in self.count.items() if drawn > empty)
 
 
 def _right_to_left(code: int) -> bool:
@@ -298,7 +317,8 @@ def _to_stored(box, frame):
     return round(min(ax, bx), 1), round(min(ay, by), 1), round(max(ax, bx), 1), round(max(ay, by), 1)
 
 
-def _read_page(pdf, index, areas, unmapped_fonts) -> PageReading:
+def _read_page(pdf, index, areas, unmapped_fonts, spaces=None, false_fonts=frozenset()) -> PageReading:
+    """spaces: a _SpacesThatDraw to which the spaces of this page are added; false_fonts: the fonts found by it."""
     import pypdfium2.raw as raw
 
     page = pdf[index]
@@ -315,6 +335,9 @@ def _read_page(pdf, index, areas, unmapped_fonts) -> PageReading:
             for i in range(raw.FPDFText_CountChars(textpage)):
                 code = raw.FPDFText_GetUnicode(textpage, i)
                 obj = raw.FPDFText_GetTextObject(textpage, i)
+                if spaces is not None and obj and chr(code).isspace() and not raw.FPDFText_IsGenerated(textpage, i):
+                    raw.FPDFText_GetCharBox(textpage, i, *corners)
+                    spaces.add(obj, (corners[0].value, corners[2].value, corners[1].value, corners[3].value))
                 if not obj or chr(code).isspace():  # a space or a line end PDFium adds, or a space: no ink to judge, kept as it is
                     chars.append([code, None, None, False, None, False])
                     continue
@@ -332,6 +355,7 @@ def _read_page(pdf, index, areas, unmapped_fonts) -> PageReading:
                     glyph = glyphs if previous == (i - 1, box) else glyphs + 1
                     glyphs, previous = glyph, (i, box)
                     unmapped = raw.FPDFText_HasUnicodeMapError(textpage, i) == 1 or (_right_to_left(code) and _font_name(obj) in unmapped_fonts)
+                    unmapped = unmapped or bool(false_fonts) and _font_name(obj) in false_fonts
                     chars.append([code, box, handle if doubtful else None, unmapped, glyph,
                                   chr(code).isalnum() and _across(textpage, i, matrix, frame[1])])
             doubtful = {ctypes.cast(c[2], ctypes.c_void_p).value: c[2] for c in chars if c[2] is not None}
@@ -430,14 +454,17 @@ def read_document(raw: bytes, not_text: dict | None = None) -> list[PageReading]
     except pypdfium2.PdfiumError as exc:
         raise SecondReadError(f"PDFium cannot open the file: {exc}") from exc
     try:
-        pages, count, unmapped_fonts = [], len(pdf), _UnmappedFonts(pdf)
+        pages, count, unmapped_fonts, spaces = [], len(pdf), _UnmappedFonts(pdf), _SpacesThatDraw()
         for index in range(count):
             # A file PDFium opens can hold a page it cannot load (an entry in the list of pages that is no page): the
             # first reader passes over such an entry, so a text can be stored for a file the second reader refuses.
             try:
-                pages.append(_read_page(pdf, index, (not_text or {}).get(index + 1), unmapped_fonts))
+                pages.append(_read_page(pdf, index, (not_text or {}).get(index + 1), unmapped_fonts, spaces))
             except pypdfium2.PdfiumError as exc:
                 raise SecondReadError(f"PDFium cannot read page {index + 1} of {count}: {exc}") from exc
+        false_fonts = spaces.fonts()
+        if false_fonts:  # known only when every page is read: read again without the letters of these fonts
+            pages = [_read_page(pdf, index, (not_text or {}).get(index + 1), unmapped_fonts, None, false_fonts) for index in range(count)]
         return pages
     finally:
         pdf.close()

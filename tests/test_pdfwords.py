@@ -127,6 +127,15 @@ class PaintedTests(SimpleTestCase):
                                           fonts={"F2": EMBEDDED_CALIBRI, "F3": arabic_font()}))[0]
         self.assertEqual(pdfwords.letters(page.text), pdfwords.letters(LINE) + "\u0627")
 
+    def test_a_font_whose_spaces_draw_something_gives_no_letters(self):
+        # the false table names a space for glyph 2 and an "n" for the empty glyph 1; page 2 alone would not show it
+        for names, letters in (({1: "n", 2: " ", 3: "a"}, 0), ({1: " ", 2: "n", 3: "a"}, 7)):
+            font = embedded_font((SQUARE, b"", SQUARE, SQUARE), "ABCDEF+Calibri", names)
+            raw = pdf([[(50, 100, "Artikel"), coded(50, 150, (3, 2, 1, 3, 2))], [(50, 100, "Artikel"), coded(50, 150, (3, 3, 3))]], fonts={"F2": font})
+            pages = pdfwords.read_document(raw)
+            self.assertEqual(sum(len(pdfwords.letters(p.text)) for p in pages), 14 + letters)
+            self.assertEqual(pages[1].coded, 0 if letters else 3)
+
     def test_ordinary_pages_are_read_as_before(self):
         raw = pdf([[(50, 100, LINE), (50, 112, "Tweede regel van de bladzijde.")], [(50, 100, "tweede bladzijde")]])
         old = [pdfwords.letters(text) for text in self._old_reading(raw)]
@@ -319,7 +328,7 @@ COVER = [[(50, 100, "KAMER VAN VOLKSVERTEGENWOORDIGERS")], [(50, 100, "Afkorting
 
 class TextRuleTests(Stored):
     def test_versions(self):
-        self.assertEqual((pdfwords.READER, text_rules.RULES, text_rules.TEXT_CHARACTERS, text_rules.TEXT_LINES), ("pdfium-text-0.2", "text-rules-0.3", 0, 0))
+        self.assertEqual((pdfwords.READER, text_rules.RULES, text_rules.TEXT_CHARACTERS, text_rules.TEXT_LINES), ("pdfium-text-0.3-dev1", "text-rules-0.3", 0, 0))
         self.assertIn("coded-font", text_rules.REASONS)
         self.assertIn("overlapping-layers", text_rules.REASONS)
 

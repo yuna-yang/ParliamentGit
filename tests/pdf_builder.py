@@ -159,16 +159,24 @@ def truetype(glyphs) -> bytes:
     return out + body
 
 
-def embedded_font(glyphs, name="ABCDEF+Wingdings-Regular") -> Font:
+def embedded_font(glyphs, name="ABCDEF+Wingdings-Regular", names=None) -> Font:
     """A CID font with an embedded TrueType program of the given outlines and no ToUnicode map, as Word embeds Wingdings
-    and Calibri subsets; CIDs are glyph numbers. For pdf(fonts=...)."""
+    and Calibri subsets; CIDs are glyph numbers. names: {glyph number: text}, a ToUnicode map. For pdf(fonts=...)."""
     program = truetype(glyphs)
     descriptor = (f"<< /Type /FontDescriptor /FontName /{name} /Flags 4 /FontBBox [0 -250 1000 750] /ItalicAngle 0 "
                   "/Ascent 750 /Descent -250 /CapHeight 650 /StemV 80 /FontFile2 {1} >>")
-    return Font(f"<< /Type /Font /Subtype /Type0 /BaseFont /{name} /Encoding /Identity-H /DescendantFonts [<< /Type /Font "
+    extra = (b"<< /Length %d >>\nstream\n" % len(program) + program + b"\nendstream", descriptor)
+    unicode_map = ""
+    if names:
+        lines = "\n".join(f"<{cid:04X}> <{text.encode('utf-16-be').hex().upper()}>" for cid, text in names.items())
+        cmap = ("/CIDInit /ProcSet findresource begin\n12 dict begin\nbegincmap\n1 begincodespacerange\n<0000> <FFFF>\n"
+                f"endcodespacerange\n{len(names)} beginbfchar\n{lines}\nendbfchar\nendcmap\nend\nend\n").encode()
+        extra += (b"<< /Length %d >>\nstream\n" % len(cmap) + cmap + b"\nendstream",)
+        unicode_map = "/ToUnicode {3} "
+    return Font(f"<< /Type /Font /Subtype /Type0 /BaseFont /{name} /Encoding /Identity-H {unicode_map}/DescendantFonts [<< /Type /Font "
                 f"/Subtype /CIDFontType2 /BaseFont /{name} /CIDSystemInfo << /Registry (Adobe) /Ordering (Identity) "
                 f"/Supplement 0 >> /CIDToGIDMap /Identity /DW 500 /FontDescriptor {{2}} >>] >>",
-                (b"<< /Length %d >>\nstream\n" % len(program) + program + b"\nendstream", descriptor))
+                extra)
 
 
 def width(text, size=10) -> float:
