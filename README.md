@@ -3168,6 +3168,18 @@ rechtbanken van eerste aanleg" taken for a first division, a chapter with a very
 whose heading has no number, or numbers itself in a form the rule does not know, would be a disagreement; none is in
 legislature 56.
 
+2026-12-31, cross-check fix item CNT-1 (how the paragraphs of two versions are paired; `diff-0.4`, `summary-0.4`), on branch
+`fix/one-alignment`. No request to any site. `build_change_summary 56`, `read_discussion 56` and `cross_check 56 --check
+change-counts` on a copy of the work database, 588 comparisons: 397 agreed, 161 were within the tolerance and 30 disagreed
+before; 402, 163 and 23 after; no comparison is further from the count without order than before. The counts of 31
+comparisons change. In 56K1803 (Dutch) a list of three documents printed in two articles had tied the wrong articles together:
+five paragraphs more are unchanged and six more reworded. Over all dossiers 147 paragraphs fewer are counted as removed and
+147 fewer as added. An independent review solved 6,000 random texts and
+185 real comparisons with another algorithm and found no better pairing; of the pairs that change, those of an article with
+the paragraph whose printed note names it ("vroeger art. 3") went from 8 to 87 and those that contradict the note from 42 to
+11. Known and left to CNT-2: in seven comparisons an article loses such a partner to a paragraph that shares more words, and
+the longest comparison (56K1256, French) takes about 4 seconds in place of 0.5 (12.8 against 1.65 on a busy computer).
+
 2026-12-31, cross-check fix item BND-5 (annexes, treaties, files with two bills, names of the reasons; `article-run-0.3`),
 on branch `fix/bounds-annexes`. No request to any site. No line closes an adopted text, so two methods took the annex behind
 it for text. They now stop where the text begins to print what the main document prints behind the bill, or at
