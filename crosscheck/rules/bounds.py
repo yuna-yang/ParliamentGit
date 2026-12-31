@@ -15,7 +15,7 @@ from .. import bounds, outcome
 from ..models import AGREE, DISAGREE, TOLERANCE
 from ..outcome import SHARES_BLOCKS, Outcome, Unit, method, unanswered
 
-RULES = "bounds-rules-0.2"
+RULES = "bounds-rules-0.3"
 REASONS = {
     "pointer": "the document only says that its text is that of another document",
     "pointer-not-stored": "the first way reads that the text is that of another document, and no version is stored for the document",
@@ -30,7 +30,7 @@ REASONS = {
 # Blocks between the FIRST paragraphs two ways give. The article run starts at article 1 and the first way at the
 # heading of the first division, which with its title in two languages is 4 blocks. Measured between those two ways
 # over 647 documents: 0 blocks in 331, 1 in 1, 4 in 307, 5 in 3, and then 71 and more.
-BOUNDS_START_BLOCKS = 6
+BOUNDS_START_BLOCKS = 0
 # Blocks between the LAST paragraphs two ways give: none. Nothing printed explains a difference there. Between the first
 # way and the article run the last paragraphs were the same in 620 of those 647 documents (1 block apart in 6, 3 in 1,
 # 10 and more in 20). The shared wording ended 1 to 6 blocks away from the first way's end in 90 of 705 documents
