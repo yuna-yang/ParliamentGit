@@ -3179,3 +3179,17 @@ five paragraphs more are unchanged and six more reworded. Over all dossiers 147 
 the paragraph whose printed note names it ("vroeger art. 3") went from 8 to 87 and those that contradict the note from 42 to
 11. Known and left to CNT-2: in seven comparisons an article loses such a partner to a paragraph that shares more words, and
 the longest comparison (56K1256, French) takes about 4 seconds in place of 0.5 (12.8 against 1.65 on a busy computer).
+
+2026-12-31, cross-check fix item CNT-2 (what is the same paragraph, the same article, and moved; `diff-0.5`, `summary-0.5`),
+on branch `fix/moved-and-noted`. No request to any site. `build_change_summary 56`, `read_discussion 56` and `cross_check 56
+--check change-counts` on a copy of the work database. Over all dossiers of legislature 56 and both languages: 99 paragraphs
+are now marked as moved; 1,557 are counted as removed (1,949 before) and 4,671 as added (5,158 before). There are fewer
+paragraphs in all, because the number of a division is one paragraph with its title. Of the reworded, moved and removed
+paragraphs 8,654 of 10,233 Dutch and 8,375 of 9,934 French ones have a passage of the documents shown beside them.
+Partners: in the texts without earlier notes, 2,149 paragraphs with a printed former number are compared with the paragraph
+that bore it. 17 are shown as added because the former article was divided ("vroeger art. 3 partim") or named twice and its
+first part has the partner, and one, 56K1537 in Dutch, prints "HOOFDSTUK 5 (VROEGER HOOFDSTUK 5)" for the former chapter 4. An independent review read the 99 moved paragraphs: about five are stock phrases or list items of
+another article, a limit of the rule. It found headings whose note was read but which were not joined to their text, and
+paragraphs that lost their article after a quoted division heading; both are corrected, with tests. The slowest comparison
+takes 2.5 seconds; 1,500 nearly identical paragraphs on each side, which no stored text has, took 37. The check's second count
+still follows its old definitions (364 agree, 214 within tolerance, 10 disagree) until CNT-3.

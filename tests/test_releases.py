@@ -107,11 +107,11 @@ class ReleaseTests(ImportBase):
         TextBlock.objects.filter(pk=block.pk).update(text="De wet treedt in wer\u00ad\nking op de dag van de publicatie.")
         publish(self.case)
         working = self.client.get("/d/55K9999/compare/?from=bill&to=committee&lang=nl").content.decode()
-        self.assertIn("1 paragraph changed, 0 added, 0 removed, 1 unchanged", working)
+        self.assertIn("1 paragraph changed, 0 moved, 0 added, 0 removed, 1 unchanged", working)
         self.assertIn("1 word broken at the end of a line", working)
         self.assertNotIn("as frozen in release 1", working)
         frozen = self.client.get("/r/1/d/55K9999/compare/?from=bill&to=committee&lang=nl").content.decode()
-        self.assertIn("2 paragraphs changed, 0 added, 0 removed, 0 unchanged", frozen)  # the frozen paragraphs, without line ends
+        self.assertIn("1 paragraph changed, 0 moved, 0 added, 0 removed, 1 unchanged", frozen)  # the frozen paragraphs, without line ends
         self.assertIn("without its printed line ends", frozen)
         self.assertNotIn("broken at the end of a line in one version", frozen)
         cited = self.client.get("/d/55K9999/compare/change/?from=bill&to=committee&lang=nl&row=0&change=0").content.decode()

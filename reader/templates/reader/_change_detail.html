@@ -12,7 +12,7 @@
     {% if row.kind == "deleted" %}<dt lang="en">Later version</dt><dd><span lang="en" class="small">This paragraph is not in the later version.</span></dd>
     {% else %}<dt lang="en">Later version</dt><dd>{% if change.added %}<ins>{{ change.added }}</ins>{% else %}<span lang="en" class="small">removed, nothing in its place</span>{% endif %}</dd>{% endif %}
   </dl>
-  {% if row.kind == "changed" %}<details><summary>The whole paragraph, before and after</summary>
+  {% if row.kind == "changed" or row.kind == "moved" %}<details><summary>The whole paragraph, before and after</summary>
     <p lang="{{ lang }}"><span class="tag" lang="en">before</span> {{ row.left_text }}</p>
     <p lang="{{ lang }}"><span class="tag" lang="en">after</span> {{ row.right_text }}</p></details>{% endif %}
 

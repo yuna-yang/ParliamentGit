@@ -26,13 +26,13 @@ from .sittings import vote_figures
 from .views import MILESTONES, QUERY_MAX, stage_lane
 
 PER_PAGE = 50
-SORTS = (("number", "dossier number, newest first"), ("changed", "most paragraphs reworded (not counting renumbered only), removed or added first"))
+SORTS = (("number", "dossier number, newest first"), ("changed", "most paragraphs reworded (not counting renumbered only), moved, removed or added first"))
 
 
 def compared_rows(legislature: int, lang: str, kind: str, sort: str, page_number) -> dict:
     """One page of the dossiers that have current stored counts in one language."""
     rows = (ChangeSummary.objects.counted().filter(dossier__legislature=legislature, language=lang)
-            .annotate(kind=main_type("dossier"), n=Cast("dossier__number", IntegerField()), changed_total=F("reworded") - F("renumbered") + F("removed") + F("added")))
+            .annotate(kind=main_type("dossier"), n=Cast("dossier__number", IntegerField()), changed_total=F("reworded") - F("renumbered") + F("moved") + F("removed") + F("added")))
     kinds = Counter(rows.values_list("kind", flat=True))
     total = sum(kinds.values())
     if kind:

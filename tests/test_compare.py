@@ -1,9 +1,8 @@
 import random
-from difflib import SequenceMatcher
 
 from django.test import SimpleTestCase
 
-from legislation.diffing import _paired, compare, cut_headings, diff_words, key, normalise_paragraphs, tokens
+from legislation.diffing import _paired, compare, cut_headings, diff_words, division_number, key, normalise_paragraphs, opening, renumbered_only, tokens
 from legislation.models import TextBlock, TextStage
 from legislation.pdftext import flow, lines_of
 from sources.importer import ImportErrorReport, import_case
@@ -50,9 +49,13 @@ class DiffEngineTests(SimpleTestCase):
         self.assertEqual([o for o, _ in ops("cafe\u0301", "caf\u00e9")], ["equal"])
         self.assertEqual([o for o, _ in ops("niet\u2011bindend", "niet-bindend")], ["equal"])
 
-    def test_case_and_accents_are_changes(self):
-        self.assertIn(("delete", "staat"), ops("de staat", "de Staat"))
+    def test_accents_are_changes_and_case_and_spaces_are_not(self):
         self.assertIn(("insert", "été"), ops("a ete", "a été"))
+        self.assertEqual([op for op, _ in ops("etla durée de staat", "et la durée de Staat")], ["equal"])
+        for a, b in (("etla durée", "et la durée"), ("ARTIKEL 2", "Artikel 2"), ("10 000 euro", "10000 euro"), ("de weder-partij", "de wederpartij")):
+            with self.subTest(b=b):
+                self.assertEqual([r.kind for r in compare([("a", a)], [("b", b)]).rows], ["equal"])
+        self.assertEqual([r.kind for r in compare([("a", "artikelen 10-12")], [("b", "artikelen 1012")]).rows], ["deleted", "inserted"])
 
     def test_empty_sides(self):
         self.assertEqual(ops("", "nieuw"), [("insert", "nieuw")])
@@ -70,7 +73,7 @@ class DiffEngineTests(SimpleTestCase):
         c = compare(left, right)
         self.assertEqual([(r.kind, r.left_ref, r.right_ref) for r in c.rows],
                          [("equal", "a1", "b1"), ("inserted", "", "b2"), ("changed", "a2", "b3"), ("deleted", "a3", "")])
-        self.assertEqual(c.counts, {"equal": 1, "changed": 1, "inserted": 1, "deleted": 1})
+        self.assertEqual(c.counts, {"equal": 1, "changed": 1, "moved": 0, "inserted": 1, "deleted": 1})
         self.assertFalse(c.identical)
         self.assertTrue(compare(left, left).identical)
         self.assertEqual(compare([], []).rows, [])
@@ -83,35 +86,128 @@ class DiffEngineTests(SimpleTestCase):
             return [(f"{side}{n}", row) for n, row in enumerate(items + rows if moved else rows + items)]
 
         c = compare(text("a", "minister", "dertig", False), text("b", "directeur", "zestig", True))
-        self.assertEqual(c.counts, {"equal": 3, "changed": 2, "inserted": 2, "deleted": 2})
+        self.assertEqual(c.counts, {"equal": 3, "changed": 2, "moved": 2, "inserted": 0, "deleted": 0})
         self.assertEqual([r.right_ref for r in c.rows if r.right_ref], [f"b{n}" for n in range(7)])
-        self.assertEqual([r.left_ref for r in c.rows if r.left_ref], [f"a{n}" for n in range(7)])
+        self.assertEqual([r.left_ref for r in c.earlier], [f"a{n}" for n in range(7)])
+        self.assertEqual([r.kind for r in c.rows[:2]], ["moved", "moved"])
 
     def test_no_other_way_to_pair_in_order_is_better(self):
-        """On small random texts: the most identical pairs, then the most pairs at least half alike, then the highest similarity."""
+        """On small random texts: the most identical pairs, then the most pairs at least half alike, then the highest
+        similarity (the longest common sequence of words, by the plain table)."""
         def value(a, b):
             if a == b:
                 return (1, 1, 1000)
-            alike = SequenceMatcher(None, a.split(), b.split(), autojunk=False).ratio()
-            return (0, 1, round(1000 * alike)) if alike >= 0.5 else None
+            a, b = a.split(), b.split()
+            table = [[0] * (len(b) + 1) for _ in range(len(a) + 1)]
+            for i, x in enumerate(a):
+                for j, y in enumerate(b):
+                    table[i + 1][j + 1] = table[i][j] + 1 if x == y else max(table[i][j + 1], table[i + 1][j])
+            size = len(a) + len(b)
+            return (0, 1, round(2000 * table[-1][-1] / size)) if 4 * table[-1][-1] >= size else None
 
         draw = random.Random(56)
         for _ in range(400):
-            left, right = ([" ".join(draw.choices("abcde", k=draw.randint(1, 4))) for _ in range(draw.randint(0, 8))] for _ in range(2))
+            left, right = ([" ".join(draw.choices(("aa", "bij", "cent", "dan", "een"), k=draw.randint(1, 4))) for _ in range(draw.randint(0, 8))] for _ in range(2))
             best = [[(0, 0, 0)] * (len(right) + 1) for _ in range(len(left) + 1)]
             for i, a in enumerate(left):
                 for j, b in enumerate(right):
                     pair = value(a, b)
                     best[i + 1][j + 1] = max(best[i][j + 1], best[i + 1][j], *([tuple(map(sum, zip(best[i][j], pair)))] if pair else []))
             rows = compare([(f"a{n}", t) for n, t in enumerate(left)], [(f"b{n}", t) for n, t in enumerate(right)]).rows
-            pairs = [value(r.left_text, r.right_text) for r in rows if r.left_ref and r.right_ref]
+            pairs = [value(r.left_text, r.right_text) for r in rows if r.kind in ("equal", "changed")]
             self.assertNotIn(None, pairs)
             self.assertEqual(tuple(map(sum, zip((0, 0, 0), *pairs))), best[-1][-1], (left, right))
+            # nothing is lost or shown twice, and each version keeps its order
+            self.assertEqual(sorted(r.left_index for r in rows if r.left_index >= 0), list(range(len(left))))
+            self.assertEqual([r.right_index for r in rows if r.right_index >= 0], list(range(len(right))))
 
     def test_result_is_deterministic(self):
         a, b = "een twee drie vier vijf zes", "een drie twee vier zes zeven"
         self.assertEqual(ops(a, b), ops(a, b))
 
+
+
+def kinds(left, right):
+    """[(kind, number of the earlier paragraph, of the later one)] of two texts, cut as the site cuts them."""
+    sides = [normalise_paragraphs([(str(n), text) for n, text in enumerate(side)]) for side in (left, right)]
+    return [(r.kind, r.left_index, r.right_index) for r in compare(*sides).rows]
+
+
+class PartnerTests(SimpleTestCase):
+    """Which paragraph of the earlier version a paragraph of the later one is compared with."""
+
+    def test_moved_paragraphs_are_marked_once_in_the_order_of_the_later_version(self):
+        first, second, third = "De minister beslist binnen dertig dagen.", "Het hof van beroep doet uitspraak.", "De griffie bewaart alle stukken van het dossier."
+        self.assertEqual(kinds([first, second, third], [third, first, second]), [("moved", 2, 0), ("equal", 0, 1), ("equal", 1, 2)])
+        self.assertEqual(kinds([first, second, third], [third.replace("alle", "de"), first, second])[0], ("moved", 2, 0))  # 7 of 8 words
+        self.assertEqual([k[0] for k in kinds([first, second, third], ["De griffie bewaart geen kopie van het vonnis.", first, second])],
+                         ["inserted", "equal", "equal", "deleted"])  # half alike is not enough elsewhere
+
+    def test_as_many_as_possible_are_paired_as_moved(self):
+        a, b = "Een twee drie vier vijf zeven.", "Een twee drie vier vijf."  # b fits both of the later ones, a only the first
+        later = ["Een twee drie vier vijf zeven acht.", "Een twee drie vier vijf zes."]
+        rows = kinds([*(f"{w} staat vast." for w in ("Kat", "Hond", "Vis")), a, b], [*later, *(f"{w} staat vast." for w in ("Kat", "Hond", "Vis"))])
+        self.assertEqual([k[0] for k in rows], ["moved", "moved", "equal", "equal", "equal"])
+
+    def test_printed_note_names_the_partner_however_much_is_reworded(self):
+        earlier = ["Art. 1", "Deze wet regelt een aangelegenheid.", "Art. 2", "De minister beslist binnen dertig dagen.", "Art. 3", "De Koning bepaalt de kosten."]
+        later = ["Art. 1", "Deze wet regelt een aangelegenheid.", "Art. 2 (nieuw)", "De minister beslist binnen dertig dagen na advies.",
+                 "Art. 3 (vroeger art. 2)", "Beroep staat open bij het hof.", "Art. 4 (ancien art. 3)", "De Koning bepaalt de kosten."]
+        self.assertEqual(kinds(earlier, later), [("equal", 0, 0), ("inserted", -1, 1), ("changed", 1, 2), ("changed", 2, 3)])
+        # when the earlier version prints notes itself: the same note, or the article without one; "(nieuw)" then tells nothing
+        self.assertEqual(kinds(later, later), [("equal", n, n) for n in range(4)])
+        # a note that names no article, or two, is left aside
+        self.assertEqual(kinds(earlier[:4], ["Art. 5 (vroeger art. 9)", "De minister beslist binnen dertig dagen."]), [("deleted", 0, -1), ("changed", 1, 0)])
+        twice = ["Art. 2", "Beroep staat open.", "Art. 2", "De minister beslist binnen dertig dagen."]
+        self.assertEqual(kinds(twice, ["Art. 3 (vroeger art. 2)", "De minister beslist binnen dertig dagen."]), [("deleted", 0, -1), ("changed", 1, 0)])
+
+    def test_articles_that_cross_are_each_shown_beside_their_own(self):
+        earlier = ["Art. 2", "De minister beslist.", "Art. 3", "Het hof doet uitspraak."]
+        later = ["Art. 2 (vroeger art. 3)", "Het hof doet uitspraak.", "Art. 3 (vroeger art. 2)", "De minister beslist."]
+        rows = compare(*(normalise_paragraphs([(str(n), t) for n, t in enumerate(side)]) for side in (earlier, later)))
+        self.assertEqual([(r.kind, r.left_index, r.right_index) for r in rows.rows], [("changed", 1, 0), ("changed", 0, 1)])
+        self.assertEqual([r.left_index for r in rows.earlier], [0, 1])
+
+    def test_division_is_known_by_its_title(self):
+        rows = kinds(["HOOFDSTUK 1", "Algemene bepaling", "HOOFDSTUK 2", "Slotbepaling"],
+                     ["HOOFDSTUK 1", "Algemene bepaling", "HOOFDSTUK 2", "Wijziging van het Strafwetboek", "HOOFDSTUK 3", "Slotbepaling"])
+        self.assertEqual(rows, [("equal", 0, 0), ("inserted", -1, 1), ("changed", 1, 2)])
+
+    def test_heading_that_opens_a_paragraph(self):
+        for text, name, former in (("Art. 4 (vroeger art. 3) Tekst.", ("art", "4"), ("art", "3")), ("Article 1er La loi.", ("art", "1"), None), ("Art 18 Tekst.", ("art", "18"), None),
+                                   ("Art. 12/1 (nieuw) Tekst.", ("art", "12/1"), ("", "new")), ("CHAPITRE III (ancien chapitre II)", ("hoofdstuk", "3"), ("hoofdstuk", "2")),
+                                   ("HOOFDSTUK 5 (VROEGER HOOFDSTUK 4) Slot", ("hoofdstuk", "5"), ("hoofdstuk", "4")), ("Art. 9.1.48. Tekst.", ("art", "9.1.48"), None)):
+            with self.subTest(text=text):
+                self.assertEqual(opening(text)[:2], (name, former))
+        for text in ("Artikel 12 van dezelfde wet wordt opgeheven.", "art. 3 Tekst.", "Artikelen 3 en 4", "De wet."):
+            with self.subTest(text=text):
+                self.assertIsNone(opening(text))
+        self.assertIsNone(opening("Hoofdstuk 4, afdeling 2, en hoofdstukken 5 en 7 van deze wet treden in werking."))
+        self.assertIsNone(opening("Titel 3 van het Wetboek wordt opgeheven."))
+
+    def test_number_of_a_joined_division_can_be_told_from_a_heading_stored_with_its_title(self):
+        joined = normalise_paragraphs([("a", "HOOFDSTUK 2"), ("b", "Slotbepaling"), ("c", "Titre 1er. Les sûretés personnelles."), ("d", "HOOFDSTUK 3"),
+                                       ("e", "Enig artikel. Deze wet treedt in werking.")])
+        self.assertEqual([division_number(text) for _, text in joined], ["HOOFDSTUK 2", "", "", ""])  # a sole article is a heading, not a title
+
+    def test_article_heading_with_any_note_is_joined_to_its_text(self):
+        for number in ("Art. 5 (vroegere art. 7 en 8)", "Art. 17 (anciens art. 16 et 17)", "Art. 3 ( vroeger art. 11)", "Art. 9.1.48.",
+                       "Art. 30 (vroeger art. 21) Art. 30 (ancien art. 21)"):
+            with self.subTest(number=number):
+                self.assertEqual(len(normalise_paragraphs([("a", number), ("b", "In het Wetboek wordt een artikel ingevoegd.")])), 1)
+        rows = kinds(["Art. 7", "De minister beslist.", "Art. 8", "Het hof doet uitspraak."],
+                     ["Art. 5 (vroegere art. 7 en 8)", "De minister beslist en het hof doet uitspraak."])
+        self.assertEqual(rows, [("changed", 0, 0), ("deleted", 1, -1)])
+
+    def test_paragraph_moved_word_for_word_is_not_left_over_for_one_like_it(self):
+        stay = ["De Koning bepaalt de vorm.", "Het beroep schorst niet.", "Deze wet treedt in werking op 1 mei."]
+        text = "Een afschrift van de beslissing wordt aan alle partijen gestuurd."
+        rows = kinds([*stay, text.replace("gestuurd", "gestuurd vandaag"), text], [text, *stay])
+        self.assertEqual(rows, [("moved", 4, 0), ("equal", 0, 1), ("equal", 1, 2), ("equal", 2, 3), ("deleted", 3, -1)])
+
+    def test_renumbered_article_differs_in_nothing_but_its_heading(self):
+        self.assertTrue(renumbered_only("Art. 9.1.51. Héritiers", "Art. 9.1.50. (ancien art. 9.1.51.) Héritiers"))
+        self.assertFalse(renumbered_only("Art. 9.1.51. Héritiers", "Art. 9.1.50. Héritier"))
 
 
 def printed(anchor, lines):
@@ -140,11 +236,10 @@ class LineEndTests(SimpleTestCase):
                 self.assertEqual((row.kind, row.line_ends), ("equal", 1))
                 self.assertEqual((row.left_text, row.right_text), (flow(left), flow(right)))  # each side stays as it is printed
 
-    def test_without_the_stored_lines_nothing_is_set_aside(self):
+    def test_without_the_stored_lines_nothing_is_counted_as_a_line_end(self):
         result = compare([("a", "Een discriminerende maatregel is verboden.")], [("b", "Een discrimi\u00ad nerende maatregel is verboden.")])
-        self.assertEqual((result.counts["changed"], result.line_ends), (1, 0))
-        # the same two words in the middle of a line are a change of wording, with or without stored lines
-        self.assertEqual(one("Een discriminerende maatregel\nis verboden.", "Een discrimi nerende maatregel\nis verboden.").counts["changed"], 1)
+        self.assertEqual((result.identical, result.line_ends), (True, 0))  # they differ in a space, which is no change by itself
+        self.assertTrue(one("Een discriminerende maatregel\nis verboden.", "Een discrimi nerende maatregel\nis verboden.").identical)
 
     def test_non_breaking_hyphen_at_a_line_end_in_french(self):
         result = one("La loi est partielle\u2011\nment abrogée.", "La loi est partiellement abrogée.")
@@ -161,9 +256,9 @@ class LineEndTests(SimpleTestCase):
                 with self.subTest(left=left):
                     result = one(left, right)
                     self.assertEqual((result.identical, result.line_ends), (True, 1))
-        # without a hyphen on the other side the two differ: a line never ends in a hyphen between two separate words
+        # without a hyphen on the other side they differ in a hyphen and a space: no change, and not read from the line end
         result = one(broken, "De netwerk en informatiebeveiliging wordt geregeld.")
-        self.assertEqual((result.counts["changed"], result.line_ends), (1, 0))
+        self.assertEqual((result.identical, result.line_ends), (True, 0))
 
     def test_hanging_hyphen_whose_words_come_back_later_in_the_paragraph(self):
         """Found in 56K1766: "inlichtingen-" / "en veiligheidsdiensten" at a line end, and the same words again further on.
@@ -251,7 +346,7 @@ class LineEndTests(SimpleTestCase):
                     plain = compare([("a", flow(a))], [("b", flow(b))])  # exactly the comparison made without the stored lines
                     self.assertEqual([(s.op, s.text) for s in result.rows[0].segments], [(s.op, s.text) for s in plain.rows[0].segments])
 
-    def test_compounds_keep_comparing_as_before(self):
+    def test_compounds_need_no_reading_of_the_line_end(self):
         same = (("Een niet-\ndiscriminerende maatregel.", "Een niet-discriminerende maatregel."),  # read as one word already
                 ("De vice-\neersteminister beslist.", "De vice-eersteminister beslist."),
                 ("Un e-mail est envoyé,\nc'est-à-dire un courriel.", "Un e-mail est envoyé, c'est-à-dire\nun courriel."))
@@ -259,15 +354,15 @@ class LineEndTests(SimpleTestCase):
             with self.subTest(left=left):
                 result = one(left, right)
                 self.assertEqual((result.identical, result.line_ends), (True, 0))  # equal as before: nothing was set aside
-        differ = (("Een niet-\ndiscriminerende maatregel.", "Een niet discriminerende maatregel."),
+        spaced = (("Een niet-\ndiscriminerende maatregel.", "Een niet discriminerende maatregel."),
                   ("Een e-\nmail wordt verzonden.", "Een e mail wordt verzonden."),
                   ("Un courriel, c'est-\nà-dire un e-mail.", "Un courriel, c'est à dire un e-mail."),
                   ("De vice-\neersteminister beslist.", "De vice eersteminister beslist."),
-                  ("Het recht van de Unie\u2011\nRecht en plicht.", "Het recht van de UnieRecht en plicht."))  # a capital follows: not a broken word
-        for left, right in differ:
+                  ("Het recht van de Unie\u2011\nRecht en plicht.", "Het recht van de UnieRecht en plicht."))
+        for left, right in spaced:  # a hyphen and a space apart, neither of which is a change; nothing is read from the line end
             with self.subTest(left=left):
                 result = one(left, right)
-                self.assertEqual((result.counts["changed"], result.line_ends), (1, 0))
+                self.assertEqual((result.identical, result.line_ends), (True, 0))
 
     def test_broken_word_beside_a_change_of_wording(self):
         result = one("De discrimi\u00ad\nnerende maatregel geldt dertig dagen.", "De discriminerende maatregel geldt zestig dagen.")
@@ -331,8 +426,8 @@ class HeadingLineTests(SimpleTestCase):
                          [("p1", "HOOFDSTUK 1"), ("p1", "Algemene bepaling"), ("p1", "Artikel 1 Deze wet regelt een aangelegenheid als bedoeld in artikel 74 van de Grondwet.")])
         self.assertEqual("\n".join(lines for _, _, lines in cut), self.GLUED)  # every line is kept, in order
         result = compare(normalise_paragraphs([printed("p1", self.GLUED)]), normalise_paragraphs(self.APART))
-        self.assertEqual((result.identical, result.counts["equal"]), (True, 3))
-        self.assertEqual([r.left_ref for r in result.rows], ["p1", "p1", "p1"])  # every piece is cited by the block it stands in
+        self.assertEqual((result.identical, result.counts["equal"]), (True, 2))  # the division with its title, the article
+        self.assertEqual([r.left_ref for r in result.rows], ["p1", "p1"])  # every piece is cited by the block it stands in
         uncut = compare(normalise_paragraphs([("p1", flow(self.GLUED))]), normalise_paragraphs(self.APART))  # a release holds no lines
         self.assertFalse(uncut.identical)
 
@@ -421,7 +516,7 @@ class StageTests(ImportBase):
         self.assertEqual([t for _, t in bill.paragraphs("nl")][1], "De minister beslist binnen dertig dagen na de aanvraag.")
         self.assertEqual(plenary.paragraphs("fr"), committee.paragraphs("fr"))
         html = self.client.get("/d/55K9999/compare/?from=bill&to=committee&lang=nl").content.decode()
-        for part in ("1 paragraph changed, 0 added, 0 removed, 1 unchanged", "<ins><span class=\"vh\" lang=\"en\">added: </span>bevoegde ",
+        for part in ("1 paragraph changed, 0 moved, 0 added, 0 removed, 1 unchanged", "<ins><span class=\"vh\" lang=\"en\">added: </span>bevoegde ",
                      "<del><span class=\"vh\" lang=\"en\">removed: </span>dertig", "zestig", 'lang="nl" class="diff"', "htmx.min.js",
                      "/d/55K9999/doc/001/#p1-", "/d/55K9999/doc/002/#p1-", "an editor's choice"):
             self.assertIn(part, html)
@@ -444,7 +539,7 @@ class StageTests(ImportBase):
         self.assertNotIn("broken at the end of a line", self.client.get(url).content.decode().split('class="diff"')[0])
         stage, block = self.set_lines("committee", "De wet treedt in werking", "De wet treedt in wer\u00ad\nking op de dag van de publicatie.")
         html = self.client.get(url).content.decode()
-        self.assertIn("1 paragraph changed, 0 added, 0 removed, 1 unchanged", html)  # as before: the broken word is no change
+        self.assertIn("1 paragraph changed, 0 moved, 0 added, 0 removed, 1 unchanged", html)  # as before: the broken word is no change
         self.assertIn("1 word broken at the end of a line in one version and printed whole in the other is not marked as a difference", html)
         rows = html.split('class="diff"')[1].split("</div>")[0]
         self.assertIn('<p class="row-equal">Artikel 3 De wet treedt in wer\u00ad king op de dag van de publicatie.', rows)  # not marked, and shown as printed
@@ -470,7 +565,7 @@ class StageTests(ImportBase):
         TextBlock.objects.filter(doc_text=heading.doc_text, language="nl", text__startswith="De minister beslist").delete()
         self.set_lines("committee", "Artikel 2", "HOOFDSTUK 1\nAlgemene bepaling\nArtikel 2")
         html = self.client.get(url).content.decode()
-        self.assertIn("1 paragraph changed, 0 added, 0 removed, 3 unchanged", html)
+        self.assertIn("1 paragraph changed, 0 moved, 0 added, 0 removed, 2 unchanged", html)
         self.assertIn("in 4 places a block was divided at a heading printed inside it", html)
         self.assertIn("Both versions are shown as printed", html)
 

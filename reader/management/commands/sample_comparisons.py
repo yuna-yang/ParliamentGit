@@ -62,7 +62,7 @@ class Command(BaseCommand):
             for lang, name in LANGUAGES:
                 row = entry.get(lang)
                 address = f"{base_url.rstrip('/')}{reverse('compare', args=[entry['code']])}?{urlencode(query | {'lang': lang})}"
-                counts = (f"{row.unchanged} unchanged, {row.reworded} reworded (of which {row.renumbered} only renumbered), {row.removed} removed, {row.added} added"
+                counts = (f"{row.unchanged} unchanged, {row.reworded} reworded (of which {row.renumbered} only renumbered), {row.moved} moved, {row.removed} removed, {row.added} added"
                           + (" (same text by the document's own statement)" if row.same_by_statement else "")) if row else "no stored count"
                 lines += [f"- {name}: {counts}", f"  {address}"]
             lines += ["- [ ] Both versions start and end where the bill's text does",

@@ -83,7 +83,7 @@ def answer_cells(check: CrossCheck) -> list[dict]:
         elif check.kind == "page-rules":  # a rule that could not be tested has no answer: its reason is shown as "not tested"
             text = "holds" if answer["holds"] else f"does not hold: {answer['detail']}"
         elif check.kind == "change-counts":
-            text = ", ".join(f"{name} {answer[name]}" for name in ("unchanged", "reworded", "removed", "added"))
+            text = ", ".join(f"{name} {answer[name]}" for name in ("unchanged", "reworded", "moved", "removed", "added") if name in answer)
         elif check.kind == "amendment-numbers":
             shown = ", ".join(map(str, answer["numbers"][:40])) + (" …" if len(answer["numbers"]) > 40 else "")
             text = f"{answer['count']} amendment{'s' if answer['count'] != 1 else ''}" + (f": {shown}" if shown else "")

@@ -228,7 +228,7 @@ class ReadDiscussionTests(DiscussionBase):
         self.assertIn("committee reports (reports-0.7 passages-0.5 basis-0.4): 0 read in this run, 1 already current", text)
         nl = DiscussedCount.objects.get(language="nl")
         self.assertEqual((nl.changed, nl.with_passage, nl.not_counted), (1, 1, ""))
-        self.assertIn("Dutch: 1 of 1 reworded or removed paragraphs have a passage shown beside them", text)
+        self.assertIn("Dutch: 1 of 1 reworded, moved or removed paragraphs have a passage shown beside them", text)
         again = StringIO()
         call_command("read_discussion", "56", stdout=again)
         self.assertIn("0 count(s) written, 2 already current", again.getvalue())

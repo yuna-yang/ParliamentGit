@@ -499,7 +499,7 @@ def compare_context(dossier, params: dict, *, stages=None, urls: dict | None = N
     `urls` are the addresses of the comparison and of one change, which differ for a release. `proposed`: "rows" also looks,
     for every changed paragraph, for the amendments read for the dossier that propose its wording; "index" only
     prepares that wording, for the one change the inspector asks about (never for a release, whose page says so; not
-    for the counts of reader.changes, which do not use it). `discussed`: every reworded or removed paragraph also gets
+    for the counts of reader.changes, which do not use it). `discussed`: every reworded, moved or removed paragraph also gets
     the passages the dossier's documents print under its article number (reader.discussion; never for a release)."""
     from django.urls import reverse
 
@@ -560,7 +560,7 @@ def compare_context(dossier, params: dict, *, stages=None, urls: dict | None = N
         matched = 0
         if index and proposed == "rows":
             for row in result.rows:
-                added = [part["added"] for part in row.parts if part["change"] is not None and part["added"]] if row.kind in ("changed", "inserted") else []
+                added = [part["added"] for part in row.parts if part["change"] is not None and part["added"]] if row.kind in ("changed", "moved", "inserted") else []
                 row.proposed = index.for_paragraph(added, row.right_text) if added else []
                 matched += bool(row.proposed)
         ctx.update(proposed_index=index, matched_rows=matched, matcher=MATCHER_VERSION)
