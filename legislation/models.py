@@ -293,7 +293,8 @@ class TextPart(models.Model):
 # 0.2: a version that runs on into an annex is not counted; an opening "Artikel 12 van ..." is wording, not a heading.
 # 0.3: a paragraph that differs only by a word broken at a line end is unchanged; what was set aside is counted.
 # 0.4: the paragraphs are paired in one alignment of the whole text (diff-0.4).
-SUMMARY_VERSION = "summary-0.4"
+# 0.5: moved paragraphs are counted apart; differences only in spaces or capitals are none (diff-0.5).
+SUMMARY_VERSION = "summary-0.5"
 
 
 def code_versions() -> dict:
@@ -315,7 +316,7 @@ class ChangeSummaryQuerySet(models.QuerySet):
 
 
 class ChangeSummary(models.Model):
-    """How many paragraphs of a dossier's earliest version are unchanged, reworded or removed in its latest version,
+    """How many paragraphs of a dossier's earliest version are unchanged, reworded, moved or removed in its latest version,
     and how many were added, in one language. Derived from the comparison of those two versions by
     `build_change_summary`, so that an overview need not compare hundreds of texts per request. The comparison page is
     the authority; this row only repeats its counts."""
@@ -328,6 +329,7 @@ class ChangeSummary(models.Model):
     unchanged = models.PositiveIntegerField(default=0)
     reworded = models.PositiveIntegerField(default=0, help_text="Paired with a paragraph of the later version that is at least half alike")
     renumbered = models.PositiveIntegerField(default=0, help_text="Of the reworded: those that differ only in the article number that opens them")
+    moved = models.PositiveIntegerField(default=0, help_text="Stands elsewhere in the later version, at least 80% alike")
     removed = models.PositiveIntegerField(default=0)
     added = models.PositiveIntegerField(default=0)
     line_ends = models.PositiveIntegerField(default=0, help_text="Words broken at a stored line end that were not taken for a change")
@@ -347,8 +349,8 @@ class ChangeSummary(models.Model):
 
     @property
     def changed(self) -> int:
-        """Paragraphs whose wording changed, was removed or was added; a paragraph that was only renumbered is not one."""
-        return self.reworded - self.renumbered + self.removed + self.added
+        """Paragraphs whose wording changed, that moved, or were removed or added; a paragraph that was only renumbered is not one."""
+        return self.reworded - self.renumbered + self.moved + self.removed + self.added
 
 
 # ---------------------------------------------------------------- discussion of the articles (work item 28)
@@ -453,7 +455,7 @@ class VoteSentence(models.Model):
 
 
 class DiscussedCount(models.Model):
-    """Of the paragraphs of a dossier's earliest version that are reworded or removed in its latest: how many stand
+    """Of the paragraphs of a dossier's earliest version that are reworded, moved or removed in its latest: how many stand
     under an article number for which a passage is shown beside them. Derived by `read_discussion` from the same
     comparison the page shows, so that an overview need not compare hundreds of texts per request."""
 
@@ -461,7 +463,7 @@ class DiscussedCount(models.Model):
     language = models.CharField(max_length=3)
     from_stage = models.ForeignKey(TextStage, on_delete=models.CASCADE, related_name="+")
     to_stage = models.ForeignKey(TextStage, on_delete=models.CASCADE, related_name="+")
-    changed = models.PositiveIntegerField(default=0, help_text="Paragraphs of the earliest version reworded or removed")
+    changed = models.PositiveIntegerField(default=0, help_text="Paragraphs of the earliest version reworded, moved or removed")
     with_passage = models.PositiveIntegerField(default=0, help_text="Of those: with at least one passage shown beside them")
     not_counted = models.TextField(blank=True, default="")
     versions = models.CharField(max_length=200, help_text="Comparison engine and readers of the code that counted")

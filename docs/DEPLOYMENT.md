@@ -333,6 +333,10 @@ Deploy it together with CNT-2 when both are there: until then the longest compar
 Fix item BND-5 (`article-run-0.3`, `alignment-0.5`, `bookmarks-0.3`, `bounds-rules-0.4`) has no migration and needs the same
 command; one run serves all three.
 
+Fix item CNT-2 (`diff-0.5`, `summary-0.5`, `discussed-0.4`) adds a column (`legislation.0016_change_summary_moved`): run
+`migrate`, then `build_change_summary 56`, `read_discussion 56` and `cross_check 56 --check change-counts`. Done for CNT-1
+and CNT-2 together these three run once.
+
 Route B differs in the first command on the laptop (add `--exclude legislation.DocumentText --exclude
 legislation.TextBlock --exclude legislation.BlockSearch`) and on the server replaces `build_search_index` by
 `import_texts 56`, `import_texts 56 --scope main`, `import_amendments 56`, `find_versions 56`,

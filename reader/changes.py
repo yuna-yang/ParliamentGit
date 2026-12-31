@@ -81,7 +81,7 @@ def summarise(dossier: Dossier) -> list[dict]:
         if row is not None and (row.from_stage_id, row.to_stage_id) == (left.pk, right.pk) and all(getattr(row, k) == v for k, v in versions.items()):
             entries.append({"language": lang, "written": False, "not_counted": row.not_counted})
             continue
-        values = dict(from_stage=left, to_stage=right, unchanged=0, reworded=0, renumbered=0, removed=0, added=0, line_ends=0, headings_cut=0, same_by_statement=False,
+        values = dict(from_stage=left, to_stage=right, unchanged=0, reworded=0, renumbered=0, moved=0, removed=0, added=0, line_ends=0, headings_cut=0, same_by_statement=False,
                       not_counted="", computed_at=timezone.now(), **versions)
         ctx = compare_context(dossier, {"from": left.key, "to": right.key, "lang": lang})
         if ctx["error"]:  # no text in this language in both versions, or a version that can no longer be located
@@ -90,7 +90,7 @@ def summarise(dossier: Dossier) -> list[dict]:
             result = ctx["result"]
             same = bool(ctx["pointers"])  # the later version only points to the earlier: a true zero, whatever the text holds
             # The paragraphs of each side exactly as they were compared, in their own order.
-            sides = (("earliest", left, [r.left_text for r in result.rows if r.kind != "inserted"]),
+            sides = (("earliest", left, [r.left_text for r in result.earlier]),
                      ("latest", right, [r.right_text for r in result.rows if r.kind != "deleted"]))
             annex = next(((which, heading) for which, stage, texts in sides
                           if not same and stage.source().origin == "detected" and (heading := annex_heading(texts))), None)
@@ -103,8 +103,8 @@ def summarise(dossier: Dossier) -> list[dict]:
                 values["not_counted"] = (f"The {annex[0]} version runs on into an annex: no article follows its heading “{annex[1][:80]}”. What stands after "
                                          "that heading is not the bill's text, so the paragraphs are not counted; the comparison shows them.")
             else:
-                values.update(unchanged=result.counts["equal"], reworded=result.counts["changed"], renumbered=sum(1 for r in result.rows if r.renumbered),
-                              removed=result.counts["deleted"], added=result.counts["inserted"], line_ends=result.line_ends,
+                values.update(unchanged=result.counts["equal"], reworded=result.counts["changed"], renumbered=sum(1 for r in result.rows if r.renumbered and r.kind == "changed"),
+                              moved=result.counts["moved"], removed=result.counts["deleted"], added=result.counts["inserted"], line_ends=result.line_ends,
                               headings_cut=ctx["headings_cut"], same_by_statement=same)
         ChangeSummary.objects.update_or_create(dossier=dossier, language=lang, defaults=values)
         entries.append({"language": lang, "written": True, "not_counted": values["not_counted"]})
@@ -114,7 +114,7 @@ def summarise(dossier: Dossier) -> list[dict]:
 def cells(row: ChangeSummary) -> list[tuple[int, str]]:
     """The counts of one row in the order the tables print them, each with the words a screen reader hears."""
     return [(row.unchanged, "unchanged"), (row.reworded, "reworded"), (row.renumbered, "of the reworded differ only in their article number"),
-            (row.removed, "removed"), (row.added, "added")]
+            (row.moved, "moved"), (row.removed, "removed"), (row.added, "added")]
 
 
 def change_block(dossier: Dossier, stages: list | None = None) -> dict | None:
@@ -236,7 +236,7 @@ def coverage(legislature: int) -> list[dict]:
     for lang, name in LANGUAGES:
         row = discussed.filter(language=lang).aggregate(changed=Sum("changed"), with_passage=Sum("with_passage"))
         figures += [
-            (f"discussed_changed_{lang}", f"Paragraphs reworded or removed between the earliest and the latest version, in {name}, in the comparisons counted by read_discussion",
+            (f"discussed_changed_{lang}", f"Paragraphs reworded, moved or removed between the earliest and the latest version, in {name}, in the comparisons counted by read_discussion",
              row["changed"] or 0),
             (f"discussed_{lang}", f"Of those, paragraphs with at least one passage shown beside them (the passage printed under the number of their article), in {name}",
              row["with_passage"] or 0),

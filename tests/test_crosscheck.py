@@ -392,7 +392,7 @@ class CommandTests(Base):
         self.assertEqual((row.verdict, row.measure), (AGREE, 0), row.summary)
         self.assertEqual((row.detail["paragraphs_earlier"], row.detail["paragraphs_later"]),
                          (stored.unchanged + stored.reworded + stored.removed, stored.unchanged + stored.reworded + stored.added))
-        self.assertEqual(self.answers(row)["pairing without order"], {k: getattr(stored, k) for k in counts_rules.COUNT_KEYS})
+        self.assertEqual(self.answers(row)["pairing without order"], {k: getattr(stored, k) for k in counts_rules.COUNT_KEYS if k != "moved"})
 
     def test_counts_made_by_another_comparison_version_are_never_kept_as_the_answer(self):
         """Work item 19b brought a new comparison (diff-0.3). An answer stored about the counts of an older comparison
@@ -720,7 +720,7 @@ class PageTests(Base):
         totals = one[one.index('id="check-totals"'):one.index('id="rows"')]
         self.assertNotIn("The dossier page against its own rules", totals.split('id="rule-totals"')[0])  # not in the table of agreeing methods
         self.assertIn('<a href="?check=page-rules&amp;verdict=holds#rows">1<span class="vh"> dossier pages that break no rule', totals)
-        self.assertIn("unchanged 6, reworded 0, removed 0, added 0", one)
+        self.assertIn("unchanged 5, reworded 0, moved 0, removed 0, added 0", one)
         self.assertIn('<a href="/d/56K7/compare/?from=d001&amp;to=d005&amp;lang=nl">the comparison counted</a>', one)
         self.assertIn("official dossier page", one)
         for address, status in (("/checks/56/?check=nonsense", 400), ("/checks/56/?verdict=maybe", 400), ("/checks/56/?sort=1", 400), ("/checks/56/?check=pdf-text&check=page-rules", 400), ("/checks/56/?check=page-rules&verdict=agree", 400),

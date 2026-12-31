@@ -30,12 +30,16 @@ import unicodedata
 from collections import Counter, defaultdict
 from dataclasses import dataclass, field
 from difflib import SequenceMatcher
+from typing import NamedTuple
 
 # 0.2: a heading "Art. 4 (vroeger art. 3)" or "Art. 3 (nieuw)" is joined to its paragraph
 # 0.3: read with the stored line ends: a word broken there, and a heading on a line of its own inside a block
 # 0.4: one alignment of the whole text (_chain); before, identical paragraphs that repeat could tie the wrong places together
-ENGINE_VERSION = "diff-0.4"
+# 0.5: only spaces or capitals differ: no change; similarity is the longest common word sequence; a division number is joined to
+# its title; the note "(vroeger art. 3)" names the partner of its article; what is left and at least MOVED alike has moved
+ENGINE_VERSION = "diff-0.5"
 SIMILAR = 0.5
+MOVED = 0.8  # how alike two paragraphs left over must be to be one paragraph that stands elsewhere
 _TOKEN = re.compile(r"\s+|[^\W_]+(?:[-’'][^\W_]+)*-?|[^\w\s]|_", re.UNICODE)
 _QUOTES = str.maketrans({"’": "'", "‘": "'", "“": '"', "”": '"', "«": '"', "»": '"', "\u00a0": " ", "\u202f": " "})
 
@@ -57,7 +61,23 @@ def key(token: str) -> str:
     (a word split at a line end); between digits ("10-12") and on its own ("-5") it is kept, so numbers never merge."""
     if token.isspace():
         return " "
-    return _SOFT_HYPHEN.sub("", token.translate(_QUOTES))
+    return _SOFT_HYPHEN.sub("", token.translate(_QUOTES)).casefold()
+
+
+_ANY_HYPHEN = re.compile(rf"(?<={_LETTER})[-\u2010\u2011](?={_LETTER}|\s|$)")
+_WORD = re.compile(r"[^\W_]+")
+
+
+def form(text: str) -> str:
+    """What makes two paragraphs the same paragraph: letters with their accents, digits and punctuation, in order. Spaces,
+    capitals, the style of quotation marks, and a hyphen between two letters or after the last letter of a word are left out."""
+    text = unicodedata.normalize("NFC", text).replace("\u00ad", "").translate(_QUOTES)
+    return "".join(_ANY_HYPHEN.sub("", text).split()).casefold()
+
+
+def words(text: str) -> tuple[str, ...]:
+    """The words that similarity is measured on: runs of letters and digits, without the hyphens form() leaves out."""
+    return tuple(_WORD.findall(_ANY_HYPHEN.sub("", unicodedata.normalize("NFKC", text).replace("\u00ad", "")).casefold()))
 
 
 def _keys(text: str) -> list[str]:
@@ -69,7 +89,6 @@ def _keys(text: str) -> list[str]:
 _NOTE = r"(?:\s*\((?:(?:vroeger|ancien)\s+art(?:ikel|icle|\.)?\s*\d+[\w/.]*(?:\s+partim)?|nieuw|nouveau)\))?"
 _NUMBER = r"\s*\d+(?:er|[a-z]+)?(?:/\d+)?"
 _ARTICLE_ONLY = re.compile(rf"^Art(?:icle|ikel|ikel\.|\.)?{_NUMBER}{_NOTE}\.?$", re.IGNORECASE)
-_ARTICLE_HEAD = re.compile(rf"^Art(?:icle|ikel|\.){_NUMBER}{_NOTE}\.?\s+", re.IGNORECASE)
 
 
 def _lines(paragraph: tuple) -> str:
@@ -92,7 +111,7 @@ def join_article_headings(paragraphs: list[tuple]) -> list[tuple]:
         if pending is not None:
             out.append(_joined(pending, paragraph, f"{pending[1]} {text}"))
             pending = None
-        elif _ARTICLE_ONLY.match(text.strip()):
+        elif article_alone(text):
             pending = (anchor, text.strip(), *paragraph[2:])
         else:
             out.append((anchor, text, *paragraph[2:]))
@@ -101,27 +120,25 @@ def join_article_headings(paragraphs: list[tuple]) -> list[tuple]:
     return out
 
 
-def heading_length(text: str) -> int:
-    """How many characters of a paragraph are the article heading that opens it, with the space after it; 0 when it
-    opens with none. What follows a heading is the article's first sentence, so it never starts with a lower-case
-    letter: "Artikel 12 van dezelfde wet wordt opgeheven." opens with a reference to an article of another act, and
-    there the number is wording."""
-    match = _ARTICLE_HEAD.match(text)
-    return 0 if match is None or text[match.end():match.end() + 1].islower() else match.end()
+def article_alone(text: str) -> bool:
+    """The paragraph is the number of an article, with its note, and nothing else; also printed twice, in both languages
+    ("Art. 30 (vroeger art. 21) Art. 30 (ancien art. 21)")."""
+    head = opening(text)
+    return bool(_ARTICLE_ONLY.match(text.strip()) or head and head.is_article and (head.bare or article_alone(head.rest)))
 
 
 def opens_with_article(text: str) -> bool:
     """The paragraph is an article heading alone, or opens with one."""
-    text = text.strip()
-    return bool(_ARTICLE_ONLY.match(text)) or heading_length(text) > 0
+    head = opening(text)
+    return article_alone(text) or bool(head and head.is_article)
 
 
 def renumbered_only(left: str, right: str) -> bool:
     """Two paired paragraphs differ only in the article number that opens them (and its "vroeger art." note): the
     article was renumbered because others were added or removed before it, its wording did not change. A number
     inside the text is wording and counts as a change, also when the paragraph opens with it ("Artikel 12 van ...")."""
-    left, right = left.strip(), right.strip()
-    return _keys(left[heading_length(left):]) == _keys(right[heading_length(right):])
+    left, right = ((head.rest if (head := opening(text)) and head.is_article else text).strip(" .\n") for text in (left, right))
+    return form(left) == form(right)
 
 
 _OPEN_END = re.compile(r"[^\s.;:!?”\"»)…]$")
@@ -157,7 +174,7 @@ def _heading_line(rows: list[str], n: int) -> str:
     line = rows[n]
     if not line[:1].isupper() or (n + 1 < len(rows) and rows[n + 1][:1].islower()) or (n and rows[n - 1][-1] in "," + _HYPHENS):
         return ""
-    if line[0] == "A" and _ARTICLE_ONLY.match(line):
+    if article_alone(line):
         return "article"
     return "division" if _DIVISION_LINE.match(line) else ""
 
@@ -190,11 +207,85 @@ def cut_headings(paragraphs: list[tuple]) -> list[tuple]:
     return out
 
 
+# The heading a paragraph opens with: the kind (Dutch name), the number, and the note an adopted text prints behind it.
+_KINDS = {"chapitre": "hoofdstuk", "titre": "titel", "sous-section": "onderafdeling", "section": "afdeling", "livre": "boek", "artikel": "art", "article": "art", "artikelen": "art", "articles": "art"}
+_KIND = r"(hoofdstuk|chapitre|titel|titre|onderafdeling|sous-section|afdeling|section|boek|livre|art(?:ikel|icle)?)"
+_KIND_NAMED = _KIND.replace("art(?:ikel|icle)?", "art(?:ikel(?:en)?|icles?)?")  # "(anciens articles 7 et 8)": the first one named
+_COUNTED = r"\.?\s*(\d+|[ivxlc]+)((?:\s*(?:er|re|ère|bis|ter|quater|quinquies|sexies|septies|octies|novies|decies)|(?<=\d)[a-z])(?!\w))?((?:[./:]\d+)*)"
+_OPENING = re.compile(rf"{_KIND}{_COUNTED}(?!\w)", re.IGNORECASE)
+_FORMER = re.compile(rf"\.?\s*\(\s*(?:(nieuw|nouveau|nouvelle)|(?:vroegere?|ancien(?:ne)?s?)\s+{_KIND_NAMED}{_COUNTED}[^)]*)\s*\)", re.IGNORECASE)
+_SOLE = re.compile(r"(?:Enig artikel|Article unique)\b", re.IGNORECASE)  # a heading without a number
+_NEW = ("", "new")
+_ROMAN = {"i": 1, "v": 5, "x": 10, "l": 50, "c": 100}
+
+
+class Opening(NamedTuple):
+    name: tuple[str, str]  # (kind, number): ("art", "4/1"), ("hoofdstuk", "3")
+    former: tuple[str, str] | None  # the name in the note behind it, _NEW for "(nieuw)", None without a note that can be read
+    rest: str  # what follows the number and the note
+
+    @property
+    def is_article(self) -> bool:
+        return self.name[0] == "art"
+
+    @property
+    def bare(self) -> bool:
+        return not self.rest.strip(" .")
+
+
+def _name(kind: str, number: str, suffix: str | None, further: str) -> tuple[str, str]:
+    number, suffix, kind = number.lower(), (suffix or "").strip().lower(), kind.lower()
+    if not number.isdigit():
+        values = [_ROMAN[letter] for letter in number]
+        number = str(sum(-value if value < after else value for value, after in zip(values, values[1:] + [0])))
+    return _KINDS.get(kind, kind), number + ("" if suffix in ("er", "re", "ère") else suffix) + further
+
+
+def opening(text: str) -> Opening | None:
+    """The heading of an article or a division that a paragraph opens with; None for a
+    reference ("Artikel 12 van dezelfde wet ...", "Hoofdstuk 4, afdeling 2, en ...")."""
+    text = text.strip()
+    match = _OPENING.match(text)
+    if match is None or not text[:1].isupper():
+        return None
+    rest, former = text[match.end():], None
+    note = _FORMER.match(rest)
+    if note:
+        former = _NEW if note[1] else _name(*note.group(2, 3, 4, 5))
+        rest = rest[note.end():]
+    found = Opening(_name(*match.group(1, 2, 3, 4)), former, rest)
+    goes_on = rest.strip(" .")[:1].islower() if found.is_article else rest.strip(" .–—-\n")[:1].islower() or rest.strip()[:1] in (",", ";")
+    return None if goes_on else found
+
+
+def division_number(text: str) -> str:
+    """The number that join_division_titles put before a title ("HOOFDSTUK 2"); "" for a paragraph stored as one."""
+    return text.partition("\n")[0] if "\n" in text else ""
+
+
+def join_division_titles(paragraphs: list[tuple]) -> list[tuple]:
+    """The number of a division ("HOOFDSTUK 2") and the title printed under it as one paragraph, so that the title tells
+    which division it is and not the number, which changes when another division is added before it.
+    A line end stands between the two, the only one in the text of a paragraph: it tells that they were printed apart."""
+    out: list[tuple] = []
+    heads = [opening(paragraph[1]) for paragraph in paragraphs]
+    n = 0
+    while n < len(paragraphs):
+        head = heads[n]
+        if head and not head.is_article and head.bare and n + 1 < len(paragraphs) and heads[n + 1] is None and not _SOLE.match(paragraphs[n + 1][1]):
+            out.append(_joined(paragraphs[n], paragraphs[n + 1], f"{paragraphs[n][1].strip()}\n{paragraphs[n + 1][1]}"))
+            n += 2
+        else:
+            out.append(paragraphs[n])
+            n += 1
+    return out
+
+
 def normalise_counted(paragraphs: list[tuple]) -> tuple[list[tuple], int]:
     """Paragraphs as the comparison aligns them: (anchor, text), or (anchor, text, lines) when they came with lines;
     and how many pieces were set apart at a heading on the way (headings_cut, from the one pass)."""
     cut = cut_headings(paragraphs)
-    return join_article_headings(join_continuations(cut)), len(cut) - len(paragraphs)
+    return join_division_titles(join_article_headings(join_continuations(cut))), len(cut) - len(paragraphs)
 
 
 def normalise_paragraphs(paragraphs: list[tuple]) -> list[tuple]:
@@ -210,7 +301,7 @@ class Segment:
 
 @dataclass
 class Row:
-    kind: str  # equal | changed | inserted | deleted
+    kind: str  # equal | changed | moved | inserted | deleted
     segments: list[Segment] = field(default_factory=list)
     left_ref: str = ""  # anchor of the paragraph in the earlier version
     right_ref: str = ""
@@ -218,6 +309,8 @@ class Row:
     right_text: str = ""
     line_ends: int = 0  # words broken at a stored line end that were read as the other version prints them
     renumbered: bool = False  # a changed paragraph that differs only in the article number that opens it
+    left_index: int = -1  # place of the paragraph in the earlier version, from 0; -1 when it has none. Rows stand in the
+    right_index: int = -1  # order of the later version, in which a moved paragraph or one paired by its note can cross others
 
     @property
     def parts(self) -> list[dict]:
@@ -249,6 +342,11 @@ class Comparison:
     @property
     def identical(self) -> bool:
         return all(r.kind == "equal" for r in self.rows)
+
+    @property
+    def earlier(self) -> list[Row]:
+        """The rows that hold a paragraph of the earlier version, in the order of that version."""
+        return sorted((r for r in self.rows if r.left_index >= 0), key=lambda r: r.left_index)
 
     @property
     def line_ends(self) -> int:
@@ -284,7 +382,7 @@ def _breaks(text: str, lines: str) -> list[tuple[int, int, int]]:
             toks.append(" ")
         toks += part
         joined = group[-1].endswith("-")
-    return found if toks == tokens(text) else []
+    return found if toks == tokens(flow(text)) else []
 
 
 def _read(toks: list[str], breaks: list[tuple[int, int, int]], other: frozenset[int]) -> tuple[list[str], list[str], dict[int, tuple[int, ...]]]:
@@ -384,15 +482,6 @@ def _align(a: str, b: str, a_lines: str = "", b_lines: str = "") -> tuple[list[s
     return there
 
 
-def _body(texts: list[str], keys: list[str]) -> list[str]:
-    """The keys of the words that follow the article heading a paragraph opens with."""
-    skip, i = heading_length("".join(texts)), 0
-    while skip > 0 and i < len(texts):
-        skip -= len(texts[i])
-        i += 1
-    return [k for k in keys[i:] if k not in (" ", "")]
-
-
 def diff_words(a: str, b: str, a_lines: str = "", b_lines: str = "") -> list[Segment]:
     """The words of b marked against a. a_lines, b_lines: the same texts with their stored line ends, when known."""
     ta, _, tb, _, opcodes, _ = _align(a, b, a_lines, b_lines)
@@ -411,7 +500,7 @@ def _segments(ta: list[str], tb: list[str], opcodes: list) -> list[Segment]:
             out.append(Segment(op, text))
 
     for op, i1, i2, j1, j2 in opcodes:
-        if op == "equal":
+        if op == "equal" or op == "replace" and form("".join(ta[i1:i2])) == form("".join(tb[j1:j2])):  # "etla" / "et la"
             push("equal", "".join(tb[j1:j2]))
         else:
             if op in ("delete", "replace"):
@@ -443,35 +532,115 @@ def _segments(ta: list[str], tb: list[str], opcodes: list) -> list[Segment]:
 _IDENTICAL, _PAIR = 10**18, 10**9  # what an identical pair and any pair weigh beside the similarity, in thousandths: more than all pairs of a text together
 
 
-def _weights(left: list[str], right: list[str]) -> dict[int, list[tuple[int, int]]]:
-    """For each paragraph of the earlier version (its keys, one space between two) the paragraphs of the later one it can be
-    paired with and the weight of that pair. The words two paragraphs share, whatever their order, bound their similarity
-    from above: only pairs that reach SIMILAR by it are compared."""
-    texts = list(dict.fromkeys(right))
-    places: dict[str, list[int]] = defaultdict(list)
-    for j, text in enumerate(right):
-        places[text].append(j)
-    words = [text.split(" ") if text else [] for text in texts]
+def common_words(masks: dict[str, int], size: int, other: tuple[str, ...]) -> int:
+    """The length of the longest sequence of words that two paragraphs share in order. masks: for each word of the one
+    (of `size` words) its places as bits; one addition per word of the other counts for all places at once (Hyyrö 2004)."""
+    row = full = (1 << size) - 1
+    for word in other:
+        hit = row & masks.get(word, 0)
+        row = ((row + hit) | (row - hit)) & full
+    return size - row.bit_count()
+
+
+def _masks(own: tuple[str, ...]) -> dict[str, int]:
+    masks: dict[str, int] = defaultdict(int)
+    for n, word in enumerate(own):
+        masks[word] |= 1 << n
+    return masks
+
+
+class _Side:
+    """One version as it is paired: of each paragraph its form, its words and the heading it opens with."""
+
+    def __init__(self, paragraphs: list[tuple]):
+        texts = [p[1] for p in paragraphs]
+        self.forms = [form(text) for text in texts]
+        self.heads = [opening(text) for text in texts]
+        # A division is judged by its title: its number and note are a label.
+        self.words = [(words(head.rest) if head and not head.is_article else ()) or words(text) for text, head in zip(texts, self.heads)]
+
+
+def _similar(left: _Side, right: _Side, lefts: list[int], rights: list[int]) -> dict[int, list[tuple[int, int]]]:
+    """For each paragraph of the earlier version the paragraphs of the later one that are at least SIMILAR to it, with the
+    similarity in thousandths: twice the common words by the words of both. The words two paragraphs share, whatever their
+    order, bound it from above: only pairs that reach SIMILAR by that are measured."""
+    by_form: dict[str, list[int]] = defaultdict(list)
+    by_words: dict[tuple, list[int]] = defaultdict(list)
+    for j in rights:
+        by_form[right.forms[j]].append(j)
+        by_words[right.words[j]].append(j)
+    texts = list(by_words)
     holders: dict[tuple[str, int], list[int]] = defaultdict(list)  # (word, its nth occurrence) -> the texts that hold it
-    for t, own in enumerate(words):
+    for t, own in enumerate(texts):
         for word, count in Counter(own).items():
             for n in range(count):
                 holders[word, n].append(t)
-    pairs: dict[str, list[tuple[int, int]]] = {}
-    for text in dict.fromkeys(left):
-        own = text.split(" ") if text else []
-        shared: Counter = Counter()
-        for word, count in Counter(own).items():
-            for n in range(count):
-                shared.update(holders.get((word, n), ()))
-        found = [(j, _IDENTICAL + _PAIR + 1000) for j in places.get(text, ())]
-        for t, common in shared.items():
-            if texts[t] != text and 2 * common >= SIMILAR * (len(own) + len(words[t])):
-                similarity = SequenceMatcher(None, own, words[t], autojunk=False).ratio()
-                if similarity >= SIMILAR:
-                    found += [(j, _PAIR + round(1000 * similarity)) for j in places[texts[t]]]
-        pairs[text] = found
-    return {i: pairs[text] for i, text in enumerate(left) if pairs[text]}
+    measured: dict[tuple, list[tuple[int, int]]] = {}
+    found: dict[int, list[tuple[int, int]]] = {}
+    for i in lefts:
+        own = left.words[i]
+        if own not in measured:
+            shared: Counter = Counter()
+            for word, count in Counter(own).items():
+                for n in range(count):
+                    shared.update(holders.get((word, n), ()))
+            masks, measured[own] = _masks(own), []
+            for t, most in shared.items():
+                size = len(own) + len(texts[t])
+                if 2 * most >= SIMILAR * size and 2 * (common := common_words(masks, len(own), texts[t])) >= SIMILAR * size:
+                    measured[own].append((t, round(2000 * common / size)))
+        same = by_form.get(left.forms[i], [])
+        pairs = [(j, 1000) for j in same] + [(j, alike) for t, alike in measured[own] for j in by_words[texts[t]] if right.forms[j] != left.forms[i]]
+        if pairs:
+            found[i] = pairs
+    return found
+
+
+def _noted(left: _Side, right: _Side) -> tuple[dict[int, int], set[int]]:
+    """The pairs that the later version prints itself, {earlier: later}, and its paragraphs marked as new. "Art. 4 (vroeger
+    art. 3)" is article 3 of the bill: of the earlier version its article 3, or, when that version prints such notes
+    itself, the article with the same note or the un-noted article 3. "(nieuw)" says that the bill has no such article, so
+    it tells nothing when the earlier version prints notes itself. A note that names no paragraph, or several, is left aside."""
+    noted_before = any(head and head.former for head in left.heads)
+    places: dict[tuple[str, str], list[int]] = defaultdict(list)
+    for i, head in enumerate(left.heads):
+        if head and head.former != _NEW:
+            places[head.former or head.name].append(i)
+    fixed, new = {}, set()
+    for j, head in enumerate(right.heads):
+        if head and head.former == _NEW:
+            if not noted_before:
+                new.add(j)
+        elif head and head.former:
+            named = places.get(head.former, [])
+            if len(named) == 1 and named[0] not in fixed:
+                fixed[named[0]] = j
+    return fixed, new
+
+
+def _most_pairs(candidates: dict[int, list[int]]) -> dict[int, int]:
+    """The largest set of pairs in which no paragraph stands twice (augmenting paths, breadth first). Whoever has the most alike
+    candidate chooses first: one that is paired stays paired, so a paragraph printed elsewhere word for word is never left over
+    for one that is only much like it."""
+    left_of: dict[int, int] = {}
+    pairs: dict[int, int] = {}
+    for start in candidates:
+        reached: dict[int, int] = {}  # paragraph of the later version -> the one of the earlier it was reached from
+        queue, end = [start], None
+        for i in queue:
+            for j in candidates[i]:
+                if j not in reached:
+                    reached[j] = i
+                    if j not in left_of:
+                        end = j
+                        break
+                    queue.append(left_of[j])
+            if end is not None:
+                break
+        while end is not None:
+            i = reached[end]
+            left_of[end], pairs[i], end = i, end, pairs.get(i)
+    return pairs
 
 
 def _chain(weights: dict[int, list[tuple[int, int]]], size: int) -> list[tuple[int, int]]:
@@ -505,36 +674,55 @@ def _chain(weights: dict[int, list[tuple[int, int]]], size: int) -> list[tuple[i
 
 
 def _paired(left: tuple, right: tuple) -> Row:
-    """Two paragraphs that are at least half alike, compared word by word. When every difference between them is a
-    word broken at a stored line end, they are the same paragraph."""
-    ta, ka, tb, kb, opcodes, line_ends = _align(left[1], right[1], _lines(left), _lines(right))
+    """Two paragraphs that are one paragraph of the text, compared word by word. When every difference between them is one
+    that is left aside (see form) or a word broken at a stored line end, they are the same."""
+    ta, _, tb, _, opcodes, line_ends = _align(left[1], right[1], _lines(left), _lines(right))
     segments = _segments(ta, tb, opcodes)
-    if all(seg.op == "equal" for seg in segments):
+    if form(left[1]) == form(right[1]) or all(seg.op == "equal" for seg in segments):
         return Row("equal", [Segment("equal", right[1])], left[0], right[0], left[1], right[1], line_ends=line_ends)
-    renumbered = renumbered_only(left[1], right[1]) or (line_ends > 0 and _body(ta, ka) == _body(tb, kb))
+    renumbered = renumbered_only(left[1], right[1])
     return Row("changed", segments, left[0], right[0], left[1], right[1], line_ends=line_ends, renumbered=renumbered)
 
 
+KINDS = ("equal", "changed", "moved", "inserted", "deleted")
+
+
 def compare(left: list[tuple], right: list[tuple]) -> Comparison:
-    """left/right: paragraphs as (anchor, text) or (anchor, text, text with its stored line ends), earlier version first."""
-    lk = [" ".join(_keys(p[1])) for p in left]
-    rk = [" ".join(_keys(p[1])) for p in right]
+    """left/right: paragraphs as (anchor, text) or (anchor, text, text with its stored line ends), earlier version first.
+    The rows stand in the order of the later version, a removed paragraph after the one it followed in the
+    earlier version."""
+    a, b = _Side(left), _Side(right)
+    fixed, new = _noted(a, b)
+    taken = set(fixed.values())
+    similar = _similar(a, b, [i for i in range(len(left)) if i not in fixed], [j for j in range(len(right)) if j not in taken and j not in new])
+    in_order = _chain({i: [(j, _PAIR + alike + (_IDENTICAL if a.forms[i] == b.forms[j] else 0)) for j, alike in pairs] for i, pairs in similar.items()}, len(right))
+    paired_left, paired_right = {i for i, _ in in_order}, {j for _, j in in_order}
+    left_over = {i: rest for i, pairs in similar.items() if i not in paired_left and
+                 (rest := sorted((-alike, j) for j, alike in pairs if alike >= 1000 * MOVED and j not in paired_right))}
+    moved = _most_pairs({i: [j for _, j in left_over[i]] for i in sorted(left_over, key=lambda i: (left_over[i][0][0], i))})
+    partner = {j: i for i, j in [*in_order, *fixed.items(), *moved.items()]}
+    held = {i for i in partner.values() if i not in moved}
     rows: list[Row] = []
 
-    def deleted(i):
-        rows.append(Row("deleted", [Segment("delete", left[i][1])], left_ref=left[i][0], left_text=left[i][1]))
+    def removed(after: int) -> None:
+        """The removed paragraphs that stood between the paired paragraph `after` and the next one."""
+        for n in range(after + 1, len(left)):
+            if n in held:
+                break
+            if n not in moved:
+                rows.append(Row("deleted", [Segment("delete", left[n][1])], left_ref=left[n][0], left_text=left[n][1], left_index=n))
 
-    def inserted(j):
-        rows.append(Row("inserted", [Segment("insert", right[j][1])], right_ref=right[j][0], right_text=right[j][1]))
-
-    i = j = 0
-    for x, y in [*_chain(_weights(lk, rk), len(right)), (len(left), len(right))]:
-        for n in range(i, x):
-            deleted(n)
-        for n in range(j, y):
-            inserted(n)
-        if x < len(left) and y < len(right):
-            rows.append(Row("equal", [Segment("equal", right[y][1])], left[x][0], right[y][0], left[x][1], right[y][1]) if lk[x] == rk[y] else _paired(left[x], right[y]))
-        i, j = x + 1, y + 1
-    counts = {k: sum(1 for r in rows if r.kind == k) for k in ("equal", "changed", "inserted", "deleted")}
-    return Comparison(rows, counts)
+    removed(-1)
+    for j, paragraph in enumerate(right):
+        i = partner.get(j, -1)
+        if i < 0:
+            rows.append(Row("inserted", [Segment("insert", paragraph[1])], right_ref=paragraph[0], right_text=paragraph[1], right_index=j))
+            continue
+        row = _paired(left[i], paragraph)
+        row.left_index, row.right_index = i, j
+        rows.append(row)
+        if i in moved:
+            row.kind = "moved"
+        else:
+            removed(i)
+    return Comparison(rows, {kind: sum(1 for r in rows if r.kind == kind) for kind in KINDS})

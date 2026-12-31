@@ -14,7 +14,7 @@ from .. import counts
 from ..models import AGREE, DISAGREE, TOLERANCE
 from ..outcome import Outcome, Unit, method, unanswered
 
-RULES = "counts-rules-0.1"
+RULES = "counts-rules-0.2"  # 0.2: the first way counts moved paragraphs apart; the second still counts them as unchanged or reworded
 REASONS = {
     "version-not-located": "a version can no longer be located in the stored blocks, so the second count was not made",
 }
@@ -22,7 +22,7 @@ REASONS = {
 # Paragraphs by which the unordered count may exceed the count in reading order: the larger of 2 and this share of
 # the paragraphs of the two versions together.
 COUNT_SHARE = 0.02
-COUNT_KEYS = ("unchanged", "reworded", "removed", "added")
+COUNT_KEYS = ("unchanged", "reworded", "moved", "removed", "added")
 
 
 def units(legislature: int, dossier: Dossier | None) -> Iterator[Unit]:
@@ -51,16 +51,18 @@ def verdict(row) -> Outcome:
         return unanswered(methods, "version-not-located", "A version can no longer be located in the stored blocks, so the second count was not made.")
     second = counts.count_unordered(left, right)
     methods.append(method("pairing without order", counts.PAIRER, second, shares=shares))
-    if first["unchanged"] + first["reworded"] + first["removed"] != len(left) or first["unchanged"] + first["reworded"] + first["added"] != len(right):
+    if sum(first.values()) - first["added"] != len(left) or sum(first.values()) - first["removed"] != len(right):
         return Outcome(methods, DISAGREE, f"The stored counts do not add up to the paragraphs of the two versions as they are stored now ({len(left)} and {len(right)}): "
-                       "the versions changed since the count, or the count is wrong.", abs(len(left) - first["unchanged"] - first["reworded"] - first["removed"]) or 1)
+                       "the versions changed since the count, or the count is wrong.", abs(len(left) - sum(first.values()) + first["added"]) or 1)
+    # A moved paragraph is unchanged or reworded for the second way, which does not look at the order: either is no difference.
     more_same = second["unchanged"] - first["unchanged"]
-    more_paired = second["unchanged"] + second["reworded"] - first["unchanged"] - first["reworded"]
+    more_same -= min(max(more_same, 0), first["moved"])
+    more_paired = second["unchanged"] + second["reworded"] - first["unchanged"] - first["reworded"] - first["moved"]
     measure = max(abs(more_same), abs(more_paired))
     detail = {"from": row.from_stage.key, "to": row.to_stage.key, "paragraphs_earlier": len(left), "paragraphs_later": len(right),
               "more_unchanged_without_order": more_same, "more_paired_without_order": more_paired}
-    if all(first[key] == second[key] for key in COUNT_KEYS):
-        return Outcome(methods, AGREE, "Both ways give the same four counts.", 0, detail)
+    if not more_same and not more_paired:
+        return Outcome(methods, AGREE, "Both ways give the same counts; the second counts a moved paragraph as unchanged or reworded." if first["moved"] else "Both ways give the same counts.", 0, detail)
     allowed = max(2, COUNT_SHARE * (len(left) + len(right)))
     summary = (f"Without regard to order {more_same:+d} paragraph(s) are unchanged and {more_paired:+d} are unchanged or reworded, of {len(left)} and {len(right)} "
                f"(tolerance: {allowed:g}). More without order means paragraphs that moved, or a pairing in reading order that slipped.")

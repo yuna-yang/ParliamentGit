@@ -17,7 +17,7 @@ class Command(BaseCommand):
     help = ("Read the stored texts of a legislature for the discussion of the articles, and count. First: every main document "
             "of a bill and every committee report whose text is stored and was not read by the running readers is read for its "
             "parts, the passages printed under an article heading and (reports) the sentences that print a vote. Then, for every "
-            "dossier with two or more versions: how many reworded or removed paragraphs have a passage shown beside them. Makes "
+            "dossier with two or more versions: how many reworded, moved or removed paragraphs have a passage shown beside them. Makes "
             "no request and fetches no report (import_reports does); safe to stop and run again. What a reader could not read "
             "is a result, printed and stored with its reason, not an error.")
 
@@ -80,5 +80,5 @@ class Command(BaseCommand):
             self.stdout.write(f"{versions()}: {len(dossiers)} dossier(s) with two or more versions: {counted['written']} count(s) written, {counted['current']} already "
                               f"current, {counted['not counted']} not counted")
             for lang, name in (("nl", "Dutch"), ("fr", "French")):
-                self.stdout.write(f"  {name}: {counted[f'with passage {lang}']} of {counted[f'changed {lang}']} reworded or removed paragraphs have a passage shown beside them")
+                self.stdout.write(f"  {name}: {counted[f'with passage {lang}']} of {counted[f'changed {lang}']} reworded, moved or removed paragraphs have a passage shown beside them")
         self.stdout.write(f"log: {log_path}")

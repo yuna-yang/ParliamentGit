@@ -26,7 +26,7 @@ from sources.hosts import is_safe_link
 from .changes import LANGUAGES, first_and_last
 from .views import LANGUAGE_NAMES, get_dossier
 
-COUNT_VERSION = "discussed-0.3"  # the rule of count_discussed; raise it when the meaning of a count changes
+COUNT_VERSION = "discussed-0.4"  # the rule of count_discussed; raise it when the meaning of a count changes
 PREVIEW = 700  # characters of a passage shown in the change inspector before the link to the whole passage
 SOURCES = {"commentary": "the commentary", "opinion": "the Council of State", "article-discussion": "the committee report", "votes": "the committee report"}
 SOURCE_TITLES = {"commentary": "Commentary on the articles", "opinion": "Opinion of the Council of State", "article-discussion": "Committee report",
@@ -102,15 +102,17 @@ def beside(dossier, document, language: str) -> dict[str, list[Passage]]:
 
 
 def attach(rows: list, dossier, document, language: str) -> int:
-    """Give every reworded or removed paragraph of a comparison the passages printed under its article number
+    """Give every reworded, moved or removed paragraph of a comparison the passages printed under its article number
     (row.discussed, row.article); returns how many paragraphs got one. The article is the one the paragraph stands
     under in the earlier version; a paragraph the later version adds has no article there and gets nothing."""
     index = beside(dossier, document, language)
-    earlier = [row for row in rows if row.kind != "inserted"]
+    from legislation.diffing import division_number
+
+    earlier = sorted((row for row in rows if row.left_index >= 0), key=lambda row: row.left_index)
     count = 0
-    for row, key in zip(earlier, articles_of([row.left_text for row in earlier])):
+    for row, key in zip(earlier, articles_of([division_number(row.left_text) or row.left_text for row in earlier])):
         row.article = key or ""
-        row.discussed = [entry(p, key, dossier.code) for p in index.get(key, [])] if key and row.kind in ("changed", "deleted") else []
+        row.discussed = [entry(p, key, dossier.code) for p in index.get(key, [])] if key and row.kind in ("changed", "moved", "deleted") else []
         count += bool(row.discussed)
     return count
 
@@ -154,7 +156,7 @@ def count_discussed(dossier) -> list[dict]:
         if ctx["error"]:
             values["not_counted"] = ctx["error"]
         else:
-            values.update(changed=sum(1 for r in ctx["result"].rows if r.kind in ("changed", "deleted")), with_passage=ctx["discussed_rows"])
+            values.update(changed=sum(1 for r in ctx["result"].rows if r.kind in ("changed", "moved", "deleted")), with_passage=ctx["discussed_rows"])
         DiscussedCount.objects.update_or_create(dossier=dossier, language=lang, defaults=values)
         entries.append({"language": lang, "written": True, "changed": values["changed"], "with_passage": values["with_passage"], "not_counted": values["not_counted"]})
     return entries

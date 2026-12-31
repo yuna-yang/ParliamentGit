@@ -4,7 +4,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 
-const CHANGED = ".row-changed, .row-inserted, .row-deleted";
+const CHANGED = ".row-changed, .row-moved, .row-inserted, .row-deleted";
 const VIEWS = [
   ["both", "Both, with changes marked"],
   ["earlier", "Earlier text only"],

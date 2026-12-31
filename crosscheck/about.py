@@ -124,16 +124,16 @@ ABOUT = {
                      "which methods agree.",
     },
     "change-counts": {
-        "question": "How many paragraphs are unchanged, reworded, removed and added between the first and the last version of a dossier?",
+        "question": "How many paragraphs are unchanged, reworded, moved, removed and added between the first and the last version of a dossier?",
         "unit": "one compared dossier in one language (not those whose two versions are the same text by the document's own statement)",
         "methods": [
-            ("pairing in reading order", "The first way, whose counts the site shows: the two versions aligned in one step over the whole text and in order, with the most identical pairs, then the most pairs at least half alike, then the highest similarity."),
+            ("pairing in reading order", "The first way, whose counts the site shows: the two versions aligned in one step over the whole text and in order, with the most identical pairs, then the most pairs at least half alike, then the highest similarity; a printed note of a former number names the partner first, and what is left and at least four fifths alike has moved."),
             ("pairing without order", "The same paragraphs paired wherever they stand: identical ones first, then the most alike that share half their words."),
         ],
         "shares": "Both count the same paragraphs: the two versions as located and cut into paragraphs by the site. An error in where a version starts or ends is in "
-                  "both. Pairing without order can only find more pairs, so it bounds the first count from above.",
-        "agreement": f"Agree: the same four counts. Within tolerance: the second way finds at most 2 paragraphs, or {COUNT_SHARE:.0%} of the paragraphs of both versions "
-                     f"together if that is more, that the first did not pair. More means paragraphs that moved, or a pairing in reading order that slipped.",
+                  "both. The second way knows no moved paragraphs and no notes, and counts a difference in capitals as rewording.",
+        "agreement": f"Agree: the same counts, a moved paragraph being unchanged or reworded for the second way. Within tolerance: the second way differs by at most 2 paragraphs, or {COUNT_SHARE:.0%} of the paragraphs of both versions "
+                     f"together if that is more.",
     },
     "amendment-numbers": {
         "question": "Which amendments does an amendment sheet hold?",

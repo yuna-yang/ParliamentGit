@@ -96,7 +96,7 @@ class ParagraphNormalisationTests(SimpleTestCase):
         bill = [("p1", "Art. 2. De minister beslist binnen dertig dagen na"), ("p2", "de aanvraag.")]
         adopted = [("q1", "Art. 2"), ("q2", "De minister beslist binnen dertig dagen na de aanvraag.")]
         result = compare(normalise_paragraphs(bill), normalise_paragraphs(adopted))
-        self.assertEqual(result.counts, {"equal": 0, "changed": 1, "inserted": 0, "deleted": 0})
+        self.assertEqual(result.counts, {"equal": 0, "changed": 1, "moved": 0, "inserted": 0, "deleted": 0})
         self.assertEqual([(s.op, s.text) for s in result.rows[0].segments if s.op != "equal"], [("delete", ".")])
 
     def test_reference_to_a_whole_document(self):
