@@ -123,6 +123,7 @@ FLOOR = 0.5  # em: the narrowest gutter
 ALIGN = 0.15  # em: edges this near each other are one edge
 WIDE = 2.5  # word spaces: a free strip this wide divides columns without an aligned edge
 SUPPORT = 4  # lines: a gutter is measured on at least this many
+STRONG = 8  # lines: a gutter shown by at least this many holds for the short paragraphs of its page too
 CROSSING = 0.25  # share of a band's lines that may run through a gutter: they are its full-width lines
 LONE = 2.0  # em: a space this wide on a band of one to three lines that takes no gutter of the page is a gutter
 CLEAR = 1.5  # a space this many times as wide as the spaces beside it, at an aligned edge of a gutter, shows it
@@ -394,6 +395,7 @@ class _Gutter:
     reach: tuple[float, float] | None = None  # from the top to the bottom of the drawn rule
     ends: float | None = None  # where the text before it ends at one x on SUPPORT lines of the page, if it does
     starts: float | None = None  # where the text after it starts at one x on SUPPORT lines of the page, if it does
+    lines: int = 0  # how many lines of the page are evidence for it
 
 
 def _em(words) -> float:
@@ -446,11 +448,14 @@ def _stands_out(line, at: float, unit: _Unit, factor: float = WIDE) -> bool:
     gap = _gap_at(line, at)
     if gap is None or gap < max(FLOOR * unit.em, WIDE * unit.space) - 0.01:
         return False
+    return all(gap >= factor * space for space in _spaces_beside(line, at)) or not _stretched(line, at)
+
+
+def _spaces_beside(line, at: float) -> list[float]:
+    """The space between the last two words before the cut, and the one between the first two after it."""
     before = [w for w in line if w["x1"] <= at]
     after = [w for w in line if w["x0"] >= at]
-    beside = ([before[-1]["x0"] - before[-2]["x1"]] if len(before) >= 2 else []) + (
-        [after[1]["x0"] - after[0]["x1"]] if len(after) >= 2 else [])
-    return all(gap >= factor * max(space, 0.0) for space in beside) or not _stretched(line, at)
+    return [max(pair[1]["x0"] - pair[0]["x1"], 0.0) for pair in (before[-2:], after[:2]) if len(pair) == 2]
 
 
 def _stretched(line, at: float) -> bool:
@@ -558,6 +563,12 @@ def _applies(g: _Gutter, lines, unit: _Unit) -> int:
     # small (56K1468001 p.25), where the gutter is narrower than the word spaces
     fits = {i for i, (line, _) in enumerate(shown) if _fits(g, line, unit)}
     if ruled:
+        return len(shown)
+    # a gutter that many lines of the page show holds for a paragraph of a line or two, one side of which is indented
+    # (56K1822001 p.42), where the space is clearly wider than those beside it: a word of a justified line starts at the
+    # edge of a table's column by chance (56K1469001 p.108)
+    if g.lines >= STRONG and all(gap >= max(floor, CLEAR * max(_spaces_beside(line, g.at), default=0.0)) and (g.starts is not None and any(abs(w["x0"] - g.starts) <= t for w in line)
+                                                   or g.ends is not None and any(abs(w["x1"] - g.ends) <= t for w in line)) for line, gap in shown):
         return len(shown)
     if len(out | right | left | fits) < len(shown):
         return 0
@@ -677,10 +688,20 @@ def _page_gutters(bands, unit: _Unit, rules=()) -> list[_Gutter]:
             ends = next((e for e in (m.ends, g.ends) if e is not None and abs(e - left) <= t), None)
             starts = next((e for e in (m.starts, g.starts) if e is not None and abs(e - right) <= t), None)
             merged[k] = _Gutter(left, right, min(max(at, left), right), g.drawn or m.drawn, reach, ends, starts)
-    def supported(g) -> bool:
+    def support(g) -> int:
         found = [_support(g, band, unit) for band in bands]
-        return sum(f[0] for f in found) + (sum(f[1] for f in found) if any(f[2] for f in found) else 0) >= SUPPORT
-    return sorted((g for g in merged if g.drawn or supported(g)), key=lambda g: g.at)
+        return sum(f[0] for f in found) + (sum(f[1] for f in found) if any(f[2] for f in found) else 0)
+    placed = [g if g.drawn else _placed(g, lines, t) for g in merged]
+    return sorted((replace(g, lines=n) for g in placed if (n := support(g)) >= SUPPORT or g.drawn), key=lambda g: g.at)
+
+
+def _placed(g: _Gutter, lines, t: float) -> _Gutter:
+    """The gutter with its cut where the fewest lines run through it: in the middle of the strip, or just beside an edge
+    that the page aligns. A label longer than the others reaches past the middle, and the answers beside it still start
+    at one x (56K0484001 p.15)."""
+    places = [g.at] + ([g.starts - t] if g.starts is not None else []) + ([g.ends + t] if g.ends is not None else [])
+    return min((replace(g, at=at) for at in places if g.left < at < g.right or at == g.at),
+               key=lambda moved: sum(1 for line in lines if _crosses(line, moved.at)))
 
 
 def _free_strips(lines, allowed: int) -> list[tuple[float, float]]:
