@@ -3052,3 +3052,22 @@ and five with cells of a table as justification; the second found none stored wr
 got wrong without a word are now read rightly or not read, with tests. Known limits: single cells of a table can stand
 among the paragraphs of a justification, which the note says; a justification that goes on in both columns on the page
 after the names is called an annex; names without a party on that page are not read as signatures.
+
+2026-12-31, cross-check fix item SIG-1 (who put a sheet forward: what each source prints; `signatories-0.2`,
+`signatories-rules-0.2`, `sheets-rules-0.3`), on branch `fix/sheet-signatories-search`. No request to any site.
+`cross_check 56 --check sheet-signatories --check amendment-numbers` on a copy of the work database whose sheets were read
+by `amendments-0.7`: of 804 sheets 757 agreed, 11 disagreed and 36 could not be compared before; 756 agree, 42 are "the
+sources differ", 6 cannot be compared and none disagrees after. In the 42 the sheet misspells a member (28 sheets), the
+dossier page misprints one ("Alexis, Rons", "Alfred, Ronse"), the page lists an author who signs nothing (13), or a
+person signs whom the page does not list (2); some have two of these. Each difference was found again by a second search,
+of all stored text of the sheet and of the stored page. The 6: no signature line was read on 56K0125004, 56K0651002 and
+56K0714007, the names under three amendments of 56K0502004 could not be read, the page lists no author for 56K0990004, and
+56K1280045 agreed by mistake before: a name stands under its amendment 84, which was not read.
+amendment-numbers is unchanged (802 agree, 2 "the sources differ"); the seven sheets that print a heading in the wrong
+language now show both printed headings in the row.
+
+An independent review compared each of the 42 with the text of the archived PDF and with the stored page and found no mistake
+of a program. It found the wrong agreement of 56K1280045 and built sheets the check judged wrongly (a signature printed with
+the family name first or as an initial, one misprint in both sources, an unknown member key); each has a test now. Known
+limits: the second search reads the same stored text as the reader, so a name the PDF text itself lacks is missed by both, and
+a name the reader took from a list for a signature is found again there; the nearest name is a hint and joins nobody.
