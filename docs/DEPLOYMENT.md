@@ -797,7 +797,8 @@ value: `0012` adds the flag for an area in a page's margin, for which SQLite wri
 anew, about a minute and 0.45 GB more on a 1.9 GB database (29 December 2026; not timed on PostgreSQL)) and
 `pdftext-0.9` (fix item PDF-8: of a PDF that holds its whole document twice only the first copy is stored; it needs
 migration `legislation.0013`, which adds one empty column; the run log of each import step names, for each document so
-stored, the page the second copy starts on) are such
+stored, the page the second copy starts on) and
+`pdftext-0.10` (the second PDF series, from fix item PDF-9 on: letters of fonts that declare a false depth) are such
 changes:
 every stored text of a dossier read in bulk is then out of date. Its rebuild is the whole sequence above, then
 `match_names 56`, `find_versions 56`, `build_change_summary 56`, `read_discussion 56`, `build_search_index --rebuild`

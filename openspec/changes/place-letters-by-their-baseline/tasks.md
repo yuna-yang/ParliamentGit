@@ -1,0 +1,4 @@
+- [x] 1.1 Tests with a font that declares a false depth, inside and outside a clip and beside another font
+- [x] 1.2 Rule in `legislation/pdftext.py`
+- [x] 1.3 The regression pages and every document whose fonts declare such a depth, before and after
+- [x] 1.4 README, plan, deployment

@@ -132,7 +132,7 @@ _MARK = re.compile(r"^(?:\(?\d{1,3}[).°:]|\(?(?:[a-zA-Z]{1,2}|[ivxlcIVXLC]{1,6}
 _FIGURE = re.compile(r"^[-+−–(]*\d[\d .,'’/%()+−–-]*$")
 # pdfminer puts the box of a letter as far below its baseline as the font's Descent says, one type height tall. Cambria
 # declares 2.46 type heights, so that the box holds none of the letter (56K1766001 p.139: 528 letters taken for clipped).
-DEEPEST = 0.5  # type heights: no letter reaches lower under its baseline; the fonts of legislature 56 with letters declare 0.44 at most, or 0.68 and more
+DEEPEST = 0.5  # type heights: no letter reaches lower under its baseline; the fonts of legislature 56 with letters declare 0.5 at most, or 0.68 and more
 DEPTH = 0.25  # type heights: what is taken for a font that declares more, a common value
 PAGE_MARGIN = 2.0  # points around the CropBox inside which a letter's centre still counts as on the page
 REPEAT_TOLERANCE = 1.0  # points: the same letter drawn again within this distance (and half its width) is the same letter

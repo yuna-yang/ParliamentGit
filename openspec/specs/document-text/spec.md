@@ -416,7 +416,7 @@ form XObject, under any tag), the system SHALL store the declared text in the pl
 the sequence, composed (NFC). When the text holds as many characters as the sequence holds glyphs, each glyph SHALL
 keep its box; otherwise the box of the painted glyphs SHALL be divided evenly among the characters along the baseline.
 Of nested sequences the outer one SHALL count. A declared text of a sequence whose glyphs are not painted, or that
-holds no glyph, SHALL store nothing. The extractor version SHALL be `pdftext-0.9` (see "A file that holds its document twice is stored once").
+holds no glyph, SHALL store nothing. The extractor version SHALL change with every change of the reading rules.
 
 The declared text SHALL be stored as written with these exceptions: a control character is not stored (a space glyph
 declared as one stays a space); a space glyph declared as a character that prints nothing (a soft hyphen, a zero-width
