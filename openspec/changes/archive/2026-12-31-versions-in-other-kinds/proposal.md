@@ -13,5 +13,5 @@ For 23 documents the finder said only that it does not handle the kind, and for 
 
 ## Impact
 - Specs: detected-versions, extraction-cross-check
-- Code: `legislation/stagefinder.py` (`stagefinder-0.5`), `crosscheck/bounds.py` (`article-run-0.4`), `crosscheck/rules/bounds.py` (`bounds-rules-0.5`)
+- Code: `legislation/stagefinder.py` (`stagefinder-0.5`), `crosscheck/bounds.py` (`article-run-0.4`, `alignment-0.6`), `crosscheck/rules/bounds.py` (`bounds-rules-0.5`)
 - No migration. Rebuild: `find_versions`, `build_change_summary`, `read_discussion`, `cross_check`.

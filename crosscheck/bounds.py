@@ -34,7 +34,7 @@ from dataclasses import dataclass
 from statistics import median
 
 ARTICLE_RUN = "article-run-0.4"  # 0.4: a line that opens in lower case is no heading of a first division; a second proposal behind a signed one is not read; tables behind an adopted text by their figures
-ALIGNMENT = "alignment-0.5"
+ALIGNMENT = "alignment-0.6"  # 0.6: the tables behind an adopted text are told by their figures
 BOOKMARKS = "bookmarks-0.3"  # 0.2: the bookmarks of a second copy of the document are left out (PDF-8); 0.3: no answer for a file with several numbered bills
 
 

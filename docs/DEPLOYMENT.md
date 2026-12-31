@@ -344,6 +344,10 @@ Fix item AMD-6 (`amendments-0.8`, `signatories-0.3`, `signatories-rules-0.3`) ha
 (with `--archive-only` it makes no request), `match_names 56` and `cross_check 56 --check amendment-numbers --check
 sheet-signatories`. The API and `amendments.csv` get the field `incomplete`.
 
+Fix item BND-6b (`stagefinder-0.5`, `article-run-0.4`, `alignment-0.6`, `bounds-rules-0.5`) has no migration. Run
+`find_versions 56`, `build_change_summary 56`, `read_discussion 56`, `build_search_index` and `cross_check 56 --check version-bounds
+--check change-counts --check document-parts` (10 minutes on a work copy, without the search index).
+
 Route B differs in the first command on the laptop (add `--exclude legislation.DocumentText --exclude
 legislation.TextBlock --exclude legislation.BlockSearch`) and on the server replaces `build_search_index` by
 `import_texts 56`, `import_texts 56 --scope main`, `import_amendments 56`, `find_versions 56`,
@@ -577,8 +581,7 @@ its text and no comparison: the finder looks only at dossiers that list an adopt
 Each time a text is stored, the versions of the bill's text are looked for again in that dossier's stored texts
 (the bill as introduced, each adopted text) and kept as versions "found by software", which the comparison page
 shows with that warning. Nothing is stored for a document whose opening or closing marks are not found, whose kind
-is not handled (budgets, revisions of the Constitution, committees of inquiry, changes to the Rules), that is mostly
-tables, that holds only some articles of the bill (one committee's part of a programme law), that is the second or
+is not handled (a declaration to revise the Constitution, a policy note), that is mostly tables without a heading that marks them, that holds only some articles of the bill (one committee's part of a programme law), that is the second or
 a later bill a committee split off, whose statement of identity names only some pages of the other text, or whose
 Dutch and French text found differ by more than a fifth in length; the log line of that document says why. Texts stored before this step existed have no versions until the command below is
 run once. Run it also after the finder itself changes; it rebuilds the versions of all bulk dossiers without any
