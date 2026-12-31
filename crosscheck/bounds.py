@@ -8,14 +8,18 @@ is unlikely to be repeated by another:
   "Art. 2", "Article 1er"), runs of consecutive numbers that start at 1 are formed, and the bill is the last run that
   is closed by a dating line ("Gegeven te Brussel, 18 mei 2026", "3 april 2026", "Brussel, 12 juni 2025");
 * alignment: the words of another document of the same dossier that prints the text (for the main document: the
-  adopted texts). The run of blocks that shares the most wording with that document is the text;
+  adopted texts). The run of blocks that shares the most wording with that document is the text. A run never crosses
+  what the Chamber prints around a text (address, type heading, dating line, signatures), and of the parts of a file
+  that hold numbered articles the bill is the one of whose words the other document holds the largest share;
 * bookmarks: the bookmarks the Chamber's own typesetting leaves in the PDF of a government bill, one per part
   ("56K1550001(W1550_MEM)", "..._AVP", "..._RVS", "..._PRJ", "..._COR"). The part marked PRJ or PJL is the bill; a
   bookmark names a page, so this way answers with pages, not paragraphs.
 
 What they share, and so cannot check: the article run and the alignment read the same stored blocks as the first way
-(a block cut wrongly by the PDF reader misleads all three: the text check in crosscheck.pdfwords looks at that); the
-first way and the article run both end a government bill at the printed dating line.
+(a block cut wrongly by the PDF reader misleads all three: the text check in crosscheck.pdfwords looks at that); all
+three stop at the printed dating line, each by patterns of its own (the article run and the alignment share the names of
+the months and the reading of the heading "Artikel 1"). The alignment does not end at that line because it stands there,
+but it cannot run past it: that the text ends there is said by the shared words before it.
 
 Pure: lists in, positions out. A way that cannot answer raises NoAnswer with the reason; it never guesses.
 """
@@ -24,9 +28,10 @@ from __future__ import annotations
 import re
 import unicodedata
 from dataclasses import dataclass
+from statistics import median
 
 ARTICLE_RUN = "article-run-0.1"
-ALIGNMENT = "alignment-0.1"
+ALIGNMENT = "alignment-0.2"
 BOOKMARKS = "bookmarks-0.2"  # 0.2: the bookmarks of a second copy of the document are left out (PDF-8)
 
 
@@ -175,16 +180,62 @@ def _stray(text: str) -> bool:
 SHINGLE = 4  # words; shorter blocks are compared whole
 ALIKE = 0.5  # share of a block's shingles that the other document must hold
 MIN_WORDS = 30  # a best run with fewer matching words than this is no alignment
+OPENING = 5  # blocks; where a stretch begins in the other document is the median place of this many of its first blocks
+NEAR = 0.8  # a block of the other document holds a block when it holds this share of the best count of shared word runs
 
 
 def words(text: str) -> list[str]:
-    return re.findall(r"[^\W_]+", unicodedata.normalize("NFC", one_line(text)).casefold())
+    """The words of a block as they are compared. A hyphen between two letters is no letter: it may be a word cut at a
+    line end, which the other document prints whole or cuts elsewhere."""
+    return re.findall(r"[^\W_]+", _HYPHEN.sub("", unicodedata.normalize("NFC", one_line(text))).casefold())
 
 
-FRONT_PAGES = 2  # the cover and the page of abbreviations behind it are the same in every document of the Chamber
-BACK = 40  # blocks; the other document is read forwards, so matches this far back in it are the text printed once more
-CONFIRM = 5  # ... when this many matching blocks in a row all lie that far back (one alone is a repeated phrase)
-NEAR = 0.8  # a block of the other document holds a block when it holds this share of the best count of shared word runs
+_HYPHEN = re.compile(r"(?<=[^\W\d_])-(?=[^\W\d_])")
+
+# What the Chamber prints around a text and never in one. A run of shared wording never crosses such a block: two
+# documents of a dossier print the same address, the same names and the same dates around texts that differ.
+_ADDRESS = {("de", "kamer", "van", "volksvertegenwoordigers"), ("la", "chambre", "des", "représentants")}
+_KINDS = {"wetsvoorstel", "wetsontwerp", "voorstel", "ontwerp", "voorontwerp", "proposition", "projet", "avantprojet"}  # opens a type heading ...
+_KIND_WORDS = _KINDS | {"van", "wet", "bijzondere", "resolutie", "de", "loi", "spéciale", "résolution"}  # ... which holds no other words
+_SEE = re.compile(r"^(?:zie|voir)\s*:", re.IGNORECASE)  # the list of the dossier's documents
+_PLACE_AND_DATE = re.compile(rf"^(?:(?i:gegeven|gedaan|donné|fait)\s+(?:te|à)\s+[^\d;:()]{{2,30}}?|[A-ZÀ-Ý][^\d,.;:()]{{1,30}},\s*(?:le\s+|op\s+|de\s+|den\s+)?){_DATE}\s*\.?$")
+_BARE_DATE = re.compile(rf"^{_DATE}\s*\.?$")
+_NAME = r"(?:(?:[A-ZÀ-Ý][\w.’'-]*|van|den?|der|du|la)\s+){2,6}\([^()\d]{1,25}\)\s*"  # "Els Van Hoof (cd&v)"
+_NAMES = re.compile(rf"^(?:{_NAME})+$")
+_SEVERAL_NAMES = re.compile(rf"^(?:{_NAME}){{2,}}$")
+_LONGEST_EDGE = 60  # words; more signatures than this are not printed under one text
+
+
+def edges(blocks) -> set[int]:
+    """The blocks that stand around a text and belong to none: the address of a resolution, a type heading
+    ("WETSVOORSTEL", "PROJET DE LOI"), "Zie:", the dating line, the signatures, the King's name. A date alone, or one
+    name with a party, is also printed in tables and headings: it counts beside another date or below one."""
+    found, dates, single = set(), set(), {}
+    for i, block in enumerate(blocks):
+        text = one_line(block.text)
+        said = words(text)
+        if not said or len(said) > _LONGEST_EDGE:
+            continue
+        if tuple(said) in _ADDRESS or said in (["filip"], ["philippe"]) or _SEE.match(text) or (said[0] in _KINDS and _KIND_WORDS.issuperset(said)):
+            found.add(i)
+        elif _PLACE_AND_DATE.match(text) or _SEVERAL_NAMES.match(text):
+            found.add(i)
+            dates.add(i)
+        elif _BARE_DATE.match(text):
+            single[i] = range(i - 2, i + 4)
+        elif _NAMES.match(text):
+            single[i] = range(i - 3, i)
+    bare = {i for i in single if _BARE_DATE.match(one_line(blocks[i].text))}
+    kept = {i for i in bare if any(j != i and (j in dates or j in bare or j in single) for j in single[i])}
+    names = {i for i in single if i not in bare and any(j in dates or j in kept for j in single[i])}
+    return found | kept | names
+
+
+def _front(blocks) -> set[int]:
+    """The pages left out: the cover, and the second page when it is the list of abbreviations that every document of
+    the Chamber prints behind its cover. In a short document the text itself starts on the second page."""
+    second = any(b.page == 2 and re.search(r"\bafkorting", b.text, re.IGNORECASE) for b in blocks)
+    return {1, 2} if second else {1}
 
 
 class Wording:
@@ -230,81 +281,94 @@ class Wording:
         return len(tokens), sorted(p for p, n in counts.items() if n >= NEAR * most), tuple(tokens) in self.whole
 
 
-def _printed_again(placed: list[list[int]]) -> set[int]:
-    """Where the text starts once more: indexes into `placed` (the places in the other document of each block that has
-    one, in reading order). The place reached is followed as the median of the next CONFIRM blocks, each taken at its
-    place nearest to it, so one repeated phrase moves nothing; when that median falls BACK or more, the first block of
-    those that lies that far back opens a new run."""
-    from statistics import median
+@dataclass
+class Stretch:
+    """The blocks between two edges, and what of them the other document holds."""
+    scored: list[tuple]  # (index of the block, *Wording.score)
+    articles: bool  # the heading of an article 1 stands in it in Dutch and in French
+    share: float  # words held, and words held word for word, each as a share of its words, added
 
-    starts: set[int] = set()
-    reached = None
-    n = 0
-    while n < len(placed):
-        window = placed[n:n + CONFIRM]
-        if reached is None:
-            reached = median(min(places) for places in window)
-        else:
-            nearest = [min(places, key=lambda p: abs(p - reached)) for places in window]
-            now = median(nearest)
-            if len(window) == CONFIRM and now < reached - BACK:
-                n += next(k for k, place in enumerate(nearest) if place < reached - BACK)
-                starts.add(n)
-                reached = median(min(places) for places in placed[n:n + CONFIRM])
-            else:
-                reached = now
-        n += 1
-    return starts
+    def places(self) -> list[int]:
+        """The earliest place in the other document that holds each block, for the blocks that have one."""
+        return [min(places) for _, _, places, _ in self.scored if places]
 
 
-def by_alignment(blocks, other_blocks, *, in_order: bool = False) -> Span:
-    """The run of blocks that shares its wording with the other document. A run grows while the words of its blocks
-    that the other document holds outnumber the words it does not hold, and ends where that balance was highest. Of
-    the runs found, the text is the one with the most words in paragraphs the other document holds word for word: an
-    explanatory memorandum quotes the bill inside its own sentences, the bill is the paragraphs themselves. Between
-    runs that are equal in this, the later one.
-
-    The cover and the page behind it are left out on both sides. in_order: the other document prints the text once
-    (an adopted text); when the matches fall back to an earlier place in it and stay there, the text is being printed
-    once more and a new run starts: a preliminary draft and the bill, one after the other, are two runs."""
-    wording = Wording([b for b in other_blocks if b.page > FRONT_PAGES])
-    if not wording.shingles:
-        raise NoAnswer("the document to align with holds no text after its first two pages")
-    scored = [(i, *wording.score(b.text)) for i, b in enumerate(blocks) if b.page > FRONT_PAGES]
-    placed = [k for k, (_, _, places, _) in enumerate(scored) if places]
-    again = {placed[n] for n in _printed_again([scored[k][2] for k in placed])} if in_order else set()
-    best = None  # ((words held word for word, words held), span) of the best run so far
-    total = top = same = held = opened = 0
-    run = None  # the current run up to its highest balance: ((same, held), span)
-    for k, (i, gain, _, whole) in enumerate(scored):
-        if k in again or total <= 0:
-            first = k
-            if k in again:
-                # The headings that stand before the first paragraph of the text printed again (too short to have a
-                # place) belong to it, not to the end of the run before.
-                while first > 0 and scored[first - 1][1] > 0 and not scored[first - 1][2]:
-                    first -= 1
-                if run is not None and first < k and run[1].end >= scored[first][0]:
-                    taken = sum(g for at, g, _, _ in scored[first:k] if at <= run[1].end)
-                    before = scored[first - 1][0] if first > 0 else -1
-                    run = ((run[0][0], run[0][1] - taken), Span(run[1].start, before)) if before >= run[1].start else None
-            if run is not None and (best is None or run[0] >= best[0]):
-                best = run
-            run, total, top, same, held, opened = None, 0, 0, 0, 0, i
-            if k in again:
-                total = held = sum(g for _, g, _, _ in scored[first:k])
-                opened = scored[first][0]
-        total += gain
+def _runs(scored: list[tuple]) -> list[tuple[int, int, Span]]:
+    """The runs of shared wording in one stretch, in reading order: (words in paragraphs the other document holds word
+    for word, words held, span). A run grows while the words of its blocks that the other document holds (twice those of
+    a paragraph it holds word for word) outnumber the words it does not hold, and ends where that balance was highest."""
+    runs = []
+    best, total, top, same, held, opened = None, 0, 0, 0, 0, 0
+    for i, gain, _, whole in scored:
+        if total <= 0:
+            runs.append(best)
+            best, total, top, same, held, opened = None, 0, 0, 0, 0, i
+        total += 2 * gain if whole else gain  # a word-for-word paragraph outweighs a reworded one beside it
         if gain > 0:
             held += gain
             same += gain if whole else 0
             if total >= top:
-                top, run = total, ((same, held), Span(opened, i))
-    if run is not None and (best is None or run[0] >= best[0]):
-        best = run
-    if best is None or best[0][1] < MIN_WORDS:
+                top, best = total, (same, held, Span(opened, i))
+    return [run for run in (*runs, best) if run is not None]
+
+
+def _stretches(blocks, wording: Wording) -> list[Stretch]:
+    front, around = _front(blocks), edges(blocks)
+    parts: list[list[int]] = [[]]
+    for i, block in enumerate(blocks):
+        if block.page in front:
+            continue
+        if i in around:
+            parts.append([])
+        else:
+            parts[-1].append(i)
+    made = []
+    for part in parts:
+        scored = [(i, *wording.score(blocks[i].text)) for i in part]
+        size = sum(abs(gain) for _, gain, _, _ in scored)
+        if not size:
+            continue
+        held = sum(gain + (gain if whole else 0) for _, gain, _, whole in scored if gain > 0)
+        opened = {language for i in part for language in ("nl", "fr") if blocks[i].language in (language, "und")
+                  and any(article_number(line.strip()) == 1 for line in blocks[i].text.split("\n"))}
+        made.append(Stretch(scored, len(opened) == 2, held / size))
+    return made
+
+
+def _is_annex(stretch: Stretch, before: list[Stretch]) -> bool:
+    """Whether the other document prints this stretch behind one that stands before it here: a treaty with articles of
+    its own is printed after the bill that approves it, in both documents."""
+    mine = stretch.places()
+    for other in before:
+        theirs = other.places()
+        if mine and theirs and median(theirs) < median(mine[:OPENING]) and max(theirs) < median(mine):
+            return True
+    return False
+
+
+def by_alignment(blocks, other_blocks) -> Span:
+    """The run of blocks that shares its wording with the other document. No run crosses an edge (edges()), so the
+    document is first cut into the stretches between them. The text stands in a stretch with numbered articles, in both
+    languages; of several (the memorandum that comments on the articles, the preliminary draft with the opinion on it,
+    the bill, the coordinated articles) it is the one of whose words the other document holds the largest share, and
+    never an annex. In that stretch, or among all when none has articles (a resolution), the text is the run with the
+    most words in paragraphs the other document holds word for word: an explanatory memorandum quotes the bill inside
+    its own sentences, the bill is the paragraphs themselves. Between equals, the later one."""
+    front = _front(other_blocks)
+    wording = Wording([b for b in other_blocks if b.page not in front])
+    if not wording.shingles:
+        raise NoAnswer("the document to align with holds no text after its first pages")
+    found = [(stretch, [run for run in _runs(stretch.scored) if run[1] >= MIN_WORDS]) for stretch in _stretches(blocks, wording)]
+    found = [(stretch, runs) for stretch, runs in found if runs]
+    if not found:
         raise NoAnswer("no part of the document shares enough wording with the other document")
-    return best[1]
+    with_articles = [n for n, (stretch, _) in enumerate(found) if stretch.articles]
+    if with_articles:
+        bills = [n for n in with_articles if not _is_annex(found[n][0], [found[m][0] for m in with_articles if m < n])]
+        runs = found[max(reversed(bills), key=lambda n: found[n][0].share)][1]
+    else:
+        runs = [run for _, runs in found for run in runs]
+    return max(reversed(runs), key=lambda run: run[:2])[2]
 
 
 # ---------------------------------------------------------------- bookmarks of the PDF

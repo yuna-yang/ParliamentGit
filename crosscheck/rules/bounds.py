@@ -37,6 +37,7 @@ BOUNDS_START_BLOCKS = 6
 # a person to look at.
 BOUNDS_END_BLOCKS = 0
 MIN_ALIGN_BLOCKS = 8  # an adopted document with fewer blocks after its first two pages only points to another document
+FRONT_PAGES = 2
 
 FIRST_WAY = "headings and closing lines"
 
@@ -119,10 +120,10 @@ def verdict(dossier, doc, docs, stage, blocks_of) -> Outcome:
         if not_run:
             raise bounds.NoAnswer(not_run)
         if doc.is_main:
-            other = next((o for o in docs if not o.is_main and sum(1 for b in blocks_of(o) if b.page > bounds.FRONT_PAGES) >= MIN_ALIGN_BLOCKS), None)
+            other = next((o for o in docs if not o.is_main and sum(1 for b in blocks_of(o) if b.page > FRONT_PAGES) >= MIN_ALIGN_BLOCKS), None)
             if other is None:
                 raise bounds.NoAnswer("no adopted text of the dossier is stored with its own text")
-            spans[name] = bounds.by_alignment(blocks, blocks_of(other), in_order=True)
+            spans[name] = bounds.by_alignment(blocks, blocks_of(other))
             against = f"document {other.number}"
         else:
             others = [o for o in docs if o.pk != doc.pk]
@@ -130,7 +131,8 @@ def verdict(dossier, doc, docs, stage, blocks_of) -> Outcome:
                 raise bounds.NoAnswer("no other document of the dossier that prints the text is stored")
             spans[name] = bounds.by_alignment(blocks, [b for o in others for b in blocks_of(o)])
             against = "document" + ("s " if len(others) > 1 else " ") + ", ".join(o.number for o in others)
-        methods.append(method(name, bounds.ALIGNMENT, {**shown(spans[name]), "aligned_with": against}, shares=SHARES_BLOCKS))
+        methods.append(method(name, bounds.ALIGNMENT, {**shown(spans[name]), "aligned_with": against},
+                              shares=SHARES_BLOCKS + "; the dating line that closes the text; with the run of articles, how the heading of an article 1 is read"))
     except bounds.NoAnswer as exc:
         methods.append(method(name, bounds.ALIGNMENT, None, str(exc)))
     # 4. the bookmarks of the PDF (government bills)
