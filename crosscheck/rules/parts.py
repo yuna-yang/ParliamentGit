@@ -1,7 +1,9 @@
 """The rules of the check "document-parts": on which page of a government bill's main document do the preliminary
 draft, the opinion of the Council of State and the bill itself start?
 
-The headings the section reader marked (legislation.sections) against the bookmarks of the PDF (crosscheck.parts).
+The headings the section reader marked (legislation.sections) against the bookmarks of the PDF (crosscheck.parts). A
+bookmark opens a file, a heading a printed part: a heading that numbers the next part of its kind inside the same file is
+no difference, and the row names it.
 """
 from __future__ import annotations
 
@@ -13,7 +15,7 @@ from .. import bounds, outcome, parts
 from ..models import AGREE, DISAGREE
 from ..outcome import SHARES_BLOCKS, Outcome, Unit, method, unanswered, unit_key
 
-RULES = "parts-rules-0.1"
+RULES = "parts-rules-0.2"  # 0.2: a second part of a kind, numbered in its heading, inside the file its kind's bookmark opens
 REASONS = {
     "second-reader-failed": "PDFium cannot open the file, so its bookmarks cannot be read",
     "no-bookmarks": "the PDF has no bookmarks",
@@ -39,8 +41,10 @@ def units(legislature: int, dossier: Dossier | None) -> Iterator[Unit]:
 def verdict(reading) -> Outcome:
     doc = reading.doc_text.document
     printed: dict[str, list[int]] = {}
-    for kind, page in reading.sections.filter(kind__in=parts.COMPARED).order_by("order").values_list("kind", "page"):
+    headed: dict[str, list[tuple[int, str]]] = {}
+    for kind, page, heading in reading.sections.filter(kind__in=parts.COMPARED).order_by("order").values_list("kind", "page", "heading"):
         printed.setdefault(kind, []).append(page)
+        headed.setdefault(kind, []).append((page, heading))
     first = method("printed headings", reading.reader_version, None if reading.refused else {kind: sorted(set(pages)) for kind, pages in printed.items()},
                    f"the reader marked no part: {reading.refused}" if reading.refused else "", shares=SHARES_BLOCKS)
     name = "bookmarks of the PDF"
@@ -61,12 +65,15 @@ def verdict(reading) -> Outcome:
     if reading.refused:
         return unanswered(methods, "reader-refused", "The reader of the printed headings marked no part; the bookmarks name " + ", ".join(sorted(marked)) + ".")
     words = dict(zip(parts.COMPARED, ("preliminary draft", "opinion of the Council of State", "bill")))
+    further = parts.further_parts(headed, marked, parts.file_pages(marks))
+    detail = {"further_parts": further} if further else {}
     differ = []
     for kind in parts.COMPARED:
-        a, b = sorted(set(printed.get(kind, []))), marked.get(kind, [])
+        a, b = sorted(set(printed.get(kind, [])) - set(further.get(kind, []))), marked.get(kind, [])
         if a != b:
             said = lambda pages: "no page" if not pages else "page " + ", ".join(map(str, pages))  # noqa: E731
             differ.append(f"the {words[kind]}: {said(a)} by the headings, {said(b)} by the bookmarks")
+    also = "".join(f" The headings number a further {words[kind]} on page {', '.join(map(str, pages))}, in the file the same bookmark opens." for kind, pages in further.items())
     if not differ:
-        return Outcome(methods, AGREE, "Both put " + ", ".join(f"the {words[kind]} on page {', '.join(map(str, marked[kind]))}" for kind in parts.COMPARED if kind in marked) + ".")
-    return Outcome(methods, DISAGREE, "They differ on " + "; ".join(differ) + ".", len(differ))
+        return Outcome(methods, AGREE, "Both put " + ", ".join(f"the {words[kind]} on page {', '.join(map(str, marked[kind]))}" for kind in parts.COMPARED if kind in marked) + "." + also, detail=detail)
+    return Outcome(methods, DISAGREE, "They differ on " + "; ".join(differ) + "." + also, len(differ), detail)

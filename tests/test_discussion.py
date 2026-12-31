@@ -224,7 +224,7 @@ class ReadDiscussionTests(DiscussionBase):
         with mock.patch("sources.importer.fetch", side_effect=AssertionError("read_discussion asks the official site for nothing")):
             call_command("read_discussion", "56", stdout=out)
         text = out.getvalue()
-        self.assertIn("main documents of bills (sections-0.4 passages-0.5 basis-0.4): 1 read in this run", text)
+        self.assertIn("main documents of bills (sections-0.5 passages-0.5 basis-0.4): 1 read in this run", text)
         self.assertIn("committee reports (reports-0.7 passages-0.5 basis-0.4): 0 read in this run, 1 already current", text)
         nl = DiscussedCount.objects.get(language="nl")
         self.assertEqual((nl.changed, nl.with_passage, nl.not_counted), (1, 1, ""))
@@ -511,6 +511,40 @@ class DocumentPartsCheckTests(DiscussionBase):
         row = self.check()
         self.assertEqual(row.verdict, DISAGREE)
         self.assertIn("the opinion of the Council of State", row.summary)
+
+    def test_a_second_draft_numbered_in_its_heading_is_no_difference(self):  # 56K1379001
+        self.load(reports=False)
+        reading = DiscussionReading.objects.get(kind="main")
+        draft = reading.sections.get(kind="preliminary-draft")
+        DocumentSection.objects.create(reading=reading, order=90, kind="preliminary-draft", heading="VOORONTWERP VAN WET (2) onderworpen aan het advies van de Raad van State",
+                                       anchor=draft.anchor, to_anchor=draft.anchor, page=draft.page + 100, to_page=draft.page + 100)
+        row = self.check()
+        self.assertEqual(row.verdict, DISAGREE, "behind the bookmark of the bill")
+        opinion = reading.sections.get(kind="opinion")
+        reading.sections.filter(order=90).update(kind="bill", heading="WETSONTWERP (2)")
+        CrossCheck.objects.all().delete()
+        row = self.check()
+        self.assertEqual((row.verdict, row.detail["further_parts"]), (AGREE, {"bill": [draft.page + 100]}))
+        self.assertIn(f"The headings number a further bill on page {draft.page + 100}, in the file the same bookmark opens.", row.summary)
+        self.assertGreater(opinion.page, draft.page)
+
+    def test_which_numbered_heading_is_a_further_part(self):
+        from crosscheck.parts import file_pages, further_parts
+
+        marks = [("56K1379001(W1379_MEM)", 0), ("56K1379001(W1379_AVP)", 22), ("56K1379001(W1379_RIA)", 59), ("56K1379001(W1379_RVS)", 73), ("_Hlk208829129", 30), ("56K1379001", None)]
+        self.assertEqual(file_pages(marks), {1, 23, 60, 74})
+        marked = {"preliminary-draft": [23], "opinion": [74]}
+        for kind, headings, further in (
+                ("preliminary-draft", [(23, "Voorontwerp van wet (1) onderworpen"), (35, "Voorontwerp van wet (2) onderworpen")], [35]),
+                ("preliminary-draft", [(23, "VOORONTWERP VAN WET / AVANT-PROJET DE LOI"), (35, "AVANT-PROJET DE LOI SPÉCIALE 2")], [35]),
+                ("preliminary-draft", [(23, "VOORONTWERP VAN WET (I)"), (30, "VOORONTWERP VAN WET (II)"), (35, "VOORONTWERP VAN WET (III)")], [30, 35]),
+                ("preliminary-draft", [(23, "VOORONTWERP VAN WET 1"), (35, "VOORONTWERP VAN WET (2)"), (40, "VOORONTWERP VAN WET (2)")], [35]),
+                ("preliminary-draft", [(23, "VOORONTWERP VAN WET"), (35, "VOORONTWERP VAN WET (3)")], None),
+                ("preliminary-draft", [(23, "VOORONTWERP VAN WET"), (35, "VOORONTWERP VAN WET")], None),
+                ("preliminary-draft", [(23, "VOORONTWERP VAN WET"), (65, "VOORONTWERP VAN WET (2)")], None),  # in the file of the impact analysis
+                ("opinion", [(74, "ADVIES VAN DE RAAD VAN STATE"), (80, "ADVIES VAN DE RAAD VAN STATE OVER EEN VOORONTWERP VAN WET 2 MEI")], None)):
+            with self.subTest(headings):
+                self.assertEqual(further_parts({kind: headings}, marked, file_pages(marks)).get(kind), further)
 
     def test_a_pdf_without_bookmarks_is_not_comparable(self):
         self.load(self.site(main=bill(bookmarks=False)), reports=False)
