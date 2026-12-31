@@ -1,8 +1,8 @@
 """What is painted on a page beside its letters, in drawing order (fix item PDF-11).
 
 A letter is stored when a reader of the printed page sees it. Whether a shape lies under or over a letter is judged at
-the letter's centre: the colour of the last thing painted there before the letter is its ground, and an opaque shape
-painted there after the letter covers it. What cannot be judged (what an image or a shading shows, a colour of
+the letter's centre and near its corners, all of them: the colour of the last thing painted there before the letter is
+its ground, and an opaque shape painted there after the letter covers it. What cannot be judged (what an image or a shading shows, a colour of
 an index or a pattern, a blend, a soft mask, a slanted stroke) never makes a letter disappear.
 """
 from __future__ import annotations
@@ -149,15 +149,24 @@ class Painted:
                 return shape.colour if shape.opaque else UNKNOWN
         return WHITE
 
+    def is_ground(self, ink, box) -> bool:
+        """Whether a letter painted next in this colour stands on that colour, at its centre and near each of its corners:
+        a white rule that runs behind white figures on blue hides none of them (56K1286001 p.35)."""
+        return ink is not UNKNOWN and all(same(ink, self.ground(x, y)) for x, y in _points(box))
+
     def covers(self, box, since: int) -> bool:
         """Whether nothing of this box is seen: something opaque was painted after the first `since` shapes at its centre
         and near each of its corners. The outline of the letter itself, painted over it, covers the letter's strokes
         and not its corners, and the letter is seen."""
-        x0, y0, x1, y1 = box
-        wide, high = (x1 - x0) * CORNER, (y1 - y0) * CORNER
-        points = [((x0 + x1) / 2, (y0 + y1) / 2), *((x, y) for x in (x0 + wide, x1 - wide) for y in (y0 + high, y1 - high))]
         return all(any(number >= since and self.shapes[number].opaque and self.shapes[number].holds(x, y) for number in self._at(x, y))
-                   for x, y in points)
+                   for x, y in _points(box))
+
+
+def _points(box) -> list[tuple[float, float]]:
+    """The points of a letter's box that are looked at: its centre, and one near each corner."""
+    x0, y0, x1, y1 = box
+    wide, high = (x1 - x0) * CORNER, (y1 - y0) * CORNER
+    return [((x0 + x1) / 2, (y0 + y1) / 2), *((x, y) for x in (x0 + wide, x1 - wide) for y in (y0 + high, y1 - high))]
 
 
 def polygons(path, m) -> list:

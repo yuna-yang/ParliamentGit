@@ -39,7 +39,8 @@ for them (painted_page):
 
 * a letter that is never painted is dropped: text render mode 3 (invisible), outside the clipping area in force
   (the bounding box of each clipping path, and the box of each form XObject, intersected through q/Q and into forms),
-  drawn without any opacity, or in the colour of its ground (what was painted last under its centre; the page is white);
+  drawn without any opacity, or in the colour of its ground (what was painted last under its centre and near its corners;
+  the page is white);
 * a letter set in type smaller than TINY is dropped: a mark nobody can read (a digit on 56K0597001 p.37). The size of the type
   counts, never the height of the ink, which is as small for a full stop or a dash;
 * a letter under an opaque shape painted after it is dropped (legislation.pdfpaint says what counts as opaque and what
@@ -1438,7 +1439,7 @@ def _painting():
                     obj.shapes_before = len(self.painted.shapes)
                     tiny = textstate.fontsize * math.hypot(*obj.matrix[2:4]) < TINY and obj.y1 - obj.y0 < 2 * TINY and obj.x1 - obj.x0 < 2 * TINY
                     reason = ("not-painted" if mode in _INVISIBLE or unseen else "tiny" if tiny else "clipped" if not _inside(self.clip, x, y)
-                              else "same-as-background" if pdfpaint.same(ink, self.painted.ground(x, y))
+                              else "same-as-background" if self.painted.is_ground(ink, (obj.x0, obj.y0, obj.x1, obj.y1))
                               else "off-page" if not _inside(self.visible, x, y) else "")
                     self.drawn.append((objs, obj, not reason))
                     if reason:
@@ -1454,7 +1455,7 @@ def _painting():
 def painted_page(pdf, page, refused: Counter | None = None):
     """The page as a reader of the print sees it: (a pdfplumber page holding only the letters painted on the page,
     each once, with the text the file declares for them; the count of the letters left out, by reason: not-painted,
-    clipped, same-as-background, covered, off-page, repeated). `refused` gathers the declared texts not applied, by reason."""
+    clipped, same-as-background, covered, off-page, repeated, tiny). `refused` gathers the declared texts not applied, by reason."""
     interpreter_class, device_class = _painting()
     device = device_class(pdf.rsrcmgr, pageno=page.page_number, laparams=pdf.laparams)
     interpreter_class(pdf.rsrcmgr, device).process_page(page.page_obj)

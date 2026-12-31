@@ -89,13 +89,13 @@ SHALL leave out:
   becomes the clipping path, and what is painted next shows through it);
 - a letter whose centre lies outside the clipping area in force, taken as the bounding box of each clipping path,
   narrowed by every later clipping path and by the box of a form XObject, restored by Q and passed into forms;
-- a letter filled in white with no stroke (render mode 0 or 4) whose centre lies on no filled shape of another colour,
-  no line stroked in another colour (each segment counted with half the line width on either side, never what a stroked
-  outline encloses), no image and no shading painted before it;
+- a letter painted without any opacity, or in the colour of its ground: what was painted last under its centre and near each of its corners, a fill,
+  a stroked line (half the line width on either side, never what an outline encloses), or else the white page;
+- a letter under an opaque fill painted after it, at its centre and near each of its corners;
 - a letter whose centre lies more than 2 pt outside the page's CropBox, the box turned by the page's /Rotate as the
   letters are.
 
-The advance of a letter left out SHALL be kept, so that the letters after it stay in place.
+The advance of a letter left out SHALL be kept, so that the letters after it stay in place. What cannot be judged (a pattern, a blend mode, a soft mask, what an image shows) SHALL NOT make a letter disappear.
 
 #### Scenario: The previous page of a table outside the page
 - **WHEN** a page holds text at x = -300, outside its box
@@ -122,6 +122,18 @@ The advance of a letter left out SHALL be kept, so that the letters after it sta
 - **WHEN** a page with /Rotate 90, 180 or 270 has a CropBox off the centre of its MediaBox, and one word lies inside
   the CropBox and one outside it
 - **THEN** the word inside is stored and the word outside is not, as on the same page unrotated
+
+#### Scenario: A footer under a white box
+- **WHEN** a page draws the footer of another session, then a white box over it, then the right footer
+- **THEN** only the last footer is stored, and the letters under the box are counted as covered
+
+#### Scenario: A box that lets through
+- **WHEN** a box drawn after a line has half opacity or multiplies its colour with what lies under it
+- **THEN** the line is stored
+
+#### Scenario: A colour without ink
+- **WHEN** letters are drawn in a separation with tint 0
+- **THEN** they are white, and are not stored on the white page
 
 ### Requirement: Each painted letter once
 A letter with the same text, font, size and direction as a letter already kept, within 1 pt and within half its width
@@ -576,3 +588,14 @@ A glyph whose character is a private-use character that the tables of symbol fon
 #### Scenario: A thin space with an outline of no area
 - **WHEN** a font with true letters names U+202F for a glyph whose outline encloses no area
 - **THEN** its letters are stored
+
+### Requirement: Type too small to read is no text
+A letter SHALL be left out when its type, the font size as scaled on the page, is smaller than 1 point and its box is smaller than 2 points in both directions. A small sign in type of ordinary size SHALL be stored.
+
+#### Scenario: A digit in half-point type
+- **WHEN** a page prints a digit in type of half a point beside a line in type of 10 points
+- **THEN** the line is stored and the digit is not
+
+#### Scenario: A full stop
+- **WHEN** a sentence in type of 10 points ends in a full stop whose ink is smaller than 1 point
+- **THEN** the full stop is stored
