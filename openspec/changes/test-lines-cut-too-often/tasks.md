@@ -1,0 +1,5 @@
+- [x] 1.1 Tests for printed rows, cuts, word spaces and the language of a column
+- [x] 1.2 The rows of a page from PDFium's own boxes and drawn rules
+- [x] 1.3 The rule counts them and names the pages
+- [x] 1.4 The regression pages, the sample of agreeing pages and all pages that differed
+- [x] 1.5 README, plan, deployment
