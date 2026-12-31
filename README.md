@@ -3246,3 +3246,29 @@ has keep theirs). An independent review compared every stored line with the part
 language. Not settled: 99 instructions still end on quoted words behind a colon in the running line, alike in both
 languages; some are new wording, some words to delete, and telling them apart needs a rule of its own. A centred title
 directly over a table would be left out with it (no case in the stored sheets).
+
+2026-12-31, cross-check fix item BND-6b (versions in other kinds of main document; `stagefinder-0.5`, `article-run-0.4`,
+`alignment-0.6`, `bounds-rules-0.5`), on branch `fix/version-kinds`. No request to any site. Rebuilt on a copy of the work
+database: `find_versions 56`, `build_change_summary 56`, `read_discussion 56` and `cross_check 56`. Of the 1,240 version
+documents 770 agreed, none disagreed and 470 could not be compared before; 793, 0 and 447 after, and no row that agreed has
+changed. Of the 447, 396 only point to another text, 23 have an amended first or last article, 17 point to a document in
+which no version was found, 5 point to another text without naming one, 3 are rewritten resolutions, 2 are reports of
+hearings without a text, and 1 holds some articles and prints none. 1,210 versions are stored (1,170 before), and 612
+comparisons are counted (588 before), all with the same counts in both ways.
+
+Of the 2,798 main and adopted documents 2,560 now hold a located text (2,454 before); none lost one. In 28 documents, the first
+and last paragraph were looked at on the printed page, in both languages, and all were right. Four texts located before got another
+last paragraph: a date and names left out (56K1364001), and a last French paragraph that is printed behind the Dutch date
+taken in (56K1112001, 56K1341001, 56K1577001); 56K1265001, newly located, has the same form. These four last
+paragraphs of the French text were read in the stored text, not on the page. The check first disagreed
+with six of the new versions, and was wrong in five: the methods took the tables of four budgets for text, and the second of two
+proposals in 56K1634001 for the first. In the sixth, 56K0853007, it was wrong about the tables and right that the heading of the
+part above article 1 belongs to the text. The rules were corrected, not the rows: tables are told by the share of figures (0.21 and more
+behind the ten budgets and accounts, 0.11 and less where articles go on), and an explanatory text behind a signed proposal
+introduces another one.
+
+Known limits: "Algemene bepaling" above article 1 of 56K1481001, a title without a number, stays outside the version. A
+declaration to revise the Constitution is not read (13 documents, 8 of them one sentence without an article). The date in one
+language stays inside the stored range where a paragraph of the other follows it; it is left out where the text is read by language.
+A signature with a missing bracket or another mark is not recognised as one. An independent review of the change
+found the lost French paragraph, a table inside an article that would have ended the text, and three tests that proved nothing; each is corrected.

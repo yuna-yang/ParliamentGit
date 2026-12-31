@@ -11,16 +11,28 @@ from dataclasses import dataclass, replace
 
 from .pdftext import flow
 
-FINDER_VERSION = "stagefinder-0.4"
+FINDER_VERSION = "stagefinder-0.5"
+# 0.5: proposals to change the Rules, to set up an inquiry or to revise the Constitution, budgets, bills sent by
+# the Senate, the base text in a report; a heading TABEL / TABLEAU starts an annex; every refusal has a code.
 # 0.4: a cooperation agreement and the tables of an accounts bill end the text, the promulgation formula and a closing line
 # without a comma stand outside it, a document with one part of a bill keeps its bounds, two bills in one document.
 # 0.3: the heading of the tables of an accounts bill starts an annex.
 
 # Type label of the main document (as printed on the Dutch page) -> the heading that opens the bill's text inside it.
+_BILL_HEADINGS = {"wetsontwerp", "projet de loi", "ontwerp van bijzondere wet", "projet de loi spéciale"}
+_PROPOSAL_HEADINGS = {"voorstel", "proposition"}
+_REVISION_HEADINGS = {"voorstel van verklaring", "proposition de déclaration", "voorstel tot herziening", "proposition de révision",
+                      "voorstel tot herziening van de grondwet", "proposition de révision de la constitution"}
 MAIN_KINDS = {
     "WETSVOORSTEL": ("law", {"wetsvoorstel", "proposition de loi", "voorstel van bijzondere wet", "proposition de loi spéciale"}),
-    "WETSONTWERP": ("royal", {"wetsontwerp", "projet de loi", "ontwerp van bijzondere wet", "projet de loi spéciale"}),
+    "WETSONTWERP": ("royal", _BILL_HEADINGS),
+    "BEGROTING": ("royal", _BILL_HEADINGS),
     "VOORSTEL VAN RESOLUTIE": ("resolution", {"voorstel van resolutie", "proposition de résolution"}),
+    "VOORSTEL REGLEMENT": ("law", _PROPOSAL_HEADINGS),
+    "VOORSTEL ONDERZOEKSCOMMISSIE": ("law", _PROPOSAL_HEADINGS),
+    "VOORSTEL TOT HERZIENING": ("law", _PROPOSAL_HEADINGS | _REVISION_HEADINGS),
+    "OVERGEZONDEN ONTWERP": ("sent", set()),  # a bill the Senate sent: printed like an adopted text, without a heading behind the cover
+    "VERSLAG": ("report", {"basistekst voor de bespreking", "texte de base pour la discussion"}),  # a report that opens a dossier
 }
 _FIRST = r"(?:1|i|1er|ier|één|een|eerste|premier|première|unique)"
 START = re.compile(rf"^(?:(?:hoofdstuk|titel|afdeling|boek|deel|chapitre|titre|section|livre|partie)\s+{_FIRST}\b"
@@ -64,12 +76,18 @@ BEHIND_MIN = 30  # characters: a shorter paragraph behind the closing line ("Art
 BEHIND_WITHIN = 4  # counts only when a longer one follows in the text as it does there, within this many blocks
 TAIL_BLOCKS = 4  # the King's line stands in the last blocks of a government bill's version
 # On the text as printed. A cooperation agreement a bill assents to is printed after the adopted text without the word, and
-# the tables of a general accounts bill under a heading "TABELLEN" / "TABLEAUX" that stands alone in its block.
+# the tables of a general accounts bill under a heading "TABELLEN" / "TABLEAUX" that stands alone in its block. Those of a
+# budget open with "TABEL 1", "TABEL GEVOEGD BIJ DE WET" or "TABEL VAN DE VOORLOPIGE KREDIETEN PER PROGRAMMA".
 ANNEX = re.compile(r"^(?:BIJLAGEN?|ANNEXES?)\b|^(?:Bijlagen?|Annexes?)(?:\s+(?:\d+|[IVX]+)\b|\s+(?:bij|au|aux|à la)\b|\s*$)"
                    r"|^(?:Samenwerkingsakkoord tussen|Accord de coopération entre)\b|^(?:Gezien om gevoegd te worden|Vu pour être annexé)\b"
-                   r"|^(?:TABELLEN|TABLEAUX)$"
                    r"|^SAMENWERKINGSAKKOORD(?:\s+ACCORD DE COOP[EÉ]RATION)?$|^ACCORD DE COOP[EÉ]RATION$"
                    rf"|^(?:Samenwerkingsakkoord van (?:de )?{_DAY} tussen|Accord de coopération du {_DAY} entre)\b")
+TABLES = re.compile(r"^(?:TABEL|TABLEAU)\b|^(?:TABELLEN|TABLEAUX)(?:\s[^a-zà-ÿ]*)?$")  # the plural in a line of capitals only
+# A part's heading with nothing between it and the heading of an annex ("EERSTE DEEL", "TABEL GEVOEGD BIJ DE WET") is the annex's.
+PART_ALONE = re.compile(r"^(?:eerste|tweede|derde|vierde) deel$|^(?:première|premiere|deuxième|seconde|troisième|quatrième) partie$|^(?:deel|partie) (?:\d+|[ivx]+)$")
+ARTICLE_NUMBER = re.compile(r"^(?:artikel|article|art\.)\s*(\d+)(?:er)?\b(?![./]\d)")
+# The next section of a report ("II. — ALGEMENE BESPREKING"), in capitals: a text can number its own points "II."
+REPORT_SECTION = re.compile(r"^[IVX]+\s*\.\s*[—–-]\s*[^a-zà-ÿ]*[^a-zà-ÿ:]$")
 # Printed on the cover of a document that holds only some articles of the bill (one committee's part of a programme
 # law), or a bill the committee split off under its own title: neither is a version of the whole text.
 PART = re.compile(r"\(\s*art\.?\s*\(?\s*(\d+\s*(?:tot|à)\s*\d+(?:\s*(?:,|\ben\b|\bet\b)\s*\d+(?:\s*(?:tot|à)\s*\d+)?)*)")  # also "(art. 71 tot 74 en 130 tot 133)"
@@ -89,14 +107,29 @@ CLOSING = re.compile(r"^(?:brussel|bruxelles),?\s+(?:le\s+)?\d{1,2}\b")
 SAME = re.compile(r"\b(?:is|zijn) dezelfde als\b|\bis identiek aan\b|\b(?:est|sont) identiques?\b")
 _BROKEN_WORD = re.compile(r"(?<=[a-zé])-(?=[a-zé])")  # "de-zelfde", "iden-tique": a word hyphenated at a line end
 SAME_WITHIN = 3  # the sentence, set in two columns, can be read as up to this many blocks
-_DATE = re.compile(r"^\d{1,2}(?:er)?\s+\w+\s+\d{4}\.?$")
-_SIGNED = re.compile(r"^(?:[^()]{2,60}\([^()]{1,25}\)\s*)+$")  # "Els Van Hoof (cd&v) Nathalie Muylle (cd&v)"
+_DATE = re.compile(r"^(?:le )?\d{1,2}(?:er)?\s+\w+\s+\d{4}\.?$")
+_SIGNED = re.compile(r"^(?:[^()\s][^()]{1,59}\([^()]{1,25}\)+\s*)+$")  # "Els Van Hoof (cd&v) Nathalie Muylle (cd&v)"
 SEARCH_AFTER_HEADING = 12  # a law proposed by members starts right after its heading
 SIGNED_WITHIN = 3  # the signatures follow the date under a members' bill within this many blocks
 
 
+# What kind of refusal it is, for a program that counts them; the message is for a reader.
+REFUSALS = {
+    "not-found": "a mark that bounds the text is missing, or what stands between the marks is no text to compare",
+    "no-text-heading": "a main document of a kind, or a report, in which no heading is known that opens a text",
+    "ambiguous-pointer": "says its text is another document's without naming exactly one of the dossier",
+    "partial-pointer": "holds only some articles of the bill and prints none of them",
+}
+
+
 class NotFound(Exception):
-    """The marks that bound the bill's text were not found; the message says which."""
+    """The marks that bound the bill's text were not found; the message says which, the code (REFUSALS) what kind of refusal it is."""
+
+    def __init__(self, message: str, code: str = "not-found"):
+        if code not in REFUSALS:
+            raise ValueError(f"unknown refusal code {code!r}")
+        super().__init__(message)
+        self.code = code
 
 
 @dataclass(frozen=True)
@@ -144,10 +177,20 @@ def _trailing(block) -> bool:
     return block.language == "und" and len(text) <= 60 and not text.endswith((".", ";", ":", ","))  # a page or note number, a name; not a sentence
 
 
+def _signed_date(blocks, texts, start: int) -> int | None:
+    """The block at which the members' text that opens here is closed: the date with signatures under it. The Dutch date can
+    stand before the last French paragraph; then the text is closed by what follows that paragraph."""
+    for i in range(start + 1, len(texts)):
+        if _DATE.match(texts[i]):
+            signed = next((k for k in range(i + 1, min(i + 1 + SIGNED_WITHIN, len(texts))) if _SIGNED.match(texts[k])), None)
+            if signed is not None:
+                return next((k + 1 for k in range(signed - 1, i, -1) if not _trailing(blocks[k])), i)
+    return None
+
+
 def _end_of_members_text(blocks, texts, start: int) -> int:
     """The last block before the date and signatures that close a members' bill; what follows them (notes) is left out."""
-    signed = next((i for i in range(start + 1, len(blocks))
-                   if _DATE.match(texts[i]) and any(_SIGNED.match(t) for t in texts[i + 1:i + 1 + SIGNED_WITHIN])), None)
+    signed = _signed_date(blocks, texts, start)
     end = len(blocks) - 1 if signed is None else signed - 1
     while end > start and _trailing(blocks[end]):
         end -= 1
@@ -174,6 +217,10 @@ def _after_address(texts, start: int) -> int:
 
 
 def _opens_annex(blocks, texts, i: int) -> bool:
+    if TABLES.match(flow(blocks[i].text)):
+        # Not a table that an article puts into another act: there the bill's next article follows.
+        numbers = [int(m.group(1)) for t in texts[:i] if (m := ARTICLE_NUMBER.match(t))]
+        return not numbers or not any((m := ARTICLE_NUMBER.match(t)) and int(m.group(1)) == numbers[-1] + 1 for t in texts[i + 1:])
     return bool(ANNEX.match(flow(blocks[i].text))) and not (AGREEMENT.match(texts[i]) and any(DIVISION_ALONE.match(t) for t in texts[max(0, i - 3):i]))
 
 
@@ -191,6 +238,12 @@ def _with_twin(blocks, texts, start: int, floor: int) -> int:
     if start > floor and blocks[start - 1].language != blocks[start].language and MISPRINTED_START.match(flow(blocks[start - 1].text).strip()):
         return start - 1
     return start
+
+
+def _opens_text(texts, heading: int, family: str) -> bool:
+    """Whether a first article or division, or for a resolution the address to the Chamber, stands right below this heading."""
+    below = texts[heading + 1:heading + 1 + SEARCH_AFTER_HEADING]
+    return any(START.match(t) if family == "law" else t.rstrip(",") in ADDRESS for t in below)
 
 
 def _bill_number(texts, blocks, headings, title: str) -> str:
@@ -221,9 +274,16 @@ def find_in_main(blocks, type_label: str, title: str = "") -> Found:
     dossier's, to tell which bill is meant when the document holds several."""
     kind = next((v for k, v in MAIN_KINDS.items() if type_label.upper().startswith(k)), None)
     if kind is None:
-        raise NotFound(f"main documents of the kind {type_label!r} are not handled")
+        raise NotFound(f"main documents of the kind {type_label!r} are not handled", "no-text-heading")
     family, headings = kind
     texts = [norm(b.text) for b in blocks]
+    if family == "sent":
+        start = _first_opening(blocks, texts, START)
+        if start is None:
+            raise NotFound("no first article, first division or address to the Chamber after the first page")
+        return _text_without_closing_formula(blocks, texts, start, "Text sent by the Senate")
+    if family == "report":
+        return _base_text(blocks, texts, headings)
     at = [i for i, t in enumerate(texts) if t in headings and blocks[i].page > 1]
     if not at and (number := _bill_number(texts, blocks, headings, title)):
         numbered = {i: m.group(2) for i, t in enumerate(texts) if (m := NUMBERED.match(t)) and m.group(1) in headings and blocks[i].page > 1}
@@ -267,10 +327,14 @@ def find_in_main(blocks, type_label: str, title: str = "") -> Found:
             and (KING.match(texts[i]) or FORMULA_END.search(texts[i]))), None)
         if start is None:
             raise NotFound("no first article between the heading and the 'Gegeven te' line")
-        start = _with_twin(blocks, texts, start, first)
+        start = _with_part_heading(texts, _with_twin(blocks, texts, start, first), first - 1)
         annex = next((i for i in range(start + 1, end + 1) if _opens_annex(blocks, texts, i)), None)
-        return _range(blocks, start, end if annex is None else annex - 1)  # annexes before the King's line, as in a programme law
-    first = at[-1]
+        return _range(blocks, start, end if annex is None else _with_part_heading(texts, annex, start) - 1)  # annexes before the King's line, as in a programme law
+    # The heading can be printed above the explanatory text too, so the last one counts; but one behind the date and signatures
+    # opens a second text (56K1634001: the proposal, then the new regulation it annexes to the Rules).
+    opening = next((i for i in at if _opens_text(texts, i, family)), at[-1])
+    signed = _signed_date(blocks, texts, opening)
+    first = max(i for i in at if signed is None or i < signed)
     while first < len(blocks) and texts[first] in headings:  # the heading is printed once per language
         first += 1
     if first >= len(blocks):
@@ -286,6 +350,24 @@ def find_in_main(blocks, type_label: str, title: str = "") -> Found:
         if start >= len(blocks):
             raise NotFound("nothing follows the address to the Chamber")
     return _range(blocks, start, _end_of_members_text(blocks, texts, start))
+
+
+def _base_text(blocks, texts, headings) -> Found:
+    """The text a committee discussed and printed in its report, in a dossier that opens with that report: from behind the address
+    to the Chamber under "Basistekst voor de bespreking" to the report's next section. The heading, the title and the
+    address can stand in one block."""
+    at = next((i for i, t in enumerate(texts) if blocks[i].page > 1 and any(t.startswith(h) for h in headings)), None)
+    if at is None:
+        raise NotFound("a report that prints no text under 'Basistekst voor de bespreking'", "no-text-heading")
+    start = next((i for i in range(at, min(at + SEARCH_AFTER_HEADING, len(blocks))) if any(texts[i].rstrip(",").endswith(a) for a in ADDRESS)), None)
+    if start is None:
+        raise NotFound("no address to the Chamber under the heading of the base text")
+    while start < len(texts) and any(texts[start].rstrip(",").endswith(a) for a in ADDRESS):
+        start += 1
+    stop = next((i for i in range(start, len(blocks)) if REPORT_SECTION.match(flow(blocks[i].text).strip())), None)
+    if stop is None:
+        raise NotFound("no next section of the report behind the base text")
+    return _range(blocks, start, stop - 1, "Base text of the discussion in committee")
 
 
 def printed_behind(blocks, found: Found) -> tuple[set, set]:
@@ -311,6 +393,35 @@ def _goes_behind(texts, i: int, behind: tuple[set, set]) -> bool:
     return False
 
 
+def _first_opening(blocks, texts, opens) -> int | None:
+    """The first heading of an article or division, or address to the Chamber, after the first page."""
+    return next((i for i, t in enumerate(texts) if blocks[i].page > 1 and (opens.match(t) or t.rstrip(",") in ADDRESS)), None)
+
+
+def _text_without_closing_formula(blocks, texts, start: int, label: str, behind: tuple[set, set] = (set(), set())) -> Found:
+    """The text that opens at this block of a document that prints nothing else behind its cover. It ends at the closing
+    "Brussel, <date>" or where the annexes start: a bill's annexes follow the King's signature and are outside its version,
+    so they are left out here too."""
+    start = _with_twin(blocks, texts, _after_address(texts, start), next(i for i, b in enumerate(blocks) if b.page > 1))
+    start = _with_part_heading(texts, start, next(i for i, b in enumerate(blocks) if b.page > 1) - 1)
+    stop = next((i for i in range(start + 1, len(blocks)) if CLOSING.match(texts[i]) or _opens_annex(blocks, texts, i) or _goes_behind(texts, i, behind)), None)
+    end = len(blocks) - 1
+    if stop is not None:
+        end = _with_part_heading(texts, stop, start) - 1
+    else:
+        while end > start and _trailing(blocks[end]):
+            end -= 1
+    return _range(blocks, start, end, label)
+
+
+def _with_part_heading(texts, at: int, after: int) -> int:
+    """The headings of a part ("EERSTE DEEL", "PREMIÈRE PARTIE") directly above a block belong to what opens there: an annex, or
+    the text itself (56K0853007). Never back to the block `after`."""
+    while at - 1 > after and PART_ALONE.match(texts[at - 1]):
+        at -= 1
+    return at
+
+
 def find_in_adopted(blocks, legislature: int, dossier: str, number: str, behind: tuple[set, set] = (set(), set())) -> Found:
     """legislature, dossier, number: which document this is, to read a statement that its text is the same as another
     document's ("... is dezelfde als de tekst aangenomen door de commissie (DOC 56 0288/003)"). behind: printed_behind() of
@@ -321,9 +432,9 @@ def find_in_adopted(blocks, legislature: int, dossier: str, number: str, behind:
     opens = PART_START if part else START
     split = any(SPLIT_OFF.search(t) for t in cover)
     label = _adopted_label(cover)
-    start = next((i for i, t in enumerate(texts) if blocks[i].page > 1 and (opens.match(t) or t.rstrip(",") in ADDRESS)), None)
+    start = _first_opening(blocks, texts, opens)
     if start is None and part:
-        raise NotFound(f"holds only {_part_held(part.group(1))} of the bill, and none of them is printed in it")
+        raise NotFound(f"holds only {_part_held(part.group(1))} of the bill, and none of them is printed in it", "partial-pointer")
     if start is None:
         whole = [_BROKEN_WORD.sub("", t) for t in texts]
         for i, t in enumerate(whole):
@@ -337,19 +448,10 @@ def find_in_adopted(blocks, legislature: int, dossier: str, number: str, behind:
                     pages = next((m for t2 in sentence for m in [PAGES.search(t2)] if m), None)
                     return Found(same_as=named.pop(), evidence_anchor=blocks[i].anchor, label=label, split=split,
                                  pages=(int(pages.group(1)), int(pages.group(2) or pages.group(1))) if pages else ())
-                raise NotFound("says its text is the same as another document's, without naming exactly one document of this dossier")
+                raise NotFound("says its text is the same as another document's, without naming exactly one document of this dossier", "ambiguous-pointer")
         raise NotFound("no first article, first division or address to the Chamber after the first page")
-    start = _with_twin(blocks, texts, _after_address(texts, start), next(i for i, b in enumerate(blocks) if b.page > 1))
-    # The text ends at the closing "Brussel, <date>" or where the annexes start: a bill's annexes follow the King's
-    # signature and are outside its version, so they are left out here too.
-    stop = next((i for i in range(start + 1, len(blocks)) if CLOSING.match(texts[i]) or _opens_annex(blocks, texts, i) or _goes_behind(texts, i, behind)), None)
-    end = len(blocks) - 1
-    if stop is not None:
-        end = stop - 1
-    else:
-        while end > start and _trailing(blocks[end]):
-            end -= 1
-    return replace(_range(blocks, start, end, label), split=split, part=_part_held(part.group(1)) if part else "")
+    found = _text_without_closing_formula(blocks, texts, start, label, behind)
+    return replace(found, split=split, part=_part_held(part.group(1)) if part else "")
 
 
 def _undoubled(text: str) -> str:

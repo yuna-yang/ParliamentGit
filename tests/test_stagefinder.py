@@ -218,7 +218,7 @@ class MainDocumentTests(SimpleTestCase):
 
     def test_other_kinds_of_main_document_are_refused(self):
         with self.assertRaisesMessage(NotFound, "not handled"):
-            find_in_main(blocks((2, "nl", "Artikel 1"), (2, "nl", "x")), "BEGROTING - KAMER")
+            find_in_main(blocks((2, "nl", "Artikel 1"), (2, "nl", "x")), "BELEIDSNOTA - KAMER")
 
     def test_tables_and_overlong_texts_are_refused(self):
         table = [(4, "nl", "WETSVOORSTEL"), (4, "nl", "Artikel 1"), (4, "nl", "De kredieten zijn:")] + [(4, "und", "12.345")] * 6 + [(4, "nl", "Slot.")]

@@ -15,7 +15,7 @@ from .. import bounds, outcome
 from ..models import AGREE, DISAGREE, TOLERANCE
 from ..outcome import SHARES_BLOCKS, Outcome, Unit, method, unanswered
 
-RULES = "bounds-rules-0.4"
+RULES = "bounds-rules-0.5"
 REASONS = {
     "pointer": "the document only says that its text is that of another document",
     "ambiguous-pointer": "the document says that its text is that of another document, and does not name exactly one document of its dossier",
@@ -23,7 +23,7 @@ REASONS = {
     "target-has-no-text": "the document says that its text is that of another document, of which no version is stored",
     "pointer-not-stored": "the first way reads that the text is that of another document, which has a version, and no version is stored for the document",
     "refused-at-store": "the first way locates a text, but it was refused when the dossier's versions were stored",
-    "no-text-heading": "the document is of a kind (a report, a budget, a proposal to change the Rules) in which the first way knows no heading that opens a text",
+    "no-text-heading": "the document is of a kind (a report of hearings, say) in which the first way knows no heading that opens a text",
     "not-found": "the first way finds no version in the document (the row gives its reason)",
     "version-not-in-blocks": "the stored version names a paragraph that is not among the stored blocks",
     "amended-edge": "the only other way that gives paragraphs is the wording shared with another document, and the words where the text starts or ends are not shared: they were amended, or are not the text",
@@ -34,9 +34,6 @@ REASONS = {
 # No tolerance, at the start or at the end: every way counts the headings of the first division, and nothing printed
 # explains a difference. Four blocks are a whole article in two languages.
 MIN_ALIGN_BLOCKS = 8  # an adopted document with fewer blocks behind its front pages only points to another document
-
-# The finder says in words why it finds no version; the beginnings of the sentences that name a class of their own.
-NOT_FOUND = {"says its text is the same as another document's": "ambiguous-pointer", "holds only": "partial-pointer", "main documents of the kind": "no-text-heading"}
 
 FIRST_WAY = "headings and closing lines"
 SHARED_WORDING = "wording shared with another document"
@@ -112,7 +109,7 @@ def verdict(dossier, doc, docs, stage, blocks_of, bill_of, stages) -> Outcome:
             no_first = "refused-at-store" if not found.same_as else "pointer-not-stored" if target and target.pk in stages else "target-has-no-text"
         except NotFound as exc:
             reason = f"no version found: {exc}"
-            no_first = next((name for said, name in NOT_FOUND.items() if str(exc).startswith(said)), "not-found")
+            no_first = exc.code  # one of legislation.stagefinder.REFUSALS, each a reason above
         methods.append(method(FIRST_WAY, FINDER_VERSION, None, reason))
     elif pointed_to(stage):
         pointer = pointed_to(stage)

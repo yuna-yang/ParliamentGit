@@ -69,6 +69,15 @@ class AnnexTests(SimpleTestCase):
         # An annex replaced inside article 3: the articles go on behind it.
         self.assertIsNone(self.start(*COVER, *articles(5, (1, 2, 3)), (7, "nl", "BIJLAGE"), *article(8, 4, 4)))
 
+    def test_tables_behind_the_text_are_told_by_their_figures(self):  # 56K0530004, 56K0714006, 56K0853007, 56K1279007
+        figures = [(8, "und", f"Kredieten {n} 12.000 13.500 -4,5") for n in range(300)]
+        title = (7, "nl", "OVERZICHT VAN DE KREDIETEN")
+        cut = len(self.TEXT)
+        self.assertEqual(self.start(*self.TEXT, title, *figures), cut)
+        self.assertIsNone(self.start(*self.TEXT, title, *figures[:20]))  # the end of an article with some amounts
+        self.assertIsNone(self.start(*self.TEXT, title, *[(8, "nl", f"In punt {n} wordt het bedrag van 5.000 euro telkens vervangen door een ander.") for n in range(300)]))
+        self.assertIsNone(self.start(*self.TEXT, *[(5, "und", t) for _, _, t in figures]))  # they open no page
+
     def test_an_annex_starts_at_its_heading_where_its_first_pages_were_amended(self):
         rows = [*self.TEXT, (7, "nl", "Bijlage 1"), *table(7, 50), *table(8, 1)]
         self.assertEqual(self.start(*rows, bill=Bill(blocks(*MAIN))), len(self.TEXT))
@@ -108,6 +117,19 @@ class TreatyTests(SimpleTestCase):
         # Under the heading of an annex the later articles are not the text.
         annexed = [*first, (9, "nl", "Bijlage"), (9, "fr", "Annexe"), *articles(9), *closing]
         self.assertEqual(bounds.by_article_run(blocks(*annexed)), bounds.by_article_run(blocks(*first)))
+
+
+class SecondProposalTests(SimpleTestCase):
+    DATES = [(5, "nl", "8 juni 2026"), (5, "fr", "8 juin 2026"), (5, "nl", "Ann Example (N-VA)")]
+
+    def span(self, *between):
+        return bounds.by_article_run(blocks(*COVER, *articles(5), *self.DATES, *between, *articles(9), *self.DATES))
+
+    def test_an_explanatory_text_behind_a_signed_proposal_introduces_another(self):  # 56K1634001
+        self.assertEqual(self.span((6, "nl", "TOELICHTING"), (6, "fr", "DÉVELOPPEMENTS")), Span(len(COVER), len(COVER) + len(articles(5)) - 1))
+
+    def test_without_one_the_last_signed_text_counts(self):  # 56K0272001, 56K0980001, 56K1346001
+        self.assertGreater(self.span((6, "nl", "WETSVOORSTEL")).start, len(COVER) + len(articles(5)))
 
 
 class WordingTests(SimpleTestCase):
@@ -162,7 +184,7 @@ class ReasonTests(SimpleTestCase):
 
     def test_a_partial_pointer(self):  # 56K1378040
         from legislation.stagefinder import NotFound
-        with mock.patch("legislation.stagefinder.find_in_adopted", side_effect=NotFound("holds only articles 56 to 88 of the bill, and none of them is printed in it")):
+        with mock.patch("legislation.stagefinder.find_in_adopted", side_effect=NotFound("holds only articles 56 to 88 of the bill, and none of them is printed in it", "partial-pointer")):
             self.assertEqual(self.reason(self.same("De tekst is dezelfde.")), "partial-pointer")
 
     def test_a_rewritten_resolution(self):  # 56K0206001

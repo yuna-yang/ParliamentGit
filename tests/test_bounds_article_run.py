@@ -31,7 +31,7 @@ class FirstDivisionTests(SimpleTestCase):
                 self.assertEqual(self.starts(*headings), 0)
 
     def test_what_numbers_no_first_division_is_left_out(self):
-        for text in ("Een titel zonder nummer", "HOOFDSTUK 2", "Wet van 1 januari 2025", "Loi du 1er mai 2024", "Bedrag van 1.5 miljoen", "Versie 1/2", "Bijlage 1-2", "Wetsontwerp betreffende de rechtbanken van eerste aanleg", "Projet de loi modifiant l’article 1 de la loi", "Wetsontwerp houdende eerste aanpassing van de begroting", "Een titel", "HOOFDSTUK 12"):
+        for text in ("Een titel zonder nummer", "HOOFDSTUK 2", "Wet van 1 januari 2025", "Loi du 1er mai 2024", "Bedrag van 1.5 miljoen", "Versie 1/2", "Bijlage 1-2", "Wetsontwerp betreffende de rechtbanken van eerste aanleg", "Projet de loi modifiant l’article 1 de la loi", "Wetsontwerp houdende eerste aanpassing van de begroting", "houdende eerste aanpassing van de Middelenbegroting", "Een titel", "HOOFDSTUK 12"):
             with self.subTest(text=text):
                 self.assertEqual(self.starts(text), 1)
 
