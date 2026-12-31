@@ -148,7 +148,7 @@ class AlignmentTests(SimpleTestCase):
                 rows += [(page, "nl", "Artikel 1" if n == 1 else f"Art. {n}"),
                          (page, "nl", f"In artikel {100 + n} van de wet van 3 juli 1978 wordt het bedrag {n * 7} vervangen door het bedrag {n * 9}.")]
             return rows
-        front = [(1, "nl", "WETSONTWERP"), (2, "nl", "Afkortingen")]
+        front = [(1, "nl", "WETSONTWERP"), (2, "nl", "Afkorting bij de nummering van de publicaties")]
         heading = [(6, "nl", "WETSONTWERP"), (6, "fr", "PROJET DE LOI")]
         bl = blocks(*front, *copy(3), *heading, *copy(6))
         self.assertEqual(bounds.by_alignment(bl, blocks(*front, *copy(3))), Span(2 + 60 + 2, 2 + 60 + 2 + 59))
@@ -158,7 +158,7 @@ class AlignmentTests(SimpleTestCase):
         with self.assertRaisesMessage(NoAnswer, "shares enough wording"):
             bounds.by_alignment(bl, blocks((3, "nl", "Een heel andere tekst over visserij en landbouw in de Noordzee, zonder enig verband.")))
         with self.assertRaisesMessage(NoAnswer, "first pages"):
-            bounds.by_alignment(bl, blocks((1, "nl", "Tekst aangenomen"), (2, "nl", "Afkortingen")))
+            bounds.by_alignment(bl, blocks((1, "nl", "Tekst aangenomen"), (2, "nl", "Afkorting bij de nummering van de publicaties")))
 
 
 class BookmarkTests(SimpleTestCase):

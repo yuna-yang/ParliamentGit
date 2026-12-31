@@ -289,7 +289,7 @@ class Wording:
 class Stretch:
     """The blocks between two edges, and what of them the other document holds."""
     scored: list[tuple]  # (index of the block, *Wording.score)
-    articles: bool  # the heading of an article 1 stands in it
+    articles: bool  # the heading of an article 1 stands in it, and text in Dutch and in French
     share: float  # words held, as a share of its words (from article 1 on)
 
     def places(self) -> list[int]:
@@ -329,13 +329,14 @@ def _stretches(blocks, wording: Wording) -> list[Stretch]:
     made = []
     for part in parts:
         scored = [(i, *wording.score(blocks[i].text)) for i in part]
-        # Either language is enough: the heading of the other may be misread.
+        # The heading in one language is enough, since the other may be misread; the text must be in both.
         opened = next((i for i in part if any(article_number(line.strip()) == 1 for line in blocks[i].text.split("\n"))), None)
         # The King's preamble stands between his name and article 1, and the adopted text does not print it.
         counted = [gain for i, gain, _, _ in scored if opened is None or i >= opened]
         size = sum(abs(gain) for gain in counted)
         if size:
-            made.append(Stretch(scored, opened is not None, sum(gain for gain in counted if gain > 0) / size))
+            bilingual = {"nl", "fr"} <= {blocks[i].language for i in part}
+            made.append(Stretch(scored, opened is not None and bilingual, sum(gain for gain in counted if gain > 0) / size))
     return made
 
 
@@ -352,13 +353,14 @@ def _is_annex(stretch: Stretch, before: list[Stretch]) -> bool:
 
 
 def by_alignment(blocks, *others) -> Span:
-    """The run of blocks that shares its wording with the other document (or documents: the blocks of each). No run crosses an edge (edges()), so the
-    document is first cut into the stretches between them. The text stands in a stretch with numbered articles;
-    of several (the memorandum that comments on the articles, the preliminary draft with the opinion on it,
-    the bill, the coordinated articles) it is the one of whose words the other document holds the largest share, and
-    never an annex. In that stretch, or among all when none has articles (a resolution), the text is the run with the
-    most words in paragraphs the other document holds word for word: an explanatory memorandum quotes the bill inside
-    its own sentences, the bill is the paragraphs themselves. Between equals, the later one."""
+    """The run of blocks that shares its wording with the other document (or documents: the blocks of each). No run
+    crosses an edge (edges()), so the document is first cut into the stretches between them. The text stands in a
+    stretch with numbered articles, in two languages; of several (the memorandum that comments on the articles, the
+    preliminary draft with the opinion on it, the bill, the coordinated articles) it is the one of whose words the
+    other document holds the largest share, and never an annex. In that stretch, or among all when none has articles
+    (a resolution), the text is the run with the most words in paragraphs the other document holds word for word: an
+    explanatory memorandum quotes the bill inside its own sentences, the bill is the paragraphs themselves. Between
+    equals, the later one."""
     wording = Wording([b for other in others for front in (_front(other),) for b in other if b.page not in front])
     if not wording.shingles:
         raise NoAnswer("the document to align with holds no text after its first pages")
