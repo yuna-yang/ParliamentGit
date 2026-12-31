@@ -33,15 +33,17 @@ ABOUT = {
              "It starts at article 1 by construction, so it starts a few blocks after a first way that includes the heading of the first chapter. "
              "An adopted text prints no dating line: there this way ends with the document and cannot tell an annex from the text."),
             ("wording shared with another document", "The run of paragraphs whose wording another document of the same dossier also prints (for the main "
-             "document: the first adopted text). It ends where the two documents stop saying the same: it is shorter where the first or last articles were amended, "
-             "and longer where both documents print the same annex after the text. Most disagreements of this check are this method alone, for one of these two reasons."),
+             "document: the first adopted text). It never crosses what is printed around a text: the address of a resolution, a heading such as WETSVOORSTEL, the "
+             "dating line, the signatures. Where several parts of a file hold the articles (the draft, the bill, the coordinated text), it takes the part of whose words "
+             "the other document holds the largest share. It ends where the two documents stop saying the same: it is shorter where the first or last articles were "
+             "amended, and longer where an adopted text prints an annex behind the articles. Most disagreements of this check are this method alone, for one of these two reasons."),
             ("bookmarks of the PDF", "Government bills only: the bookmark the Chamber's typesetting leaves on the part of the file that is the bill. "
              "It gives pages, not paragraphs: all it can say is that a text starts on the first page of that part and ends somewhere inside it. "
              "Of a file that holds its document twice, only the bookmarks of the first copy are read. "
              "It is therefore not counted among the methods that give the same paragraphs, and a text cut short inside the bill's pages would pass it."),
         ],
-        "shares": "The first three read the same stored blocks, made by one PDF reader: a block cut wrongly misleads all three. The first two both end a government "
-                  "bill at the printed dating line. The bookmarks come from the file itself and share nothing with the others but the file. " + SECOND_COPY_PAGE,
+        "shares": "The first three read the same stored blocks, made by one PDF reader: a block cut wrongly misleads all three. All three stop at the "
+                  "printed dating line, each recognising it by patterns of its own. The bookmarks come from the file itself and share nothing with the others but the file. " + SECOND_COPY_PAGE,
         "agreement": f"Agree: at least two methods give paragraphs, all of them the same first and the same last paragraph, and with a bookmark the text starts on the "
                      f"first page of the bill's part and ends inside it. Within tolerance: the last paragraphs are the same and the first paragraphs lie at most "
                      f"{BOUNDS_START_BLOCKS} blocks apart (the heading of a first chapter with its title, in two languages, is 4 blocks, which the first way includes and "

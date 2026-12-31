@@ -3072,6 +3072,24 @@ the family name first or as an initial, one misprint in both sources, an unknown
 limits: the second search reads the same stored text as the reader, so a name the PDF text itself lacks is missed by both, and
 a name the reader took from a list for a signature is found again there; the nearest name is a hint and joins nobody.
 
+2026-12-31, cross-check fix item BND-2 (the wording a document shares with another one stops at what is printed around a
+text; `alignment-0.2`), on branch `fix/bounds-hard-boundaries`. No request to any site. `cross_check 56 --check
+version-bounds` on a copy of the work database, 1,240 documents: 195 agreed, 359 were within the tolerance, 220 disagreed
+and 466 could not be compared before; 308, 318, 148 and 466 after. The shared wording gives the first and last paragraph of
+the stored version in 551 documents (401 before). Two rows got worse: in 56K1181009 the last article was reworded and the
+run now ends two paragraphs early, where it had ended right by chance; in 56K1549006 the shared wording answers for the
+first time and starts four paragraphs late, at an amended article. None of the versions stored for legislature 56 holds,
+between its first and last paragraph, a block that the new rule takes for the address, a type heading, a dating line or a
+signature. Of the 148 left, 122 differ in the shared wording alone; most are texts whose first or last article was
+amended, which is a later item.
+
+An independent review built documents the first form of the rule got wrong (a memorandum that quotes article 1, the King's
+preamble, a misread article heading, page 2 judged for several documents at once); each is read rightly now, with a test,
+and one more document of legislature 56 (56K0584004) came out right by it. Known limits: a table inside a bill that prints
+two dates under each other, or a cell with only the word "Voorstel", would cut the shared wording there; a dating line
+run into the last article does not stop it; a treaty behind a bill that was almost wholly reworded can be taken for the
+bill. No printed page was compared by eye.
+
 2026-12-31, cross-check fix item BND-6a (where a version starts and ends; `stagefinder-0.4`), on branch `fix/version-ends`. No
 request to any site. The finder before and after was run on all 1,240 version documents of legislature 56 and compared one
 by one. Five stored versions had a wrong start or end and are corrected: 56K0288003 went on into the cooperation
@@ -3089,7 +3107,8 @@ tolerance, 220 disagree and 466 not comparable before; 204, 363, 222 and 451 aft
 tolerance is worse. Of the five corrected versions four still disagree because the other
 methods run on into the agreement, the tables or the closing line; those are fix items of their own. 56K1620001 disagrees
 because one bookmark covers both bills, and 56K0713003 because the articles run on into the tables for another method.
-change-counts: the 584 comparisons as before, and four new ones that agree; document-parts is unchanged.
+change-counts: the 584 comparisons as before, and four new ones that agree; document-parts is unchanged. Together with BND-2 (above)
+version-bounds gives 317 agree, 322 within tolerance, 150 disagree and 451 not comparable.
 
 An independent review read the start and end of all changed documents in the stored text and found them right. It built
 documents that the new rules cut wrongly (a chapter named after an agreement, an article cut by a page, a table of

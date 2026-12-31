@@ -310,6 +310,9 @@ Fix item SIG-1 (`signatories-0.2`, `signatories-rules-0.2`, `sheets-rules-0.3`) 
 amendment sheets out of date once: run `cross_check 56 --check sheet-signatories --check amendment-numbers` after
 `match_names 56`. The first took 8 s for 804 sheets, the second reads the PDFs again (787 s on a work copy).
 
+Fix item BND-2 (shared wording `alignment-0.2`) makes every version-bounds row out of date once: run
+`cross_check 56 --check version-bounds` (1,240 documents, 151 s on a work copy). No version is found or stored again.
+
 Fix item BND-6a (`stagefinder-0.4`, migration `legislation.0015_text_part`) needs `migrate`, then `find_versions 56`,
 `build_change_summary 56`, `read_discussion 56`, `build_search_index` and `cross_check 56 --check version-bounds --check
 change-counts --check document-parts` (7 minutes on a work copy, without the search index).
