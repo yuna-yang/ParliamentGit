@@ -1,0 +1,4 @@
+- [x] 1.1 Tests for repeats, crossing texts and signs
+- [x] 1.2 The two rules in the second reader
+- [x] 1.3 The regression pages, the sample of agreeing pages and all pages that differed
+- [x] 1.4 README, plan

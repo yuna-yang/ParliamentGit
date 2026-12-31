@@ -3236,3 +3236,12 @@ other than black, a dashed or slanted line, a layer that may be switched off.
 `fix/pdf-tiny-type` into `pdf-series-2`. No request to any site. Both readers leave out a letter in type below 1 point: a mark
 nobody can read. On its three pages (56K1244001 p. 106, 56K0597001 p. 37, 56K0963029 p. 218) the letters that only one reading
 has fell from 13 to 0.
+
+2027-01-01, cross-check fix item PDF-13 (single letters the check missed; `pdfium-text-0.3`), on branch `fix/pdf-repeats` into
+`pdf-series-2`. No request to any site; the stored text does not change. The second reader now reads a sign whose glyph has no
+shape from the text the file declares for it, where the sign lies in its line ("CO₂", "145²⁶"); where nothing is declared, only
+a raised or lowered stored letter whose neighbours agree may answer for it, never an ordinary letter or a space. It takes a letter for a
+repeat only when a letter beside it repeats too. On the same 1,508 pages the letters that only one reading has fell from 327
+to 275 (68 only stored, 207 only PDFium), on 54 pages instead of 68; no page that agreed stopped agreeing. On 56K1775001 p. 12 one letter more is
+reported. Known limit: where two texts cross and share two letters next to each other, both readings leave out one pair, and
+the check does not see it.
