@@ -115,8 +115,8 @@ EMPTY = 2.0  # line heights: a distance this large holds a whole empty line, and
 TRIPLE = 3.0  # line heights: a distance this large is no leading
 FLUSH = 0.5  # points: line ends this near each other are one margin
 TOUCH = 0.3  # points: how near a space character stands to the word it separates
-TINY = 1.0  # points: type set smaller (font size times matrix) is not printed text; its box must be small too, since the
-# glyphs of a Type 3 font have a scale of their own
+TINY = 1.0  # points: type set smaller (font size times matrix) is not printed text. A Type 3 font has a scale of its own: there
+# the height its glyphs can have counts, and where the font does not tell that, no letter is too small
 WHITE = 0.5  # type heights: less white than this between two lines holds no blank line
 # Columns (rules a-f of fix item PDF-3). Lengths are in em, the median height of the page's words, or in word spaces.
 FLOOR = 0.5  # em: the narrowest gutter
@@ -1472,12 +1472,15 @@ def _painting():
             mode = textstate.render
             ink = pdfpaint.colour(graphicstate.ncolor, graphicstate.ncs) if mode in _FILL_ONLY and not isinstance(textstate.font, PDFType3Font) else pdfpaint.UNKNOWN
             unseen = self.look.nothing(mode in _FILL_ONLY, mode in _STROKE_ONLY)
+            type_height = abs(textstate.fontsize)
+            if isinstance(textstate.font, PDFType3Font):
+                type_height = abs(textstate.fontsize * textstate.font.vscale * (textstate.font.bbox[3] - textstate.font.bbox[1])) or math.inf
             kept = []
             for obj in objs[start:]:
                 if isinstance(obj, LTChar):
                     x, y = (obj.x0 + obj.x1) / 2, (obj.y0 + obj.y1) / 2
                     obj.shapes_before = len(self.painted.shapes)
-                    tiny = textstate.fontsize * math.hypot(*obj.matrix[2:4]) < TINY and obj.y1 - obj.y0 < 2 * TINY and obj.x1 - obj.x0 < 2 * TINY
+                    tiny = type_height * math.hypot(*obj.matrix[2:4]) < TINY and obj.x1 - obj.x0 < 2 * TINY
                     reason = ("not-painted" if mode in _INVISIBLE or unseen else "tiny" if tiny else "clipped" if not _inside(self.clip, x, y)
                               else "same-as-background" if self.painted.is_ground(ink, (obj.x0, obj.y0, obj.x1, obj.y1))
                               else "off-page" if not _inside(self.visible, x, y) else "")

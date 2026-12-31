@@ -599,7 +599,7 @@ A glyph whose character is a private-use character that the tables of symbol fon
 - **THEN** its letters are stored
 
 ### Requirement: Type too small to read is no text
-A letter SHALL be left out when its type, the font size as scaled on the page, is smaller than 1 point and its box is smaller than 2 points in both directions. A small sign in type of ordinary size SHALL be stored.
+A letter SHALL be left out when its type, the font size as scaled on the page, is smaller than 1 point and its box is smaller than 2 points in both directions. A small sign in type of ordinary size SHALL be stored. In a Type 3 font, which has a scale of its own, the height its glyphs can have SHALL count instead of the type size.
 
 #### Scenario: A digit in half-point type
 - **WHEN** a page prints a digit in type of half a point beside a line in type of 10 points

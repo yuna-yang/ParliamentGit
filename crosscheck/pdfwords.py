@@ -102,7 +102,7 @@ LIGHT = 192  # a paint colour whose every channel is at least this is near white
 # share of the smaller box two letters of one character overlap by to be one letter drawn twice: the copies measured
 # overlap by 0.97 to 1, the second text layer of 56K1821001 p. 157 (drawn 1.3 to 2 pt off) by 0.53 to 0.73
 SAME_SPOT = 0.8
-TINY = 1.0  # points: the type size under which nothing is printed text; the box counts too, for a Type 3 font has a scale of its own
+TINY = 1.0  # points: the type size under which nothing is printed text; the box counts too (PDFium gives the glyph's own), for a Type 3 font has a scale of its own
 SIGN = "\ufffc"  # stands in the text for a sign whose glyph has no shape and for which the file declares no text
 SIGN_LINE = 200  # characters on each side of such a sign that are looked at for them
 SIGN_CONTEXT = 8  # letters on each side of such a sign, on its line, that say where the stored text holds it
