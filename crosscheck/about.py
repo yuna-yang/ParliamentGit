@@ -141,13 +141,15 @@ ABOUT = {
             ("Dutch headings in a second reading of the PDF", "The headings “Nr. 3 van …” counted in the text PDFium gives."),
             ("French headings in a second reading of the PDF", "The headings “N° 3 de …” counted in the same text."),
         ],
-        "shares": "All three know a heading by its printed form (“Nr. 3 van” or “N° 3 de” followed by a name, not by a date), so a heading printed otherwise is missed "
-                  "by all. The two counts share the second reading of the file (the painted letters only, as for the check of the text; a heading on the line "
+        "shares": "All three know a heading by its printed form (a capital N, a number and who tables the amendment, with or without “van” or “de”), each by its own "
+                  "rules, so a heading of another form is missed by all. The two counts share the second reading of the file (the painted letters only, as for the check of the text; a heading on the line "
                   "after a word split at a line end starts its own line). With the first way they share the file and that form, not the reading of the file nor "
                   "the way a sheet is cut into amendments. "
                   "Of a file that holds its document twice, the record of the stored text says on which page the second copy starts, as the first way's reader "
                   "found it; this check reads the headings of both halves and leaves the second out only when they are the same as the first's.",
-        "agreement": "Agree: the three lists of numbers are the same. There is no tolerance.",
+        "agreement": "Agree: the three lists of numbers are the same. There is no tolerance. Where the sheet prints a heading in one language in both columns, the "
+                     "second counts for the other column and the row says so. The sources differ: the two columns print different numbers over one amendment, and "
+                     "the first way and the second reading find the same two headings.",
     },
     "document-parts": {
         "question": "On which page of a government bill's main document do the preliminary draft, the opinion of the Council of State and the bill itself start?",

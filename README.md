@@ -2991,3 +2991,17 @@ numbers exchanged, a withdrawal under a heading in the other language, German te
 numbered sentence taken for a heading); each is now read rightly or not read, with a test. None occurs on the 804
 sheets, whose result is the same before and after these changes. The gained amendments were compared with the extracted
 text blocks by a script, not with the printed pages.
+
+2026-12-31, cross-check fix item HDG-1 (the check's own counting of headings; `heading-count-0.3`, `sheets-rules-0.2`),
+on branch `fix/sheet-heading-counter`. No request to any site. `cross_check 56 --check amendment-numbers` on a copy of the
+work database whose sheets were read by `amendments-0.5`: of 804 sheets 769 agreed and 35 disagreed before; 802 agree and
+2 are "the sources differ" after, none disagrees. The two print different numbers over one amendment: 56K0743003, page 64
+(Dutch 48, French 47) and 56K1435005, page 8 (Dutch 31, French 30). Seven sheets print 17 headings in one language in
+both columns (56K1113003, 56K1405010, 56K1405015, 56K1405016, 56K1550002, 56K1907002, 56K1912005); they agree, and the
+row names the heading. The counter no longer takes eight lines on seven sheets that are references in lower case.
+
+An independent review ran the rules on the cached second reading of all 804 sheets and found no wrong verdict, one
+heading not counted (56K1480003 no. 14 in German, a column the reader leaves out too), and invented sheets that were
+judged wrongly, among them a lost amendment under a number printed twice in one column; each has a test now. The
+counter and the reader know nearly the same forms of a heading, each by its own rules, so a form neither knows is missed
+by both. No printed page was compared by eye.

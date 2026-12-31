@@ -10,25 +10,72 @@ Pure: page texts in, numbers out.
 from __future__ import annotations
 
 import re
+import unicodedata
+from dataclasses import dataclass
 
-COUNTER = "heading-count-0.2"  # 0.2: a line also ends at U+0002, PDFium's mark of a hyphen at a line end
-# "Nr. 38 van 27 juli 1967" is the number of a royal decree: a heading names persons after "van" or "de", never a
-# day. The sign after the N is printed as "N°", "No", "Nr°" or left out ("N 12 de M. ..."), so it is not required.
-_DUTCH = re.compile(r"^\s*Nr\.?\s*(\d{1,4})\s+van\s+(?!\d)", re.IGNORECASE)
-_FRENCH = re.compile(r"^\s*Nr?\.?\s?[°ºo]?\s*(\d{1,4})\s+(?:(?:de|du|des)\s+(?!\d)|d[’'])", re.IGNORECASE)
+# 0.2: a line also ends at U+0002, PDFium's mark of a hyphen at a line end.
+# 0.3: signs without a width are left out ("N° 86\u200a\u200cde M. Depoortere" on 56K1342012); a capital N is required, and
+#      after the number somebody who tables an amendment, with or without "van" or "de"; both columns of a sheet may
+#      print a heading in one language.
+COUNTER = "heading-count-0.3"
+# "Nr. 3", "N° 3", "Nr° 3", "No 3", "N 3" and "Nr. 6." In lower case it is a reference: "nr. 6 van mevrouw ..., dat".
+_NUMBER = re.compile(r"^\s*N(?:[rR]\.?)?\s?[°ºo]?\s*(\d{1,4})(\.?)\s*(\S.*)$")
+_DUTCH_TITLE = r"(?:de\s+)?(?:heer|heren|dames|regering|minister)\b|mevrouw\b|mevr\.|meneer\b|dhr\."
+_FRENCH_TITLE = r"(?-i:MM?\.|MM?\s+(?=[A-ZÀ-Ý]))|Mmes?\b|madame\b|monsieur\b|(?:le\s+)?gouvernement\b"
+_SOMEBODY = rf"(?:(?i:{_DUTCH_TITLE}|{_FRENCH_TITLE})|[A-ZÀ-Ý][a-zà-ÿ’'])"  # a title, or a word with a capital; never a day
+# In this order: "Nr. 10 de heren Vereeck en Vermeersch" is Dutch, though it holds a "de".
+_TABLED_BY = (
+    ("nl", re.compile(rf"(?i:{_DUTCH_TITLE})")),
+    ("fr", re.compile(rf"(?i:{_FRENCH_TITLE})")),
+    ("nl", re.compile(rf"(?i:van)\s+(?:van\s+)?{_SOMEBODY}")),
+    ("fr", re.compile(rf"(?i:de|du|des)\s+{_SOMEBODY}|[dD][’'][A-ZÀ-Ý]")),
+    ("nl", re.compile(r"[A-ZÀ-Ý][a-zà-ÿ].*\s(?:c\.s\.|en consorten)\s*$")),
+    ("fr", re.compile(r"[A-ZÀ-Ý][a-zà-ÿ].*\set consorts\s*$")),
+)
+_PREPOSITIONS = _TABLED_BY[2:4]
 
 
-def heading_numbers(pages: list[str]) -> dict[str, list[int]]:
-    """{"nl": [...], "fr": [...]}: the numbers of the amendment headings found in each language, in printed order."""
-    found: dict[str, list[int]] = {"nl": [], "fr": []}
-    for text in pages:
+@dataclass(frozen=True, eq=False)  # two headings with the same words are two headings
+class Heading:
+    language: str  # of its wording: "nl" | "fr"
+    number: int
+    page: int  # from 1
+    text: str
+
+
+def headings(pages: list[str]) -> list[Heading]:
+    """The amendment headings found in the text of the pages, in printed order."""
+    found = []
+    for page, text in enumerate(pages, start=1):
         # PDFium writes U+0002 for a hyphen at a line end and no line end after it, so a heading after such a line
         # ("supplémen\x02Nr. 7 van de heren ...") would stand mid-line; crosscheck.pdfwords writes it as a line end, and
         # the counter ends a line there too, for a text read otherwise.
         for line in re.split(r"[\r\n\x02]+", text):
-            dutch, french = _DUTCH.match(line), _FRENCH.match(line)
-            if dutch:
-                found["nl"].append(int(dutch.group(1)))
-            elif french:
-                found["fr"].append(int(french.group(1)))
+            line = "".join(ch for ch in line if unicodedata.category(ch) != "Cf")
+            m = _NUMBER.match(line)
+            # Behind "Nr. 2." only a preposition makes a heading: "Nr. 2. Mevrouw Tester meent dat ..." is a numbered sentence.
+            forms = [f for f in _TABLED_BY if not m[2] or f in _PREPOSITIONS] if m else []
+            language = next((language for language, pattern in forms if pattern.match(m[3])), None)
+            if language:
+                found.append(Heading(language, int(m[1]), page, " ".join(line.split())))
     return found
+
+
+def one_language(found: list[Heading]) -> list[Heading]:
+    """The headings that stand in the column of the other language: of a number printed twice on one page in one
+    language, and nowhere in the other, the second (56K1405010 prints "N° 99 de M. De Witte" in both columns)."""
+    out = []
+    for number in sorted({h.number for h in found}):
+        same = [h for h in found if h.number == number]
+        if len(same) == 2 and same[0].language == same[1].language and same[0].page == same[1].page:
+            out.append(same[1])
+    return out
+
+
+def numbers(found: list[Heading]) -> dict[str, list[int]]:
+    """{"nl": [...], "fr": [...]}: the numbers of the headings per language, in printed order."""
+    return {language: [h.number for h in found if h.language == language] for language in ("nl", "fr")}
+
+
+def heading_numbers(pages: list[str]) -> dict[str, list[int]]:
+    return numbers(headings(pages))
