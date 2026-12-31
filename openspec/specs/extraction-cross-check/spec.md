@@ -31,7 +31,7 @@ The verdict "the sources differ" (`conflict`) SHALL be stored only when the Cham
 
 A row that is not comparable SHALL carry `detail.reason_class`, a fixed key from the list its check states, and a plain sentence in its summary. The key SHALL be taken from the branch of the code that could not compare, never from the words of a message. An outcome that is not comparable without a reason class, an outcome of another verdict with one, and a reason class the check does not list SHALL be refused and nothing stored for its unit.
 
-For where a version starts and ends, the tolerance SHALL apply to the first paragraph only (6 blocks: the heading of a first chapter with its title in two languages is 4); a last paragraph that differs at all SHALL be a disagreement. A bookmark of the PDF gives pages and no paragraph: it SHALL NOT be counted among the methods that give the same paragraphs, and when it is the only answer beside the first way the verdict SHALL be "within the tolerance" with words of its own, never agreement.
+For where a version starts and ends, the tolerance SHALL apply to the first paragraph only (6 blocks: the heading of a first chapter with its title in two languages is 4); a last paragraph that differs at all SHALL be a disagreement. A range the shared wording leaves open at an amended edge SHALL be no difference for a paragraph inside it. A bookmark of the PDF gives pages and no paragraph: it SHALL NOT be counted among the methods that give the same paragraphs, and when it is the only answer beside the first way the verdict SHALL be "within the tolerance" with words of its own, never agreement.
 
 The check of a dossier page against rules SHALL have verdicts of its own: no rule that could be tested is broken; a rule is broken; no rule could be tested.
 
@@ -40,8 +40,8 @@ The check of a dossier page against rules SHALL have verdicts of its own: no rul
 - **THEN** the verdict is "within the tolerance" (6 blocks at the start, none at the end), not agreement
 
 #### Scenario: A last paragraph that differs
-- **WHEN** the wording shared with the adopted text ends two blocks before the last paragraph the first way gives, because the last article was amended
-- **THEN** the verdict is disagreement, and the summary says which method ends earlier and by how many blocks
+- **WHEN** the run of articles ends two blocks after the last paragraph the first way gives
+- **THEN** the verdict is disagreement, and the summary says which method ends later and by how many blocks
 
 #### Scenario: Only a bookmark beside the first way
 - **WHEN** no other method gives paragraphs and the first way's text starts on the first page of the part the PDF marks as the bill and ends inside it
@@ -263,7 +263,7 @@ The page of a sitting SHALL show its two rows with the wording "program methods 
 - **THEN** its page says that the sources differ and shows the counts of the body and of the annex with their places
 
 ### Requirement: The parts of a government bill's main document are answered by its bookmarks
-The cross-check SHALL compare, for every main document of a government bill read for its parts, the pages on which the headings reader puts the preliminary draft, the opinion of the Council of State and the bill with the pages the PDF's bookmarks name for them (AVP, RVS, PRJ), as a check of its own ("document-parts"). They agree when both give the same pages for each of the three parts; there is no tolerance. A PDF without bookmarks, or whose bookmarks name none of the three, SHALL be not comparable with the reason. The check SHALL say that it tells nothing about the commentary on the articles or about committee reports.
+The cross-check SHALL compare, for every main document of a government bill read for its parts, the pages on which the headings reader puts the preliminary draft, the opinion of the Council of State and the bill with the pages the PDF's bookmarks name for them (AVP, RVS, PRJ), as a check of its own ("document-parts"). They agree when both give the same pages for each of the three parts; there is no tolerance. A heading that numbers the next part of its kind (a number one higher than that of the heading of that kind before it, which counts as 1 without a number) and stands behind a bookmark of that kind, before the bookmark that opens any other file, SHALL be no difference, because a bookmark opens a file and a file can print two parts; the row SHALL name its page. A PDF without bookmarks, or whose bookmarks name none of the three, SHALL be not comparable with the reason. The check SHALL say that it tells nothing about the commentary on the articles or about committee reports.
 
 #### Scenario: Agreement
 - **WHEN** the headings and the bookmarks put the draft on page 5, the opinion on page 6 and the bill on page 7
@@ -272,6 +272,22 @@ The cross-check SHALL compare, for every main document of a government bill read
 #### Scenario: A bookmark on another page
 - **WHEN** the bookmark of the opinion stands on page 5 and its heading on page 6
 - **THEN** the row is a disagreement that names the opinion
+
+#### Scenario: Two drafts in one file
+- **WHEN** the bookmark of the draft stands on page 23, that of the opinion on page 74, and headings print "VOORONTWERP VAN WET (1)" on page 23 and "(2)" on page 35 (56K1379001)
+- **THEN** the row says the methods agree and names the further draft on page 35
+
+#### Scenario: A numbered heading in another file
+- **WHEN** the file of the impact analysis starts on page 60 and a heading "VOORONTWERP VAN WET (2)" stands on page 65
+- **THEN** the row is a disagreement
+
+#### Scenario: A number printed twice
+- **WHEN** headings print "(1)", "(2)" and again "(2)" in one file
+- **THEN** the first "(2)" is named as a further part and the second is a disagreement
+
+#### Scenario: A second heading without a number
+- **WHEN** a second heading of the bill without a number stands on a page no bookmark names
+- **THEN** the row is a disagreement
 
 ### Requirement: Who put a sheet forward is answered a second way
 `cross_check` SHALL compare, for every amendment sheet whose amendments are stored, the persons the sheet's signature lines were joined to by `match_names` with the authors the dossier page lists for that sheet as a document: by the member key on the line, and only for a line without a key by the same rules of the person lookup; the line of the government SHALL count as the government. The methods SHALL agree when both name the same persons and both or neither name the government, with no tolerance. A side SHALL give no answer when one of its names could not be joined to exactly one person or when it has no line; the sheet SHALL NOT be compared when the dossier page lists persons no signature line names while the names under an amendment of the sheet could not be read; an amendment that was read and prints no name SHALL leave no hole. A signature line without a stored outcome SHALL keep its side from answering. The check SHALL say what the methods share (the roster, and the rules for a page line without a key) and SHALL be shown as agreement of program methods, never as verified.
@@ -608,3 +624,42 @@ When more than one part between such blocks holds the heading of an article 1 an
 #### Scenario: A memorandum that quotes article 1
 - **WHEN** the memorandum prints article 1 word for word and comments on the others, and the bill follows
 - **THEN** the shared wording is read in the bill
+
+### Requirement: Shared wording answers with a range at an amended edge
+Where the run of shared wording ends in words the other document does not hold, the method SHALL answer with a range of last paragraphs, from its last shared sentence to the next block printed around a text. Where nothing follows the run before the edge, there is no range.
+
+#### Scenario: The last article was amended
+- **WHEN** the adopted text gives the last article other words than the bill
+- **THEN** the shared wording ends anywhere from the last shared sentence to the paragraph above the dating line
+
+### Requirement: A range at the start reaches back to the printed edge
+At the start the range SHALL reach back to the first run of shared wording in the same part, and above that over everything the other document does not hold, up to the block printed around the text; a long paragraph the other document holds stops it.
+
+#### Scenario: Long amended articles in the middle
+- **WHEN** the first and the last articles are shared and long articles between them were rewritten
+- **THEN** the text may start as early as the first of them
+
+### Requirement: A range confirms nothing
+A paragraph inside a range SHALL NOT be counted as confirmed by the shared wording, also when the run of shared words stops at that very paragraph: the row SHALL give the number of paragraphs left open (`detail.unconfirmed_blocks`), and neither the row nor a dossier page SHALL count that method among those that agree. When the shared wording is the only other method that gives paragraphs and leaves an edge open, the row SHALL be not comparable with the reason `amended-edge`.
+
+#### Scenario: Two methods and a range
+- **WHEN** the first way and the run of articles give the same paragraphs and the range allows them
+- **THEN** the row says that two methods agree and that the shared wording cannot say where the text ends
+
+#### Scenario: Only a range
+- **WHEN** a resolution has no articles and its last request was rewritten
+- **THEN** the row is not comparable, with the reason `amended-edge`
+
+### Requirement: A range contradicts what lies outside it
+A paragraph outside the range SHALL be a difference, and for the first way the tolerance at the start SHALL NOT be added to a range. A row SHALL name one method as the only one that differs only when two others give the paragraphs, a range not counting as one of the two. A bookmark SHALL be compared with the range, not with the run.
+
+#### Scenario: A version cut short
+- **WHEN** the stored version ends inside wording that both documents hold
+- **THEN** the row is a disagreement
+
+### Requirement: A main document is compared with every adopted text
+For version-bounds the wording of a main document SHALL be compared with that of all adopted texts of the dossier that print a text of their own.
+
+#### Scenario: A first adopted text with part of the articles
+- **WHEN** two adopted texts each print a part of the bill's articles
+- **THEN** the shared wording covers both parts

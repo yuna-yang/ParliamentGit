@@ -256,7 +256,7 @@ _KINDS = {"wetsvoorstel", "wetsontwerp", "voorstel", "ontwerp", "voorontwerp", "
 _KIND_WORDS = _KINDS | {"van", "wet", "bijzondere", "resolutie", "de", "loi", "spéciale", "résolution"}  # ... which holds no other words
 _NEW_TITLE = re.compile(r"^\((?:nieuw opschrift|nouvel intitulé)\)$", re.IGNORECASE)  # behind the amended title an adopted text prints above its articles
 # The King's order above a government bill: "De minister van Justitie is ermee belast in onze naam ...", "Nous avons arrêté et arrêtons:".
-_ORDER = re.compile(r"^(?:(?:de|les?|la)\s[^.;:]*?\bminist\w+\b[^.;:]*?\b(?:belast|chargée?s?)\b[^.;:]*?\b(?:onze|notre)\b"
+_ORDER = re.compile(r"^(?:(?:de|les?|la)\s[^.;:]*?\bminist\w+\b[^.;:]*?\b(?:belast|chargée?s?)\b[^.;:]*?\b(?:in onze naam|en notre(?: nom|,? à la chambre))\b"
                     r"|hebben wij besloten en besluiten wij\b|nous avons arrêté et arrêtons\b)", re.IGNORECASE)
 _SEE = re.compile(r"^(?:zie|voir)\s*:", re.IGNORECASE)  # the list of the dossier's documents
 _DOCUMENTS = re.compile(r"^Doc\.?\s+\d{2}\s+\d{4}\s*/")  # ... and the list itself: "Doc 56 0674/ (2024/2025): 001: ..."
@@ -453,9 +453,8 @@ def _ranges(blocks, stretch: Stretch, span: Span, earliest: int) -> Shared:
     """The run, and how far the text may go beyond it. Behind the run stand words the other document does not hold: the
     last articles, amended, or something that is not the text; nothing in the words tells which, so the text ends
     anywhere between the last sentence held and the next edge. Before the run the text may start as early as the first
-    run of the same stretch (earliest): long amended articles split the wording of one text. Above that, only short
-    paragraphs may belong to it (the reworded title of a chapter, a new heading): a long one is the text of a
-    memorandum, except below the address of a resolution or the King's order."""
+    run of the same stretch (earliest): long amended articles split the wording of one text. Above that, whatever the
+    other document does not hold may belong to it (a reworded first article, a new heading), up to the edge above."""
     held = {i: gain > 0 for i, gain, _, _ in stretch.scored}
     order = list(held)
     size = {i: len(words(blocks[i].text)) for i in order}
@@ -464,10 +463,7 @@ def _ranges(blocks, stretch: Stretch, span: Span, earliest: int) -> Shared:
         at -= 1
     last = (order[at], order[-1])
     at = order.index(earliest)
-    above = next((one_line(blocks[i].text) for i in range(order[0] - 1, -1, -1) if blocks[i].text.strip()), "")
-    if tuple(words(above)) in _ADDRESS or _ORDER.match(above):
-        at = 0  # nothing is printed between these and the text: whatever follows them is the text, however long
-    while at and size[order[at - 1]] <= SHORT:  # a run opens behind words that are not held, or at an edge
+    while at and (size[order[at - 1]] <= SHORT or not held[order[at - 1]]):
         at -= 1
     return Shared(span, (order[at], span.start), last)
 

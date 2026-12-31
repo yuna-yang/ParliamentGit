@@ -84,14 +84,3 @@ class DecimalTests(SimpleTestCase):
                 self.assertEqual({r.at for r in bounds.article_runs(blocks(*self.code(*numbers)), "nl")}, {(1, 1)})
         with self.assertRaises(NoAnswer):
             run(*self.code("1.2", "1.3"), *CLOSING)
-
-
-class RangeBelowTheAddressTests(SimpleTestCase):
-    def test_below_the_address_a_long_reworded_paragraph_may_be_the_first(self):  # 56K0931001
-        same = [(3, "nl", f"{n}. vraagt de federale regering werk te maken van maatregel {n * 7} uit het verslag;") for n in range(1, 8)]
-        new = (3, "nl", "A. gelet op " + " ".join(f"woord{n}" for n in range(40)))
-        for above, first in ((3, "nl", "De Kamer van volksvertegenwoordigers,"), 1), ((3, "nl", " ".join(f"memorie{n}" for n in range(40))), 2):
-            with self.subTest(above=above[2][:20]):
-                rows = [(3, "nl", "Een titel boven aan de pagina die nergens anders staat") if first == 2 else TITLE[0], above, new, *same]
-                found = bounds.by_alignment(blocks(*rows), blocks(*same))
-                self.assertEqual(found.first, (2, 3) if first == 1 else (3, 3))

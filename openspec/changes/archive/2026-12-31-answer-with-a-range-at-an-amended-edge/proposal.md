@@ -8,7 +8,7 @@ right. A main document was also compared with the first adopted text only, which
 
 - Where the shared wording ends in words the other document does not hold, it answers with a range: from its last shared
   sentence to the next edge printed around a text. At the start the range covers the first run of shared wording in the same
-  part, and short paragraphs above it.
+  part, and what the other document does not hold above it, up to the next printed edge.
 - A range contradicts a paragraph outside it. It confirms none inside it: the shared wording is then not counted among the
   methods that agree, on the page of the check and on the dossier page.
 - When no other method gives paragraphs, the row is not comparable (`amended-edge`).

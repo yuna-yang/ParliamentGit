@@ -7,7 +7,7 @@ from django.test import SimpleTestCase
 
 from crosscheck import bounds
 from crosscheck.bounds import NoAnswer, Span
-from crosscheck.models import AGREE, DISAGREE, TOLERANCE, UNANSWERED
+from crosscheck.models import AGREE, DISAGREE, UNANSWERED
 from crosscheck.rules import bounds as rules
 
 from .test_bounds_edges import ADDRESS, CLOSING, COVER, TITLE, article, articles
@@ -30,15 +30,15 @@ class RangeTests(SimpleTestCase):
         found = self.shared([*COVER, *TITLE, *articles(5, (100, 200)), *article(5, 3, 1)[:2], *REWORDED, *CLOSING], articles(3))
         self.assertEqual((found.first, found.last), ((5, 5), (12, 16)))
 
-    def test_before_the_run_only_short_paragraphs_may_belong_to_the_text(self):
+    def test_before_the_run_what_is_not_held_may_belong_to_the_text_up_to_the_edge(self):
         # 56K1872003: the title of the first chapter was reworded.
         chapter = [(3, "nl", "HOOFDSTUK 1"), (3, "fr", "CHAPITRE 1ER"), (3, "nl", "Voorafgaande bepaling over de bevoegdheid"), (3, "fr", "Disposition préliminaire sur la compétence")]
         other = [*chapter[:2], (3, "nl", "Algemene bepaling"), (3, "fr", "Disposition générale"), *articles(3)]
         found = self.shared([*COVER, *TITLE, *chapter, *articles(5), *CLOSING], other)
         self.assertEqual((found.span.start, found.first), (9, (5, 9)))
-        long = [(3, "nl", " ".join(f"woord{n}" for n in range(bounds.SHORT + 1)))]
-        found = self.shared([*COVER, *long, *chapter[2:], *articles(5), *CLOSING], other)
-        self.assertEqual(found.first, (4, 6))
+        first = [(5, "nl", "Art. 1. " + " ".join(f"woord{n}" for n in range(60)))]  # the first article itself, rewritten at length
+        found = self.shared([*COVER, *TITLE, *first, *articles(5)[4:], *CLOSING], articles(3))
+        self.assertEqual(found.first, (5, 6))
 
     def test_short_held_paragraphs_at_the_very_end_leave_no_range(self):
         lands = [(5, "nl", f"België land{n}") for n in range(20)]
@@ -99,12 +99,25 @@ class VerdictTests(SimpleTestCase):
         row = self.verdict(rows, [*SAME, *request(9)], 5, 12)
         self.assertEqual((row.verdict, row.detail["reason_class"]), (UNANSWERED, "amended-edge"))
 
-    def test_the_tolerance_at_the_start_is_not_added_to_a_range(self):
-        lines = [(3, "nl", f"Een korte regel met nummer {n} erbij") for n in range(3)]
-        memo = [(3, "nl", " ".join(f"woord{n}x{k}" for n in range(30))) for k in range(3)]
-        row = self.verdict([*COVER, *memo, *lines, *SAME], SAME, 5, 16)
+    def test_a_start_outside_its_range_is_a_difference(self):
+        rows = [*COVER, (3, "nl", "Een regel uit de toelichting"), *ADDRESS, *REWORDED, *SAME]
+        row = self.verdict(rows, SAME, 3, len(rows) - 1)
+        self.assertEqual((row.verdict, row.detail["beyond_tolerance"]), (DISAGREE, [rules.SHARED_WORDING]))
+        self.assertEqual(self.verdict(rows, SAME, 6, len(rows) - 1).verdict, UNANSWERED)
+
+    def test_a_start_below_a_rewritten_first_paragraph_is_not_confirmed(self):
+        # The first request was rewritten at length; a version that starts at the second one is wrong, and nothing here may agree with it.
+        first = [(3, language, "1. " + " ".join(f"{word}{n}" for n in range(40))) for language, word in (("nl", "woord"), ("fr", "mot"))]
+        for start in (5, 7):
+            with self.subTest(start=start):
+                row = self.verdict([*COVER, *ADDRESS, *first, *SAME], SAME, start, 14)
+                self.assertEqual((row.verdict, row.detail["reason_class"]), (UNANSWERED, "amended-edge"))
+
+    def test_a_range_does_not_make_the_others_agree(self):
+        # The first way ends too early, the articles run to the end, the shared wording allows only that end: one method against one.
+        row = self.verdict(self.AMENDED, self.OTHER, 3, 9)
         self.assertEqual(row.verdict, DISAGREE)
-        self.assertEqual(self.verdict([*COVER, *memo, *lines, *SAME], SAME, 6, 16).verdict, UNANSWERED)
+        self.assertNotIn("alone", row.detail)
 
     def test_a_bookmark_is_compared_with_the_range(self):
         # The first article was rewritten at length; the shared run opens a page later than the bill.
@@ -131,10 +144,10 @@ class VerdictTests(SimpleTestCase):
         self.assertEqual((exact.verdict, exact.summary), (AGREE, "2 methods give the same first and last paragraph."))
         self.assertEqual(self.verdict(rows, [*SAME, *request(9)], 5, 8).verdict, DISAGREE)
 
-    def test_within_the_tolerance_at_the_start_the_open_end_is_said_too(self):
+    def test_below_a_chapter_heading_the_open_end_is_said_too(self):
         chapter = [(5, "nl", "HOOFDSTUK 1"), (5, "fr", "CHAPITRE 1ER"), (5, "nl", "Algemene bepaling"), (5, "fr", "Disposition générale")]
         row = self.verdict([*COVER, *chapter, *self.AMENDED[3:]], [*chapter, *self.OTHER], 3, 18)
-        self.assertEqual(row.verdict, TOLERANCE)
+        self.assertEqual(row.verdict, AGREE)
         self.assertIn("cannot say where the text ends", row.summary)
         self.assertNotIn(f"{rules.SHARED_WORDING} gives the same", row.summary)
 

@@ -17,7 +17,7 @@ from django.views.decorators.http import require_GET
 from crosscheck import sittings as sitting_checks
 from crosscheck.about import ABOUT, NOT_COMPARABLE, SITTING_ABOUT, SOURCES_DIFFER
 from crosscheck.models import AGREE, BROKEN, CONFLICT, DISAGREE, HOLDS, TOLERANCE, UNANSWERED, CrossCheck
-from crosscheck.rules.bounds import BOUNDS_START_BLOCKS, FIRST_WAY
+from crosscheck.rules.bounds import FIRST_WAY
 from crosscheck.runner import CHECKS, NO_CLASS, UNLISTED, totals
 from sources.hosts import is_safe_link
 from sources.models import Dossier
@@ -211,11 +211,11 @@ def bounds_line(dossier, stages=None) -> dict | None:
             elif check.verdict == AGREE:
                 text = f"{agreed} of {gave} program methods agree on the first and the last paragraph" + (f"; {marked}" if marked else "")
             else:
-                text = f"{agreed} program methods agree on the last paragraph and within {BOUNDS_START_BLOCKS} blocks on the first" + (f"; {marked}" if marked else "")
+                text = f"{agreed} program methods agree within the tolerance of an earlier form of the check" + (f"; {marked}" if marked else "")  # a row not made again yet
             verdict = check.verdict
         elif check.verdict == DISAGREE:
-            alone = check.detail.get("alone")  # the one method without which the others agree within the tolerance, when there is exactly one
-            text, verdict = f"the {check.answered} program methods disagree{f' (only the {alone} differs beyond the tolerance)' if alone else ''}: see the check", DISAGREE
+            alone = check.detail.get("alone")  # the one method without which the others agree, when there is exactly one
+            text, verdict = f"the {check.answered} program methods disagree{f' (only the {alone} differs)' if alone else ''}: see the check", DISAGREE
         elif check.verdict == CONFLICT:
             text, verdict = "the program methods agree on what each source prints, and the sources print different values: see the check", CONFLICT
         else:

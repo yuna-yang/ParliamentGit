@@ -67,7 +67,7 @@ reads the stored main document of every bill for its printed parts (memorandum, 
 preliminary draft, opinion of the Council of State, the bill, annexes), from the headings the Chamber prints in both
 languages (a heading is a block of its own, except that the draft's is also read when the line saying it was submitted to
 the Council of State and the draft's title stand in the same block; the draft's words not printed in capitals are its
-heading only with that line, `sections-0.4`), and cuts the commentary and the opinion into passages at their article headings ("Art. 5", "Artikelen 5
+heading only with that line, since `sections-0.4`), and cuts the commentary and the opinion into passages at their article headings ("Art. 5", "Artikelen 5
 tot 9", "Art. 5 à 9"), a passage ending also at a line that prints only "Opschrift" or "Intitulé", which heads what is
 said of the title of the text, and in an opinion also at the Council's own sub-headings, the signatures and a closing
 asterisk (`passages-0.5`); `manage.py import_reports 56` fetches the committee reports of the dossiers that have a
@@ -3116,3 +3116,37 @@ contents before two bills, the bill's last paragraph printed again) and two cove
 corrected, with tests. Known limits: tables printed behind an adopted text without a heading are recognised only when the
 main document prints the same words behind the King's line and the bill's last article is unchanged; the article numbers of
 a part are those of its cover, before the committee renumbered them.
+
+2026-12-31, cross-check fix item PRT-1 (the parts of a main document; `sections-0.5`, `parts-rules-0.2`), on branch
+`fix/parts-as-printed`. No request to any site. `read_discussion 56` (all 1,698 main documents read again) and `cross_check 56
+--check document-parts` on a copy of the work database: 218 documents agreed, 5 disagreed and 3 had no bookmarks before; 223,
+0 and 3 after; no other check changed. Two documents are read differently. 56K1593001 now has its opinion of the Council of
+State (page 160), headed "RAAD VAN STATE AFDELING WETGEVING / ADVIES ..."; 56K1951001 has one bill where the words
+"WETSONTWERP" over the columns of its concordance tables had opened four more. In 56K1379001, 56K1897001 and 56K1932001 the
+headings were right: a second preliminary draft (and in the first a second opinion), numbered in its heading, stands in the
+file one bookmark opens. The row names it and no longer counts it as a difference.
+
+An independent review read the parts of those five documents in the stored text and the bookmarks and found the new answers
+right. It built documents the first form of the rules got wrong (a numbered heading in the file of the impact analysis, the
+same number printed twice, a second bill behind the coordinated text); each is corrected, with a test. Known limits: a table
+under an annex heading behind the bill can still open a second bill, and a table before the bill can open it too early; the
+coordinated text of 56K1593001, whose heading is not known, still counts as part of its bill.
+
+2026-12-31, cross-check fix item BND-3 (a range where the words at the edge of a text are not shared; `alignment-0.3`), on
+branch `fix/bounds-amended-edges`. No request to any site. Where the first or last article was amended, the words shared
+with another document stop before the edge of the text. The method now says from which to which paragraph the edge may lie;
+a paragraph outside that range is a difference, and one inside it is allowed but not confirmed. `cross_check 56 --check
+version-bounds` on a copy of the work database, 1,240 documents: 317 agreed, 322 were within the tolerance, 150 disagreed
+and 451 could not be compared before; 365, 376, 29 and 470 after. No row that agreed changed, and the two that
+BND-2 made worse (56K1181009, 56K1549006) are as they were before it. In 145 documents an edge is left open; in 47 of them
+two other methods still give the same paragraphs. In 19 the shared wording is the only other method and leaves an edge
+open: they are "cannot be compared" now, and the row says why (18 disagreed before; 56K0931001 was within the tolerance).
+
+Of the 29 left, 20 are texts with an annex behind them that the methods end differently, 2 number their articles with
+decimals, 4 are versions BND-6a corrected and that other methods still read too long, and 56K0619001, 56K0713003 and
+56K1620001 have causes of their own; all are later items. Two independent reviews built documents the first forms got wrong (a
+version that ends exactly where the shared words end, or starts below a first article rewritten at length, was counted as
+confirmed; the tolerance at the start was added to the range; a sentence about a minister was taken for the King's order);
+all are corrected, with tests. Known limits: a wrong version whose edge lies inside the range is not found by the
+shared wording, only by the other methods; an annex behind an adopted text that the bill does not print can be taken for
+an amended last article.

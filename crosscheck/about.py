@@ -4,7 +4,6 @@ from __future__ import annotations
 
 from . import facts, sittings, votes
 from .pdfwords import MIN_LINE
-from .rules.bounds import BOUNDS_START_BLOCKS
 from .rules.counts import COUNT_SHARE
 from .rules.text import COVER_PAGES, TEXT_CHARACTERS, TEXT_LINES
 from .runner import CHECKS
@@ -30,11 +29,11 @@ ABOUT = {
         "methods": [
             ("headings and closing lines", "The first way, whose answer the site shows: the headings the Chamber prints over the text and the line that closes it."),
             ("run of numbered articles", "The articles themselves: the last run of articles numbered from 1, in Dutch and in French, closed by a dating line. "
-             "It starts at article 1 by construction, so it starts a few blocks after a first way that includes the heading of the first chapter. "
+             "It starts at the headings of the first division above article 1 (\"BOEK 1\", \"HOOFDSTUK I\", \"TITRE PREMIER\" and their titles), read by their number. A code that numbers its articles by book (\"Art. 1.12\") is read too. "
              "An adopted text prints no dating line: there this way ends with the document and cannot tell an annex from the text."),
             ("wording shared with another document", "The run of paragraphs whose wording another document of the same dossier also prints (for the main "
              "document: every adopted text). It never crosses what is printed around a text: the address of a resolution, a heading such as WETSVOORSTEL, the "
-             "dating line, the signatures. Where several parts of a file hold the articles (the draft, the bill, the coordinated text), it takes the part of whose words "
+             "dating line, the order to publish the law, the signatures. Where several parts of a file hold the articles (the draft, the bill, the coordinated text), it takes the part of whose words "
              "the other document holds the largest share. Where the words at its edge are not shared (the first or last article was amended, or an annex follows), "
              "it cannot say which paragraph is the first or the last: it then gives a range, contradicts a paragraph outside it and confirms none inside it. It is too long where an adopted text prints an annex behind the articles."),
             ("bookmarks of the PDF", "Government bills only: the bookmark the Chamber's typesetting leaves on the part of the file that is the bill. "
@@ -45,11 +44,9 @@ ABOUT = {
         "shares": "The first three read the same stored blocks, made by one PDF reader: a block cut wrongly misleads all three. All three stop at the "
                   "printed dating line, each recognising it by patterns of its own. The bookmarks come from the file itself and share nothing with the others but the file. " + SECOND_COPY_PAGE,
         "agreement": f"Agree: at least two methods give paragraphs, all of them the same first and the same last paragraph, and with a bookmark the text starts on the "
-                     f"first page of the bill's part and ends inside it. Within tolerance: the last paragraphs are the same and the first paragraphs lie at most "
-                     f"{BOUNDS_START_BLOCKS} blocks apart (the heading of a first chapter with its title, in two languages, is 4 blocks, which the first way includes and "
-                     f"the run of articles does not). There is no tolerance at the end: nothing printed explains a difference there, and 4 blocks is a whole article "
-                     f"in two languages, so any difference in the last paragraph is a disagreement. Where the shared wording gives a range, it is not counted among the "
-                     f"methods that agree, and when no other method gives paragraphs the row cannot be compared. Also within tolerance, and never agreement: only the bookmark "
+                     f"first page of the bill's part and ends inside it. There is no tolerance: 4 blocks are "
+                     f"a whole article in two languages, so any difference in the first or the last paragraph is a disagreement. Where the shared wording gives a range, it is not counted among the "
+                     f"methods that agree, and when no other method gives paragraphs the row cannot be compared. Within tolerance, and never agreement: only the bookmark "
                      f"answered beside the first way and the text lies on its pages; no paragraph was compared.",
     },
     "pdf-text": {
@@ -159,7 +156,7 @@ ABOUT = {
         "unit": "one main document of a government bill whose parts were marked from its printed headings",
         "methods": [
             ("printed headings", "The first way, whose answer the site uses: the headings the Chamber prints over each part (“VOORONTWERP VAN WET”, "
-             "“ADVIES VAN DE RAAD VAN STATE NR. …”, “WETSONTWERP”), read from the stored text after the first page."),
+             "“ADVIES VAN DE RAAD VAN STATE NR. …” or “RAAD VAN STATE AFDELING WETGEVING ADVIES …”, “WETSONTWERP”), read from the stored text after the first page."),
             ("bookmarks of the PDF", "The bookmarks the Chamber's typesetting leaves on the first page of each file the document was put together from, named after "
              "the part (AVP, RVS, PRJ). It reads the names of the bookmarks and nothing of the text; of a file that holds its document twice, those of the first copy."),
         ],
@@ -168,7 +165,9 @@ ABOUT = {
                   "on the articles from the rest of the memorandum, and those of impact analyses, coordinated texts and annexes are named in too many ways. "
                   "So this check says nothing about where the commentary on the articles starts, and nothing about committee reports. " + SECOND_COPY_PAGE,
         "agreement": "Agree: for each of the three parts both ways give the same page or pages, and a part one way does not find the other does not find either. "
-                     "There is no tolerance: a part starts on the page its file starts on.",
+                     "There is no tolerance: a part starts on the page its file starts on. A heading that numbers the next part of its kind "
+                     "(“VOORONTWERP VAN WET (2)” after the first) and stands behind a bookmark of that kind, before the bookmark of any other file, is printed in the "
+                     "same file: it is no difference, and the row names it.",
     },
     "sheet-signatories": {
         "question": "Which persons put an amendment sheet forward?",

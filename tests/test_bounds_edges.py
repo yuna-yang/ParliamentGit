@@ -48,7 +48,8 @@ class EdgeTests(SimpleTestCase):
     def test_what_a_text_itself_holds_is_no_edge(self):
         for text in ("Artikel 1", "Art. 2", "HOOFDSTUK 1", "Inwerkingtreding", "HOOFDSTUK II (NIEUW)", "Deze wet treedt in werking op 1 januari 2025.",
                      "La présente loi produit ses effets le 19 août 2023.", "Assentiment est donné à l’accord de coopération du 13 février 2024",
-                     "Wetsontwerp tot wijziging van de wet van 3 juli 1978", "Projet pilote de points train", "Zie artikel 3.", "De minister van Justitie is belast met de uitvoering van deze wet.", "2 september 2024", "TOTAAL KOSTEN (II. A. & B.)",
+                     "Wetsontwerp tot wijziging van de wet van 3 juli 1978", "Projet pilote de points train", "Zie artikel 3.", "De minister van Justitie is belast met de uitvoering van deze wet.",
+                     "De minister belast met Energie brengt jaarlijks verslag uit over onze bevoorrading.", "De minister belast met de strijd tegen armoede in onze samenleving brengt verslag uit.", "La demande adressée au ministre chargé de la Santé vise à protéger notre population.", "2 september 2024", "TOTAAL KOSTEN (II. A. & B.)",
                      "Dotation spécifique à l'Observatoire (ORB) pour le centre d'excellence (projet STCE)"):  # 56K0272001, 56K1038003, 56K0714006
             with self.subTest(text=text):
                 self.assertEqual(self.edge("Een paragraaf.", text, "Een andere paragraaf."), set())
