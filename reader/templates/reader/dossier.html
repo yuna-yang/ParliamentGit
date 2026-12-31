@@ -37,7 +37,7 @@
     {% for row in rows %}
       <tr>
         <td>{% if row.href %}<a href="{{ row.href }}">{{ row.label }}</a>{% else %}{{ row.label }}{% endif %}{% if row.doc.size_kb %}<br><span class="small">{{ row.doc.size_kb }} kB PDF</span>{% endif %}{% if row.has_text %}<br><a href="{% url 'document' dossier.code row.doc.number %}">read the text</a>{% endif %}<br><span class="small" title="{{ row.doc.snapshot.sha256 }}">listed in snapshot {{ row.doc.snapshot.sha256|slice:":8" }}</span></td>
-        <td lang="nl">{{ row.doc.type_label|default:"–" }}{% for n in row.doc.notes %}<br><span class="small">{{ n }}</span>{% endfor %}</td>
+        <td lang="nl">{{ row.doc.type_label|default:"–" }}{% for n in row.doc.notes %}<br><span class="small">{{ n }}</span>{% endfor %}{% if row.doc.text_part %}<br><span class="small" lang="en">{% if row.doc.text_part.kind == "articles" %}Its cover says it holds only {{ row.doc.text_part.holds }} of the bill{% else %}Holds a bill the committee split off{% endif %}, so it is not compared with the other versions (found by software, not checked).</span>{% endif %}</td>
         <td>{% if row.doc.filed_on %}<time datetime="{{ row.doc.filed_on|date:'Y-m-d' }}">{{ row.doc.filed_on|date:"j M Y" }}</time>{% else %}–{% endif %}</td>
         <td class="hide-narrow">{% if row.doc.distributed_on %}<time datetime="{{ row.doc.distributed_on|date:'Y-m-d' }}">{{ row.doc.distributed_on|date:"j M Y" }}</time>{% else %}–{% endif %}</td>
         <td>{% for a in row.authors %}{% if a.member_page_key %}<a href="{% url 'member' a.member_page_key %}">{{ a.name_raw }}</a>{% else %}{{ a.name_raw }}{% endif %}{% if a.party_raw %} ({{ a.party_raw }}){% endif %}{% if not forloop.last %}<br>{% endif %}{% empty %}–{% endfor %}</td>

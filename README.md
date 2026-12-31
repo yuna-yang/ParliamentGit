@@ -3089,3 +3089,30 @@ and one more document of legislature 56 (56K0584004) came out right by it. Known
 two dates under each other, or a cell with only the word "Voorstel", would cut the shared wording there; a dating line
 run into the last article does not stop it; a treaty behind a bill that was almost wholly reworded can be taken for the
 bill. No printed page was compared by eye.
+
+2026-12-31, cross-check fix item BND-6a (where a version starts and ends; `stagefinder-0.4`), on branch `fix/version-ends`. No
+request to any site. The finder before and after was run on all 1,240 version documents of legislature 56 and compared one
+by one. Five stored versions had a wrong start or end and are corrected: 56K0288003 went on into the cooperation
+agreement (it ended on page 31, now on page 3), 56K1038003 into the tables of the accounts, 56K1314001 and 56K1766001 held
+the King's closing line or the promulgation formula, and 56K0986001 missed its misprinted first heading. Six documents
+have a version that had none: 56K1489006 (4,574 paragraphs, nearly all of articles), with 56K1489007 that points to it;
+56K1619001 and 56K1620001, one file with two bills, told apart by the dossier's title; and 56K0713003, three articles before
+their tables, with 56K0713004 that points to it. Eleven documents hold only some articles of a bill or a second bill the committee split off: where their
+text stands is now kept, apart from the versions; the dossier page says so and nothing compares them with the whole bill.
+No other version changes.
+
+`find_versions 56`, `build_change_summary 56`, `read_discussion 56` and `cross_check 56 --check version-bounds --check
+change-counts --check document-parts` on a copy of the work database: version-bounds 195 agree, 359 within
+tolerance, 220 disagree and 466 not comparable before; 204, 363, 222 and 451 after; no row that agreed or was within
+tolerance is worse. Of the five corrected versions four still disagree because the other
+methods run on into the agreement, the tables or the closing line; those are fix items of their own. 56K1620001 disagrees
+because one bookmark covers both bills, and 56K0713003 because the articles run on into the tables for another method.
+change-counts: the 584 comparisons as before, and four new ones that agree; document-parts is unchanged. Together with BND-2 (above)
+version-bounds gives 317 agree, 322 within tolerance, 150 disagree and 451 not comparable.
+
+An independent review read the start and end of all changed documents in the stored text and found them right. It built
+documents that the new rules cut wrongly (a chapter named after an agreement, an article cut by a page, a table of
+contents before two bills, the bill's last paragraph printed again) and two covers with several ranges of articles; all are
+corrected, with tests. Known limits: tables printed behind an adopted text without a heading are recognised only when the
+main document prints the same words behind the King's line and the bill's last article is unchanged; the article numbers of
+a part are those of its cover, before the committee renumbered them.

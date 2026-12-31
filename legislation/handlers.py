@@ -347,7 +347,7 @@ checks.CHECKS.append(check_references)
 
 from sources.manifest import register_top_keys  # noqa: E402
 
-from .models import TextStage  # noqa: E402
+from .models import TextPart, TextStage  # noqa: E402
 
 register_top_keys("text_stage")
 _STAGE_KEYS = {"key", "label", "document", "from_anchor", "to_anchor", "same_as", "evidence_anchor", "note"}
@@ -362,6 +362,7 @@ def build_text_stages(ctx: Context) -> None:
         rebuild_detected(dossier)
         return
     TextStage.objects.filter(dossier=dossier).delete()
+    TextPart.objects.filter(document__dossier=dossier).delete()
     made: dict[str, TextStage] = {}
     for i, st in enumerate(ctx.manifest.data.get("text_stage", [])):
         where = f"text_stage[{i}]"
