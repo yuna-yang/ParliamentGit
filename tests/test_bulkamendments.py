@@ -19,11 +19,11 @@ from .test_bulktexts import BulkTextBase, Site, page, policy
 KINDS = [("002", "AMENDEMENT"), ("003", "VERSLAG"), ("004", "AANGENOMEN TEKST"), ("005", "AMENDEMENT")]
 
 
-def sheet_pdf(first=1, count=1, target="Art. 3", signed="Cor Tester (Open Vld)", proposed="De nieuwe tekst is die van de wet.") -> bytes:
+def sheet_pdf(first=1, count=1, target="Art. 3", signed="Cor Tester (Open Vld)", proposed="De nieuwe tekst is die van de wet.", opened="“") -> bytes:
     """A sheet as legislature 56 prints it: Dutch left, French right, one amendment to a page."""
     pages = []
     for number in range(first, first + count):
-        nl = [f"Nr. {number} van de heer Tester", target, "Het eerste lid vervangen als volgt:", f"“{proposed}”",
+        nl = [f"Nr. {number} van de heer Tester", target, "Het eerste lid vervangen als volgt:", f"{opened}{proposed}”",
               "VERANTWOORDING", "Omdat het beter is voor de mensen en voor de wet."]
         fr = [f"N° {number} de M. Tester", target, "Remplacer le premier alinéa par ce qui suit:", "“Le texte nouveau est celui de la loi.”",
               "JUSTIFICATION", "Parce que c'est mieux pour les gens et pour la loi."]
@@ -119,6 +119,21 @@ class BulkAmendmentTests(BulkAmendmentBase):
         self.assertEqual((found["archive"], found["request"], found["seconds"]), (2, 0, 0))
         report = self.sheets(site)
         self.assertEqual((site.requested, report.counts["stored"], Amendment.objects.count()), ([], 2, 3))
+
+    def test_a_misprint_that_was_settled_is_told_on_the_amendment_and_leaves_nothing_unread(self):
+        site = self.site(**{"56K0007002": sheet_pdf(1, 2, opened="”")})
+        self.read_pages(site)
+        report = self.sheets(site)
+        self.assertEqual((report.states, report.amendments_not_read), ({"full": 2, "part": 0, "refused": 0}, 0))
+        reading = SheetReading.objects.get(document__code_raw="56K0007002")
+        self.assertEqual(([n["key"] for n in reading.notes], reading.open_notes), (["wording-1-nl", "wording-2-nl"], []))
+        self.assertEqual([n["key"] for n in reading.settled_notes(2)], ["wording-2-nl"])
+        text = self.client.get("/d/56K7/amendments/").content.decode()
+        self.assertEqual(text.count("Note of the reader, amendment 1: the quotation marks of the Dutch column are misprinted"), 1)
+        self.assertIn("as in the French column beside it", text)
+        self.assertNotIn('id="h-not-read"', text)
+        entry = self.client.get("/api/v1/dossiers/56K0007/amendments/").json()["results"][0]
+        self.assertEqual([m["anchor"] for m in entry["reader_notes"]], ["p1-7"])
 
     def test_what_cannot_be_read_is_stored_as_not_read_with_the_reason(self):
         site = self.site(**{"56K0007002": sheet_pdf(1, 2, target="Wat de bepaling betreft"),

@@ -232,6 +232,11 @@ addition, `document_code`, `page` (the amendment on the site) and `source` (the 
 - `sub_amendment_of` is the number of the amendment this one amends when the sheet prints that, else `null`.
   `signed_printed` are the signature lines as printed. `withdrawn_printed` is the sheet's own marker. Nothing in an
   entry says whether the amendment was adopted.
+- `reader_notes` (since reader `amendments-0.6`) lists the places where the quotation marks of the sheet did not tell the
+  proposed wording from the instruction and the software settled it (`message`, `anchor`): by the other column beside
+  it, by the announcements and closing marks of both, or by the heading of the next part. It is no list of every
+  misprint: one that left the division clear is not in it. `amendments.csv` has the same in the column
+  `reader_notes`, after `not_read`. The answer below was made before the field was added.
 
 `GET /api/v1/dossiers/56K1957/amendments/` on 2026-12-25 (the envelope said `"count": 1`; of the 24 parts the
 heading, target, instruction and proposed wording in Dutch are shown, and long texts are cut with "…"):
@@ -252,7 +257,7 @@ heading, target, instruction and proposed wording in Dutch are shown, and long t
   {"language": "nl", "role": "instruction", "anchor": "p2-5", "text": "In de voorgestelde paragraaf 3, tussen het tweede\nen het derde lid, en lid invoegen, luidende:"},
   {"language": "nl", "role": "proposed", "anchor": "p2-7", "text": "“De organisator van de wapenexpo laat geen bezoe-\nkers jonger dan achttien jaar toe tot de wapenexpo. …"}
  ],
- "parser": "amendments-0.5",
+ "parser": "amendments-0.6",
  "origin": "software",
  "not_read": "",
  "sub_amendment_of": null,
@@ -623,7 +628,7 @@ current header is shown further down), and what a row holds for an amendment tha
 dossier,document,number,sub_amendment_of,heading_nl,heading_fr,withdrawn_printed_nl,withdrawn_printed_fr,signed_printed,target_nl,target_fr,instruction_nl,instruction_fr,proposed_nl,proposed_fr,justification_nl,justification_fr,first_anchor,not_read,reader_version,origin,source_url,source_sha256,source_retrieved_at
 dossier=56K963 document=56K0963003 number=6 heading_nl=de regering heading_fr=gouvernement first_anchor=p10-1
 not_read=amendment 6 (nl): a line in capitals at p16-1 is not a heading the reader knows ('ADVIES VAN DE RAAD VAN STATE'); amendment 6 (fr): a line in capitals at p16-2 is not a heading the reader knows ('AVIS DU CONSEIL D’ÉTAT'); amendment 6: the text at p18-17 stands in several columns within one language (a table?), which the reader does not rebuild
-reader_version=amendments-0.5 origin=software source_url=https://www.dekamer.be/FLWB/PDF/56/0963/56K0963003.pdf
+reader_version=amendments-0.6 origin=software source_url=https://www.dekamer.be/FLWB/PDF/56/0963/56K0963003.pdf
 ```
 
 In that file `origin` is `software` for an amendment read in bulk and `editor` for one read for a case file; the

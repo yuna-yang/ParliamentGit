@@ -194,7 +194,7 @@ def store_sheet(doc: Document, origin: str, raise_issue=None) -> SheetReading | 
         return None
     sheet = read_sheet(list(text.blocks.all()))
     reading = SheetReading.objects.create(document=doc, origin=origin, reader_version=AMENDMENT_PARSER, refused=sheet.refused,
-                                          notes=[{"key": n.key, "message": n.message, "anchor": n.anchor} for n in sheet.notes])
+                                          notes=[{"key": n.key, "message": n.message, "anchor": n.anchor} for n in sheet.notes + sheet.settled])
     if sheet.refused:
         raise_issue("amendment-sheet", f"{doc.code_raw}-none", f"{doc.code_raw} is listed as an amendment sheet but {sheet.refused}")
     for issue in sheet.issues:

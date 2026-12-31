@@ -52,7 +52,24 @@ def _two() -> bytes:
 SHEET_OF_TWO = _two()
 
 
+def _parts() -> bytes:
+    """A sheet whose only amendment is about two articles, each with its own instruction (56K0135002)."""
+    from .pdf_builder import two_columns
+
+    nl = ["Nr. 1 van de heer Tester", "A. Art. 2", "Dit artikel vervangen als volgt:", "“Een.”", "B. Art. 5", "Dit artikel weglaten.", "VERANTWOORDING", "Omdat het beter is voor de mensen."]
+    fr = ["N° 1 de M. Tester", "A. Art. 2", "Remplacer cet article par ce qui suit:", "“Un.”", "B. Art. 5", "Supprimer cet article.", "JUSTIFICATION", "Parce que c'est mieux."]
+    return pdf([two_columns(nl, fr, gap_after=(0, 1, 2, 3, 4, 5, 6)) + [(100, 420, "Cor Tester (Open Vld)")]])
+
+
 class AmendmentsPageTests(Base):
+    def test_each_instruction_stands_under_its_own_article(self):
+        self.load(sheet=_parts())
+        self.assertEqual((self.report.amendments_read, self.report.amendments_not_read), (1, 0))
+        text = self.client.get("/d/56K7/amendments/").content.decode()
+        dutch = text[text.index('<div lang="nl">'):]
+        places = [dutch.index(words) for words in ("A. Art. 2", "Dit artikel vervangen", "“Een.”", "B. Art. 5", "Dit artikel weglaten")]
+        self.assertEqual(places, sorted(places))
+
     def test_page_of_a_bulk_dossier_shows_each_amendment_as_printed_with_the_software_warning(self):
         self.load()
         self.assertEqual((self.report.amendments_read, self.report.amendments_not_read), (2, 0))

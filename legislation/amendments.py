@@ -19,10 +19,11 @@ holds is told by its running text, never by its position, and by its number line
 number line may be printed in the other language ("N° 99 de M. De Witte" over Dutch text on 56K1405010).
 
 Rule: nothing is guessed. An amendment whose markers do not come in that order, or that holds something the reader
-cannot place (no target line it knows, a table, a line across both columns, a heading in one language only, a line in
-capitals, a second target or justification heading after its justification began, a last line that reads like a
-signature the reader does not know), is returned as not read, with the reasons, and keeps only its heading. Lines
-before the first heading that read like an amendment are reported on the sheet. Pure: block records in, records out.
+cannot place (neither a target line it knows nor an instruction that names the provision under the heading, a table, a
+line across both columns, a heading in one language only, a line in capitals, a second target or justification heading
+after its justification began, a last line that reads like a signature the reader does not know), is returned as not
+read, with the reasons, and keeps only its heading. Where quotation marks are misprinted, the proposed wording is told
+from the instruction by the column beside it, which holds the same paragraphs in the other language. Lines before the first heading that read like an amendment are reported on the sheet. Pure: block records in, records out.
 Nothing is inferred about support or outcome; a "(retiré)" / "(ingetrokken)" marker is recorded as printed.
 """
 from __future__ import annotations
@@ -43,7 +44,10 @@ from .pdftext import NOT_TEXT
 # 0.5: a heading may lack its preposition or stand in the other language; the language of a column comes from its running
 #      text; a lower-case "nr. 6 van" is a citation; two columns that number an amendment differently are told apart
 #      from a heading met twice; a German third column is left out, with a note.
-PARSER_VERSION = "amendments-0.5"
+# 0.6: more forms of a target ("Punt 1", "Verzoeken 5 en 6", "A: Art. 2/1", "Art.203"), and an instruction directly under
+#      the heading of an amendment that prints none; wording is told from instruction by both columns together, so that a
+#      misprinted quotation mark no longer decides; an instruction that announces wording must have some.
+PARSER_VERSION = "amendments-0.6"
 MID = 297.5  # points: the middle of an A4 page, between the two columns
 MARGIN = 8.0  # a block may reach this far over the middle and still belong to one column
 
@@ -67,13 +71,41 @@ _MARKER = re.compile(r"\(([^()]{3,40})\)\s*$")
 _WITHDRAWN = ("retiré", "retirés", "retirée", "retrait", "ingetrokken")  # in either column: a heading may stand in the other language
 _SUB = re.compile(r"(?:subamendement|sous-amendement)", re.I)
 _SUB_OF = re.compile(r"amendement\s+n(?:r\.?|\s?[°ºo])\s*(\d+)", re.I)
+_WHY = re.compile(r"^[A-Z]{8,} ?\([^()]*\)?$")  # "VERANTWOORDING (amendementen nrs. 1 tot 3)"
 _JUSTIFICATION = {"fr": ("JUSTIFICATION",), "nl": ("VERANTWOORDING", "TOELICHTING")}
 # The provision an amendment is about, as the sheets name it. A form that is not here is not guessed at.
+_NEW_WORD = r"\((?:nieuw|nieuwe|nouveau|nouveaux|nouvelle|nouvelles)\)"
 _TARGET = re.compile(
-    r"^(Art\.|Artikel(?:en)?|Articles?|Enig artikel|Article unique|Opschrift|Intitulé|Hoofdstuk|Chapitre|Titel|Titre|Afdeling|Section|"
-    r"Onderafdeling|Sous-section|Boek|Livre|Deel|Partie|Bijlagen?|Annexes?|Considerans|Considérant|Verzoek|Demande|Addendum|"
-    r"Tabel(?:len)?|Tableaux?)(?=[\s.]|$)", re.I)
+    r"^(?:[A-Z][:.)]\s?|\d{1,2}/\s)?"  # "A: Art. 2/1 (nieuw)", "A) Art. 24", "1/ Art. 15": the first part of an amendment in parts
+    r"(?:Art\s?\.?\s?(?=\d)|(?:Art\.|Artikel(?:en)?|Articles?|Enig artikel|Article unique|Opschrift|(?:L[’'])?Intitulé|Hoofdstuk|Chapitre|Titel|Titre|"
+    r"Afdeling|Section|Onderafdeling|Sous-section|Boek|Livre|Deel|Partie|Bijlagen?|Annexes?|Considerans(?:en)?|Considérants?|(?:Enig )?Verzoek(?:en)?|"
+    r"Demandes?|Demande unique|Verklaring(?:en)?|Déclarations?|Punt(?:en)?|Points?|Litt?era|Beschikkend gedeelte|Dispositif|Addendum|"
+    rf"Tabel(?:len)?|Tableaux?)(?=[\s.,]|$)|\d[\w./]*\s?{_NEW_WORD}$)", re.I)
+_CHANGES = re.compile(r"(?:wijziging(?:en)? (?:aanbrengen|aan te brengen)|modifications? suivantes?) ?:$", re.I)
+_ITEM = re.compile(r"^((?:[a-z]|ii|iii|iv)\)|\d{1,3}°)(?=\s)")
+_LEAD = re.compile(r"^(?:[-—–•]\s*|\d{1,3}°(?:/\d+)?\s*|\d{1,3}[.)]\s*|[a-z]{1,4}\)\s*|[A-Z][.:)]\s*)+")
+_ORDER_FR = re.compile(r"(?:^|[,:] ?|^[^,]{1,60} )(?:remplacer|insérer|supprimer|apporter|retirer|compléter|ajouter|adapter|modifier|réduire|diminuer|augmenter|"
+                       r"déplacer|abroger|renuméroter|rétablir)\b", re.I)
+_PART_LETTER = re.compile(r"^[A-Z][:.)]?$")  # "A." alone above the target (56K0135002)
+# A sentence that says what to do with the text, as the sheets word it: an infinitive ("vervangen", "remplacer"). The
+# wording of a law says it otherwise ("worden vervangen", "sont remplacés").
+_DOES = {
+    "nl": re.compile(r"\b(?:vervangen|invoegen|in te voegen|weglaten|aanbrengen|intrekken|schrappen|toevoegen|aanvullen|aanpassen|aan te passen|wijzigen|"
+                     r"verminderen|verlagen|verhogen|verplaatsen|opheffen|vernummeren|herstellen|doen vervallen|"
+                     r"worden (?:\S+ ){0,40}(?:vervangen|ingevoegd|weggelaten|aangebracht|geschrapt|toegevoegd))\b", re.I | re.S),
+    "fr": re.compile(r"\b(?:remplacer|insérer|supprimer|apporter|retirer|compléter|ajouter|adapter|modifier|réduire|diminuer|augmenter|déplacer|abroger|"
+                     r"renuméroter|rétablir)\b", re.I),
+}
+# An instruction that points at a part of an article ("het eerste lid", "cet article") without naming the article: under a
+# heading without a target line it does not say what it is about.
+_PART_OF = re.compile(r"\b(?:lid|leden|paragraaf|paragrafen|alinéas?|paragraphes?|(?:dit|het voorgestelde) artikel|(?:cet|l[’']) ?article(?: proposé)?(?! \d))\b|§", re.I)
+_NAMES = re.compile(r"\bart(?:\.|ikel(?:en)?|icles?)\s*\d|\bamend\w+\s+n(?:rs?\.?|[°ºo]s?)\s*\d|\b(?:tabel(?:len)?|tableaux?|litt?era|verzoek(?:en)?|demandes?|"
+                    r"considerans(?:en)?|considérants?|hoofdstuk|chapitre|titel|titre|bijlagen?|annexes?|opschrift|intitulé|begroting|budget)\b", re.I)
+_ABOUT_ITSELF = re.compile(r"(?:(?:Met|Door|Via|Par|Avec) )?(?:Dit|Deze|Het|Cet|Cette|Ces|Le|L[’']) ?(?:voorliggende?|présente?)? ?(?:sub|sous-)?amend"
+                           r"|(?:De|Les) (?:indieners?|auteurs?)\b|(?:Wij|We|Nous)\b", re.I)  # a justification
+_PART = re.compile(r"^(?:([A-Z])[:.)]\s?|(\d{1,2})/\s)(?=\S)")
 CAPITALS_MIN = 8  # letters; a shorter line in capitals ("§ 2", "II") is not a heading
+TARGET_LINES_MAX = 240  # characters; a target over several lines, as a list of articles is
 TARGET_MAX = 120  # characters; a longer line that opens with one of these words is a sentence, not a target
 _TITLES = re.compile(r"^(MM\.|MMES|MME|M\.|DE HEREN|DE DAMES|DE HEER|MEVROUW|MEVR\.|DHR\.)\s+", re.I)
 _NOBODY = re.compile(r"^(de regering|du gouvernement|le gouvernement|gouvernement|regering)$", re.I)
@@ -104,8 +136,13 @@ TITLE_MAX = 100  # characters; "De minister van Asiel en Migratie," is a line of
 CITED_REACH = 3  # lines: a second line of names and a line in brackets may stand between a heading and its target
 ARTICLE_REACH = 2  # paragraphs after an article line in which wording in quotation marks makes it a target
 _ARTICLE_ALONE = re.compile(r"^(?:Art\.|Artikel(?:en)?|Articles?)\s*\d[\w./\-]*(?:\s+(?:tot(?:\s+en\s+met)?|à|en|et)\s+\d[\w./\-]*)?(?:\s*\([^()]{1,20}\))?$")
-_NEW = re.compile(r"\((?:nieuw|nieuwe|nouveau|nouveaux|nouvelle|nouvelles)\)$")
+_NEW = re.compile(rf"{_NEW_WORD}$")
 _QUOTE_OPEN = ("“", "\"", "«")
+_CLOSES = re.compile(r"[”»\"’][\s.;,)]*$")  # a paragraph that ends on a closing mark
+_MARKED = re.compile(r"^[“”«»\"„]")  # a paragraph that begins with a quotation mark, whichever way it is turned
+# An instruction that says wording follows ("vervangen als volgt:"), not one that says changes follow ("de volgende wijzigingen").
+_ANNOUNCES = re.compile(r"(?:(?<!wijzigen )(?<!aanpassen )als volgt|(?<!wijziging aanbrengen, )(?<!wijzigingen aanbrengen, )luidende?|luidt|ce qui suit|(?:rédigée?s?|libellée?s?) comme suit)\s*:$", re.I)
+_NOTE = re.compile(r"^(\d{1,3}) [^\W\d_]")
 _NOTE_TEXT = re.compile(r"^\d{1,3} \S")
 _NOTE_MARK = re.compile(r"^(?:\d{1,3}|\(\d{1,3}\)|\*{1,3})$")
 LANGUAGE_NAMES = {"fr": "French", "nl": "Dutch"}
@@ -135,6 +172,7 @@ class AmendmentRec:
     signatures: list = field(default_factory=list)  # [(text, anchor)]
     parts: list = field(default_factory=list)
     problems: list = field(default_factory=list)  # [Issue]: why this amendment is not read
+    notes: list = field(default_factory=list)  # [Issue]: how a misprint of the sheet was settled; the amendment is read
 
     def text(self, language: str, role: str) -> str:
         return "\n\n".join(p.text for p in self.parts if p.language == language and p.role == role)
@@ -159,6 +197,11 @@ class SheetRec:
     @property
     def issues(self) -> list:
         return [i for a in self.amendments for i in a.problems] + self.notes
+
+    @property
+    def settled(self) -> list:
+        """Of the amendments that were read, how a misprint of the sheet was settled: nothing is missing, so it is no issue."""
+        return [n for a in self.amendments if not a.problems for n in a.notes]
 
     @property
     def state(self) -> str:
@@ -383,6 +426,327 @@ def _placed(blocks) -> dict:
     return out
 
 
+def _tells(text: str, language: str) -> bool:
+    """Whether a paragraph that opens with the name of a provision goes on to say what to do with it ("Verzoek 1 vervangen
+    door:"): it is the instruction, and not the target."""
+    text = " ".join(text.replace("-\n", "").split())
+    return bool(_DOES[language].search(text)) or (text.endswith(":") and not re.search(r"\d\s*:$", text))
+
+
+def _part(line: str) -> str:
+    """The letter or number that opens a target as the head of a part ("B: Art. 16/2 (nieuw)", "2/ Art. 16"), "" when none does."""
+    found = _PART.match(line) if _TARGET.match(line) else None
+    return (found.group(1) or found.group(2)) if found else ""
+
+
+def _letter(line: str) -> str:
+    """The letter or number that opens a line as the head of a part, whatever follows it, "" when none does."""
+    found = _PART.match(line)
+    return (found.group(1) or found.group(2)) if found else ""
+
+
+def _next(part: str) -> str:
+    return str(int(part) + 1) if part.isdigit() else chr(ord(part) + 1)
+
+
+def _runs_on(previous: str, text: str) -> bool:
+    """Whether a sentence breaks off at `previous`, so that the quotation mark that opens the next paragraph goes on with it
+    (56K0854012 no. 41, over a page). Behind a number or a bracket only when more follows the quoted words ("in de kolom (4)"
+    over "“Krediet”, het bedrag ... vervangen", 56K1280009 no. 17): a paragraph that is one quotation is wording."""
+    if _ANNOUNCES.search(previous + ":"):
+        return False
+    return previous[-1:].isalpha() or bool(re.search(r"[\d)]$", previous) and re.match(r"[“«\"][^“”«»\"]*[”»\"],?\s+\w", text))
+
+
+def _says_all(text: str, language: str, sub: bool = False) -> bool:
+    """Whether a paragraph says what to do and to which provision, so that no target line is needed over it. Under a
+    heading that names the amendment it amends (sub) the provision is that amendment."""
+    text = " ".join(text.replace("-\n", "").split())
+    if not _DOES[language].search(text) or _ABOUT_ITSELF.match(text):
+        return False
+    return bool(_NAMES.search(text)) or (sub and not _PART_OF.search(text))
+
+
+def _paragraphs(am, language: str) -> list[list]:
+    """The amending text of one language: the parts of each paragraph, in printed order."""
+    out: list[list] = []
+    for part in am.parts:
+        if part.language == language and part.role in ("instruction", "proposed"):
+            if out and out[-1][0].anchor == part.anchor:
+                out[-1].append(part)
+            else:
+                out.append([part])
+    return out
+
+
+def _unpaired(paragraphs: list[list]) -> str:
+    """Where a quotation mark closes wording that the instructions before it did not open, "" when none does."""
+    open_marks = 0
+    for part in (part for parts in paragraphs for part in parts if part.role == "instruction"):
+        for ch in part.text:
+            open_marks += (ch in "“«") - (ch in "”»")
+            if open_marks < 0:
+                return part.anchor
+    return ""
+
+
+def _flat(parts: list) -> str:
+    return " ".join(" ".join(part.text for part in parts).split())
+
+
+def _division(paragraphs: list[list]) -> list[bool]:
+    """For each paragraph whether it is proposed wording and nothing else. One that opens its wording on a line of its own
+    is an instruction, as one whose wording runs on within the line is."""
+    return [all(part.role == "proposed" for part in parts) for parts in paragraphs]
+
+
+def _faults(paragraphs: list[list], division: list[bool]) -> int:
+    """How often a division does not fit the words of the column: wording that is not announced by a colon, or whose marks
+    do not close at its end; an instruction that announces wording and has none after it."""
+    faults, i = 0, 0
+    texts = [_flat(parts) for parts in paragraphs]
+    while i < len(texts):
+        if not division[i]:
+            faults += bool(_ANNOUNCES.search(texts[i])) and not (i + 1 < len(texts) and division[i + 1])
+            i += 1
+            continue
+        end = i
+        while end < len(texts) and division[end]:
+            end += 1
+        wording = "".join(texts[i:end])
+        faults += i == 0 or not texts[i - 1].endswith(":")
+        faults += sum((ch in "“«") - (ch in "”»") for ch in wording) != 0 or wording.count('"') % 2
+        i = end
+    return faults
+
+
+def _unsaid(paragraphs: list[list], division: list[bool]) -> str:
+    """The first instruction that announces wording and has none after it: its anchor, "" when there is none."""
+    after = [*division[1:], False]
+    return next((parts[0].anchor for parts, wording, follows in zip(paragraphs, division, after)
+                 if not wording and (not follows and _ANNOUNCES.search(_flat(parts))
+                                     or any(part.role == "instruction" and any(_ANNOUNCES.search(line) for line in part.text.split("\n")[:-1]) for part in parts)
+                                     and not any(part.role == "proposed" for part in parts))), "")
+
+
+def _nested(paragraphs: list[list]) -> list[bool]:
+    """An announced paragraph that announces wording in its turn ("2° een bepaling onder 1°/1 invoegen, luidende:" over
+    "1°/1 ... wordt een lid ingevoegd, luidende:") is the first line of the wording (56K0272002)."""
+    division = _division(paragraphs)
+    announces = [bool(_ANNOUNCES.search(_flat(parts))) for parts in paragraphs]
+    for i in range(1, len(paragraphs) - 1):
+        if not division[i] and announces[i] and announces[i - 1] and division[i + 1]:
+            division[i] = True
+    return division
+
+
+def _orders(text: str, language: str) -> bool:
+    """Whether a paragraph tells the reader to change the text, as an instruction does and the wording of a law does not:
+    "de bepaling onder 2° vervangen als volgt", not "wordt vervangen"; "remplacer le 2°", not "est remplacé"."""
+    text = _LEAD.sub("", re.sub("“[^“”]*”", "“”", text))
+    if language == "nl":
+        return bool(_DOES["nl"].search(text)) and not re.search(r"\b(?:wordt|worden|kan|kunnen|mag|mogen|moet|moeten|zal|zullen|te)\b", text)
+    return bool(_ORDER_FR.search(text))
+
+
+def _item(text: str) -> str:
+    """The item of a list that a paragraph opens with, as "b)" or "2°", "" when it opens with none."""
+    found = _ITEM.match(text)
+    return found.group(1) if found else ""
+
+
+def _instructs(texts: list[str], division: list[bool], i: int, language: str) -> bool:
+    """Whether paragraph i, met behind wording, is the next instruction. An item goes with the item before it: "b)" is an
+    instruction when "a)" was one, and wording when "a)" stands in the wording. Any other paragraph is one when it gives an
+    order and the wording before it ends on a closing mark."""
+    if _MARKED.match(texts[i]):
+        return False
+    if item := _item(texts[i]):
+        before = _before(item)
+        for k in range(i - 1, -1, -1):
+            if before and _item(texts[k].lstrip("“«")) == before:
+                return not division[k]
+        if item in ("a)", "i)", "1°") and texts[i - 1].endswith(":"):
+            return not division[i - 1]  # a list goes with the paragraph that announces it
+    return bool(_CLOSES.search(texts[i - 1])) and _orders(texts[i], language)
+
+
+def _before(item: str) -> str:
+    name, mark = item[:-1], item[-1]
+    if name in ("ii", "iii", "iv"):
+        return {"ii": "i)", "iii": "ii)", "iv": "iii)"}[name]
+    if name.isdigit():
+        return f"{int(name) - 1}{mark}" if int(name) > 1 else ""
+    return chr(ord(name) - 1) + mark if name > "a" else ""
+
+
+def _restarts(paragraphs: list[list], division: list[bool], language: str) -> set[int]:
+    """The paragraphs of the wording that read as an instruction, where a mark opened before them is never closed: the
+    wording may have run on over the next instruction (56K1342003 no. 11). Where the marks do close, the wording itself
+    holds an order (56K1401007 no. 31)."""
+    texts = [_flat(parts) for parts in paragraphs]
+    found = set()
+    for i in range(1, len(texts)):
+        if division[i] and division[i - 1] and (_instructs(texts, division, i, language) or not _item(texts[i]) and not _MARKED.match(texts[i]) and _orders(texts[i], language)):
+            first, end = i, i
+            while first and division[first - 1]:
+                first -= 1
+            while end < len(texts) and division[end]:
+                end += 1
+            if sum((ch in "“«") - (ch in "”»") for text in texts[first:end] for ch in text) > 0:
+                found.add(i)
+    return found
+
+
+def _by_order(paragraphs: list[list], language: str) -> list[bool] | None:
+    """The division told without counting marks: wording begins under a colon, with a quotation mark or where the
+    instruction announces it, and runs to the last paragraph that ends on a closing mark before the next instruction.
+    None when that is not clear."""
+    texts = [_flat(parts) for parts in paragraphs]
+    out = [False] * len(texts)
+    i = 1
+    while i < len(texts):
+        if out[i - 1] or not (texts[i - 1].endswith(":") and (_MARKED.match(texts[i]) or _ANNOUNCES.search(texts[i - 1])) or _ANNOUNCES.search(texts[i - 1] + ":")):
+            i += 1
+            continue
+        out[i:] = [True] * (len(out) - i)
+        stop = next((k for k in range(i + 1, len(texts)) if _instructs(texts, out, k, language)
+                     or not _item(texts[k]) and not _MARKED.match(texts[k]) and _orders(texts[k], language)), len(texts))
+        out[i:] = [False] * (len(out) - i)
+        if stop < len(texts) and not _CLOSES.search(texts[stop - 1]):
+            return None  # an order inside wording that has not closed
+        last = next((k for k in range(stop - 1, i - 1, -1) if _CLOSES.search(texts[k])), None)
+        if last is None:
+            return None
+        out[i:last + 1] = [True] * (last + 1 - i)
+        i = last + 1
+    return out
+
+
+def _footnotes(am, places: dict) -> None:
+    """Give a note at the foot of the page its role, when its number stands in the line of the note itself: both columns
+    print a paragraph with the same number side by side, no other text of the amendment follows them on the page, and the
+    text before one of them holds that number set against a word or a mark ("van de EU2;”"), which a unit ("m2") is not."""
+    seen: dict = {"nl": "", "fr": ""}
+    beside: dict = {}
+    for part in am.parts:
+        if part.role not in ("instruction", "proposed"):
+            continue
+        if found := _NOTE.match(part.text):
+            number = found.group(1)
+            marked = bool(re.search(rf"(?:(?<!\bm)(?<!\b[kcd]m)(?<!\bCO)(?<!\bA)(?<=[^\W\d_])|(?<!\d)[”»;,.]|\b(?:19|20)\d\d){number}(?!\.?\w|[)°%])", seen[part.language]))
+            beside.setdefault((places[part.anchor], number), []).append((part, marked))
+        seen[part.language] += part.text + "\n"
+    notes = {id(part) for found in beside.values() if any(marked for _, marked in found) for part, _ in found}
+    below: dict = {}  # (page, language) -> the last band with text that is no note
+    for part in am.parts:
+        if part.role in ("instruction", "proposed") and id(part) not in notes:
+            page, band = places[part.anchor]
+            below[page, part.language] = max(band, below.get((page, part.language), band))
+    for found in beside.values():
+        page, band = places[found[0][0].anchor]
+        if any(below.get((page, language), -1) > band for language in ("nl", "fr")):
+            continue
+        if {part.language for part, _ in found} == {"nl", "fr"} and any(marked for _, marked in found):
+            for part, _ in found:
+                part.role = "footnote"
+
+
+def _take(am, paragraphs: list[list], division: list[bool]) -> None:
+    """Give each paragraph the role the division says, whole, where its own is another."""
+    for parts, wording, own in zip(paragraphs, division, _division(paragraphs)):
+        if wording != own:
+            parts[0].role = "proposed" if wording else "instruction"
+            parts[0].text = "\n".join(part.text for part in parts)
+            for part in parts[1:]:
+                am.parts.remove(part)
+
+
+def _misprints(paragraphs: list[list], division: list[bool]) -> tuple[str, str]:
+    """The quotation marks of a column that do not fit a division, for the note: (which mark, and where; the first place)."""
+    found, places = [], []
+    if anchor := _unpaired([parts for parts, wording in zip(paragraphs, division) if not wording]):
+        found.append(f"a mark at {anchor} closes what nothing opened")
+        places.append(anchor)
+    i = 0
+    while i < len(paragraphs):
+        end = i
+        while end < len(paragraphs) and division[end]:
+            end += 1
+        if end > i:
+            wording, anchor = "".join(_flat(parts) for parts in paragraphs[i:end]), paragraphs[i][0].anchor
+            before = len(found)
+            open_marks = sum((ch in "“«") - (ch in "”»") for ch in wording)
+            if wording[0] in "‘'":
+                found.append(f"the wording at {anchor} opens with the single mark {wording[0]}")
+            elif not re.search("[“”«»\"]", wording):
+                found.append(f"the wording at {anchor} stands without quotation marks")
+            elif not _MARKED.match(wording):
+                found.append(f"the opening mark of the wording at {anchor} is missing")
+            elif wording[0] in "”»":
+                found.append(f"the wording at {anchor} opens with the closing mark {wording[0]}")
+            elif open_marks:
+                found.append(f"the wording at {anchor} has {'more opening than closing' if open_marks > 0 else 'more closing than opening'} marks")
+            places += [anchor] * (len(found) - before)
+        i = max(end, i + 1)
+    if not found:  # the marks pair, and place the wording elsewhere
+        k = next((k for k, own in enumerate(_division(paragraphs)) if own != division[k]), 0)
+        places.append(paragraphs[k][0].anchor)
+        found.append(f"by them the paragraph at {places[0]} is {'an instruction' if division[k] else 'wording'}")
+    return ", ".join(found), places[0]
+
+
+def _receives(paragraphs: list[list], division: list[bool], language: str) -> bool:
+    """Whether a column can take a division that its own marks do not give: wording stands only under a colon (or under an
+    announcement whose colon is missing), what gives an order is not wording, and what a mark opens or closes is."""
+    texts = [_flat(parts) for parts in paragraphs]
+    for i, text in enumerate(texts):
+        if division[i]:
+            if (i == 0 or not division[i - 1]) and not (i and (texts[i - 1].endswith(":") or _ANNOUNCES.search(texts[i - 1] + ":"))):
+                return False
+            if i and division[i - 1] and _instructs(texts, division, i, language):
+                return False
+        elif _MARKED.match(text) or (_unpaired(paragraphs[max(0, i - 1):i + 1]) and not _LEAD.match(text) and not _orders(text, language)):
+            return False
+    return True
+
+
+def _side_by_side(am, places: dict) -> str:
+    """Tell the proposed wording from the instruction where the marks of a column mislead: a mark left out, doubled or turned
+    round makes the rest of a column wording, or none of it. The columns hold the same text in two languages, so when each
+    paragraph stands beside one of the other column, the misprinted column takes the division of the other, but only when
+    that one fits its own marks and announcements without a fault and the column can take it. Otherwise the division told
+    without counting marks is used, and only when both columns give the same. The amendment gets a note that says which.
+    Returns the language whose marks leave it open ("both" when neither can be preferred), "" when nothing is open."""
+    sides = {language: _paragraphs(am, language) for language in ("nl", "fr")}
+    bad = {language: bool(_unpaired(side)) for language, side in sides.items()}
+    where = [[places[parts[0].anchor] for parts in side] for side in sides.values()]
+    beside = where[0] == where[1] and len(set(where[0])) == len(where[0])
+    own = {language: _division(side) for language, side in sides.items()}
+    late = {language: _restarts(side, own[language], language) for language, side in sides.items()}
+    first = next((language for language in bad if bad[language]), "both")
+    if not beside:
+        return first if any(bad.values()) else "both" if any(late.values()) else ""
+    if not any(bad.values()) and own["nl"] == own["fr"] and not late["nl"] & late["fr"]:
+        return ""  # an order that only one language prints is a way of wording the law there
+    fits = [language for language, side in sides.items() if not bad[language] and not late[language] and not _faults(side, own[language])]
+    if len(fits) == 1 and (own["nl"] == own["fr"] or _receives(sides["fr" if fits[0] == "nl" else "nl"], own[fits[0]], "fr" if fits[0] == "nl" else "nl")):
+        division, how = own[fits[0]], f"as in the {LANGUAGE_NAMES[fits[0]]} column beside it"
+    else:
+        division = _by_order(sides["nl"], "nl")
+        if division is None or division != _by_order(sides["fr"], "fr"):
+            return first
+        how = "by the announcements and the closing marks, which give the same in both columns"
+    worded = any(division) or any(part.role == "proposed" for side in sides.values() for parts in side for part in parts)
+    for language, side in sides.items():
+        if own[language] != division or bad[language]:
+            misprint, anchor = _misprints(side, division)
+            am.notes.append(Issue(f"wording-{am.number}-{language}", f"amendment {am.number}: the quotation marks of the {LANGUAGE_NAMES[language]} column are misprinted "
+                                  f"({misprint}); " + ("its proposed wording was told from the instruction " if worded else "it has no proposed wording, ") + how, anchor))
+        _take(am, side, division)
+    return ""
+
+
 class _Column:
     """Where one column of the page is in its current amendment."""
 
@@ -399,6 +763,9 @@ class _Column:
         self.cited = 0  # lines in which a target would make a heading of the lower-case "nr. 2 van ..." just met
         self.title: tuple[int, str] | None = None  # a minister's title whose name has not come: (place among the signatures, anchor)
         self.signed = ""  # where names were read under the text of this amendment in this column
+        self.part = ""  # the letter or number of the part the amendment is in, "" when it has none
+        self.lettered = False  # a part letter stood on a line of its own just before
+        self.unclosed = ""  # where a part began while a mark of the wording before it was open: an instruction has to follow
         self.count = 0  # paragraphs of this column gone through
         self.article: tuple[str, int] | None = None  # the last article line met inside the justification: (anchor, count then)
 
@@ -413,6 +780,7 @@ def read_sheet(blocks) -> SheetRec:
     columns = [_Column(), _Column()]
     latest: AmendmentRec | None = None
     placed, labels, languages = _placed(blocks), _labels(blocks), _languages(blocks)
+    places = {b.anchor: (b.page, b.band) for b in blocks}
     headings: dict[tuple, dict] = {}  # (page, band) -> {side: [(number, language)]}
     foreign: dict[tuple, dict] = {}  # (number, language) of a heading in the other language -> {language: letters under it}
     doubles: list[tuple] = []  # headings met twice: (page and band, amendment, language, anchor, line, what the column was in, its language)
@@ -440,6 +808,11 @@ def read_sheet(blocks) -> SheetRec:
             if parent:
                 col.am.sub_of[col.language] = int(parent.group(1))
 
+    def unsure(col: _Column) -> None:
+        fail(col.am, "target", f"a line at {col.unclosed} reads like the next part of the amendment inside wording whose quotation mark is not closed, "
+                               "and no instruction follows it: it may be part of the wording", col.unclosed, col.language)
+        col.unclosed = ""
+
     def leave(col: _Column) -> None:
         """The column goes on to another amendment, or the sheet ends: what is still open in the one it leaves."""
         am = col.am
@@ -450,6 +823,8 @@ def read_sheet(blocks) -> SheetRec:
             col.title = None
         if col.phase not in ("body", "just"):
             return
+        if col.unclosed:
+            unsure(col)
         last = next((p for p in reversed(am.parts) if p.language == col.language and p.role != "footnote"), None)
         if last is not None and last.role in ("instruction", "justification"):
             line = last.text.split("\n")[-1]
@@ -553,6 +928,7 @@ def read_sheet(blocks) -> SheetRec:
                     beside[number], first_side[number] = [columns[1 - side].am, left], side
                 col.am, col.language, col.phase, col.head_anchor = am, language, "head", b.anchor
                 col.bracket, col.bracketed, col.quote, col.straight, col.previous, col.article, col.signed, col.cited = [], False, 0, False, "", None, "", 0
+                col.part, col.lettered, col.unclosed = "", False, ""
                 if language in am.sponsors_printed:
                     doubles.append(((b.page, b.band), am, language, b.anchor, line, left, left_language))
                     col.phase = "lost"
@@ -595,12 +971,19 @@ def read_sheet(blocks) -> SheetRec:
                     add(col, "marker", line, b.anchor)
                     if line.endswith(")"):
                         close_bracket(col, b.anchor)
-                elif _TARGET.match(line) and len(line) <= TARGET_MAX:
+                elif _TARGET.match(line) and len(line) <= TARGET_MAX and not (i == 0 and not _article_alone(line) and _tells("\n".join(lines), language)):
                     add(col, "target", line, b.anchor)
-                    col.phase, col.target_anchor = "body", (b.anchor if i == 0 else "")
-                elif b.anchor == col.head_anchor and not col.bracketed:
+                    col.phase, col.target_anchor, col.part = "body", (b.anchor if i == 0 else ""), col.part or _part(line)
+                elif b.anchor != col.head_anchor and i == 0 and _PART_LETTER.match(line):
+                    add(col, "target", line, b.anchor)  # "A." over the target of the first part
+                    col.part = line[0]
+                elif b.anchor == col.head_anchor and not col.bracketed and not line.endswith(":"):
                     am.sponsors_printed[language] += " " + line  # the names run on over a second line
                     add(col, "heading", line, b.anchor)
+                elif b.anchor != col.head_anchor and i == 0 and line[:1].isupper() and not capitals and _says_all("\n".join(lines), language, language in am.sub_of):
+                    col.phase = "body"  # the sheet prints no target line: the instruction says what it is about (56K0532005)
+                    add(col, "instruction", line, b.anchor)
+                    col.previous = line
                 else:
                     fail(am, "target", f"no target line (article) found after the heading; the sheet prints {line[:60]!r}", b.anchor, language)
                     col.phase = "lost"
@@ -608,19 +991,54 @@ def read_sheet(blocks) -> SheetRec:
             if col.signed and col.signed != b.anchor and not _NOTE_TEXT.match(lines[0]):  # a footnote stands under the names
                 fail(am, "signature", f"text at {b.anchor} follows the names at {col.signed} in the same column: they may be part of it and sign nothing", b.anchor, language)
             if col.phase == "body":
-                if capitals and line.startswith(_JUSTIFICATION[language]):  # also inside wording whose quotation marks never close
+                named = len(lines) == 1 and line.rstrip(" :").upper() in _JUSTIFICATION[language]  # "Verantwoording"
+                if named and not capitals and (col.quote or col.straight):
+                    fail(am, "justification", f"a line at {b.anchor} reads like the heading of the justification ({line[:60]!r}) inside wording whose quotation "
+                                              "mark is not closed: it may be part of the wording", b.anchor, language)
+                if named or (capitals or _WHY.match(line)) and line.startswith(_JUSTIFICATION[language]):  # also inside wording whose quotation marks never close
+                    if col.unclosed:
+                        unsure(col)
                     col.phase, col.quote, col.straight = "just", 0, False
-                    if line.rstrip(" :") not in _JUSTIFICATION[language]:
+                    if line.rstrip(" :").upper() not in _JUSTIFICATION[language]:
                         add(col, "justification", line, b.anchor)  # "VERANTWOORDING (AMENDEMENTEN 5 TOT 9)": kept as printed
                     continue
                 if capitals and not col.quote and not col.straight:
                     fail(am, "capitals", f"a line in capitals at {b.anchor} is not a heading the reader knows ({line[:60]!r})", b.anchor, language)
                     col.phase = "lost"
                     continue
-                if b.anchor == col.target_anchor and i == 1 and len(lines) == 2 and line.startswith("("):
-                    add(col, "target", line, b.anchor)  # "Art. 5/1 tot 5/3" over "(nieuw)"
+                if b.anchor == col.target_anchor and len(" ".join(lines)) <= TARGET_LINES_MAX and not _tells("\n".join(lines), language):
+                    add(col, "target", line, b.anchor)  # "Art. 5/1 tot 5/3" over "(nieuw)", or a target over two lines
                     continue
-                if col.quote or col.straight or (line.startswith(_QUOTE_OPEN) and (i == 0 or col.previous.endswith((":", ".")))):
+                is_open = bool(col.quote or col.straight)
+                if col.unclosed and (not _article_alone(line) if col.lettered else not (i == 0 and _DOES[language].search("\n".join(lines)))):
+                    unsure(col)
+                if not col.lettered:
+                    col.unclosed = ""
+                if col.part and len(line) <= TARGET_MAX and (letter := line[0] if _PART_LETTER.match(line) else _letter(line)):
+                    alone = bool(_PART_LETTER.match(line))
+                    if not is_open and _article_alone(_PART.sub("", line)) or letter == _next(col.part) and (alone or _article_alone(_PART.sub("", line)) or not is_open and _TARGET.match(line) and not _tells(line, language)):
+                        # "B: Art. 16/2 (nieuw)", or "B." over it: the next part of the amendment, also where a mark was left open
+                        add(col, "target", line, b.anchor)
+                        if is_open:
+                            col.unclosed = b.anchor
+                            am.notes.append(Issue(f"wording-{am.number}-{language}", f"amendment {am.number}: the wording before {b.anchor} in the {LANGUAGE_NAMES[language]} "
+                                                  "column has more opening than closing quotation marks; it was taken to end where the next part of the amendment begins", b.anchor))
+                        col.part, col.quote, col.straight, col.previous, col.lettered = letter, 0, False, "", alone
+                        continue
+                    if is_open and _article_alone(_PART.sub("", line)) and letter != "A" and letter != "1":
+                        fail(am, "target", f"a line at {b.anchor} reads like a part of the amendment ({line[:60]!r}) that does not follow the part before it", b.anchor, language)
+                    if not is_open and letter == _next(col.part):
+                        col.part = letter  # "B: Artikel 5 weglaten.": the instruction of the next part
+                if col.lettered and _TARGET.match(line) and len(line) <= TARGET_MAX and not _tells(line, language):
+                    add(col, "target", line, b.anchor)  # "Art. 10" under "B."
+                    col.lettered, col.previous = False, ""
+                    continue
+                col.lettered = False
+                if len(lines) == 1 and not col.quote and not col.straight and (_article_alone(line) or _part(line) in ("A", "1") and not _tells(line, language)):
+                    add(col, "target", line, b.anchor)  # a second article without a letter (56K1536005 no. 20), or parts under one target for all
+                    col.part, col.previous = _part(line) or col.part, ""
+                    continue
+                if col.quote or col.straight or (line.startswith(_QUOTE_OPEN) and (col.previous.endswith((":", ".")) or i == 0 and not _runs_on(col.previous, "\n".join(lines)))):
                     role = "proposed"
                     col.quote = max(0, col.quote + line.count("“") + line.count("«") - line.count("”") - line.count("»"))
                     if line.count('"') % 2:
@@ -700,20 +1118,30 @@ def read_sheet(blocks) -> SheetRec:
             elif not am.text(language, "instruction") and not am.text(language, "proposed") and not any(
                     i.key == f"target-{am.number}-{language}" for i in am.problems):
                 fail(am, "empty", "no amending text found", "", language)
-        for language in am.sponsors_printed:
-            # Words in quotation marks inside an instruction open and close there. A mark that closes what the
-            # instructions never opened means the sheet's marks do not pair: wording may stand under the wrong heading.
-            open_marks = 0
-            for part in am.parts:
-                if part.language == language and part.role == "instruction":
-                    for ch in part.text:
-                        open_marks += (ch in "“«") - (ch in "”»")
-                        if open_marks < 0:
-                            fail(am, "quote", f"a quotation mark at {part.anchor} closes wording that the instruction did not open, so the "
-                                              "proposed wording cannot be told from the instruction", part.anchor, language)
-                            break
-                if open_marks < 0:
-                    break
+        if not am.problems:
+            _footnotes(am, places)
+        if not am.problems and (language := _side_by_side(am, places)):
+            anchor = _unpaired(_paragraphs(am, language)) if language != "both" else ""
+            if language == "both":
+                fail(am, "quote", "the two columns do not divide the amendment alike into instruction and proposed wording, and neither fits its marks better")
+            else:
+                fail(am, "quote", f"a quotation mark at {anchor} closes wording that the instruction did not open, so the "
+                                  "proposed wording cannot be told from the instruction", anchor, language)
+        if not am.problems:
+            sides = {language: _paragraphs(am, language) for language in ("nl", "fr")}
+            nested = {language: _nested(side) for language, side in sides.items()}
+            for language, side in sides.items():
+                if nested["nl"] == nested["fr"]:
+                    _take(am, side, nested[language])
+                paragraphs = _paragraphs(am, language)
+                changes = next((parts[0].anchor for parts, then in zip(paragraphs, paragraphs[1:])
+                                if parts[-1].role == "instruction" and then[0].role == "proposed" and _CHANGES.search(_flat(parts))), "")
+                if changes:  # what follows is the list of changes: instructions, whatever marks stand around them (56K1754005 no. 7)
+                    fail(am, "quote", f"the instruction at {changes} announces changes and the sheet prints them in quotation marks, so the proposed "
+                                      "wording cannot be told from the instruction", changes, language)
+                if anchor := _unsaid(paragraphs, _division(paragraphs)):
+                    if not any(part.role == "proposed" for parts in paragraphs for part in parts if part.anchor == anchor):
+                        fail(am, "unsaid", f"the instruction at {anchor} announces wording and none was found after it", anchor, language)
         if set(am.withdrawn_printed.get(language, "") != "" for language in am.sponsors_printed) == {True, False}:
             fail(am, "withdrawn", "withdrawal marker printed in one language only")
         if len(set(am.sub_of.values())) > 1 or (am.sub_of and set(am.sub_of) != set(am.sponsors_printed)):

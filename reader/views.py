@@ -286,12 +286,14 @@ def amendment_cards(dossier: Dossier) -> list[dict]:
 
     cards = []
     for am in (Amendment.objects.filter(document__dossier=dossier)
-               .select_related("document").prefetch_related("parts", "sponsors__listed_author")):
+               .select_related("document__sheet_reading").prefetch_related("parts", "sponsors__listed_author")):
         sides = {}
         for lang in ("fr", "nl"):
             parts = [p for p in am.parts.all() if p.language == lang]
             sides[lang] = {role: [{"text": flow(p.text), "anchor": p.anchor} for p in parts if p.role == role]
-                           for role in ("heading", "marker", "target", "instruction", "proposed", "justification", "footnote")}
+                           for role in ("heading", "marker", "justification", "footnote")}
+            # In printed order: an amendment in parts prints each instruction under the article it is about.
+            sides[lang]["text"] = [{"role": p.role, "text": flow(p.text), "anchor": p.anchor} for p in parts if p.role in ("target", "instruction", "proposed")]
         doc = am.document
         cards.append({
             "am": am, "doc": doc, "sides": [("fr", "French", sides["fr"]), ("nl", "Dutch", sides["nl"])],
@@ -336,7 +338,7 @@ def amendments(request, code: str):
         "unread": [d for d in sheets if not hasattr(d, "text")],
         # No amendment at all could be read from the sheet's text (the reason is the reading's, when it has one).
         "unparsed": [d for d in sheets if hasattr(d, "text") and not any(c["doc"].pk == d.pk for c in cards)],
-        "noted": [d for d in sheets if hasattr(d, "sheet_reading") and d.sheet_reading.notes],
+        "noted": [d for d in sheets if hasattr(d, "sheet_reading") and d.sheet_reading.open_notes],
         "sheets": sheets, "by_software": any(r.origin == "software" for r in readings),
         "reader_version": next((r.reader_version for r in readings if r.origin == "software"), ""),
         "open_reviews": dossier.review_items.filter(status="open", kind__startswith="amendment").count(),

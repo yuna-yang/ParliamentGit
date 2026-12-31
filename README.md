@@ -36,7 +36,9 @@ against expectations declared by an editor, reads each amendment on an amendment
 item AMD-1, `amendments-0.4`, all the names printed under an amendment sign it, however many, also where a bracket is
 misprinted, and an amendment whose text would keep a line that reads like a signature is not read; since fix item AMD-2,
 `amendments-0.5`, a heading may lack its "van" or "de" or stand in the other language, and the language of a column is
-told by its running text), and
+told by its running text; since fix item AMD-3, `amendments-0.6`, more forms of the line that names the article are
+read, and where the sheet misprints a quotation mark the proposed wording is told from the instruction by both columns
+together, with a note on the amendment, or the amendment is not read), and
 serves an overview page per dossier, a text page per document, an amendments page and a votes page. From the plenary report it stores each
 roll call with every member's ballot, and each decision with the report's own sentences; an editor links
 decisions to amendments in the manifest.
@@ -3005,3 +3007,25 @@ heading not counted (56K1480003 no. 14 in German, a column the reader leaves out
 judged wrongly, among them a lost amendment under a number printed twice in one column; each has a test now. The
 counter and the reader know nearly the same forms of a heading, each by its own rules, so a form neither knows is missed
 by both. No printed page was compared by eye.
+
+2026-12-31, cross-check fix item AMD-3 (targets and proposed wording; `amendments-0.6`), on branch
+`fix/amendment-targets-wording`. No request to any site. The reader before and after was run on the stored text of all
+804 sheets of legislature 56 and compared amendment by amendment: 289 of 5,964 amendments not read before, 127 after;
+164 are gained and 2 are no longer read (56K0909027 no. 91 and 56K1754005 no. 7: their marks do not tell the wording
+from the instruction, and they had been read wrongly). Of the amendments read before, 38 have other parts: some thirty
+had wording stored as instruction or the reverse, others a second article or a footnote stored as an instruction.
+90 amendments carry a note that says which quotation mark of the sheet failed and by what the wording was told.
+`import_amendments 56 --archive-only`, `match_names 56` and `cross_check 56 --check amendment-numbers --check
+sheet-signatories` on a copy of the work database: sheet-signatories 741 agree, 10 disagree and 53 not comparable before
+and 753, 11 and 40 after; amendment-numbers 802 agree and 2 "the sources differ", unchanged. One sheet that agreed is not
+comparable now, since an amendment gained on it carries a misprinted name (56K1532004), and one that could not be
+compared disagrees: an author listed on the dossier page signed no amendment (56K0289004).
+
+The result was checked by a means the reader does not use: the sheets print instructions in bold and wording in italic.
+Over all amendments that are read one has a paragraph whose type does not fit its part, 56K1018002 no. 1, where the
+sheet sets the first line of the wording in bold. The printed pages of the amendments that had been read wrongly and of
+26 gained ones drawn at random were looked at, and agree. Three independent reviews built sheets the reader got wrong
+without a word (a lettered list inside the wording, "2 euro" under "m2", an instruction behind wording that never
+closes); those are now read rightly or not read, with tests. Known limits: columns that both misprint the same mark in
+the same way, and wording that itself gives orders in the words of an amendment, can still be divided wrongly when
+nothing on the sheet shows it. The 127 left are mostly lines in capitals, text across both columns and tables, a later item.
