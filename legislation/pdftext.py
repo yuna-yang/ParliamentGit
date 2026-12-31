@@ -1439,9 +1439,10 @@ def _painting():
             if fill:
                 outlines = pdfpaint.polygons(path, self.ctm)
                 points = [p for outline in outlines for p in outline]
+                ink = pdfpaint.colour(gstate.ncolor, gstate.ncs)
                 if points:
-                    self.painted.add(pdfpaint.Shape(_box(points, (1, 0, 0, 1, 0, 0)), pdfpaint.colour(gstate.ncolor, gstate.ncs),
-                                                    known and self.look.fill and gstate.ncs.name != "Pattern", outlines, evenodd), self.clip)
+                    self.painted.add(pdfpaint.Shape(_box(points, (1, 0, 0, 1, 0, 0)), ink,
+                                                    known and self.look.fill(ink) and gstate.ncs.name != "Pattern", outlines, evenodd), self.clip)
             if stroke:
                 # A stroke paints its lines, not what they enclose: one box per segment, widened by half the line width
                 # on its two sides, not beyond its ends. The box of a slanted line holds more than the line, and that of a
@@ -1460,7 +1461,7 @@ def _painting():
                     if not straight or level:
                         y0, y1 = y0 - high, y1 + high
                     self.painted.add(pdfpaint.Shape((x0, y0, x1, y1), ink if straight else pdfpaint.UNKNOWN,
-                                                    straight and known and self.look.stroke and gstate.scs.name != "Pattern"), self.clip)
+                                                    straight and known and self.look.stroke(ink) and gstate.scs.name != "Pattern"), self.clip)
 
         def render_char(self, matrix, font, fontsize, scaling, rise, cid, ncs, graphicstate):
             if font.get_descent() < -DEEPEST:
