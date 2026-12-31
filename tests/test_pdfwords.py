@@ -136,6 +136,18 @@ class PaintedTests(SimpleTestCase):
             self.assertEqual(sum(len(pdfwords.letters(p.text)) for p in pages), 14 + letters)
             self.assertEqual(pages[1].coded, 0 if letters else 3)
 
+    def test_a_true_font_keeps_its_letters_beside_a_false_one_of_the_same_name(self):
+        false, true = (embedded_font((SQUARE, b"", SQUARE, last), "Calibri", names) for last, names in
+                       ((SQUARE, {1: "n", 2: " ", 3: "a"}), (SQUARE + bytes(2), {1: " ", 2: "n", 3: "b"})))
+        page = pdfwords.read_document(pdf([[coded(50, 150, (3, 2, 2, 3)), coded(50, 200, (3, 1, 3, 3)).replace(b"/F2", b"/F3")]],
+                                          fonts={"F2": false, "F3": true}))[0]
+        self.assertEqual((pdfwords.letters(page.text), page.coded), ("bbb", 2))
+
+    def test_an_odd_space_printed_often_counts_once(self):
+        font = embedded_font((SQUARE, b"", SQUARE, SQUARE), "ABCDEF+Calibri", {1: " ", 2: "\u202f", 3: "a"})
+        page = pdfwords.read_document(pdf([[coded(50, 150, (3, 1, 3, 2, 3, 2, 3, 2, 3))]], fonts={"F2": font}))[0]
+        self.assertEqual((pdfwords.letters(page.text), page.coded), ("aaaaa", 0))
+
     def test_ordinary_pages_are_read_as_before(self):
         raw = pdf([[(50, 100, LINE), (50, 112, "Tweede regel van de bladzijde.")], [(50, 100, "tweede bladzijde")]])
         old = [pdfwords.letters(text) for text in self._old_reading(raw)]
