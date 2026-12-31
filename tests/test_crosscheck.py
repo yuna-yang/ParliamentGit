@@ -133,33 +133,32 @@ class AlignmentTests(SimpleTestCase):
     def test_the_bill_is_the_part_whose_paragraphs_the_adopted_text_prints_not_the_draft_before_it(self):
         bl, chapter, _, last = hefboom()
         adopted = blocks((1, "nl", "Tekst aangenomen door de commissie"), *text_rows(3))
-        self.assertEqual(bounds.by_alignment(bl, adopted, in_order=True), Span(chapter, last))
+        self.assertEqual(bounds.by_alignment(bl, adopted), Span(chapter, last))
 
     def test_it_ends_where_the_two_documents_stop_saying_the_same(self):
         bl, chapter, _, last = hefboom()
         amended = text_rows(3)[:-2] + [(3, "nl", "De Koning bepaalt de datum waarop elk van de artikelen uitwerking heeft."),
                                        (3, "fr", "Le Roi fixe la date à laquelle chacun des articles produit ses effets.")]
-        self.assertEqual(bounds.by_alignment(bl, blocks(*amended), in_order=True), Span(chapter, last - 2))  # shorter, by the reworded last article
+        self.assertEqual(bounds.by_alignment(bl, blocks(*amended)), Span(chapter, last - 2))  # shorter, by the reworded last article
 
-    def test_a_text_printed_twice_in_a_row_is_two_runs_and_the_later_one_is_the_text(self):
+    def test_a_text_printed_twice_under_a_heading_of_its_own_is_two_runs_and_the_later_one_is_the_text(self):
         def copy(page):
             rows = []
             for n in range(1, 31):
                 rows += [(page, "nl", "Artikel 1" if n == 1 else f"Art. {n}"),
                          (page, "nl", f"In artikel {100 + n} van de wet van 3 juli 1978 wordt het bedrag {n * 7} vervangen door het bedrag {n * 9}.")]
             return rows
-        front = [(1, "nl", "WETSONTWERP"), (2, "nl", "Afkortingen")]
-        bl = blocks(*front, *copy(3), *copy(6))
-        self.assertEqual(bounds.by_alignment(bl, blocks(*front, *copy(3)), in_order=True), Span(2 + 60, 2 + 119))
-        # Read without regard to order (an adopted text against several other documents) the two copies are one run.
-        self.assertEqual(bounds.by_alignment(bl, blocks(*front, *copy(3))), Span(2, 2 + 119))
+        front = [(1, "nl", "WETSONTWERP"), (2, "nl", "Afkorting bij de nummering van de publicaties")]
+        heading = [(6, "nl", "WETSONTWERP"), (6, "fr", "PROJET DE LOI")]
+        bl = blocks(*front, *copy(3), *heading, *copy(6))
+        self.assertEqual(bounds.by_alignment(bl, blocks(*front, *copy(3))), Span(2 + 60 + 2, 2 + 60 + 2 + 59))
 
     def test_no_shared_wording_is_no_answer(self):
         bl, *_ = hefboom()
         with self.assertRaisesMessage(NoAnswer, "shares enough wording"):
-            bounds.by_alignment(bl, blocks((3, "nl", "Een heel andere tekst over visserij en landbouw in de Noordzee, zonder enig verband.")), in_order=True)
-        with self.assertRaisesMessage(NoAnswer, "first two pages"):
-            bounds.by_alignment(bl, blocks((1, "nl", "Tekst aangenomen"), (2, "nl", "Afkortingen")))
+            bounds.by_alignment(bl, blocks((3, "nl", "Een heel andere tekst over visserij en landbouw in de Noordzee, zonder enig verband.")))
+        with self.assertRaisesMessage(NoAnswer, "first pages"):
+            bounds.by_alignment(bl, blocks((1, "nl", "Tekst aangenomen"), (2, "nl", "Afkorting bij de nummering van de publicaties")))
 
 
 class BookmarkTests(SimpleTestCase):
