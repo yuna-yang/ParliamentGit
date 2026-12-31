@@ -31,7 +31,7 @@ from dataclasses import dataclass
 from statistics import median
 
 ARTICLE_RUN = "article-run-0.1"
-ALIGNMENT = "alignment-0.2"
+ALIGNMENT = "alignment-0.3"
 BOOKMARKS = "bookmarks-0.2"  # 0.2: the bookmarks of a second copy of the document are left out (PDF-8)
 
 
@@ -43,6 +43,16 @@ class NoAnswer(Exception):
 class Span:
     start: int  # index of the first block of the text, in the document's body blocks in reading order
     end: int  # index of the last
+
+
+@dataclass(frozen=True)
+class Shared:
+    """What the wording shared with another document says. Where the text was amended at an edge, shared words cannot
+    say which paragraph is the first or the last: then the answer there is a range, and only the span's own paragraph
+    is a point the words give."""
+    span: Span  # the run of shared wording
+    first: tuple[int, int]  # the text starts at one of these blocks: (earliest, latest)
+    last: tuple[int, int]  # ... and ends at one of these
 
 
 def one_line(text: str) -> str:
@@ -179,6 +189,7 @@ def _stray(text: str) -> bool:
 
 SHINGLE = 4  # words; shorter blocks are compared whole
 ALIKE = 0.5  # share of a block's shingles that the other document must hold
+SHORT = 25  # words; a heading, a title or the first line of an article, not a paragraph of a memorandum
 MIN_WORDS = 30  # a best run with fewer matching words than this is no alignment
 NEAR = 0.8  # a block of the other document holds a block when it holds this share of the best count of shared word runs
 
@@ -197,6 +208,10 @@ _HYPHEN = re.compile(r"(?<=[^\W\d_])-(?=[^\W\d_])")
 _ADDRESS = {("de", "kamer", "van", "volksvertegenwoordigers"), ("la", "chambre", "des", "représentants")}
 _KINDS = {"wetsvoorstel", "wetsontwerp", "voorstel", "ontwerp", "voorontwerp", "proposition", "projet", "avantprojet"}  # opens a type heading ...
 _KIND_WORDS = _KINDS | {"van", "wet", "bijzondere", "resolutie", "de", "loi", "spéciale", "résolution"}  # ... which holds no other words
+_NEW_TITLE = re.compile(r"^\((?:nieuw opschrift|nouvel intitulé)\)$", re.IGNORECASE)  # behind the amended title an adopted text prints above its articles
+# The King's order above a government bill: "De minister van Justitie is ermee belast in onze naam ...", "Nous avons arrêté et arrêtons:".
+_ORDER = re.compile(r"^(?:(?:de|les?|la)\s[^.;:]*?\bminist\w+\b[^.;:]*?\b(?:belast|chargée?s?)\b[^.;:]*?\b(?:in onze naam|en notre(?: nom|,? à la chambre))\b"
+                    r"|hebben wij besloten en besluiten wij\b|nous avons arrêté et arrêtons\b)", re.IGNORECASE)
 _SEE = re.compile(r"^(?:zie|voir)\s*:", re.IGNORECASE)  # the list of the dossier's documents
 _PLACE_AND_DATE = re.compile(rf"^(?:(?i:gegeven|gedaan|donné|fait)\s+(?:te|à)\s+[^\d;:()]{{2,30}}?|[A-ZÀ-Ý][^\d,.;:()]{{1,30}},\s*(?:le\s+|op\s+|de\s+|den\s+)?){_DATE}\s*\.?$")
 _BARE_DATE = re.compile(rf"^{_DATE}\s*\.?$")
@@ -209,15 +224,16 @@ _LONGEST_EDGE = 60  # words; more signatures than this are not printed under one
 
 def edges(blocks) -> set[int]:
     """The blocks that stand around a text and belong to none: the address of a resolution, a type heading
-    ("WETSVOORSTEL", "PROJET DE LOI"), "Zie:", the dating line, the signatures, the King's name. A date alone, or one
+    ("WETSVOORSTEL", "PROJET DE LOI"), "Zie:", the dating line, the signatures, the King's name and his order to present the bill. A date alone, or one
     name with a party, is also printed in tables and headings: it counts beside another date or below one."""
-    found, dates, single = set(), set(), {}
+    found, dates, single, title = set(), set(), {}, True  # title: no article 1 was read yet
     for i, block in enumerate(blocks):
         text = one_line(block.text)
         said = words(text)
+        title = title and article_number(text) != 1
         if not said or len(said) > _LONGEST_EDGE:
             continue
-        if tuple(said) in _ADDRESS or said in (["filip"], ["philippe"]) or _SEE.match(text) or (said[0] in _KINDS and _KIND_WORDS.issuperset(said)):
+        if tuple(said) in _ADDRESS or said in (["filip"], ["philippe"]) or _SEE.match(text) or _ORDER.match(text) or (title and _NEW_TITLE.match(text)) or (said[0] in _KINDS and _KIND_WORDS.issuperset(said)):
             found.add(i)
         elif _SEVERAL_NAMES.match(text) or _SEVERAL_DATES.match(text) or all(_PLACE_AND_DATE.match(line.strip()) for line in block.text.strip().split("\n")) or _PLACE_AND_DATE.match(text):
             found.add(i)
@@ -240,6 +256,12 @@ def _front(blocks) -> set[int]:
     the Chamber prints behind its cover. In a short document the text itself starts on the second page."""
     second = any(b.page == 2 and _ABBREVIATIONS.match(one_line(b.text)) for b in blocks)
     return {1, 2} if second else {1}
+
+
+def own_pages(blocks) -> list:
+    """The blocks behind the front pages."""
+    front = _front(blocks)
+    return [b for b in blocks if b.page not in front]
 
 
 class Wording:
@@ -352,7 +374,7 @@ def _is_annex(stretch: Stretch, before: list[Stretch]) -> bool:
     return False
 
 
-def by_alignment(blocks, *others) -> Span:
+def by_alignment(blocks, *others) -> Shared:
     """The run of blocks that shares its wording with the other document (or documents: the blocks of each). No run
     crosses an edge (edges()), so the document is first cut into the stretches between them. The text stands in a
     stretch with numbered articles, in two languages; of several (the memorandum that comments on the articles, the
@@ -361,7 +383,7 @@ def by_alignment(blocks, *others) -> Span:
     (a resolution), the text is the run with the most words in paragraphs the other document holds word for word: an
     explanatory memorandum quotes the bill inside its own sentences, the bill is the paragraphs themselves. Between
     equals, the later one. One paragraph is a quotation: a text in two languages has at least two."""
-    wording = Wording([b for other in others for front in (_front(other),) for b in other if b.page not in front])
+    wording = Wording([b for other in others for b in own_pages(other)])
     if not wording.shingles:
         raise NoAnswer("the document to align with holds no text after its first pages")
     found = [(stretch, [run for run in _runs(stretch.scored) if run[1] >= MIN_WORDS and run[2].start < run[2].end]) for stretch in _stretches(blocks, wording)]
@@ -371,10 +393,29 @@ def by_alignment(blocks, *others) -> Span:
     with_articles = [n for n, (stretch, _) in enumerate(found) if stretch.articles]
     if with_articles:
         bills = [n for n in with_articles if not _is_annex(found[n][0], [found[m][0] for m in with_articles if m < n])]
-        runs = found[max(reversed(bills), key=lambda n: found[n][0].share)][1]
-    else:
-        runs = [run for _, runs in found for run in runs]
-    return max(reversed(runs), key=lambda run: run[:2])[2]
+        found = [found[max(reversed(bills), key=lambda n: found[n][0].share)]]
+    stretch, run = max(((stretch, run) for stretch, runs in reversed(found) for run in reversed(runs)), key=lambda pair: pair[1][:2])
+    earliest = min(other[2].start for held, runs in found for other in runs if held is stretch)
+    return _ranges(blocks, stretch, run[2], earliest)
+
+
+def _ranges(blocks, stretch: Stretch, span: Span, earliest: int) -> Shared:
+    """The run, and how far the text may go beyond it. Behind the run stand words the other document does not hold: the
+    last articles, amended, or something that is not the text; nothing in the words tells which, so the text ends
+    anywhere between the last sentence held and the next edge. Before the run the text may start as early as the first
+    run of the same stretch (earliest): long amended articles split the wording of one text. Above that, whatever the
+    other document does not hold may belong to it (a reworded first article, a new heading), up to the edge above."""
+    held = {i: gain > 0 for i, gain, _, _ in stretch.scored}
+    order = list(held)
+    size = {i: len(words(blocks[i].text)) for i in order}
+    at = order.index(span.end)
+    while span.end != order[-1] and order[at] > span.start and (size[order[at]] < SHINGLE or not held[order[at]]):
+        at -= 1
+    last = (order[at], order[-1])
+    at = order.index(earliest)
+    while at and (size[order[at - 1]] <= SHORT or not held[order[at - 1]]):
+        at -= 1
+    return Shared(span, (order[at], span.start), last)
 
 
 # ---------------------------------------------------------------- bookmarks of the PDF

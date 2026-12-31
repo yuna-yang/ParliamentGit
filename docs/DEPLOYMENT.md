@@ -320,6 +320,9 @@ change-counts --check document-parts` (7 minutes on a work copy, without the sea
 Fix item PRT-1 (`sections-0.5`, `parts-rules-0.2`) needs `read_discussion 56`, then `cross_check 56 --check document-parts`.
 Where BND-6a is not yet deployed, one `read_discussion 56` serves both.
 
+Fix item BND-3 (`alignment-0.3`, `bounds-rules-0.2`) has no migration and needs `cross_check 56 --check version-bounds`
+(1,240 documents, about 2 to 3 minutes on a work copy).
+
 Route B differs in the first command on the laptop (add `--exclude legislation.DocumentText --exclude
 legislation.TextBlock --exclude legislation.BlockSearch`) and on the server replaces `build_search_index` by
 `import_texts 56`, `import_texts 56 --scope main`, `import_amendments 56`, `find_versions 56`,

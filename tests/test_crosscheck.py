@@ -133,13 +133,13 @@ class AlignmentTests(SimpleTestCase):
     def test_the_bill_is_the_part_whose_paragraphs_the_adopted_text_prints_not_the_draft_before_it(self):
         bl, chapter, _, last = hefboom()
         adopted = blocks((1, "nl", "Tekst aangenomen door de commissie"), *text_rows(3))
-        self.assertEqual(bounds.by_alignment(bl, adopted), Span(chapter, last))
+        self.assertEqual(bounds.by_alignment(bl, adopted).span, Span(chapter, last))
 
     def test_it_ends_where_the_two_documents_stop_saying_the_same(self):
         bl, chapter, _, last = hefboom()
         amended = text_rows(3)[:-2] + [(3, "nl", "De Koning bepaalt de datum waarop elk van de artikelen uitwerking heeft."),
                                        (3, "fr", "Le Roi fixe la date à laquelle chacun des articles produit ses effets.")]
-        self.assertEqual(bounds.by_alignment(bl, blocks(*amended)), Span(chapter, last - 2))  # shorter, by the reworded last article
+        self.assertEqual(bounds.by_alignment(bl, blocks(*amended)).span, Span(chapter, last - 2))  # shorter, by the reworded last article
 
     def test_a_text_printed_twice_under_a_heading_of_its_own_is_two_runs_and_the_later_one_is_the_text(self):
         def copy(page):
@@ -151,7 +151,7 @@ class AlignmentTests(SimpleTestCase):
         front = [(1, "nl", "WETSONTWERP"), (2, "nl", "Afkorting bij de nummering van de publicaties")]
         heading = [(6, "nl", "WETSONTWERP"), (6, "fr", "PROJET DE LOI")]
         bl = blocks(*front, *copy(3), *heading, *copy(6))
-        self.assertEqual(bounds.by_alignment(bl, blocks(*front, *copy(3))), Span(2 + 60 + 2, 2 + 60 + 2 + 59))
+        self.assertEqual(bounds.by_alignment(bl, blocks(*front, *copy(3))).span, Span(2 + 60 + 2, 2 + 60 + 2 + 59))
 
     def test_no_shared_wording_is_no_answer(self):
         bl, *_ = hefboom()
@@ -564,20 +564,27 @@ class CommandTests(Base):
         senate = Document(dossier=main.dossier, code_raw="56S0121001", body="S", number="001")
         self.assertEqual((runner.unit_key(main), runner.unit_key(senate)), ("001", "56S0121001"))
 
-    def test_a_last_paragraph_that_differs_is_a_disagreement_however_small(self):
-        # The last article reads otherwise in the adopted text: the shared wording stops before it. At the start the heading of a
-        # chapter explains up to 6 blocks; at the end nothing measured explains a difference, so there is no tolerance there.
+    def test_an_amended_last_article_leaves_the_end_open_and_is_not_counted_as_agreement(self):
+        # The last article reads otherwise in the adopted text: the shared wording stops before it and cannot say where the text ends.
         amended = (*ARTICLES[:-1], ("Le Roi fixe la date à laquelle chacun des articles produit ses effets.", "De Koning bepaalt de datum waarop elk van de artikelen uitwerking heeft."))
         self.load(**{"56K0007004": adopted_text(articles=amended)})
         self.check("--check", "version-bounds")
         main = self.row("version-bounds", "001")
-        self.assertEqual(main.detail["against_first"], {ARTICLE_RUN: [4, 0], WORDING: [0, -2]})
-        self.assertEqual((main.verdict, main.measure, main.detail["starts_apart"], main.detail["ends_apart"], main.detail["alone"]), (DISAGREE, 4, 4, 2, WORDING))
-        self.assertIn("the wording shared with another document ends 2 blocks earlier", main.summary)
-        self.assertIn("Tolerance: 6 blocks at the start, none at the end. Without the wording shared with another document the other methods agree within the tolerance.", main.summary)
+        self.assertEqual(main.detail["against_first"], {ARTICLE_RUN: [4, 0], WORDING: [0, 0]})
+        self.assertEqual((main.verdict, main.measure, main.detail["unconfirmed_blocks"], main.detail["paragraph_methods"]), (TOLERANCE, 4, [0, 4], 2))
+        self.assertIn("The wording shared with another document cannot say where the text ends, because the words there are not shared: it allows the last paragraph the first way gives and does not confirm it.", main.summary)
         line = self.client.get("/d/56K7/").content.decode()
-        # The line names the one method that differs, so a reader can tell this from methods that all differ; it stays a disagreement.
-        self.assertIn("document 001: the 4 program methods disagree (only the wording shared with another document differs beyond the tolerance): see the check", line)
+        self.assertIn("document 001: 2 program methods agree on the last paragraph and within 6 blocks on the first; the wording shared with another document "
+                      "stops before an edge of the text and leaves that open; the text lies on the pages", line)
+        # A last paragraph that differs is a disagreement however small: here the stored version ends one paragraph early.
+        stage = TextStage.objects.get(document__code_raw="56K0007001")
+        TextStage.objects.filter(pk=stage.pk).update(to_anchor=next(m["answer"] for m in main.methods if m["name"] == WORDING)["to"])
+        self.check("--check", "version-bounds")
+        main = self.row("version-bounds", "001")
+        self.assertEqual((main.verdict, main.detail["ends_apart"]), (DISAGREE, 2))
+        self.assertIn("Tolerance: 6 blocks at the start, none at the end.", main.summary)
+        line = self.client.get("/d/56K7/").content.decode()
+        self.assertIn("document 001: the 4 program methods disagree: see the check", line)
         self.assertIn('class="gap" id="cross-check"', line)
 
     def test_number_and_date_say_so_when_the_second_reader_cannot_open_the_file(self):
@@ -628,7 +635,9 @@ class CommandTests(Base):
         answers = self.answers(adopted)
         self.assertEqual((answers[FIRST]["to_page"], answers[ARTICLE_RUN]["to_page"]), (3, 4))  # the first way stops at "Bijlage", the articles run on
         self.assertEqual(answers[ARTICLE_RUN]["to_text"], "De minister maakt de lijst elk jaar bekend.")
-        self.assertEqual((adopted.verdict, adopted.detail["beyond_tolerance"], adopted.detail["alone"]), (DISAGREE, [ARTICLE_RUN], ARTICLE_RUN))
+        # The shared wording stops at "Bijlage" too, but what follows is shared by no document: it allows both ends and names neither way.
+        self.assertEqual((adopted.verdict, adopted.detail["beyond_tolerance"]), (DISAGREE, [ARTICLE_RUN]))
+        self.assertNotIn("alone", adopted.detail)
         self.assertEqual(adopted.measure, adopted.detail["against_first"][ARTICLE_RUN][1])
         self.assertIn("the run of numbered articles starts 4 blocks later and ends 8 blocks later", adopted.summary)
 
@@ -736,7 +745,7 @@ class PageTests(Base):
                 line = unescape(html[html.index('id="cross-check"'):].split("</p>")[0])
                 self.assertIn("document 001: 3 program methods agree on the last paragraph and within 6 blocks on the first; "
                               "the text lies on the pages the PDF's bookmark gives", line)
-                self.assertIn("document 004: the 3 program methods disagree (only the run of numbered articles differs beyond the tolerance): see the check", line)
+                self.assertIn("document 004: the 3 program methods disagree: see the check", line)
                 self.assertNotIn("document 005", line)  # it only says its text is that of another document
                 self.assertIn("Agreement of methods is evidence, not proof, and no editor has checked it.", line)
                 self.assertIn('<a href="/checks/56/?dossier=56K7#rows">', line)
@@ -745,6 +754,14 @@ class PageTests(Base):
         TextStage.objects.filter(document__number="001").update(from_anchor="p6-13")
         self.assertIn("document 001: not cross-checked since this version was last stored", self.client.get("/d/56K7/").content.decode())
         self.assertNotIn('id="cross-check"', self.client.get("/d/56K7/compare/", headers={"HX-Request": "true"}).content.decode())  # outside the fragment
+
+    def test_the_line_names_the_one_method_that_differs(self):
+        # So a reader can tell this from methods that all differ; it stays a disagreement.
+        self.check()
+        row = CrossCheck.objects.get(kind="version-bounds", key="004")
+        CrossCheck.objects.filter(pk=row.pk).update(detail={**row.detail, "alone": ARTICLE_RUN})
+        self.assertIn("document 004: the 3 program methods disagree (only the run of numbered articles differs beyond the tolerance): see the check",
+                      self.client.get("/d/56K7/").content.decode())
 
 
 class DataTests(Base):
