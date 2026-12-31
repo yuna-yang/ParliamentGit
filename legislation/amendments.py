@@ -35,7 +35,11 @@ from .pdftext import NOT_TEXT
 # 0.3: nothing unknown is taken into a justification (capitals, a second target or justification heading); a minister's
 #      name in a paragraph of its own and a signature with a stray mark are signatures; a heading met twice also fails
 #      the amendment it cut; lines before the first heading that read like an amendment are reported.
-PARSER_VERSION = "amendments-0.3"
+# 0.4: every name line that closes a paragraph is a signature, whatever their number; a misprinted bracket or an elided
+#      name ("Roberto d’Amico") does not end the names above it; the last words of a sentence that end on a bracket are no
+#      signature; names between a heading and its target sign that amendment; a sentence that opens
+#      with "De minister" is no signature.
+PARSER_VERSION = "amendments-0.4"
 MID = 297.5  # points: the middle of an A4 page, between the two columns
 MARGIN = 8.0  # a block may reach this far over the middle and still belong to one column
 
@@ -63,12 +67,22 @@ _NOBODY = re.compile(r"^(de regering|du gouvernement|le gouvernement|gouvernemen
 # A signature line: "Sander Loones (N-VA)". Every word of the name is capitalised or a particle, so that the last line
 # of a justification that ends on a bracket ("... rechtgezet (zie supra)") is not taken for one.
 _NAME_WORD = r"(?:[A-ZÀ-Ý][\w’'\-]*\.?|de|den|der|van|von|le|la|du|des|d[’']|ter|ten|te|el|al|di|da|dos|[’']t)"
-# After the bracket the PDF text may hold a stray mark ("(Ecolo-Groen)#" on 56K0034003); the line is kept as extracted.
-_NAME_LINE = re.compile(rf"^[A-ZÀ-Ý][\w’'\-]*\.?(?: {_NAME_WORD}){{1,6}} \([^()\d\n]{{1,30}}\)[^\w\s()]{{0,2}}$")
+# After the bracket the PDF text may hold a stray mark ("(Ecolo-Groen)#" on 56K0034003); the line is kept as extracted. A
+# mark that ends a sentence is not a stray one: "Geneeskunde van België (KAGB)." closes a justification (56K0674004).
+_STRAY = r"[^\w\s().,;:!?”»\"]{0,2}"
+_NAME_LINE = re.compile(rf"^[A-ZÀ-Ý][\w’'\-]*\.?(?: {_NAME_WORD}){{1,6}} \([^()\d\n]{{1,30}}\){_STRAY}$")
+# The same line misprinted: a bracket that is missing, doubled or not set apart ("Goffin MR)", "Dermagne (PS))",
+# "Vanrobaeys(Vooruit)"), a mark before the name, or an elided name ("d’Amico"). It is a signature only when its label is
+# one the sheet prints correctly elsewhere, or when it stands between two name lines (_signs).
+_LOOSE_WORD = rf"(?:{_NAME_WORD}|[dD][’'][A-ZÀ-Ý][\w’'\-]*)"
+_LOOSE_NAME = re.compile(rf"^[^\w\s()]?(?P<name>[A-ZÀ-Ý][\w’'\-]*\.?(?: {_LOOSE_WORD}){{1,6}})\s*\((?P<label>[^()\d]{{1,30}})\)*{_STRAY}$")
+_NO_OPENING = re.compile(rf"^[^\w\s()]?(?P<words>[A-ZÀ-Ý][^()\d]{{3,80}})\)+{_STRAY}$")
+_LOOSE_WORDS = re.compile(rf"^[A-ZÀ-Ý][\w’'\-]*\.?(?: {_LOOSE_WORD}){{1,6}}$")
 _BARE_NAME = re.compile(rf"^[A-ZÀ-Ý][\w’'\-]*\.?(?: {_NAME_WORD}){{1,5}}$")  # "Ann Example": a signature only under a minister's title
 _ALMOST_SIGNED = re.compile(rf"^[A-ZÀ-Ý][\w’'\-]*\.?(?: {_NAME_WORD}){{1,6}} \([^()\n]{{1,30}}\)\W*$")
 _MINISTER = re.compile(r"^(De|La|Le)\s+(eerste\s+minister|premi[eè]re?\s+ministre|vice-|minister|ministre|staatssecretaris|secr[ée]taire\s+d[’']\s?[ÉE]tat)", re.I)
-SIGNATURE_MAX_LINES = 8
+_SENTENCE_END = (".", ":", ";", "?", "!", "…", "”", "»", "\"", ")")
+TITLE_MAX_LINES = 8  # a minister's title in a paragraph of its own
 TITLE_MAX = 100  # characters; "De minister van Asiel en Migratie," is a line of its own
 # A target line standing alone, in the two forms that are not found inside a sentence: an article with its number, and
 # any provision marked as new. Before the first heading either is the sign of an amendment. Inside a justification a
@@ -78,6 +92,7 @@ ARTICLE_REACH = 2  # paragraphs after an article line in which wording in quotat
 _ARTICLE_ALONE = re.compile(r"^(?:Art\.|Artikel(?:en)?|Articles?)\s*\d[\w./\-]*(?:\s+(?:tot(?:\s+en\s+met)?|à|en|et)\s+\d[\w./\-]*)?(?:\s*\([^()]{1,20}\))?$")
 _NEW = re.compile(r"\((?:nieuw|nieuwe|nouveau|nouveaux|nouvelle|nouvelles)\)$")
 _QUOTE_OPEN = ("“", "\"", "«")
+_NOTE_TEXT = re.compile(r"^\d{1,3} \S")
 _NOTE_MARK = re.compile(r"^(?:\d{1,3}|\(\d{1,3}\)|\*{1,3})$")
 LANGUAGE_NAMES = {"fr": "French", "nl": "Dutch"}
 
@@ -169,6 +184,84 @@ def _title(line: str) -> bool:
     return bool(_MINISTER.match(line)) and line.endswith(",") and len(line) <= TITLE_MAX
 
 
+def _ends(line: str) -> bool:
+    """Whether a sentence may end with this line; the mark of a footnote after it does not count."""
+    return line.rstrip("0123456789").endswith(_SENTENCE_END)
+
+
+def _minister(lines: list[str]) -> bool:
+    """A paragraph that is a minister's signature: the title, on one or more lines, and the name behind its last comma
+    or still to come. "De minister antwoordt bevestigend" opens a sentence (56K0294002, 56K0297007)."""
+    text = " ".join(lines)
+    name = text.rpartition(",")[2].strip()
+    return (bool(_MINISTER.match(text)) and "," in text and len(lines) <= TITLE_MAX_LINES
+            and sum(bool(_MINISTER.match(line)) for line in lines) == 1
+            and (not name or bool(_BARE_NAME.match(name) or _NAME_LINE.match(name))))
+
+
+def _label(text: str) -> str:
+    """A group's label without its marks, so that "(Ecolo/Groen" is the label of "(Ecolo-Groen)"."""
+    return "".join(ch for ch in text.casefold() if ch.isalpha())
+
+
+def _name_line(line: str) -> bool:
+    return bool(_NAME_LINE.match(line)) and not _NEW.search(line.casefold())  # "HOOFDSTUK I (NIEUW)" is a target
+
+
+def _labels(blocks) -> frozenset:
+    """The labels the sheet prints in brackets behind a name, in lines printed as they should be."""
+    return frozenset(_label(line[line.rindex("("):]) for b in blocks if b.role == "body"
+                     for line in map(str.strip, b.text.split("\n")) if _name_line(line))
+
+
+def _misprinted(line: str) -> list[str]:
+    """The labels a misprinted name line may carry, [] when the line does not read like one. Without its opening bracket
+    ("Jean Luc Crucke MR)") every end of the line behind two words of a name may be the label."""
+    if m := _LOOSE_NAME.match(line):
+        return [_label(m["label"])]
+    m = _NO_OPENING.match(line)
+    words = m["words"].split() if m else []
+    return [_label(" ".join(words[k:])) for k in range(2, len(words)) if _LOOSE_WORDS.match(" ".join(words[:k]))]
+
+
+def _signs(lines: list[str], i: int, labels: frozenset) -> bool:
+    """Whether line i of a paragraph is a name line. A misprinted one is when the sheet prints its label correctly under
+    another name, or when it stands between two name lines ("Goffin MR)" on 56K1093006, which prints no other "MR")."""
+    if _name_line(lines[i]):
+        return True
+    found = _misprinted(lines[i])
+    return bool(found) and (not labels.isdisjoint(found) or (0 < i < len(lines) - 1 and _name_line(lines[i - 1]) and _name_line(lines[i + 1])))
+
+
+def _name_left(lines: list[str], labels: frozenset) -> str:
+    """The first line of a text that reads like a signature all the same, whatever ends it: a name with a label of the
+    sheet, or a line that starts no later than a sentence does and ends on such a label in brackets ("(PS)" under a name)."""
+    for i, line in enumerate(lines):
+        core = line.rstrip(" .,;:!?”»\"")
+        if not _NEW.search(core.casefold()) and not labels.isdisjoint(_misprinted(core)):
+            return line
+        if line.endswith(")") and "(" in line and _label(line[line.rindex("("):]) in labels and (i == 0 or _ends(lines[i - 1]) or line.startswith("(")):
+            return line
+    return ""
+
+
+def _tail(lines: list[str], labels: frozenset) -> int:
+    """Where the signatures that close a paragraph begin: the lines from there on are names. A paragraph's names stand
+    under a finished sentence, so a name line that goes on with an unfinished one belongs to it."""
+    tail = len(lines)
+    while tail:
+        if _signs(lines, tail - 1, labels):
+            tail -= 1
+        elif tail >= 2 and _BARE_NAME.match(lines[tail - 1]) and _title(lines[tail - 2]):
+            tail -= 2  # a minister's title and name under the last sentence of a paragraph (56K0914005)
+        else:
+            break
+    if (0 < tail < len(lines) and not _title(lines[tail]) and not _ends(lines[tail - 1])
+            and not any(pattern.match(lines[tail - 1]) for _, pattern in _HEAD)):
+        tail += 1
+    return tail
+
+
 def _signatures(lines: list[str], anchor: str) -> list[tuple[str, str]]:
     """One signature per printed line; a minister's title and the name under it are one."""
     out, i = [], 0
@@ -241,6 +334,7 @@ class _Column:
         self.straight = False
         self.previous = ""
         self.title: tuple[int, str] | None = None  # a minister's title whose name has not come: (place among the signatures, anchor)
+        self.signed = ""  # where names were read under the text of this amendment in this column
         self.count = 0  # paragraphs of this column gone through
         self.article: tuple[str, int] | None = None  # the last article line met inside the justification: (anchor, count then)
 
@@ -254,7 +348,7 @@ def read_sheet(blocks) -> SheetRec:
     first_side: dict[int, int] = {}
     columns = [_Column(), _Column()]
     latest: AmendmentRec | None = None
-    placed = _placed(blocks)
+    placed, labels = _placed(blocks), _labels(blocks)
 
     def fail(am: AmendmentRec, kind: str, message: str, anchor: str = "", language: str = "") -> None:
         key = f"{kind}-{am.number}" + (f"-{language}" if language else "")
@@ -292,7 +386,13 @@ def read_sheet(blocks) -> SheetRec:
         last = next((p for p in reversed(am.parts) if p.language == col.language and p.role != "footnote"), None)
         if last is not None and last.role in ("instruction", "justification"):
             line = last.text.split("\n")[-1]
-            if not line.endswith(".") and (_BARE_NAME.match(line) or _ALMOST_SIGNED.match(line) or _title(line)):
+            above = last.text.split("\n")[-2:-1]
+            if _misprinted(line) and (not above or _ends(above[0])):
+                fail(am, "signature", f"the last line at {last.anchor} reads like a signature whose group the reader does not know ({line[:60]!r})", last.anchor, col.language)
+            if _MINISTER.match(last.text) and not _ends(line):
+                fail(am, "signature", f"the last paragraph, at {last.anchor}, opens with a minister's title and ends no sentence ({last.text[:60]!r}): it may be a signature",
+                     last.anchor, col.language)
+            if not line.endswith(_SENTENCE_END[:-1]) and (_BARE_NAME.match(line) or _ALMOST_SIGNED.match(line) or _title(line)):
                 fail(am, "signature", f"the last line at {last.anchor} reads like a signature and is not one the reader knows ({line[:60]!r})",
                      last.anchor, col.language)
 
@@ -321,15 +421,13 @@ def read_sheet(blocks) -> SheetRec:
             if col.am is not None and col.phase in ("body", "just"):
                 add(col, "footnote", "\n".join(lines), b.anchor)
             continue
-        tail = len(lines)  # the lines from here on are signatures: the names that close a paragraph, or the whole of it
-        while tail and len(lines) - tail < SIGNATURE_MAX_LINES:
-            if _NAME_LINE.match(lines[tail - 1]):
-                tail -= 1
-            elif tail >= 2 and _BARE_NAME.match(lines[tail - 1]) and _title(lines[tail - 2]):
-                tail -= 2  # a minister's title and name under the last sentence of a paragraph (56K0914005)
-            else:
-                break
+        while len(lines) > 1 and not any(ch.isalnum() for ch in lines[-1]) and _signs(lines, len(lines) - 2, labels):
+            lines.pop()  # a mark alone under the names: 56K0913002 ends on "."
+        tail = _tail(lines, labels)
         signed = tail == 0
+        # A misprinted name over the signatures, or in a paragraph of such lines, whose label the sheet prints nowhere else.
+        unknown = tail and (tail < len(lines) or all(map(_misprinted, lines))) and not lines[tail - 1].endswith((".", ";", ":", ",")) \
+            and bool(found := _misprinted(lines[tail - 1])) and labels.isdisjoint(found)
         if side in ("wide", "table"):
             if latest is None:
                 continue  # the cover page
@@ -342,11 +440,14 @@ def read_sheet(blocks) -> SheetRec:
             continue
         col = columns[side]
         col.count += 1
+        if unknown and col.phase in ("body", "just"):
+            fail(col.am, "signature", f"a line at {b.anchor} reads like a signature whose group the reader does not know ({lines[tail - 1][:60]!r})", b.anchor, col.language)
         # The names that close a paragraph sign the amendment that paragraph ends in. When a heading stands in it, that
         # is the amendment the heading starts, not the one the column was in (56K0909002: no. 21 is one paragraph, from
-        # its heading to its two names, under the justification of no. 20).
+        # its heading to its two names, under the justification of no. 20). A column that has only met its heading so far
+        # keeps the names apart too, whether its target stands above them in this paragraph or is still to come.
         closing = []
-        if tail < len(lines) and any(pattern.match(line) for line in lines[:tail] for _, pattern in _HEAD):
+        if tail < len(lines) and (col.phase == "head" or any(pattern.match(line) for line in lines[:tail] for _, pattern in _HEAD)):
             closing, lines = _signatures(lines[tail:], b.anchor), lines[:tail]
             tail = len(lines)
         if col.am is not None and col.phase in ("body", "just"):
@@ -357,11 +458,13 @@ def read_sheet(blocks) -> SheetRec:
                     col.am.signatures[place] = (f"{col.am.signatures[place][0]} {lines[0]}", at)
                     continue
                 fail(col.am, "title", f"the minister's title at {at} is not followed by a name ({lines[0][:60]!r})", at, col.language)
+            if tail < len(lines):
+                col.signed = b.anchor
             col.am.signatures.extend(_signatures(lines[tail:], b.anchor))
             lines = lines[:tail]
             if not lines:
                 continue
-            if not closing and not col.quote and not col.straight and _MINISTER.match(lines[0]) and len(lines) <= SIGNATURE_MAX_LINES and not any(line.endswith((".", ":", ";")) for line in lines):
+            if not closing and not col.quote and not col.straight and _minister(lines):
                 col.am.signatures.append((" ".join(lines), b.anchor))
                 if lines[-1].endswith(","):
                     col.title = (len(col.am.signatures) - 1, b.anchor)
@@ -379,7 +482,7 @@ def read_sheet(blocks) -> SheetRec:
                     order.append(number)
                     beside[number], first_side[number] = [columns[1 - side].am, left], side
                 col.am, col.language, col.phase, col.head_anchor = am, language, "head", b.anchor
-                col.bracket, col.bracketed, col.quote, col.straight, col.previous, col.article = [], False, 0, False, "", None
+                col.bracket, col.bracketed, col.quote, col.straight, col.previous, col.article, col.signed = [], False, 0, False, "", None, ""
                 latest = am
                 if language in am.sponsors_printed:
                     fail(am, "duplicate", f"two {LANGUAGE_NAMES[language]} headings carry this number", b.anchor, language)
@@ -429,6 +532,8 @@ def read_sheet(blocks) -> SheetRec:
                     fail(am, "target", f"no target line (article) found after the heading; the sheet prints {line[:60]!r}", b.anchor, language)
                     col.phase = "lost"
                 continue
+            if col.signed and col.signed != b.anchor and not _NOTE_TEXT.match(lines[0]):  # a footnote stands under the names
+                fail(am, "signature", f"text at {b.anchor} follows the names at {col.signed} in the same column: they may be part of it and sign nothing", b.anchor, language)
             if col.phase == "body":
                 if capitals and line.startswith(_JUSTIFICATION[language]):  # also inside wording whose quotation marks never close
                     col.phase, col.quote, col.straight = "just", 0, False
@@ -473,13 +578,8 @@ def read_sheet(blocks) -> SheetRec:
                 col.previous = line
                 continue
             col.phase = "lost"
-        if closing:
-            if col.phase in ("body", "just"):
-                col.am.signatures.extend(closing)
-            elif col.phase == "head":
-                fail(col.am, "signature", f"names at {b.anchor} stand between the heading and the target of the amendment ({closing[0][0][:60]!r}): "
-                                          "what they sign cannot be told", b.anchor, col.language)
-                col.phase = "lost"
+        if closing and col.phase in ("head", "body", "just"):  # in the head phase: names under the heading, before the target
+            col.am.signatures.extend(closing)
 
     for col in columns:
         leave(col)
@@ -487,6 +587,10 @@ def read_sheet(blocks) -> SheetRec:
             fail(col.am, "target", "no target line (article) found after the heading", col.head_anchor, col.language)
     result = [amendments[n] for n in sorted(amendments)]
     for am in result:
+        for part in am.parts:  # whatever let a name into the text: an amendment that is read holds none
+            line = _name_left(part.text.split("\n"), labels) if part.role not in ("marker", "target") else ""
+            if line:
+                fail(am, "signature", f"a line of the {part.role} at {part.anchor} reads like a signature ({line[:60]!r}): it may sign the amendment", part.anchor, part.language)
         for language in ("fr", "nl"):
             if language not in am.sponsors_printed:
                 fail(am, "heading", f"no {LANGUAGE_NAMES[language]} heading found", "", language)

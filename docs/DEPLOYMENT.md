@@ -582,8 +582,8 @@ What the reader cannot place it does not guess: an amendment with a table, with 
 without a target line, with quotation marks that do not pair, printed before a gap in the numbering, followed by
 something an amendment does not print after its justification (a heading in capitals such as an attached opinion of
 the Council of State, a second justification heading, a target marked as new, an article line with quoted wording
-after it), cut by a line that reads as a heading already on the sheet, or ending on a line that reads like a
-signature the reader does not know, is stored as "not read" with the reason and with none of its text, and a
+after it), cut by a line that reads as a heading already on the sheet, or whose text would keep a line that reads
+like a signature, is stored as "not read" with the reason and with none of its text, and a
 document without any amendment heading is stored as a refused sheet. A sheet also gets a note, and counts as read in
 part, when lines before its first heading read like an amendment, when it does not start at the number after the
 last amendment of the sheet listed before it (as far as that sheet was read; the note follows when that sheet is

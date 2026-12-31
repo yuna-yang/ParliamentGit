@@ -6,7 +6,7 @@ TBD - created by archiving change add-amendments-and-review. Update Purpose afte
 ## Requirements
 
 ### Requirement: One record per printed amendment
-For every document the dossier page lists as an amendment sheet and whose text was imported, the system SHALL store each numbered amendment with its number, the sponsor wording of each language as printed, and its parts per language (the lines printed in brackets under the heading, provision targeted, amending instruction, proposed text, justification, footnotes), each part carrying the anchor of the text block it was read from, and the signature lines as printed. A minister's title and the name printed under it SHALL be stored as one signature line, whether the two stand in one paragraph, in two paragraphs, or under the last sentence of a paragraph; a signature line SHALL NOT be stored as part of the justification. Names that close a paragraph SHALL be stored as signature lines of the amendment that paragraph ends in: when a heading stands in the paragraph, the amendment that heading starts, and not the one printed before it. Names printed between a heading and its target SHALL make the amendment not read. The language of a part SHALL follow from the heading of its column ("Nr. N van" Dutch, "N° N de" French), in either column order. When the sheet prints under a heading that the amendment amends another amendment, that number SHALL be stored.
+For every document the dossier page lists as an amendment sheet and whose text was imported, the system SHALL store each numbered amendment with its number, the sponsor wording of each language as printed, and its parts per language (the lines printed in brackets under the heading, provision targeted, amending instruction, proposed text, justification, footnotes), each part carrying the anchor of the text block it was read from, and the signature lines as printed. A minister's title and the name printed under it SHALL be stored as one signature line, whether the two stand in one paragraph, in two paragraphs, or under the last sentence of a paragraph; a signature line SHALL NOT be stored as part of the justification. Names that close a paragraph SHALL be stored as signature lines of the amendment that paragraph ends in: when a heading stands in the paragraph, the amendment that heading starts, and not the one printed before it. Names printed between a heading and its target SHALL be stored as signature lines of the amendment that heading starts. Every name line that closes a paragraph SHALL be a signature line, whatever their number. A name line whose bracket is misprinted, or whose name has an elided particle, SHALL be stored as printed as a signature line when its label is one the same sheet prints correctly with another name, or when it stands between two name lines, and SHALL NOT be one otherwise. A line that ends a sentence, and a name line under an unfinished sentence of the same paragraph, SHALL NOT be a signature line. An amendment whose text keeps a line that ends on the name of a group the sheet prints behind another name, and reads like a signature, SHALL be marked as not read, with that line in the reason; so SHALL one whose text goes on under its names in the same column, footnotes apart. The language of a part SHALL follow from the heading of its column ("Nr. N van" Dutch, "N° N de" French), in either column order. When the sheet prints under a heading that the amendment amends another amendment, that number SHALL be stored.
 
 #### Scenario: Sheet with two amendments
 - **WHEN** a sheet prints amendment 1 and amendment 2 by different members
@@ -27,6 +27,18 @@ For every document the dossier page lists as an amendment sheet and whose text w
 #### Scenario: Minister's name in a paragraph of its own
 - **WHEN** a government amendment ends with the paragraph "De eerste minister," followed by a paragraph holding only the minister's name
 - **THEN** the amendment's signature line is the title with the name, and the name is not part of the justification
+
+#### Scenario: Ten names, one of them misprinted
+- **WHEN** a paragraph under a justification holds ten name lines, the last of which is "Aurore Tourneur (Les Engagés" and another amendment of the sheet is signed "(Les Engagés)"
+- **THEN** the amendment has ten signature lines, each as printed, and its justification holds none of them
+
+#### Scenario: Last words of a sentence that end on a bracket
+- **WHEN** a justification ends with the lines "... de Koninklijke Academie voor" and "Geneeskunde van België (KAGB)."
+- **THEN** both lines are part of the justification and no signature line is stored
+
+#### Scenario: A name the text would keep
+- **WHEN** the last line of a proposed text lacks its closing mark and is followed by "Ann Tester (N-VA)"
+- **THEN** the amendment is not read, and the reason names the line
 
 ### Requirement: Withdrawal is recorded as printed and never shown as rejection
 A withdrawal marker in an amendment heading SHALL be stored as printed. The reader SHALL describe such an amendment as withdrawn and not voted on, and SHALL NOT describe it as rejected.

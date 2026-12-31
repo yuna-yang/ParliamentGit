@@ -32,7 +32,9 @@ letters PDFium shows to be painted, each once, glyphs without a letter left out,
 tolerated; since fix item PDF-8, `pdftext-0.9`, of a PDF that holds its whole document twice only the first copy is
 stored, the pages and the data say from which page the second starts, and the check confirms it with PDFium's own
 text, `text-rules-0.3`), checks a case
-against expectations declared by an editor, reads each amendment on an amendment sheet into its own record, and
+against expectations declared by an editor, reads each amendment on an amendment sheet into its own record (since fix item AMD-1, `amendments-0.4`, all the names
+printed under an amendment sign it, however many, also where a bracket is misprinted, and an amendment whose text would
+keep a line that reads like a signature is not read), and
 serves an overview page per dossier, a text page per document, an amendments page and a votes page. From the plenary report it stores each
 roll call with every member's ballot, and each decision with the report's own sentences; an editor links
 decisions to amendments in the manifest.
@@ -2947,3 +2949,25 @@ figures, all in the same order; on the other 11 some text stands on a neighbouri
 both added and missing. The pdf-text verdict computed
 again has the summary of the stored row. 1,646 tests run on SQLite in memory and pass (38 skipped); `makemigrations
 --check --dry-run` finds no change; `openspec validate --all` passes (31 items).
+
+2026-12-31, cross-check fix item AMD-1 (signature lines; `amendments-0.4`), on branch `fix/amendment-signature-lines`. No
+request to any site. The reader of the branch and that of `main` were run on the stored text of all 804 sheets of
+legislature 56 read in bulk and compared amendment by amendment. Of 5,963 amendments 523 were not read before and 351
+are not read after: 172 are gained, none is lost. Of those read before and after, 36 changed: in 27 of them names had
+been stored as words of the amendment, because one line of the group was misprinted or held an elided name ("Roberto
+d’Amico"); in the others the end of a sentence ("Geneeskunde van België (KAGB).") or a sentence that opens with "De
+minister" had been stored as a signature. The changes to these 36 were read one by one; the 172 were not all compared
+with the printed page. `import_amendments 56 --archive-only` (804 sheets read again, no request, 77 seconds),
+`match_names 56` and `cross_check 56 --check amendment-numbers --check sheet-signatories` on a copy of the work
+database: sheet-signatories 716 agree, 13 disagree, 75 not comparable before and 730, 10 and 64 after; the 14 rows that
+moved now agree, and no row got worse. amendment-numbers 768 agree and 36 disagree, unchanged.
+
+Changed after two reviews, the same day: a name could be kept in the text without a word (under wording that is never
+closed, behind a heading on two lines, before a full stop, over or under a misprinted line), and names listed inside a
+text were taken for signatures. An amendment is now not read when a line of its text reads like a signature by its group,
+or when text other than a footnote follows the names in the same column. On all 804 sheets every amendment
+that was read is read with the same text and names before and after this change, and 19 that were already not read name
+this reason too, so the rebuild above was not repeated. Three amendments that are read
+have no signature line (56K0909017 no. 63, 56K1113002 no. 3, 56K1532004 no. 5): their sheets print none. Known limit: a
+misprinted name whose group the sheet prints nowhere correctly can still stay in the text when more text follows it, or
+when it ends on a punctuation mark.
