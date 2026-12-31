@@ -57,6 +57,13 @@ class HiddenTests(SimpleTestCase):
     def test_a_box_over_half_of_a_line_hides_that_half(self):
         self.check([(50, 200, "Links rechts"), b"1 g 45 632 30 20 re f 0 g\n"], "rechts")
 
+    def test_an_image_hides_no_letter_since_it_may_show_it(self):
+        """56K1231001 p.7: the middle of "Rechtvaardige" is drawn again as an image over the letters."""
+        self.check([UNDER, image(45, 632, 200, 20)], UNDER[2])
+        self.check([UNDER, image(45, 632, 30, 20)], UNDER[2])
+        self.check([UNDER, b"1 g " + BOX + b"0 g\n", image(45, 632, 200, 20)])
+        self.check([image(45, 632, 200, 20, 0x20), b"1 g BT /F1 10 Tf 1 0 0 1 50 642 Tm (Wit op beeld) Tj ET 0 g\n"], "Wit op beeld")
+
     def test_the_outline_of_a_box_does_not_hide_a_line(self):
         self.check([UNDER, b"0 G .5 w 45 632 200 20 re S\n"], UNDER[2])
 

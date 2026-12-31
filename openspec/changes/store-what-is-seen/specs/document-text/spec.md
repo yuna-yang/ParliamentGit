@@ -9,11 +9,11 @@ SHALL leave out:
   narrowed by every later clipping path and by the box of a form XObject, restored by Q and passed into forms;
 - a letter painted without any opacity, or in the colour of its ground: what was painted last under its centre, a fill,
   a stroked line (half the line width on either side, never what an outline encloses), or else the white page;
-- a letter under an opaque fill or image painted after it, at its centre and near each of its corners;
+- a letter under an opaque fill painted after it, at its centre and near each of its corners;
 - a letter whose centre lies more than 2 pt outside the page's CropBox, the box turned by the page's /Rotate as the
   letters are.
 
-The advance of a letter left out SHALL be kept, so that the letters after it stay in place. What cannot be judged (a pattern, a blend mode, a soft mask) SHALL NOT make a letter disappear.
+The advance of a letter left out SHALL be kept, so that the letters after it stay in place. What cannot be judged (a pattern, a blend mode, a soft mask, what an image shows) SHALL NOT make a letter disappear.
 
 #### Scenario: The previous page of a table outside the page
 - **WHEN** a page holds text at x = -300, outside its box

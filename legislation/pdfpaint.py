@@ -1,8 +1,8 @@
 """What is painted on a page beside its letters, in drawing order (fix item PDF-11).
 
 A letter is stored when a reader of the printed page sees it. Whether a shape lies under or over a letter is judged at
-the letter's centre: the colour of the last thing painted there before the letter is its ground, and an opaque shape or
-image painted there after the letter covers it. What cannot be judged (what an image or a shading shows, a colour of
+the letter's centre: the colour of the last thing painted there before the letter is its ground, and an opaque shape
+painted there after the letter covers it. What cannot be judged (what an image or a shading shows, a colour of
 an index or a pattern, a blend, a soft mask, a slanted stroke) never makes a letter disappear.
 """
 from __future__ import annotations

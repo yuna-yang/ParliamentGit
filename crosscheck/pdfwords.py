@@ -15,7 +15,8 @@ must keep its spaces. Of the other characters:
 * a letter that is not seen on the page: its text object is hidden, together with every other text object in the same
   box, and the page is drawn again; the letter is seen when the page changes over at least SEEN of the height and of
   the width of its box, otherwise it is left out ("not-painted"). This one test holds for a clip of any shape, white
-  or blue letters on the same ground, letters without opacity and a letter under a shape or an image painted later.
+  or blue letters on the same ground, letters without opacity and a letter under a shape painted later. An image hides
+  no letter, since what it shows is not known: a letter without a change under a later image is asked without it.
   Asked only of a doubtful text object: clipped, near white, not opaque, or with a shape in its box that is painted
   after it, is an image, a shading or a form, or has nearly its colour. PDFium names one text object for a letter that
   is drawn more than once at one place, perhaps the one that is not seen: a letter without a change is asked again
@@ -196,6 +197,7 @@ class _Text:
     box: Box  # in PDF page space
     mode: int
     doubtful: bool  # whether something may keep it from being seen
+    under: tuple  # the images drawn over its box after it
     text: str
     line: tuple  # its type size and direction (as a matrix, in page space) and how far its baseline lies from the origin
     copies: list = field(default_factory=list)  # other text objects with the same text in the same box
@@ -231,7 +233,7 @@ class _Objects:
                 mode = raw.FPDFTextObj_GetTextRenderMode(obj)
                 colours = [self._colour(obj, stroke) for stroke, modes in ((False, (0, 2, 4, 6)), (True, (1, 2, 5, 6))) if mode in modes]
                 doubtful = clipped or self._clipped(obj) or any(min(c[:3]) >= LIGHT or c[3] < 255 for c in colours)
-                texts.append((order, colours, _Text(obj, box, mode, doubtful, self._string(obj), self._line(obj, matrix))))
+                texts.append((order, colours, _Text(obj, box, mode, doubtful, (), self._string(obj), self._line(obj, matrix))))
             else:
                 filled = None
                 if kind == raw.FPDF_PAGEOBJ_PATH:
@@ -240,7 +242,7 @@ class _Objects:
                     if not fill.value and not stroke.value:
                         continue
                     filled = self._colour(obj, not fill.value)
-                shapes.append((order, box, filled))
+                shapes.append((order, box, filled, obj if kind == raw.FPDF_PAGEOBJ_IMAGE else None))
         self._judge(shapes, texts)
 
     def _line(self, obj, matrix) -> tuple:
@@ -291,10 +293,11 @@ class _Objects:
                 other.copies.append(text)
                 text.copies.append(other)
             same.setdefault(key, []).append(text)
-            if not text.doubtful:
-                around = [s for cx in range(int(x0 // 64), int(x1 // 64) + 1) for cy in range(int(y0 // 64), int(y1 // 64) + 1) for s in cells.get((cx, cy), ())]
-                text.doubtful = any(_meet(box, text.box) and (at > order or colour is None or any(max(abs(p - q) for p, q in zip(colour[:3], ink[:3])) < LIGHT_STEP for ink in colours))
-                                    for at, box, colour in around + large)
+            around = {s[0]: s for cx in range(int(x0 // 64), int(x1 // 64) + 1) for cy in range(int(y0 // 64), int(y1 // 64) + 1) for s in cells.get((cx, cy), ())}
+            around = [shape for shape in [*around.values(), *large] if _meet(shape[1], text.box)]
+            text.under = tuple(image for at, _, _, image in around if image is not None and at > order)
+            text.doubtful = text.doubtful or any(at > order or colour is None or any(max(abs(p - q) for p, q in zip(colour[:3], ink[:3])) < LIGHT_STEP for ink in colours)
+                                                 for at, _, colour, _ in around)
 
     def of(self, obj) -> _Text:
         text = self.texts.get(_address(obj))
@@ -459,18 +462,40 @@ class _Seen:
                                                                         max(b[2] for b in around), max(b[3] for b in around)))
                     again.append((number, box, together[key]))
                 letters = again
-            size = self.page.get_size()
-            scale = min(scale, max(1.0, math.sqrt(MOST_PIXELS / max(size[0] * size[1], 1))))
-            before, stride, pixels = self._draw(scale)
-            left = []
-            for group in _apart({id(t): t for _, _, t in letters}.values()):
-                self._hide(group.values(), True)
-                after, _, _ = self._draw(scale)
-                self._hide(group.values(), False)
-                left += [entry for entry in letters if id(entry[2]) in group
-                         and not _changed((before, after), stride, self._pixels(entry[1], pixels))]
-            letters = left
+            letters = self._unchanged(letters, scale)
+        # An image may show the letters it covers (a program that removed transparency drew them again as an image), and
+        # what it shows is not known: it hides no letter. Asked again without the images over the text object.
+        under: dict[tuple, list] = {}
+        for entry in letters:
+            under.setdefault(tuple(map(_address, entry[2].under)), []).append(entry)
+        letters = under.pop((), [])
+        for covered in under.values():
+            images = covered[0][2].under
+            self._switch(images, False)
+            letters += self._unchanged(covered, FINE)
+            self._switch(images, True)
         return {number for number, _, _ in letters}
+
+    def _switch(self, images, on) -> None:
+        import pypdfium2.raw as raw
+
+        for image in images:
+            if not raw.FPDFPageObj_SetIsActive(image, on):
+                raise SecondReadError("PDFium cannot leave an image out to render the page without it")
+
+    def _unchanged(self, letters, scale) -> list[tuple]:
+        """Those of the letters whose box does not change when their text objects are hidden."""
+        size = self.page.get_size()
+        scale = min(scale, max(1.0, math.sqrt(MOST_PIXELS / max(size[0] * size[1], 1))))
+        before, stride, pixels = self._draw(scale)
+        left = []
+        for group in _apart({id(t): t for _, _, t in letters}.values()):
+            self._hide(group.values(), True)
+            after, _, _ = self._draw(scale)
+            self._hide(group.values(), False)
+            left += [entry for entry in letters if id(entry[2]) in group
+                     and not _changed((before, after), stride, self._pixels(entry[1], pixels))]
+        return left
 
 
 def _apart(texts) -> list[dict]:

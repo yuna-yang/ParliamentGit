@@ -3,7 +3,7 @@
 The second reader of a PDF (PDFium) SHALL give, for each page, only the letters PDFium's own data shows to be painted,
 each once: a letter in text render mode 3, a letter whose box centre lies outside the page's crop box, and a letter
 that is not seen SHALL be left out, each counted by its reason. A letter is seen when the page, drawn without its text
-object and the repeats of it, changes over at least half the height and half the width of its box. Of letters of the same character
+object and the repeats of it, changes over at least half the height and half the width of its box; an image painted over it does not hide it. Of letters of the same character
 whose boxes overlap by at least 80 % of the smaller one, only the first drawn SHALL be kept, the letters PDFium gives
 for one glyph (a ligature) never counting as copies of each other. A
 glyph PDFium marks as having no Unicode value SHALL NOT be given as a letter. PDFium's right-to-left handling loses
