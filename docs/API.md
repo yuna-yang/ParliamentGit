@@ -252,7 +252,7 @@ heading, target, instruction and proposed wording in Dutch are shown, and long t
   {"language": "nl", "role": "instruction", "anchor": "p2-5", "text": "In de voorgestelde paragraaf 3, tussen het tweede\nen het derde lid, en lid invoegen, luidende:"},
   {"language": "nl", "role": "proposed", "anchor": "p2-7", "text": "“De organisator van de wapenexpo laat geen bezoe-\nkers jonger dan achttien jaar toe tot de wapenexpo. …"}
  ],
- "parser": "amendments-0.3",
+ "parser": "amendments-0.4",
  "origin": "software",
  "not_read": "",
  "sub_amendment_of": null,
@@ -623,7 +623,7 @@ current header is shown further down), and what a row holds for an amendment tha
 dossier,document,number,sub_amendment_of,heading_nl,heading_fr,withdrawn_printed_nl,withdrawn_printed_fr,signed_printed,target_nl,target_fr,instruction_nl,instruction_fr,proposed_nl,proposed_fr,justification_nl,justification_fr,first_anchor,not_read,reader_version,origin,source_url,source_sha256,source_retrieved_at
 dossier=56K963 document=56K0963003 number=6 heading_nl=de regering heading_fr=gouvernement first_anchor=p10-1
 not_read=amendment 6 (nl): a line in capitals at p16-1 is not a heading the reader knows ('ADVIES VAN DE RAAD VAN STATE'); amendment 6 (fr): a line in capitals at p16-2 is not a heading the reader knows ('AVIS DU CONSEIL D’ÉTAT'); amendment 6: the text at p18-17 stands in several columns within one language (a table?), which the reader does not rebuild
-reader_version=amendments-0.3 origin=software source_url=https://www.dekamer.be/FLWB/PDF/56/0963/56K0963003.pdf
+reader_version=amendments-0.4 origin=software source_url=https://www.dekamer.be/FLWB/PDF/56/0963/56K0963003.pdf
 ```
 
 In that file `origin` is `software` for an amendment read in bulk and `editor` for one read for a case file; the

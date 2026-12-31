@@ -1,0 +1,132 @@
+"""The signature lines of an amendment (fix item AMD-1). Invented names; each test names the sheet its layout comes from."""
+from django.test import SimpleTestCase
+
+from tests.test_amendment_reader import Sheet, plain, plain_rows, read
+
+NAMES = [f"{given} Tester ({group})" for given, group in
+         zip(("Ann", "Bob", "Cor", "Dé", "Eva", "Fay", "Gus", "Hal", "Ida", "Jan", "Kim", "Lou"),
+             ("N-VA", "PS", "MR", "Vooruit", "cd&v", "Les Engagés", "VB", "PVDA-PTB", "Ecolo-Groen", "Anders.", "DéFI", "Open Vld"))]
+RIGHT = (334.0, 482.0)
+
+
+def signed(am):
+    return [text for text, _ in am.signatures]
+
+
+class SignatureLineTests(SimpleTestCase):
+    def test_more_than_eight_names_all_sign(self):  # 56K0416003 no. 1 (9 lines), 56K0743003 (10 and 12 lines)
+        for count in (8, 9, 12):
+            am, = read(plain().single("\n".join(NAMES[:count]), x=RIGHT)).amendments
+            self.assertEqual((am.not_read, signed(am)), ("", NAMES[:count]))
+            self.assertEqual(am.text("fr", "justification"), "Parce que c’est mieux pour la loi.")
+
+    def test_a_name_line_with_a_misprinted_bracket_or_an_elided_name_signs_with_the_others(self):
+        for line in ("Roberto d’Amico (PVDA-PTB)",  # 56K0909027 nos. 47 to 52, 56K1942002
+                     "Philippe Goffin MR)", "Anja Vanrobaeys(Vooruit)", "Pierre-Yves Dermagne (PS))",  # 56K1093006, 56K1178005, 56K0909027 no. 70
+                     "Jeroen Van Lysebettens (Ecolo/Groen", "Aurore Tourneur (Les Engagés", "#Christoph D’Haese (N-VA)"):  # 56K0300011, 56K0743003, 56K1403004
+            for place in (0, 5, len(NAMES)):  # first, in the middle, last
+                lines = NAMES[:place] + [line] + NAMES[place:]
+                am, = read(plain().single("\n".join(lines), x=RIGHT)).amendments
+                self.assertEqual((line, am.not_read, signed(am)), (line, "", lines))
+        # The label may be printed correctly elsewhere on the sheet only (56K0909027 no. 47 has no other sign of it).
+        s = plain().single("Kurt Moons (VB", x=RIGHT).rows(*plain_rows(2)).single("Gus Tester (VB)", x=RIGHT)
+        self.assertEqual([signed(am) for am in read(s).amendments], [["Kurt Moons (VB"], ["Gus Tester (VB)"]])
+
+    def test_a_misprinted_line_whose_label_the_sheet_prints_nowhere_is_not_guessed(self):
+        am, = read(plain().single("Ann Tester (N-VA)\nKurt Moons (XYZ", x=RIGHT)).amendments
+        self.assertIn("amendment 1 (fr): a line at p1-13 reads like a signature whose group the reader does not know ('Kurt Moons (XYZ')", am.not_read)
+        # Between two name lines it can be nothing else: 56K1093006 prints "Goffin MR)" five times and "(MR)" nowhere.
+        lines = ["Ann Tester (N-VA)", "Kurt Moons XYZ)", "Bob Tester (PS)"]
+        am, = read(plain().single("\n".join(lines), x=RIGHT)).amendments
+        self.assertEqual((am.not_read, signed(am)), ("", lines))
+        am, = read(plain().row(None, "Voir aussi l’avis du Conseil d’État (CE)")).amendments
+        self.assertEqual(signed(am), [])
+
+    def test_a_line_that_ends_a_sentence_is_no_signature(self):
+        # 56K0674004 no. 14, 56K0810002 no. 1, 56K0912002 no. 2, 56K1158002 no. 22, 56K1378031 no. 68
+        for before, line in (("Zie het advies van de Academie voor", "Geneeskunde van België (KAGB)."), ("Voorgesteld wordt het", "Indicatief Programma (MIP).”"),
+                             ("De groep staat onder leiding van het", "Comité Tester (militairen);")):
+            s = plain()
+            s.blocks[-2].text = f"{before}\n{line}"
+            am, = read(s).amendments
+            self.assertEqual((am.not_read, signed(am), am.text("nl", "justification")), ("", [], f"{before}\n{line}"))
+
+    def test_a_name_line_under_an_unfinished_sentence_belongs_to_the_sentence(self):
+        s = plain()
+        s.blocks[-2].text = "Dit bleek uit de verklaring van\nAnn Tester (N-VA)\nBob Tester (PS)"
+        am, = read(s).amendments
+        self.assertEqual(signed(am), [])  # which of the two names signs cannot be told: the amendment is not read
+        self.assertIn("the last line at p1-11 reads like a signature and is not one the reader knows ('Ann Tester (N-VA)')", am.not_read)
+        more, = read(Sheet().rows(*plain_rows()[:-1], (s.blocks[-2].text, None), ("De wet is duidelijk.", "La loi est claire."))).amendments
+        self.assertIn("text at p1-12 follows the names at p1-11 in the same column", more.not_read)  # also when more follows
+
+    def test_a_stray_full_stop_under_the_names(self):  # 56K0913002, last page
+        am, = read(plain().single("Ann Tester (N-VA)\nBob Tester (PS)\n.", x=RIGHT)).amendments
+        self.assertEqual((am.not_read, signed(am)), ("", ["Ann Tester (N-VA)", "Bob Tester (PS)"]))
+        self.assertEqual(am.text("fr", "justification"), "Parce que c’est mieux pour la loi.")
+
+    def test_names_that_close_the_paragraph_the_target_stands_in(self):
+        s = Sheet().row("Nr. 1 van mevrouw Mock", "N° 1 de Mme Mock").row("Art. 3\nDit artikel weglaten.", "Art. 3\nSupprimer cet article.\nAnn Tester (N-VA)")
+        am, = read(s).amendments
+        self.assertEqual((am.not_read, signed(am), am.text("fr", "instruction")), ("", ["Ann Tester (N-VA)"], "Supprimer cet article."))
+
+    def test_names_between_the_heading_and_the_target_sign_with_it(self):
+        for rows in ([("Nr. 1 van mevrouw Mock", "N° 1 de Mme Mock\nAnn Tester (N-VA)")], [("Nr. 1 van mevrouw Mock", "N° 1 de Mme Mock"), (None, "Ann Tester (N-VA)")]):
+            am, = read(Sheet().rows(*rows, *plain_rows()[1:]).single("Bob Tester (PS)", x=RIGHT)).amendments
+            self.assertEqual((am.not_read, signed(am), am.sponsors_printed["fr"]), ("", ["Ann Tester (N-VA)", "Bob Tester (PS)"], "Mme Mock"))
+
+    def test_a_target_marked_as_new_is_no_signature(self):  # "Considerans P (nieuw)" on 56K0054002
+        s = Sheet().row("Nr. 1 van mevrouw Mock", "N° 1 de Mme Mock").rows(("Considerans P (nieuw)", "Considérant P (nouveau)"), *plain_rows()[2:])
+        am, = read(s).amendments
+        self.assertEqual((am.not_read, signed(am), am.text("nl", "target"), am.text("fr", "target")), ("", [], "Considerans P (nieuw)", "Considérant P (nouveau)"))
+        s = Sheet().row("Nr. 1 van mevrouw Mock", "N° 1 de Mme Mock").rows(("HOOFDSTUK I (NIEUW)", "CHAPITRE IER (NOUVEAU)"), *plain_rows()[2:])  # 56K0300007
+        am, = read(s).amendments
+        self.assertEqual((am.not_read, signed(am), am.text("nl", "target")), ("", [], "HOOFDSTUK I (NIEUW)"))
+
+    def test_a_sentence_that_opens_with_the_minister_is_no_signature(self):  # 56K0294002 no. 1, 56K0297007 no. 11, 56K1112002 no. 4
+        for sentence in ("De minister antwoordt bevestigend”.8", "De Ministerraad keurde in tweede lezing\neen voorontwerp goed dat de regeling wil",
+                         "De minister van Werk besliste, na overleg,\nom de regeling te ontwikkelen"):
+            am, = read(plain().row(sentence, None).row("Dat blijkt uit het verslag.", None)).amendments
+            self.assertEqual((am.not_read, signed(am)), ("", []))
+            self.assertIn(sentence, am.text("nl", "justification"))
+        for title in ("De minister van Pensioenen, Ann Example", "De minister van Pensioenen,\nbelast met Grootstedenbeleid,\nAnn Example"):
+            am, = read(plain().row(title, None)).amendments
+            self.assertEqual((am.not_read, signed(am)), ("", [title.replace("\n", " ")]))
+
+    def test_a_name_that_the_text_keeps_makes_the_amendment_not_read(self):  # no sheet of legislature 56 prints these; found in review
+        ann, bob = "Ann Tester (N-VA)", "Bob Tester (PS)"
+        for rows in ([("Nr. 1 van de heren Mock, Tester en Prob", f"N° 1 de MM. Mock,\nTester et Prob\n{ann}\n{bob}"), *plain_rows()[1:]],  # a heading on two lines
+                     [*plain_rows()[:3], ("“Art. 3. De wet is opgeheven.”", f"“Art. 3. La loi est abrogée\n{ann}\n{bob}")],  # wording that is never closed
+                     [*plain_rows(), (None, bob), (None, f"{ann}."), (None, ann)],
+                     [*plain_rows(), (None, f"Philippe Goffin MR)\n{ann}\n{bob}")], [*plain_rows(), (None, ann), (None, "Philippe Goffin MR)")],
+                     [*plain_rows(), ("De minister van Justitie Ann Example", None)]):
+            am, = read(Sheet().rows(*rows)).amendments
+            self.assertRegex(am.not_read, "signature|sign nothing", rows[-1])
+            self.assertEqual(am.signatures, [])
+        end = "La loi est claire."
+        for text in (f"{end}\nKurt Moons (VB", f"{end}\nAnja Vanrobaeys(Vooruit)", f"{end}\nRoberto d’Amico (PVDA-PTB)", "Philippe Goffin MR)\nBen Goffin MR)",
+                     f"Ann Tester\n(Ecolo-Groen)\n{bob}\nCor Tester (Ecolo-Groen)", f"{ann} {bob}\n{ann}\n{bob}", f"Tester (PS)\n{bob}",
+                     "De minister van Justitie,\nAnn Example\nDe minister van Asiel,\nbelast met Grootstedenbeleid,\nBob Example"):
+            am, = read(plain().row(None, text)).amendments
+            self.assertNotEqual((am.not_read, text), ("", text))
+
+    def test_names_that_text_follows_in_the_same_column_sign_nothing(self):
+        am, = read(plain().rows((None, "Ont été entendus:\nAnn Tester (N-VA)\nBob Tester (PS)"), (None, "Ils sont favorables."))).amendments
+        self.assertIn("amendment 1 (fr): text at p1-14 follows the names at p1-13 in the same column", am.not_read)
+        am, = read(plain().rows((None, "Ann Tester (N-VA)"), (None, "1 Avis n° 77/990 du 10 septembre 2026."))).amendments
+        self.assertEqual((am.not_read, signed(am)), ("", ["Ann Tester (N-VA)"]))  # a footnote (56K0296004)
+        s = plain().single("Ann Tester (N-VA)", x=RIGHT)  # a second paragraph of names is not text
+        self.assertEqual(signed(read(s.single("Bob Tester (PS)", x=RIGHT)).amendments[0]), ["Ann Tester (N-VA)", "Bob Tester (PS)"])
+
+    def test_the_mark_of_a_footnote_may_stand_between_the_last_sentence_and_the_names(self):
+        am, = read(plain().row(None, "La loi est claire.1\nAnn Tester (N-VA)")).amendments
+        self.assertEqual((am.not_read, signed(am)), ("", ["Ann Tester (N-VA)"]))
+
+    def test_a_label_without_its_opening_bracket_behind_a_name_of_three_words(self):
+        for line, other in (("Jean Luc Crucke MR)", "Ann Tester (MR)"), ("Jean Luc Crucke Les Engagés)", "Ann Tester (Les Engagés)")):
+            am, = read(plain().single(f"{line}\n{other}", x=RIGHT)).amendments
+            self.assertEqual((am.not_read, signed(am)), ("", [line, other]))
+
+    def test_a_minister_signs_with_a_group_too(self):
+        am, = read(plain().row("De minister van Justitie, Ann Example (N-VA)", None)).amendments
+        self.assertEqual((am.not_read, signed(am)), ("", ["De minister van Justitie, Ann Example (N-VA)"]))

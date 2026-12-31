@@ -378,10 +378,9 @@ class LayoutTests(SimpleTestCase):
         first, = read(Sheet().row(short_nl.format(n=1), short_fr.format(n=1))).amendments
         self.assertEqual((first.not_read, [text for text, _ in first.signatures]), ("", ["Ann Mock (N-VA)", "Bob Mock (N-VA)"]))
         self.assertEqual(first.text("fr", "instruction"), "Dans le titre 2, insérer un chapitre 12 intitulé “Taxe”.")
-        # Names between a heading and its target sign nothing the reader can place.
-        lost, = read(Sheet().row("Nr. 1 van mevrouw Mock", "N° 1 de Mme Mock\nAnn Mock (N-VA)").rows(*plain_rows()[1:])).amendments
-        self.assertIn("p1-2", lost.not_read)
-        self.assertEqual(lost.signatures, [])
+        # Names between a heading and its target sign the amendment the heading starts.
+        early, = read(Sheet().row("Nr. 1 van mevrouw Mock", "N° 1 de Mme Mock\nAnn Mock (N-VA)").rows(*plain_rows()[1:])).amendments
+        self.assertEqual((early.not_read, early.signatures, early.sponsors_printed["fr"]), ("", [("Ann Mock (N-VA)", "p1-2")], "Mme Mock"))
 
     def test_sponsor_names_leave_out_what_names_nobody(self):
         self.assertEqual(sponsor_names("de regering"), [])
