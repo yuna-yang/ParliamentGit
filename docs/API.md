@@ -242,7 +242,10 @@ addition, `document_code`, `page` (the amendment on the site) and `source` (the 
   misprint: one that left the division clear is not in it. `amendments.csv` has the same in the column
   `reader_notes`, after `not_read`. Since `amendments-0.7` it also
   names what is printed with the amendment and was not read: a table in the justification, or a letter or opinion
-  behind the names. The answer below was made before the field was added.
+  behind the names; since `amendments-0.8` with its first words, and also annexes to all amendments of the sheet.
+- `incomplete` (since reader `amendments-0.8`) is `true` when something the sheet prints with the amendment is not in
+  `parts`: the amendment was not read (`not_read`), or a table or an annex was left out (`reader_notes`). An empty
+  `not_read` alone does not mean that everything is there. `amendments.csv` has `yes` or `no` in the column `incomplete`. The answer below was made before the field was added.
 
 `GET /api/v1/dossiers/56K1957/amendments/` on 2026-12-25 (the envelope said `"count": 1`; of the 24 parts the
 heading, target, instruction and proposed wording in Dutch are shown, and long texts are cut with "…"):
