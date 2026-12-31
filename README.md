@@ -3167,3 +3167,19 @@ rechtbanken van eerste aanleg" taken for a first division, a chapter with a very
 "§ 1", a code after a memorandum that comments on article 1); each is corrected, with a test. Known limit: a first division
 whose heading has no number, or numbers itself in a form the rule does not know, would be a disagreement; none is in
 legislature 56.
+
+2026-12-31, cross-check fix item BND-5 (annexes, treaties, files with two bills, names of the reasons; `article-run-0.3`),
+on branch `fix/bounds-annexes`. No request to any site. No line closes an adopted text, so two methods took the annex behind
+it for text. They now stop where the text begins to print what the main document prints behind the bill; without a stored
+main document, where the text goes on in one language. Of several closed runs of articles the one the King closes is the
+bill, not the treaty behind it. `cross_check 56 --check version-bounds` on a copy of the work database, 1,240 documents: 741
+agreed, 4 were compared with a bookmark only, 25 disagreed and 470 could not be compared before; 770, 0, 0 and 470 after.
+No row that agreed has changed. In 24 of the 25 the stored version was confirmed; 56K1620001 is one file with two bills and
+an amended last article, and cannot be compared.
+
+The 470 that cannot be compared: 378 only point to another text; 35 point to a document in which no version was found; 23
+are of a kind the first way does not read (reports, budgets, proposals to change the Rules, bills sent by the Senate); 19
+have an amended first or last article and no articles to compare with; 6 are too long for the first way, or it finds no
+heading; 5 point to another text without naming one; 3 are resolutions that were rewritten; 1 holds some articles and
+prints none. Agreement is evidence and no proof. Known limit: an annex that the main document does not print behind its
+bill, in two languages and without a heading of its own, would still be taken for text.
