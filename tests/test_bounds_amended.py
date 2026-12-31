@@ -7,7 +7,7 @@ from django.test import SimpleTestCase
 
 from crosscheck import bounds
 from crosscheck.bounds import NoAnswer, Span
-from crosscheck.models import AGREE, DISAGREE, TOLERANCE, UNANSWERED
+from crosscheck.models import AGREE, DISAGREE, UNANSWERED
 from crosscheck.rules import bounds as rules
 
 from .test_bounds_edges import ADDRESS, CLOSING, COVER, TITLE, article, articles
@@ -99,11 +99,10 @@ class VerdictTests(SimpleTestCase):
         row = self.verdict(rows, [*SAME, *request(9)], 5, 12)
         self.assertEqual((row.verdict, row.detail["reason_class"]), (UNANSWERED, "amended-edge"))
 
-    def test_the_tolerance_at_the_start_is_not_added_to_a_range(self):
+    def test_a_start_outside_its_range_is_a_difference(self):
         rows = [*COVER, (3, "nl", "Een regel uit de toelichting"), *ADDRESS, *REWORDED, *SAME]
         row = self.verdict(rows, SAME, 3, len(rows) - 1)
         self.assertEqual((row.verdict, row.detail["beyond_tolerance"]), (DISAGREE, [rules.SHARED_WORDING]))
-        self.assertIn("none beyond a range", row.summary)
         self.assertEqual(self.verdict(rows, SAME, 6, len(rows) - 1).verdict, UNANSWERED)
 
     def test_a_start_below_a_rewritten_first_paragraph_is_not_confirmed(self):
@@ -145,10 +144,10 @@ class VerdictTests(SimpleTestCase):
         self.assertEqual((exact.verdict, exact.summary), (AGREE, "2 methods give the same first and last paragraph."))
         self.assertEqual(self.verdict(rows, [*SAME, *request(9)], 5, 8).verdict, DISAGREE)
 
-    def test_within_the_tolerance_at_the_start_the_open_end_is_said_too(self):
+    def test_below_a_chapter_heading_the_open_end_is_said_too(self):
         chapter = [(5, "nl", "HOOFDSTUK 1"), (5, "fr", "CHAPITRE 1ER"), (5, "nl", "Algemene bepaling"), (5, "fr", "Disposition générale")]
         row = self.verdict([*COVER, *chapter, *self.AMENDED[3:]], [*chapter, *self.OTHER], 3, 18)
-        self.assertEqual(row.verdict, TOLERANCE)
+        self.assertEqual(row.verdict, AGREE)
         self.assertIn("cannot say where the text ends", row.summary)
         self.assertNotIn(f"{rules.SHARED_WORDING} gives the same", row.summary)
 

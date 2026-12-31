@@ -3150,3 +3150,20 @@ confirmed; the tolerance at the start was added to the range; a sentence about a
 all are corrected, with tests. Known limits: a wrong version whose edge lies inside the range is not found by the
 shared wording, only by the other methods; an annex behind an adopted text that the bill does not print can be taken for
 an amended last article.
+
+2026-12-31, cross-check fix item BND-4 (the run of numbered articles starts at the headings above article 1;
+`article-run-0.2`), on branch `fix/bounds-article-run`. No request to any site. The run started at article 1, and a tolerance
+of 6 paragraphs covered the chapter heading that the stored version includes. It now starts at the heading of the first
+division, read by its number, and the tolerance is gone: any difference is a disagreement. It also reads the articles a
+code numbers by book ("Art. 1.12"; 56K1399003 and 56K1399007) and a King's line without its comma, and leaves out the order
+to publish the law. `cross_check 56 --check version-bounds` on a copy of the work database, 1,240 documents: 365 agreed, 376
+were within the tolerance, 29 disagreed and 470 could not be compared before; 741, 4, 25 and 470 after. No row is worse.
+
+The 4 "within the tolerance" compare the stored version with the PDF's bookmark only, which gives pages; all are laws that
+approve a treaty printed behind them. Of the 25 that disagree, 22 have an annex or tables behind the text that another
+method takes for text, 56K0619001 is a treaty too, 56K0713003 has tables behind its three articles, and 56K1620001 is one
+file with two bills. All are a later item. An independent review built bills the first form of the rule got wrong (a title such as "de
+rechtbanken van eerste aanleg" taken for a first division, a chapter with a very long title, a code whose articles open with
+"§ 1", a code after a memorandum that comments on article 1); each is corrected, with a test. Known limit: a first division
+whose heading has no number, or numbers itself in a form the rule does not know, would be a disagreement; none is in
+legislature 56.

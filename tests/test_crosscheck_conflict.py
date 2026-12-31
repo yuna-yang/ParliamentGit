@@ -80,7 +80,7 @@ class OutcomeTests(SimpleTestCase):
     def test_every_check_has_its_own_rules_file_and_version(self):
         self.assertEqual(sorted(runner.CHECKS), sorted(kind for kind, _ in CrossCheck.KINDS))
         versions = {kind: module.RULES for kind, module in runner.CHECKS.items()}
-        self.assertEqual(versions, {"version-bounds": "bounds-rules-0.2", "pdf-text": "text-rules-0.3", "document-facts": "facts-rules-0.4", "page-rules": "page-rules-0.1",
+        self.assertEqual(versions, {"version-bounds": "bounds-rules-0.3", "pdf-text": "text-rules-0.3", "document-facts": "facts-rules-0.4", "page-rules": "page-rules-0.1",
                                     "change-counts": "counts-rules-0.1", "amendment-numbers": "sheets-rules-0.3", "document-parts": "parts-rules-0.2",
                                     "sheet-signatories": "signatories-rules-0.2"})
         self.assertEqual(sittings.RULES, "sittings-rules-0.3")
@@ -146,7 +146,7 @@ class CommandTests(Base):
         pointer = self.row("version-bounds", "005")
         self.assertEqual((pointer.verdict, pointer.detail["reason_class"]), (UNANSWERED, "pointer"))
         self.assertEqual(self.row("document-facts", "005").detail["reason_class"], "nothing-to-compare")
-        self.assertIn("version-bounds: 3 compared; all methods agree 0, within tolerance 2, disagree 0, not comparable 1 (pointer 1); the sources differ: 0", out)
+        self.assertIn("version-bounds: 3 compared; all methods agree 2, within tolerance 0, disagree 0, not comparable 1 (pointer 1); the sources differ: 0", out)
         self.assertIn("document-facts: 4 compared; all methods agree 2, within tolerance 0, disagree 0, not comparable 2 (nothing-to-compare 2); the sources differ: 0", out)
         self.assertIn("pdf-text: 4 compared; all methods agree 4, within tolerance 0, disagree 0, not comparable 0; the sources differ: 0", out)
         for row in CrossCheck.objects.all():
