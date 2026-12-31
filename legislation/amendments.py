@@ -971,7 +971,7 @@ def read_sheet(blocks) -> SheetRec:
                     add(col, "marker", line, b.anchor)
                     if line.endswith(")"):
                         close_bracket(col, b.anchor)
-                elif _TARGET.match(line) and len(line) <= TARGET_MAX and not (i == 0 and _tells("\n".join(lines), language)):
+                elif _TARGET.match(line) and len(line) <= TARGET_MAX and not (i == 0 and not _article_alone(line) and _tells("\n".join(lines), language)):
                     add(col, "target", line, b.anchor)
                     col.phase, col.target_anchor, col.part = "body", (b.anchor if i == 0 else ""), col.part or _part(line)
                 elif b.anchor != col.head_anchor and i == 0 and _PART_LETTER.match(line):
