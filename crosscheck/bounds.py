@@ -32,7 +32,7 @@ import unicodedata
 from dataclasses import dataclass
 from statistics import median
 
-ARTICLE_RUN = "article-run-0.3"
+ARTICLE_RUN = "article-run-0.4"  # 0.4: a line that opens in lower case is no heading of a first division
 ALIGNMENT = "alignment-0.5"
 BOOKMARKS = "bookmarks-0.3"  # 0.2: the bookmarks of a second copy of the document are left out (PDF-8); 0.3: no answer for a file with several numbered bills
 
@@ -239,7 +239,8 @@ def by_article_run(blocks, *, needs_closing: bool = True) -> Span:
 SHORT = 25  # words; a heading, a title or the first line of an article, not a paragraph of a memorandum
 # "HOOFDSTUK 1", "CHAPITRE IER", "TITEL I", "EERSTE BOEK", "CHAPITRE UN": a first division says its number with its first word or
 # right behind it. "Wetsontwerp betreffende de rechtbanken van eerste aanleg" is a title, "Loi du 1er mai" holds a date.
-_FIRST = re.compile(rf"^(?:[^\W\d][\w-]*\s+)?(?:(?:1|I|(?i:1er|1re|1ère|1ste|Ier|eerste|premi(?:er|ère)))(?!\w|[.,/-]\w|\s+(?i:{_MONTH})\b)|(?i:een|une?)$)")
+# A heading opens with a capital or a number: "houdende eerste aanpassing van de Middelenbegroting" is the title of a budget.
+_FIRST = re.compile(rf"^(?![a-zà-ÿ])(?:[^\W\d][\w-]*\s+)?(?:(?:1|I|(?i:1er|1re|1ère|1ste|Ier|eerste|premi(?:er|ère)))(?!\w|[.,/-]\w|\s+(?i:{_MONTH})\b)|(?i:een|une?)$)")
 _LONGEST_TITLE = 60  # words; a longer block, or one over SHORT that ends as a sentence does, is no title
 
 

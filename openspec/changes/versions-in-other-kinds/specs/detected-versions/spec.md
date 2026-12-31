@@ -27,11 +27,15 @@ In a report that is the main document, the system SHALL take as the version the 
 - **THEN** no version is stored and the reason says so
 
 ### Requirement: The tables of a budget are an annex
-A heading that opens with TABEL or TABLEAU in capitals SHALL start an annex. The heading of a part directly above it, with nothing between, SHALL belong to the annex.
+A heading that opens with TABEL or TABLEAU in capitals SHALL start an annex, unless the next article of the bill follows it. The heading of a part directly above it, with nothing between, SHALL belong to the annex.
 
 #### Scenario: Tables under the heading of a part
 - **WHEN** an adopted budget prints "EERSTE DEEL" and "TABEL GEVOEGD BIJ DE WET" behind its last article
 - **THEN** the version ends with the last article
+
+#### Scenario: A table put into another act
+- **WHEN** article 3 replaces a table and prints the new one under "TABEL 1", and article 4 follows
+- **THEN** the table and article 4 belong to the text
 
 #### Scenario: A table named in a sentence
 - **WHEN** a paragraph reads "Tabel 1 van dezelfde wet wordt vervangen."
@@ -43,3 +47,35 @@ When no version is found, the system SHALL give beside the sentence for the read
 #### Scenario: A pointer that names no document
 - **WHEN** a document says its text is another's without naming exactly one of its dossier
 - **THEN** the code is `ambiguous-pointer`
+
+## MODIFIED Requirements
+
+### Requirement: Dates, signatures and closing lines end a text
+A members' bill or resolution SHALL end before the date and signatures that close it, also when they are printed in one block with the last article, and what is printed after the signatures SHALL be left out. An adopted text SHALL end before its closing "Brussel, <date>" line.
+
+#### Scenario: Notes after the signatures
+- **WHEN** footnotes are printed after the signatures of a members' bill
+- **THEN** the version ends with the last article
+
+#### Scenario: Signatures in the block of the last article
+- **WHEN** the last block reads "Art. 4 Deze wet treedt in werking op 1 september 2025. 28 mei 2025 Ann Example (cd&v)"
+- **THEN** the version's last paragraph ends with "1 september 2025."
+
+#### Scenario: The French paragraph behind the Dutch date
+- **WHEN** a members' bill prints its last Dutch paragraph, the Dutch date, the last French paragraph, the French date and the signatures
+- **THEN** the version ends with the French paragraph
+
+### Requirement: A missing mark means no version
+The system SHALL store no version for a document when a mark is not found, the kind of main document is not handled, most of the located blocks have no determinable language, or the text exceeds the block limit and more than a tenth of its blocks have none. The reason SHALL be given, with the document, in the text step's log line for that document and in the output and log of the command that rebuilds versions.
+
+#### Scenario: A text that is mostly tables
+- **WHEN** the located text consists mostly of tables without a heading that would make them an annex
+- **THEN** no version is stored for the document and the reason says so
+
+#### Scenario: Heading only on the cover
+- **WHEN** the heading appears only on the first page
+- **THEN** no version is stored for the document
+
+#### Scenario: A very long bill
+- **WHEN** an adopted text runs over 4,600 blocks of articles, nearly all in Dutch or French
+- **THEN** its version is stored

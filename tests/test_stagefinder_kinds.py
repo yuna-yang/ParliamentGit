@@ -30,12 +30,34 @@ class ProposalTests(SimpleTestCase):
         self.assertEqual(self.found(bl, "VOORSTEL REGLEMENT - KAMER"), TEXT)
 
     def test_a_bracket_printed_twice_in_the_signatures(self):  # 56K1364001, 56K0193001
-        bl = blocks((1, "nl", "WETSVOORSTEL"), (3, "nl", "WETSVOORSTEL"), *ARTICLES, (4, "nl", "29 augustus 2024"), (4, "fr", "29 août 2024"), (4, "und", "Ann Example (cd&v) Bea Sample (cd&v))"))
+        bl = blocks((1, "nl", "WETSVOORSTEL"), (3, "nl", "WETSVOORSTEL"), *ARTICLES, (4, "nl", "29 augustus 2024"), (4, "fr", "29 août 2024"), (4, "nl", "Ann Example (cd&v) Bea Sample (cd&v)) Carl Voorbeeld (N-VA) Dora Exemple (PS)"))
         self.assertEqual(self.found(bl, "WETSVOORSTEL - KAMER"), TEXT)
+
+    def test_a_long_list_of_names_is_read_at_once(self):
+        names = " ".join(f"Ann Example{n} (cd&v)" for n in range(60)) + " en"  # a pattern that tries every split never ends
+        bl = blocks((1, "nl", "WETSVOORSTEL"), (3, "nl", "WETSVOORSTEL"), *ARTICLES, (4, "nl", "29 augustus 2024"), (4, "nl", names))
+        self.assertEqual(self.found(bl, "WETSVOORSTEL - KAMER")[-1], names)
+
+    def test_the_last_french_paragraph_between_the_two_dates_is_text(self):  # 56K1265001, 56K1112001, 56K1341001
+        bl = blocks((1, "nl", "WETSVOORSTEL"), (3, "nl", "WETSVOORSTEL"), *ARTICLES[:-1], (4, "nl", "30 september 2025"), ARTICLES[-1], (4, "fr", "30 septembre 2025"), (4, "nl", "Ann Example (VB)"))
+        self.assertEqual(self.found(bl, "WETSVOORSTEL - KAMER"), [*TEXT[:-1], "30 september 2025", TEXT[-1]])
+        one = blocks((1, "nl", "WETSVOORSTEL"), (3, "nl", "WETSVOORSTEL"), *ARTICLES[:-1], (4, "nl", "30 april 2026"), ARTICLES[-1], (4, "nl", "Ann Example (VB)"))  # 56K1577001 prints one date
+        self.assertEqual(self.found(one, "WETSVOORSTEL - KAMER"), [*TEXT[:-1], "30 april 2026", TEXT[-1]])
+        self.assertEqual(stagefinder.own_text("30 september 2025", True), "")  # the date is dropped where the text is read per language
+
+    def test_a_french_date_with_its_article(self):  # 56K0355001
+        bl = blocks((1, "nl", "WETSVOORSTEL"), (3, "nl", "WETSVOORSTEL"), *ARTICLES, (4, "nl", "26 september 2024"), (4, "fr", "Le 26 septembre 2024"), (4, "und", "Ann Example (DéFI)"))
+        self.assertEqual(self.found(bl, "WETSVOORSTEL - KAMER"), TEXT)
+
+    def test_an_explanatory_text_that_closes_with_its_own_date_is_not_the_proposal(self):
+        for more in ([], [(2, "nl", "Dames en Heren, dit voorstel is nodig.")] * 14):
+            bl = blocks((1, "nl", "WETSVOORSTEL"), (2, "nl", "WETSVOORSTEL"), (2, "nl", "TOELICHTING"), *more, *SIGNED, (3, "nl", "WETSVOORSTEL"), *ARTICLES, *SIGNED)
+            self.assertEqual(self.found(bl, "WETSVOORSTEL - KAMER"), TEXT)
 
     def test_a_declaration_of_revision(self):  # 56K0558001
         article = [(5, "nl", "Enig artikel"), (5, "fr", "Article unique"), (5, "nl", "Er bestaat grond tot herziening."), (5, "fr", "Il y a lieu à révision.")]
-        for dutch, french in (("VOORSTEL VAN VERKLARING", "PROPOSITION DE DÉCLARATION"), ("VOORSTEL TOT HERZIENING", "PROPOSITION DE RÉVISION"), ("VOORSTEL", "PROPOSITION")):
+        for dutch, french in (("VOORSTEL VAN VERKLARING", "PROPOSITION DE DÉCLARATION"), ("VOORSTEL TOT HERZIENING", "PROPOSITION DE RÉVISION"), ("VOORSTEL", "PROPOSITION"),
+                              ("VOORSTEL TOT HERZIENING VAN DE GRONDWET", "PROPOSITION DE RÉVISION DE LA CONSTITUTION")):
             with self.subTest(dutch):
                 bl = blocks((1, "nl", dutch), (5, "nl", dutch), (5, "fr", french), *article, *SIGNED)
                 self.assertEqual(self.found(bl, "VOORSTEL TOT HERZIENING - KAMER"), [text for _, _, text in article])
@@ -49,6 +71,7 @@ class ProposalTests(SimpleTestCase):
         bl = blocks((1, "nl", "WETSONTWERP"), (1, "fr", "PROJET DE LOI"), (2, "nl", "Afkortingen"), *ARTICLES, (3, "nl", "Brussel, 20 juni 2025"),
                     (3, "fr", "Bruxelles, le 20 juin 2025"), (3, "nl", "De voorzitter van de Senaat,"))
         self.assertEqual(self.found(bl, "OVERGEZONDEN ONTWERP"), TEXT)
+        self.assertEqual(find_in_main(bl, "OVERGEZONDEN ONTWERP").label, "Text sent by the Senate")
         with self.assertRaisesMessage(NotFound, "no first article"):
             find_in_main(blocks((1, "nl", "Artikel 1"), (2, "nl", "Afkortingen")), "OVERGEZONDEN ONTWERP")
 
@@ -56,7 +79,7 @@ class ProposalTests(SimpleTestCase):
 class ReportTests(SimpleTestCase):
     KIND = "VERSLAG - KAMER"
     HEAD = [(1, "nl", "VOORSTEL VAN RESOLUTIE"), (3, "nl", "I. — PROCEDURE"), (3, "fr", "I. — PROCÉDURE"), (3, "nl", "De commissie gaat uit van een basistekst.")]
-    BODY = [(3, "nl", "A. gelet op iets;"), (3, "fr", "A. vu quelque chose;"), (3, "nl", "II. – de Staten die iets doen;"), (3, "nl", "1. vraagt iets."), (3, "fr", "1. demande quelque chose.")]
+    BODY = [(3, "nl", "A. gelet op iets;"), (3, "fr", "A. vu quelque chose;"), (3, "nl", "II. – de Staten die iets doen;"), (3, "nl", "III. – VERZOEKT DE REGERING:"), (3, "nl", "1. vraagt iets."), (3, "fr", "1. demande quelque chose.")]
     NEXT = [(4, "nl", "II. — ALGEMENE BESPREKING"), (4, "fr", "II. — DISCUSSION GÉNÉRALE"), (4, "nl", "Een lid vraagt het woord.")]
 
     def test_the_base_text_runs_from_behind_the_address_to_the_next_section(self):  # 56K0742001, and 56K1315001: all in one block
@@ -87,9 +110,18 @@ class TableTests(SimpleTestCase):
 
     def test_the_tables_of_a_budget_start_an_annex(self):  # 56K0450003, 56K0530004, 56K0853007 with a part's heading above
         for rows in (["TABEL 1", "TABLEAU 1"], ["TABEL VAN DE VOORLOPIGE KREDIETEN\nPER PROGRAMMA", "TABLEAU DES CREDITS PROVISOIRES"],
-                     ["EERSTE DEEL", "PREMIÈRE PARTIE", "TABEL GEVOEGD BIJ DE WET", "TABLEAU ANNEXE À LA LOI"]):
+                     ["EERSTE DEEL", "PREMIÈRE PARTIE", "TABEL GEVOEGD BIJ DE WET", "TABLEAU ANNEXE À LA LOI"], ["DEEL 1", "PARTIE 1", "TABELLEN GEVOEGD BIJ DE WET"]):
             with self.subTest(rows[0]):
-                self.assertEqual(self.found(*[(5, "und", t) for t in rows], (5, "und", "12.000")), TEXT)
+                self.assertEqual(self.found(*[(5, "nl", t) for t in rows], (5, "nl", "Uitgaven van het departement: 12.000 euro.")), TEXT)
+
+    def test_the_tables_before_the_kings_line_of_a_budget(self):
+        bl = blocks((1, "nl", "WETSONTWERP"), (2, "nl", "WETSONTWERP"), (2, "nl", "FILIP, Koning der Belgen,"), *ARTICLES, (4, "nl", "EERSTE DEEL"), (4, "nl", "TABEL 1"),
+                    (4, "nl", "Uitgaven van het departement."), (5, "nl", "Gegeven te Brussel, 28 oktober 2024."), (5, "nl", "FILIP"))
+        self.assertEqual(span(find_in_main(bl, "BEGROTING - KAMER"), bl), TEXT)
+
+    def test_a_table_an_article_puts_into_another_act_is_text(self):
+        rows = ["Art. 3", "De tabel bij dezelfde wet wordt vervangen als volgt:", "TABEL 1", "Tarief A: 12 euro.", "Art. 4", "Deze wet treedt in werking op 1 januari 2027."]
+        self.assertEqual(self.found(*[(5, "nl", t) for t in rows]), TEXT + rows)
 
     def test_a_table_named_in_a_sentence_or_a_part_of_the_text_starts_none(self):
         for rows in (["Tabel 1 van dezelfde wet wordt vervangen."], ["EERSTE DEEL", "PREMIÈRE PARTIE", "Nog een regel van de wet."]):
