@@ -1,0 +1,124 @@
+"""PDF-14 (pdfium-text-0.3, text-rules-0.4): printed rows from PDFium's boxes, lines cut too often, word spaces."""
+from django.test import SimpleTestCase
+
+from crosscheck import pdfwords
+from crosscheck.pdfrows import cuts, spaces, stands
+from crosscheck.rules.text import other_language
+
+from .pdf_builder import pdf, turned, width, words_at
+
+PLACE = (0, 0, 595, 842)
+RULE = b"0 G .5 w %d %d m %d %d l S\n"  # x, y, x, y from the bottom
+
+
+def rows(*items):
+    return pdfwords.read_document(pdf([list(items)]))[0].rows
+
+
+def cell(x, y, words, gaps):
+    """The words of one line, with a gap of so many points after each but the last."""
+    items = []
+    for word, gap in zip(words, [*gaps, 0]):
+        items.append((x, y, word))
+        x += width(word) + gap
+    return items
+
+
+class StandsTests(SimpleTestCase):
+    def test_a_line_drawn_in_pieces_out_of_order_stands(self):
+        """56K1002001 p.88: a word of the line is drawn after the lines below it."""
+        page = rows((50, 100, "De Kamer"), (50, 112, "Tweede regel"), (50 + width("De Kamer "), 100, "heeft aangenomen"))
+        self.assertTrue(stands(page, "dekamerheeftaangenomen", (50, 98, 300, 110)))
+
+    def test_a_line_over_a_drawn_rule_does_not_stand(self):
+        x = 60 + width("De Kamer")
+        page = rows((50, 100, "De Kamer"), (50, 112, "Tweede regel"), (x, 100, "heeft aangenomen"), RULE % (x - 4, 700, x - 4, 780))
+        self.assertFalse(stands(page, "dekamerheeftaangenomen", (50, 98, 300, 110)))
+
+    def test_a_line_over_a_column_gap_does_not_stand(self):
+        left, right = ("Eerste", "Tweede", "Derde", "Vierde", "Vijfde"), ("artikel", "bijlage", "commissie", "dossier", "enquête")
+        page = rows(*[(50, 100 + 12 * n, word) for n, word in enumerate(left)], *[(120, 100 + 12 * n, word) for n, word in enumerate(right)])
+        self.assertFalse(stands(page, "derdecommissie", (50, 122, 300, 134)))
+        self.assertTrue(stands(page, "commissie", (50, 122, 300, 134)))
+
+    def test_a_code_stands_with_its_label(self):
+        labels = ("Liste civile", "Dotation au Roi", "Frais de voyage", "Achat de biens", "Partie fixe")
+        page = rows(*[(50, 100 + 12 * n, str(21 + n)) for n in range(5)], *[(70, 100 + 12 * n, label) for n, label in enumerate(labels)])
+        self.assertTrue(stands(page, "23fraisdevoyage", (50, 122, 300, 134)))
+
+    def test_a_line_set_sideways_stands(self):
+        page = rows(turned(90, 200 + width("De Kamer "), 300, "heeft aangenomen"), turned(90, 200, 300, "De Kamer"))
+        self.assertTrue(stands(page, "dekamerheeftaangenomen", PLACE))
+
+    def test_a_line_elsewhere_on_the_page_does_not_answer(self):
+        page = rows((50, 100, "De Kamer"), (50, 112, "Tweede regel"), (50 + width("De Kamer "), 100, "heeft aangenomen"))
+        self.assertFalse(stands(page, "dekamerheeftaangenomen", (50, 400, 300, 410)))
+
+
+class CutTests(SimpleTestCase):
+    WORDS = ("Wijzigingen", "van", "Richtlijn")
+
+    def test_a_justified_line_cut_at_a_stretched_space_counts(self):
+        """56K1833001 p.79"""
+        page = rows(*cell(50, 100, self.WORDS, (14, 14)))
+        self.assertEqual(cuts(page, ["wijzigingenvan", "richtlijn"]), [("van", "richtlijn")])
+        self.assertEqual(cuts(page, ["wijzigingenvanrichtlijn"]), [])
+
+    def test_a_cut_at_a_drawn_rule_is_right(self):
+        x = 50 + width("Wijzigingen") + 14 + width("van") + 7
+        page = rows(*cell(50, 100, self.WORDS, (14, 14)), RULE % (x, 700, x, 780))
+        self.assertEqual(cuts(page, ["wijzigingenvan", "richtlijn"]), [])
+
+    def test_a_cut_at_a_gap_wider_than_the_word_spaces_is_not_judged_wrong(self):
+        page = rows(*cell(50, 100, self.WORDS, (3, 14)))
+        self.assertEqual(cuts(page, ["wijzigingenvan", "richtlijn"]), [])
+
+    def test_a_cut_in_the_header_does_not_count(self):
+        page = rows(*cell(50, 100, self.WORDS, (14, 14)))
+        self.assertEqual(cuts(page, ["van", "richtlijn"], ["wijzigingenvanrichtlijn"]), [])
+
+    def test_the_comparison_counts_it(self):
+        page = pdfwords.read_document(pdf([cell(50, 100, self.WORDS, (14, 14))]))[0]
+        count = pdfwords.compare_page(["Wijzigingen van", "Richtlijn"], page)
+        self.assertEqual((count.only_stored, count.only_second, count.apart, count.cut), (0, 0, 0, 1))
+
+
+class SpaceTests(SimpleTestCase):
+    def test_two_printed_words_run_together(self):
+        """56K1278001 p.100: a figure and the label beside it stored as one word."""
+        page = rows(*words_at(50, 100, ("Totaal", "overheid")))
+        self.assertEqual(spaces(page, [["totaaloverheid"]], 8), [("totaal", "overheid", True)])
+        self.assertEqual(spaces(page, [["totaal", "overheid"]], 8), [])
+
+    def test_a_printed_word_cut(self):
+        page = rows((50, 100, "Volksgezondheid"))
+        self.assertEqual(spaces(page, [["volks", "gezondheid"]], 8), [("volks", "gezondheid", False)])
+
+    def test_a_figure_with_points_is_one_word(self):
+        page = rows((50, 100, "van 11.986 medewerkers"))
+        self.assertEqual(spaces(page, [["van", "11986", "medewerkers"]], 8), [])
+
+    def test_letters_that_stand_twice_on_the_page_are_not_judged(self):
+        page = rows((50, 100, "Volksgezondheid"), (50, 112, "Volksgezondheid"))
+        self.assertEqual(spaces(page, [["volks", "gezondheid"]], 8), [])
+
+
+class LanguageTests(SimpleTestCase):
+    FRENCH = "La Chambre adopte la proposition de loi et le rapport de la commission"
+
+    def test_a_block_in_the_words_of_the_other_language(self):
+        self.assertTrue(other_language(self.FRENCH, "nl"))
+        self.assertFalse(other_language(self.FRENCH, "fr"))
+        self.assertFalse(other_language(self.FRENCH, "und"))
+
+    def test_a_block_that_quotes_the_other_language_is_not_judged(self):
+        self.assertFalse(other_language("Het woord wordt vervangen: " + self.FRENCH, "nl"))
+
+
+class AreaTests(SimpleTestCase):
+    def test_a_readable_letter_in_a_not_text_area_stays_in_its_line(self):
+        """56K0717001 p.7"""
+        page = pdfwords.read_document(pdf([[(50, 100, "Een regel van de tekst")]]), {1: [(80, 90, 90, 112)]})[0]
+        self.assertLess(len(page.text), len(page.with_areas))
+        count = pdfwords.compare_page(["Een regel van de tekst"], page, boxes=[PLACE], blocks=[("Een regel van de tekst", PLACE)])
+        self.assertEqual((count.apart, count.only_second, count.readable_unstored), (0, 0, 0))

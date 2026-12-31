@@ -32,7 +32,7 @@ from .. import outcome, pdfwords
 from ..models import AGREE, DISAGREE, TOLERANCE
 from ..outcome import Outcome, Unit, method, unanswered, unit_key
 
-RULES = "text-rules-0.3"  # 0.3: a second copy of the document is confirmed with PDFium and left out of the comparison
+RULES = "text-rules-0.4-dev1"  # 0.4: printed rows, lines cut too often, word spaces and the language of a block (PDF-14); 0.3: a second copy of the document is confirmed with PDFium and left out of the comparison
 REASONS = {
     "second-reader-failed": "the second reader (PDFium) cannot read the file or one of its pages",
     "coded-font": "the text is in a font that gives no letters: neither reader can read it, and nothing else is left to compare",
@@ -53,6 +53,9 @@ TEXT_LINES = 0
 # body lines of pages 1 and 2 still do not stand as one run, in 41 documents, nearly all the table of abbreviations
 # ("CRIV" beside its meaning on one line), so the first two pages stay characters only until the first way reads tables.
 COVER_PAGES = 2
+OWN_WORDS = {"fr": ("le", "la", "les", "des", "du", "et", "une", "dans", "pour", "que", "qui", "par", "sur", "est", "aux", "au"),
+             "nl": ("het", "een", "van", "voor", "dat", "op", "zijn", "aan", "wordt", "niet", "bij", "door", "deze")}
+TOLD = 4  # of these words that a block must hold to tell its language
 NAMED_PAGES = 20  # pages a summary names; the detail lists every page with a font that gives no letters
 TWICE_SHARE = 0.95  # of the words of the longer copy, as PDFium reads them, the share the other copy holds in order
 TWICE_PAGE = 0.5  # the least share of one page
@@ -74,6 +77,14 @@ def line_boxes(box: tuple, count: int) -> list[tuple]:
     x0, top, x1, bottom = box
     step = (bottom - top) / count
     return [(x0, top + n * step, x1, top + (n + 1) * step) for n in range(count)]
+
+
+def other_language(block: str, language: str) -> bool:
+    """Whether the common words of a block are those of the other language than the one it is stored in: at least TOLD of
+    them and none of its own. The words are ones that the two languages do not share."""
+    words = Counter(re.findall(r"[^\W\d_]+", block.casefold()))
+    told = {name: sum(words[word] for word in own) for name, own in OWN_WORDS.items()}
+    return language in told and told[language] == 0 and max(told.values()) >= TOLD
 
 
 def second_copy_share(first: list[str], second: list[str]) -> tuple[float, float]:
@@ -122,9 +133,10 @@ def verdict(text) -> Outcome:
     boxes: dict[int, list[tuple]] = defaultdict(list)
     edge: dict[int, list[str]] = defaultdict(list)  # header and footer, and everything on the first pages: characters only
     areas: dict[int, list[tuple]] = defaultdict(list)
+    tongues: dict[int, int] = defaultdict(int)  # page -> body blocks stored in a language their own words contradict
     held: dict[int, list[tuple]] = defaultdict(list)  # (text, box) of every block that is text: where the stored letters are
     margin_areas = 0  # not-text areas that are page headers or footers: left out as any other, counted apart
-    for page, role, block, margin, *box in TextBlock.objects.filter(doc_text=text).order_by("order").values_list("page", "role", "text", "margin", "x0", "top", "x1", "bottom"):
+    for page, role, block, margin, language, *box in TextBlock.objects.filter(doc_text=text).order_by("order").values_list("page", "role", "text", "margin", "language", "x0", "top", "x1", "bottom"):
         if role == NOT_TEXT:
             areas[page].append(tuple(box))
             margin_areas += margin
@@ -132,6 +144,7 @@ def verdict(text) -> Outcome:
         held[page].append((block, tuple(box)))
         if role == "body" and page > COVER_PAGES:
             printed = block.split("\n")
+            tongues[page] += other_language(block, language)
             body[page].extend(printed)
             boxes[page].extend(line_boxes(tuple(box), len(printed)))
         else:
@@ -170,30 +183,32 @@ def verdict(text) -> Outcome:
         stored_letters = sum(len(pdfwords.stored_letters(line)) for line in [*body.get(number, []), *edge.get(number, [])])
         total.update(characters=page.characters, only_stored=page.only_stored, only_second=page.only_second, lines=page.lines, apart=page.apart,
                      backwards=page.backwards, coded=page.coded, layered=page.layered, coded_second=reading.coded, in_not_text=reading.in_not_text,
-                     readable_in_not_text=page.readable_unstored, stored_letters=stored_letters, spots_sideways=reading.sideways_spots)
+                     readable_in_not_text=page.readable_unstored, stored_letters=stored_letters, spots_sideways=reading.sideways_spots,
+                     cut=page.cut, spaces=page.spaces, signs=page.signs, tongues=tongues[number])
         left_out.update(reading.left_out)
         if page.coded or reading.coded or areas.get(number):
             coded_pages.append(number)
         if reading.spots:
             spot_pages.append(number)
-        if page.only_stored or page.only_second or page.readable_unstored or page.apart or page.layered:
+        if page.only_stored or page.only_second or page.readable_unstored or page.apart or page.layered or page.cut or page.spaces or tongues[number]:
             differing.append({"page": number, "only_stored": page.only_stored, "only_second": page.only_second, "readable_unstored": page.readable_unstored,
-                              "lines": page.lines, "apart": page.apart, "backwards": page.backwards, "coded": page.coded, "layered": page.layered})
+                              "lines": page.lines, "apart": page.apart, "backwards": page.backwards, "coded": page.coded, "layered": page.layered, "cut": page.cut, "spaces": page.spaces, "other_language": tongues[number]})
     stored["answer"].update(characters=total["stored_letters"], lines=total["lines"])
     second["answer"].update(characters=total["characters"])
     # Letters PDFium reads with a Unicode value inside an area the stored text marks as not text, and that the stored text
     # does not hold at their place: the first way may have dropped readable text there, so they count as letters only the
     # second reading gives.
     odd = total["only_stored"] + total["only_second"] + total["readable_in_not_text"]
+    broken = total["cut"] + total["spaces"] + total["tongues"]
     detail = {**twice_detail, "only_stored": total["only_stored"], "only_second": total["only_second"], "lines": total["lines"], "lines_apart": total["apart"],
-              "lines_backwards": total["backwards"], "lines_layered": total["layered"], "lines_coded": total["coded"], "pages_coded": len(coded_pages),
+              "lines_backwards": total["backwards"], "lines_layered": total["layered"], "lines_cut": total["cut"], "word_spaces": total["spaces"], "other_language": total["tongues"], "unknown_signs": total["signs"], "lines_coded": total["coded"], "pages_coded": len(coded_pages),
               "coded_page_numbers": coded_pages,
               "coded_second": total["coded_second"], "not_text_blocks": sum(len(a) for a in areas.values()), "not_text_margin": margin_areas,
               "in_not_text": total["in_not_text"],
               "readable_in_not_text": total["readable_in_not_text"], "left_out": dict(sorted(left_out.items())), "pages_with_layers": spot_pages[:20],
               "spots_sideways": total["spots_sideways"],
               "pages_differing": len(differing),
-              "worst_pages": sorted(differing, key=lambda p: -(p["only_stored"] + p["only_second"] + p["readable_unstored"] + p["apart"] + p["layered"]))[:10]}
+              "worst_pages": sorted(differing, key=lambda p: -(p["only_stored"] + p["only_second"] + p["readable_unstored"] + p["apart"] + p["layered"] + p["cut"] + p["spaces"] + p["other_language"]))[:10]}
     in_margin = f" ({margin_areas} of them in a page header or footer)" if margin_areas else ""
     named = ", ".join(map(str, coded_pages[:NAMED_PAGES])) + (f" and {len(coded_pages) - NAMED_PAGES} more" if len(coded_pages) > NAMED_PAGES else "")
     coded_note = (f" On {len(coded_pages)} page(s) (page{'s' if len(coded_pages) > 1 else ''} {named}) text is in a font that gives no letters ({total['coded']} stored line(s) with letters missing, "
@@ -202,18 +217,21 @@ def verdict(text) -> Outcome:
     if coded_pages and not total["characters"] and not total["stored_letters"] and not total["readable_in_not_text"]:
         return unanswered([stored, second], "coded-font", "Every page with text is in a font that gives no letters: neither reader can read it, and nothing is "
                           "left to compare." + coded_note, detail)
-    if not odd and not total["apart"]:
+    if not odd and not total["apart"] and not broken:
         if total["layered"]:
             return unanswered([stored, second], "overlapping-layers", f"The only differences are {total['layered']} stored line(s) where two texts are drawn over "
                               f"each other (pages {', '.join(map(str, spot_pages[:20]))}): neither reader gives the text a person sees there." + coded_note, detail, total["layered"])
         return Outcome([stored, second], AGREE, "Both readers give the same letters and digits on every page, and after the first two pages every stored line of the "
-                       "body stands as one run in the second reader's text." + coded_note, 0, detail)
-    within = odd <= TEXT_CHARACTERS * max(total["characters"], 1) and total["apart"] <= TEXT_LINES * max(total["lines"], 1)
+                       "body stands as one run in the second reader's text or as one printed row, with its words parted as printed." + coded_note, 0, detail)
+    within = odd <= TEXT_CHARACTERS * max(total["characters"], 1) and total["apart"] <= TEXT_LINES * max(total["lines"], 1) and not broken
     summary = (f"{total['only_stored']} letter(s) or digit(s) only in the stored text and {total['only_second']} only in the second reading, of {total['characters']}; "
                f"{total['apart']} of {total['lines']} stored lines do not stand as one run in the second reading"
                + (f", {total['backwards']} of them read backwards" if total["backwards"] else "")
                + (f"; {total['layered']} more where two texts are drawn over each other" if total["layered"] else "")
+               + (f"; {total['cut']} place(s) where a printed line is cut at a word space" if total["cut"] else "")
+               + (f"; {total['spaces']} place(s) where words are run together or cut" if total["spaces"] else "")
+               + (f"; {total['tongues']} block(s) in another language than stored" if total["tongues"] else "")
                + (f"; {total['readable_in_not_text']} letter(s) or digit(s) the second reading reads in areas the stored text marks as not text"
                   if total["readable_in_not_text"] else "")
                + f"; {len(differing)} of {len(pages)} page(s) differ." + coded_note)
-    return Outcome([stored, second], TOLERANCE if within else DISAGREE, summary, odd + total["apart"], detail)
+    return Outcome([stored, second], TOLERANCE if within else DISAGREE, summary, odd + total["apart"] + broken, detail)
