@@ -16,6 +16,7 @@ SAME_COLOUR = 0.006  # of a channel from 0 to 1: a step and a half of 255, the f
 CORNER = 0.25  # share of a letter's width and height that lies outside the points looked at
 UNKNOWN = None  # a colour that cannot be judged
 WHITE = (1.0, 1.0, 1.0)
+BLACK = (0.0, 0.0, 0.0)
 MOST_POINTS = 2000  # of an outline that is judged: each letter near it is compared with all of them
 MOST_CELLS = 100  # a shape that reaches over more is kept in one list
 EVERYWHERE = (-math.inf, -math.inf, math.inf, math.inf)
@@ -110,14 +111,13 @@ class Look:
     def mixed(self) -> bool:
         return self.blend or self.mask or self.group_mixed
 
-    @property
-    def fill(self) -> bool:
-        """Whether a fill hides what lies under it."""
-        return self.ca * self.group > 0.999 and not (self.mixed or self.over or self.vague)
+    def fill(self, ink) -> bool:
+        """Whether a fill in this colour hides what lies under it. Black does so also where it overprints: the inks that
+        stay under it do not show (56K1650005 p.1)."""
+        return self.ca * self.group > 0.999 and not (self.mixed or self.vague or self.over and not same(ink, BLACK))
 
-    @property
-    def stroke(self) -> bool:
-        return self.stroking * self.group > 0.999 and not (self.mixed or self.over_stroke or self.vague)
+    def stroke(self, ink) -> bool:
+        return self.stroking * self.group > 0.999 and not (self.mixed or self.vague or self.over_stroke and not same(ink, BLACK))
 
     def nothing(self, fills_only: bool, strokes_only: bool) -> bool:
         """Whether letters painted now leave nothing at all."""

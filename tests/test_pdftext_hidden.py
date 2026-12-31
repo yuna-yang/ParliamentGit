@@ -138,6 +138,7 @@ class HiddenTests(SimpleTestCase):
     def test_what_overprints_hides_nothing(self):
         """On paper the inks under a box without ink stay; PDFium does not overprint, so the check tells the two apart."""
         self.assertEqual(self.stored(UNDER, b"q /Over gs 0 0 0 0 k " + BOX + b"Q\n"), UNDER[2])
+        self.check([UNDER, b"q /Over gs 0 0 0 1 k " + BOX + b"Q\n"])  # black hides all the same (56K1650005 p.1)
 
     def test_a_thick_line_hides_what_it_covers_and_no_more(self):
         red = b"q 1 0 0 RG %s S Q\n"
