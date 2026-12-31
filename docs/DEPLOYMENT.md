@@ -337,6 +337,9 @@ Fix item CNT-2 (`diff-0.5`, `summary-0.5`, `discussed-0.4`) adds a column (`legi
 `migrate`, then `build_change_summary 56`, `read_discussion 56` and `cross_check 56 --check change-counts`. Done for CNT-1
 and CNT-2 together these three run once.
 
+Fix item CNT-3 (`second-count-0.2`, `counts-rules-0.3`) has no migration and needs `cross_check 56 --check change-counts`
+(588 comparisons, about 90 seconds).
+
 Route B differs in the first command on the laptop (add `--exclude legislation.DocumentText --exclude
 legislation.TextBlock --exclude legislation.BlockSearch`) and on the server replaces `build_search_index` by
 `import_texts 56`, `import_texts 56 --scope main`, `import_amendments 56`, `find_versions 56`,

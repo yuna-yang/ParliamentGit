@@ -227,18 +227,52 @@ class CountTests(SimpleTestCase):
     A, B, C = ("De Koning bepaalt de nadere regels van het toezicht door de bevoegde dienst.", "Het plafond wordt verhoogd tot duizend euro per jaar.",
                "Deze wet treedt in werking de dag van haar bekendmaking in het Belgisch Staatsblad.")
 
-    def test_a_moved_paragraph_is_unchanged_when_the_order_is_left_out(self):
-        self.assertEqual(counts.count_unordered([self.A, self.B, self.C], [self.C, self.A, self.B]), {"unchanged": 3, "reworded": 0, "removed": 0, "added": 0})
+    def count(self, left, right):
+        return tuple(counts.count(left, right)[key] for key in counts_rules.COUNT_KEYS)
 
-    def test_reworded_removed_and_added(self):
+    def test_moved_reworded_removed_and_added(self):
+        self.assertEqual(self.count([self.A, self.B, self.C], [self.C, self.A, self.B]), (2, 0, 1, 0, 0))
         reworded = self.B.replace("duizend", "negenhonderd")
-        self.assertEqual(counts.count_unordered([self.A, self.B, self.C], [self.A, reworded, "Een geheel nieuw artikel over iets anders dat nergens op lijkt."]),
-                         {"unchanged": 1, "reworded": 1, "removed": 1, "added": 1})
+        self.assertEqual(self.count([self.A, self.B, self.C], [self.A, reworded, "Een geheel nieuw artikel over iets anders dat nergens op lijkt."]), (1, 1, 0, 1, 1))
+        self.assertEqual(self.count(["Een zin.", "Een zin."], ["Een zin."]), (1, 0, 0, 1, 0))  # counted as often as printed
+        self.assertEqual(self.count([], [self.A]), (0, 0, 0, 0, 1))
 
-    def test_a_hyphen_at_a_line_end_and_the_kind_of_quotation_mark_do_not_make_a_change_but_a_word_does(self):
-        self.assertEqual(counts.count_unordered(["de geplande inspannin-gen om het “quotum” te halen"], ["de geplande inspannin\u00ad gen om het \"quotum\" te halen"])["unchanged"], 1)
-        self.assertEqual(counts.count_unordered(["Het bedrag is 100 euro."], ["Het bedrag is 200 euro."]), {"unchanged": 0, "reworded": 1, "removed": 0, "added": 0})
-        self.assertEqual(counts.count_unordered(["Een zin.", "Een zin."], ["Een zin."]), {"unchanged": 1, "reworded": 0, "removed": 1, "added": 0})  # counted as often as printed
+    def test_hyphens_spaces_capitals_and_quotation_marks_make_no_change_but_a_word_does(self):
+        self.assertEqual(self.count(["de geplande inspannin-gen om het “quotum” te halen"], ["De geplande inspannin\u00ad gen om het \"quotum\" te halen"]), (1, 0, 0, 0, 0))
+        self.assertEqual(self.count(["Het bedrag is 100 euro."], ["Het bedrag is 200 euro."]), (0, 1, 0, 0, 0))
+        self.assertEqual(self.count(["artikelen 10-12"], ["artikelen 1012"]), (0, 0, 0, 1, 1))
+
+    def test_note_names_the_partner(self):
+        earlier = ["Art. 2 De minister beslist.", "Art. 3 Het hof doet uitspraak."]
+        self.assertEqual(self.count(earlier, ["Art. 2 (nieuw) De minister beslist.", "Art. 4 (anciens art. 3 et 5) Beroep staat open."]), (0, 1, 0, 1, 1))
+        self.assertEqual(counts.heading("Art. 3 (vroeger\u00a0art. 2) Tekst."), (("article", "3"), ("article", "2"), "Tekst"))
+        self.assertIsNone(counts.heading("Art. 1\u00b9 De"))
+        self.assertEqual(counts.heading("HOOFDSTUK IIbis (VROEGER HOOFDSTUK II) Slot"), (("chapter", "2bis"), ("chapter", "2"), "Slot"))
+        for text in ("Artikel 12 van dezelfde wet", "Titel 3 van het Wetboek", "Hoofdstuk 4, afdeling 2, en", "art. 3 Tekst", "Artikelen 3 en 4"):
+            with self.subTest(text=text):
+                self.assertIsNone(counts.heading(text))
+
+    def test_paragraphs_are_cut_from_the_stored_lines(self):
+        blocks = [("a", "", "HOOFDSTUK 1\nAlgemene bepaling\nArtikel 1\nDeze wet regelt een\nzaak van de"), ("b", "", "overheid."), ("c", "", "Art. 2 (nieuw)"), ("d", "", "Zie, bedoeld in\nArtikel 8,\nvan de wet.")]
+        self.assertEqual(counts.paragraphs(blocks), ["HOOFDSTUK 1 Algemene bepaling", "Artikel 1 Deze wet regelt een zaak van de overheid.", "Art. 2 (nieuw) Zie, bedoeld in Artikel 8, van de wet."])
+
+    def test_the_two_ways_agree_on_random_texts(self):
+        """The two procedures for the longest common sequence of words, for the pairing in order and for what has moved."""
+        import random
+
+        from legislation import diffing
+
+        draw = random.Random(3)
+        for _ in range(1000):
+            one, two = (draw.choices("abcd", k=draw.randint(0, 12)) for _ in range(2))
+            self.assertEqual(counts.common(one, two), diffing.common_words(diffing._masks(tuple(one)), len(one), tuple(two)), (one, two))
+        vocabulary, moved = ("aan", "bij", "cent", "dan", "een"), 0
+        for _ in range(1000):
+            left, right = ([" ".join(draw.choices(vocabulary, k=draw.randint(1, 5))) for _ in range(draw.randint(0, 9))] for _ in range(2))
+            first, second = diffing.compare([("", t) for t in left], [("", t) for t in right]).counts, counts.count(left, right)
+            self.assertEqual((first["equal"], first["changed"]), (second["unchanged"], second["reworded"]), (left, right))
+            moved += first["moved"] != second["moved"]
+        self.assertLessEqual(moved, 5)  # where several pairings in order are equally good, what is left over can differ
 
 
 class FactTests(SimpleTestCase):
@@ -392,7 +426,18 @@ class CommandTests(Base):
         self.assertEqual((row.verdict, row.measure), (AGREE, 0), row.summary)
         self.assertEqual((row.detail["paragraphs_earlier"], row.detail["paragraphs_later"]),
                          (stored.unchanged + stored.reworded + stored.removed, stored.unchanged + stored.reworded + stored.added))
-        self.assertEqual(self.answers(row)["pairing without order"], {k: getattr(stored, k) for k in counts_rules.COUNT_KEYS if k != "moved"})
+        self.assertEqual(self.answers(row)[counts_rules.SECOND], {k: getattr(stored, k) for k in counts_rules.COUNT_KEYS})
+
+    def test_text_that_one_way_loses_in_both_versions_is_a_disagreement_though_the_counts_are_the_same(self):
+        from legislation import diffing
+
+        self.load()
+        real = diffing.normalise_paragraphs
+        with mock.patch.object(diffing, "normalise_paragraphs", side_effect=lambda blocks: [(p[0], p[1][:-9]) for p in real(blocks)]):
+            self.check("--check", "change-counts")
+        row = self.row("change-counts", "nl")
+        self.assertEqual((row.verdict, row.detail["apart"]), (DISAGREE, {}))
+        self.assertIn("are cut otherwise by one of the two ways", row.summary)
 
     def test_counts_made_by_another_comparison_version_are_never_kept_as_the_answer(self):
         """Work item 19b brought a new comparison (diff-0.3). An answer stored about the counts of an older comparison
