@@ -3207,3 +3207,12 @@ area its letters were left out. They are read again: 1,379 letters on pages 139 
 now stand in another order than PDFium gives; a formula has no single reading order. In 5 other documents with such
 fonts 13 of 302 pages change: words that were broken are whole ("stem opneming" is "stemopneming", 56K0014001), and on 2 pages
 of 56K0449001 a bullet "o" set in Courier stands apart from its line, which the item on columns and list marks must join.
+
+2026-12-31, cross-check fix item PDF-10 (letters that cannot be known; `pdftext-0.10` and `pdfium-text-0.3`, not final before
+the last item of the second PDF series), on branch `fix/pdf-unknowable-letters` into `pdf-series-2`. No request to any site.
+Two PDFs name characters for their glyphs that are not the letters printed, and both readers read the same nonsense. The
+form of 56K1641001 has a private code for every letter: its passages are now marked as not text with the font's name, and
+the lines that stood apart there fall from 42 to 5. On pages 96 to 102 of 56K1626001 a font's table belongs to other glyphs:
+2,256 letters were stored that PDFium did not give; now none. 14 documents hold private codes; each was looked at, and the
+passages marked are pictures of a symbol font or that form. A census of the
+19,712 embedded fonts of 1,272 documents found no other false table. On a sample of 491 pages that agreed before, no block changed.

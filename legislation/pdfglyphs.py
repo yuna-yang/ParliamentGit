@@ -18,6 +18,13 @@ diamond bullets, the ballot boxes for the boxes, a plain arrow for the arrows (a
 where a bullet would change what it says), the tick and the cross as such. No glyph table is guessed for a text font
 (Calibri, Cambria, Source Sans Pro): their glyphs stay without letters.
 
+Two kinds of letters a file does name are not letters either (fix item PDF-10), and nothing is guessed for them:
+
+* a private-use character that none of the tables above knows: only the maker of the font can say what it stands for
+  (56K1641001, a form whose fonts give U+F065 for every "e");
+* every letter of a font whose table contradicts its own glyphs: it names a space for glyphs that draw something
+  (56K1626001 pp. 96-102: the "e" is a space and the space an "n"). See `false_table`.
+
 Only digests of outlines are held here, computed from the Wingdings and Symbol fonts of Windows; no font data.
 """
 from __future__ import annotations
@@ -25,10 +32,12 @@ from __future__ import annotations
 import hashlib
 import re
 import struct
+import unicodedata
 
 CID = re.compile(r"\(cid:\d+\)")  # pdfminer's text for a glyph the font maps to no character
 _SUBSET = re.compile(r"^[A-Z]{6}\+")  # the tag of an embedded subset, random per file
 _PRIVATE = (0xF020, 0xF0FF)  # where a symbol font's own codes are put in Unicode's private use area
+_UNKNOWN = "(cid:%d)"  # for a letter that cannot be known: what pdfminer itself writes for a glyph without a character
 _DEPTH = 5  # of composite glyphs built from composite glyphs
 
 # Wingdings code -> the character stored. The published character of each code is named after it.
@@ -139,6 +148,17 @@ class TrueType:
             return None
         return self.glyf[start:end]
 
+    def draws(self, gid: int) -> bool | None:
+        """Whether a glyph leaves ink: its outline encloses an area (some fonts give a thin space an outline of no
+        area). None for a glyph the program does not hold."""
+        data = self.glyph(gid)
+        if data is None:
+            return None
+        if len(data) < 10:
+            return False
+        contours, x0, y0, x1, y1 = struct.unpack(">5h", data[:10])
+        return contours != 0 and x1 > x0 and y1 > y0
+
     def outline_digest(self, gid: int, depth: int = 0) -> str | None:
         """SHA-256 of a glyph's outline. A composite glyph names its parts by their number, which a subset may change:
         each part stands in the digest by its own digest. None when the glyph cannot be read."""
@@ -174,37 +194,56 @@ def _program(font, spec: dict) -> tuple[TrueType, object] | None:
     descriptor = dict_value(spec.get("FontDescriptor", {}))
     if "FontFile2" not in descriptor:
         return None
-    mapping = resolve1(spec.get("CIDToGIDMap"))
+    mapping, file = resolve1(spec.get("CIDToGIDMap")), resolve1(descriptor["FontFile2"])
+    if not isinstance(file, PDFStream):  # it names an object the file does not hold
+        return None
     try:
-        program = TrueType(resolve1(descriptor["FontFile2"]).get_data())
+        program = TrueType(file.get_data())
     except ValueError:
         return None  # its glyphs stay without letters, and the passage is stored as not text
     return program, mapping.get_data() if isinstance(mapping, PDFStream) else None
 
 
+def _glyph_number(mapping, cid: int) -> int:
+    return cid if mapping is None else int.from_bytes(mapping[2 * cid:2 * cid + 2], "big")
+
+
+def false_table(font, outlines) -> bool:
+    """Whether a font's table of characters names a space for more glyphs that draw something than for glyphs that draw
+    nothing: such a table was made for other glyphs, and none of its letters can be trusted. Glyph 0, the sign for "no such
+    glyph", is no evidence, nor is a control character, which some tables give for a ligature. Only a CID font with an
+    embedded TrueType program can be judged."""
+    named = getattr(getattr(font, "unicode_map", None), "cid2unichr", None)
+    if outlines is None or not named:
+        return False
+    program, mapping = outlines
+    glyphs = {_glyph_number(mapping, cid) for cid, text in named.items() if len(text) == 1 and unicodedata.category(text) == "Zs"}
+    spaces = [program.draws(glyph) for glyph in glyphs - {0}]
+    return spaces.count(True) > spaces.count(False)
+
+
 def character(text: str, fontname: str, font, spec: dict | None, cid: int) -> str:
     """The text to store for a glyph pdfminer gave `text` for: a character of the tables above, a space for a glyph
-    without a letter that paints nothing, else `text` as it is. A symbol font known by its name is read by its code
+    without a letter that paints nothing, "(cid:N)" for a letter that cannot be known, else `text` as it is. A symbol font known by its name is read by its code
     where the file gives that as a private-use character; any other glyph without a letter is known by its outline,
     whatever its font is called. font, spec: pdfminer's font object and the dictionary it was built from; each font
     program is read once."""
-    private = len(text) == 1 and _PRIVATE[0] <= ord(text) <= _PRIVATE[1]
-    kind = family(fontname)
-    if private and kind:
-        return _TABLES[kind].get(ord(text) - 0xF000, text)
-    unmapped = CID.fullmatch(text) is not None
-    if spec is None or not (private or unmapped):
-        return text
+    private = any(unicodedata.category(ch) == "Co" for ch in text)
+    symbol = len(text) == 1 and _PRIVATE[0] <= ord(text) <= _PRIVATE[1]
+    known = _TABLES.get(family(fontname), {}).get(ord(text) - 0xF000) if symbol else None
+    if known:
+        return known
     if not hasattr(font, "outlines"):
-        font.outlines = _program(font, spec)
-    if font.outlines is None:
+        font.outlines = _program(font, spec) if spec is not None else None
+        font.false_table = false_table(font, font.outlines)
+    unknown = private or font.false_table
+    if not unknown and CID.fullmatch(text) is None:
         return text
+    if font.outlines is None:  # a symbol font's code of the space is known without its glyph
+        return text if not unknown else " " if symbol and ord(text) == _PRIVATE[0] else _UNKNOWN % cid
     program, mapping = font.outlines
-    gid = cid if mapping is None else int.from_bytes(mapping[2 * cid:2 * cid + 2], "big")
-    data = program.glyph(gid)
-    if data is None:
-        return text
-    if not data:
-        return " " if unmapped else text
+    gid = _glyph_number(mapping, cid)
+    if program.glyph(gid) == b"" or unknown and program.draws(gid) is False:
+        return " "
     known = OUTLINES.get(program.outline_digest(gid) or "")
-    return text if known is None else _TABLES[known[0]][known[1]]
+    return _TABLES[known[0]][known[1]] if known else _UNKNOWN % cid if unknown else text

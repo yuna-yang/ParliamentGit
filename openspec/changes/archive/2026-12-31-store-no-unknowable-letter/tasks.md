@@ -1,0 +1,4 @@
+- [x] 1.1 Census of the fonts whose tables contradict their glyphs, and of stored private codes
+- [x] 1.2 Tests for private codes, false tables, thin spaces with an outline of no area, one odd space
+- [x] 1.3 Both ways, with the regression pages and a sample of agreeing pages
+- [x] 1.4 README, plan, deployment
