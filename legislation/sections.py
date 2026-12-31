@@ -13,7 +13,8 @@ block before the next heading this reader knows; what stands before the first he
 part. The preliminary draft's words in other letters than capitals are its heading only with the line that says it was
 submitted to the Council of State: without it the same words are a sub-heading of the Council's opinion, a field of the
 impact-analysis form or the subject of an annexed note. A heading is a block of its own, except the preliminary draft's:
-the Chamber's text often holds it, that line and the draft's title as one block. It never guesses: a heading printed
+the Chamber's text often holds it, that line and the draft's title as one block. After the bill, the bill's words inside
+a coordination or concordance table head a column and open no part, unless a number of the bill or the King's name follows them. It never guesses: a heading printed
 otherwise opens no part, and the part before it then runs on, which the cross-check against the bookmarks of the PDF
 shows (crosscheck, check "document-parts"). The part named "bill" is
 what is printed under the bill's heading, the royal formula and the signatures included: which of its paragraphs are
@@ -28,6 +29,7 @@ from dataclasses import dataclass, field
 
 from .passages import heading_lines
 from .pdftext import flow
+from .stagefinder import FORMULA_BLOCKS, KING
 
 # 0.2: article headings printed in the general part of the memorandum, outside a part headed as the commentary on the
 # articles, are counted and noted as not read (95 main documents of legislature 56 on 2026-12-26).
@@ -35,7 +37,9 @@ from .pdftext import flow
 # of legislature 56 on 2026-12-29).
 # 0.4: the draft's words not printed in capitals open the draft only with the submission line (10 blocks in 6 main
 # documents of legislature 56 on 2026-12-29 had it opened where no draft is headed).
-SECTIONS_VERSION = "sections-0.4"
+# 0.5: the opinion headed by the name of the Council of State's section ("RAAD VAN STATE AFDELING WETGEVING / ADVIES 79.182/2-3")
+# is read; the bill's words over a column of a concordance table open no second bill (2 main documents on 2026-12-31).
+SECTIONS_VERSION = "sections-0.5"
 
 MEMORANDUM, COMMENTARY, DRAFT, IMPACT, OPINION, BILL, COORDINATION, ANNEX = (
     "memorandum", "commentary", "preliminary-draft", "impact-analysis", "opinion", "bill", "coordination", "annex")
@@ -70,7 +74,8 @@ _PATTERNS = (
                                   r"analyse des articles)(?: (?:van het|du|de la) [a-zé' -]{4,40})?")),
     (DRAFT, False, re.compile(f"{_DRAFT_NAME}(?: {_SUBMITTED})?")),
     (IMPACT, False, re.compile(r"(?:ria[- ]formulier|impactanalyse|regelgevingsimpactanalyse|geïntegreerde impactanalyse|analyse d'impact|formulaire air)\b.{0,60}")),
-    (OPINION, True, re.compile(r"(?:advies van de raad van state|avis du conseil d'état)\b.{0,80}")),
+    (OPINION, True, re.compile(r"(?:advies van de raad van state|avis du conseil d'état)\b.{0,80}|"
+                              r"(?:raad van state,? afdeling wetgeving advies|conseil d'état,? section de législation avis) (?:nr\.? |n° )?\d.{0,80}")),
     (BILL, True, re.compile(r"(?:wetsontwerp|wetsvoorstel|ontwerp van bijzondere wet|voorstel van (?:bijzondere |interpretatieve |kader)?wet|voorstel van resolutie|"
                             r"voorstel tot herziening van de grondwet|projet de loi(?: spéciale)?|proposition de loi(?: spéciale| interprétative|-cadre| cadre)?|"
                             r"proposition de résolution|proposition de révision de la constitution)(?: \(?(?:\d|[ivx]{1,4})\)?)?")),
@@ -82,6 +87,7 @@ _PATTERNS = (
 # memorandum prints "ALGEMENE TOELICHTING" under "MEMORIE VAN TOELICHTING", often after a few opening sentences, and
 # the form of an impact analysis prints its name on every page.
 _CONTINUES = {MEMORANDUM, IMPACT}
+_NUMBERED = re.compile(r" \(?(?:\d|[ivx]{1,4})\)?$")
 
 
 def _one_line(text: str) -> str:
@@ -133,6 +139,13 @@ def _draft_is_headed(blocks: list, index: int) -> bool:
     return False
 
 
+def _opens_another_bill(blocks: list, index: int) -> bool:
+    """Whether the bill's words behind a table are a heading: numbered ("WETSONTWERP (II)"), or the King's name follows."""
+    if _NUMBERED.search(_compared(printed_heading(blocks[index]))):
+        return True
+    return any(KING.match(flow(block.text)) for block in blocks[index + 1:index + 1 + 2 * FORMULA_BLOCKS])
+
+
 @dataclass
 class Section:
     kind: str
@@ -158,6 +171,8 @@ def read_sections(blocks: list) -> Reading:
         if not kind or kind == DRAFT and not _draft_is_headed(blocks, index):
             continue
         current = sections[-1] if sections else None
+        if kind == BILL and current is not None and current.kind == COORDINATION and any(s.kind == BILL for s in sections) and not _opens_another_bill(blocks, index):
+            continue  # a table of concordance prints the bill's words over the column of the bill's articles
         if current is not None and current.kind == kind and (kind in _CONTINUES or index - current.headings[-1] <= SAME_HEADING_WITHIN):
             if index - current.headings[-1] <= SAME_HEADING_WITHIN:
                 current.headings.append(index)

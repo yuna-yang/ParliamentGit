@@ -242,11 +242,24 @@ class SectionTests(SimpleTestCase):
                 block = B("b0", 3, "nl", text)
                 self.assertEqual((sections.heading_kind(block), sections.printed_heading(block)), ("", ""))
 
+    def test_the_bills_words_over_a_column_of_a_table_open_no_second_bill(self):  # 56K1951001
+        bill = [(5, "nl", "WETSONTWERP"), (5, "fr", "PROJET DE LOI"), (5, "nl", "Artikel 1")]
+        table = [(7, "und", "CONCORDANTIETABEL RICHTLIJN - WETSONTWERP"), (7, "und", "WETSONTWERP"), (7, "und", "Artikel 1. § 2"), (8, "und", "PROJET DE LOI")]
+        self.assertEqual([(s.kind, s.start, s.end) for s in sections.read_sections(blocks(*bill, *table)).sections], [(sections.BILL, 0, 2), (sections.COORDINATION, 3, 6)])
+        # a second bill does: by its number, or by the King's name behind it
+        for more in ([(9, "nl", "WETSONTWERP (II)")], [(9, "nl", "WETSONTWERP"), (9, "nl", "FILIP, Koning der Belgen,")]):
+            self.assertEqual([s.kind for s in sections.read_sections(blocks(*bill, *table[:1], (7, "und", "Artikel 1. § 2"), *more)).sections], [sections.BILL, sections.COORDINATION, sections.BILL])
+        # a table before the bill does not hide the bill's own heading, also when its language is not known (56K1469001)
+        rows = blocks(*table[:1], (7, "und", "Artikel 1. § 2"), (9, "und", "WETSONTWERP"), (9, "nl", "Artikel 1"))
+        self.assertEqual([s.kind for s in sections.read_sections(rows).sections], [sections.COORDINATION, sections.BILL])
+
     def test_heading_kinds(self):
         for text, kind in (("VOORONTWERP VAN WET (1)", sections.DRAFT), ("Avant-projet de loi", sections.DRAFT), ("COMMENTAIRES DES ARTICLES", sections.COMMENTARY),
                            ("TOELICHTING BIJ DE ARTIKELEN VAN HET WETSONTWERP", sections.COMMENTARY), ("DÉVELOPPEMENTS", sections.MEMORANDUM),
                            ("PROPOSITION DE LOI", sections.BILL), ("ONTWERP VAN BIJZONDERE WET", sections.BILL), ("RIA formulier - v2 - oct. 2014", sections.IMPACT),
                            ("BIJLAGE 2", sections.ANNEX), ("Toelichting bij de artikelen", ""), ("Wetsontwerp", ""), ("ADVIES VAN DE GEGEVENSBESCHERMINGSAUTORITEIT", ""),
+                           ("RAAD VAN STATE AFDELING WETGEVING\nADVIES 79.182/2-3 VAN 13 MEI 2026", sections.OPINION), ("CONSEIL D’ÉTAT, SECTION DE LÉGISLATION\nAVIS 79.182/2-3 VAN 13 MAI 2026", sections.OPINION),
+                           ("ADVIES NR. 2.414", ""), ("RAAD VAN STATE AFDELING WETGEVING ADVIES", ""), ("RAAD VAN STATE AFDELING WETGEVING", ""), ("Raad van State, afdeling Wetgeving advies 79.182", ""),  # 56K0496001: another council's opinion
                            ("TOELICHTING BIJ DE ARTIKELEN " + "x" * 200, "")):
             with self.subTest(text=text):
                 self.assertEqual(sections.heading_kind(B("b0", 3, "nl", text)), kind)
@@ -400,7 +413,7 @@ class ReportTests(SimpleTestCase):
                          ["M. Tester présente l'amendement n° 150, qui vise à supprimer l'article 57, § 1.", "L'amendement n° 150 est rejeté."])
 
     def test_modules_state_their_versions(self):
-        self.assertEqual((passages.PASSAGES_VERSION, sections.SECTIONS_VERSION, reports.REPORTS_VERSION), ("passages-0.5", "sections-0.4", "reports-0.7"))
+        self.assertEqual((passages.PASSAGES_VERSION, sections.SECTIONS_VERSION, reports.REPORTS_VERSION), ("passages-0.5", "sections-0.5", "reports-0.7"))
 
 
 class OpinionEndTests(SimpleTestCase):
