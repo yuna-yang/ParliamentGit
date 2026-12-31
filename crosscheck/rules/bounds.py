@@ -203,17 +203,23 @@ def verdict(dossier, doc, docs, stage, blocks_of) -> Outcome:
         edges = [((s.start, s.start), (s.end, s.end)) if n != SHARED_WORDING else (shared.first, shared.last) for n, s in group.items()]
         return all(blocks[lo].page <= pages[0] <= blocks[hi].page and blocks[to_lo].page <= pages[1] and pages[0] <= blocks[to_hi].page for (lo, hi), (to_lo, to_hi) in edges)
 
-    def within(group: dict) -> bool:
-        start, end = apart(group)
-        # The tolerance at the start is for headings one way counts and another does not. A range holds those already.
-        outside = SHARED_WORDING in group and shared.first[0] != shared.first[1] and FIRST_WAY in group and beside(first.start, shared.first) != 0
-        return start <= BOUNDS_START_BLOCKS and end <= BOUNDS_END_BLOCKS and not outside and on_pages(group)
-
     first = spans[FIRST_WAY]
+    open_first, open_last = (shared is not None and lo != hi for lo, hi in ((shared.first, shared.last) if shared else ((0, 0), (0, 0))))
+    # The tolerance at the start is for headings one way counts and another does not. A range holds those already.
+    outside = open_first and beside(first.start, shared.first) != 0
+
+    def near(group: dict) -> bool:
+        start, end = apart(group)
+        return start <= BOUNDS_START_BLOCKS and end <= BOUNDS_END_BLOCKS and not (outside and {FIRST_WAY, SHARED_WORDING} <= group.keys())
+
+    def settles(group: dict) -> bool:
+        """Whether two methods of the group give its paragraphs; one that leaves an edge open gives none there."""
+        return near(group) and len(group) - (SHARED_WORDING in group and (open_first or open_last)) > 1
     start, end = apart(spans)
     inside = on_pages(spans)
     against = {name: from_first(name) for name in spans if name != FIRST_WAY}
-    beyond = sorted(name for name, (ds, de) in against.items() if abs(ds) > BOUNDS_START_BLOCKS or abs(de) > BOUNDS_END_BLOCKS)
+    beyond = sorted(name for name, (ds, de) in against.items() if abs(ds) > BOUNDS_START_BLOCKS or abs(de) > BOUNDS_END_BLOCKS
+                    or (outside and name == SHARED_WORDING))
     detail = {"against_first": against, "beyond_tolerance": beyond, "starts_apart": start, "ends_apart": end, "inside_bookmark": None if pages is None else inside,
               "paragraph_methods": len(spans), "pages_only": False}
     # What the shared wording leaves open: an edge for which it allows more than one paragraph, the first way's among them.
@@ -228,7 +234,7 @@ def verdict(dossier, doc, docs, stage, blocks_of) -> Outcome:
         edge = " and ".join(what for what, blocks_open in zip(("first", "last"), unconfirmed) if blocks_open)
         left_open = (f" The {SHARED_WORDING} cannot say where the text {where}, because the words there are not shared: it allows the {edge} paragraph "
                      "the first way gives and does not confirm it.")
-        if len(spans) == 2 and within(spans):
+        if len(spans) == 2 and start == end == 0 and inside:
             return unanswered(methods, "amended-edge", "No run of articles was read to compare with." + left_open + ("" if pages is None else
                               f" The PDF's bookmark puts the bill on pages {pages[0]} to {pages[1]}, where the first way's text lies; it gives no paragraph."), detail)
     if len(spans) == 1:  # the first way and the bookmark alone: pages were compared, no paragraph was
@@ -257,12 +263,13 @@ def verdict(dossier, doc, docs, stage, blocks_of) -> Outcome:
     if pages is not None:
         summary += (f" The PDF's bookmark puts the bill on pages {pages[0]} to {pages[1]}" + (", where every answer starts and within which every answer ends." if inside else
                     ", and not every answer starts on the first of them and ends within them."))
-    result = TOLERANCE if within(spans) else DISAGREE
-    summary += f" Tolerance: {BOUNDS_START_BLOCKS} blocks at the start, none at the end."
+    result = TOLERANCE if near(spans) and inside else DISAGREE
+    summary += f" Tolerance: {BOUNDS_START_BLOCKS} blocks at the start, none at the end{', and none beyond a range' if outside else ''}."
     if result == DISAGREE and answered > 2:
         # The one method without which the others agree within the tolerance, when there is exactly one such method.
-        alone = [n for n in spans if within({k: v for k, v in spans.items() if k != n})]
-        if pages is not None and start <= BOUNDS_START_BLOCKS and end <= BOUNDS_END_BLOCKS:
+        rest = {n: {k: v for k, v in spans.items() if k != n} for n in spans}
+        alone = [n for n in spans if settles(rest[n]) and on_pages(rest[n])]
+        if pages is not None and settles(spans):
             alone.append("bookmarks of the PDF")
         if len(alone) == 1:
             detail["alone"] = alone[0]

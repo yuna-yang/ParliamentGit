@@ -3116,3 +3116,22 @@ contents before two bills, the bill's last paragraph printed again) and two cove
 corrected, with tests. Known limits: tables printed behind an adopted text without a heading are recognised only when the
 main document prints the same words behind the King's line and the bill's last article is unchanged; the article numbers of
 a part are those of its cover, before the committee renumbered them.
+
+2026-12-31, cross-check fix item BND-3 (a range where the words at the edge of a text are not shared; `alignment-0.3`), on
+branch `fix/bounds-amended-edges`. No request to any site. Where the first or last article was amended, the words shared
+with another document stop before the edge of the text. The method now says from which to which paragraph the edge may lie;
+a paragraph outside that range is a difference, and one inside it is allowed but not confirmed. `cross_check 56 --check
+version-bounds` on a copy of the work database, 1,240 documents: 317 agreed, 322 were within the tolerance, 150 disagreed
+and 451 could not be compared before; 365, 376, 29 and 470 after. No row that agreed changed, and the two that
+BND-2 made worse (56K1181009, 56K1549006) are as they were before it. In 145 documents an edge is left open; in 47 of them
+two other methods still give the same paragraphs. In 19 the shared wording is the only other method and leaves an edge
+open: they are "cannot be compared" now, and the row says why (18 disagreed before; 56K0931001 was within the tolerance).
+
+Of the 29 left, 20 are texts with an annex behind them that the methods end differently, 2 number their articles with
+decimals, 4 are versions BND-6a corrected and that other methods still read too long, and 56K0619001, 56K0713003 and
+56K1620001 have causes of their own; all are later items. Two independent reviews built documents the first forms got wrong (a
+version that ends exactly where the shared words end, or starts below a first article rewritten at length, was counted as
+confirmed; the tolerance at the start was added to the range; a sentence about a minister was taken for the King's order);
+all are corrected, with tests. Known limits: a wrong version whose edge lies inside the range is not found by the
+shared wording, only by the other methods; an annex behind an adopted text that the bill does not print can be taken for
+an amended last article.
