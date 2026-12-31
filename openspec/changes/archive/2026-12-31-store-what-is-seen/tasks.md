@@ -1,5 +1,5 @@
 - [x] 1.1 Tests that both ways must pass on the same pages
 - [x] 1.2 The shapes of a page in drawing order; ground and cover
 - [x] 1.3 The second reader's test by hiding
-- [ ] 1.4 Measured on every page with a letter difference and on 491 agreeing pages
-- [ ] 1.5 README, plan, deployment
+- [x] 1.4 Measured on every page with a letter difference and on 491 agreeing pages
+- [x] 1.5 README, plan, deployment

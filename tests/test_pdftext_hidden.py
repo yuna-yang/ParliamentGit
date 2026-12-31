@@ -73,6 +73,10 @@ class HiddenTests(SimpleTestCase):
         self.check([ink + BOX + ink + b"BT /F1 10 Tf 1 0 0 1 50 642 Tm (Blauw op blauw) Tj ET 0 g\n"])
         self.check([ink + BOX + b"1 1 0 rg BT /F1 10 Tf 1 0 0 1 50 642 Tm (Geel op blauw) Tj ET 0 g\n"], "Geel op blauw")
 
+    def test_a_rule_of_the_same_colour_behind_letters_does_not_hide_them(self):
+        """56K1286001 p.35: white figures on a blue chart whose white grid line runs behind them."""
+        self.check([b"0 0 .6 rg " + BOX + b"1 g 45 645 200 1 re f BT /F1 10 Tf 1 0 0 1 50 642 Tm (Wit op blauw) Tj ET 0 g\n"], "Wit op blauw")
+
     def test_a_separation_without_ink_is_white_and_with_ink_is_not(self):
         spot = b"/Spot cs %s scn BT /F1 10 Tf 1 0 0 1 50 642 Tm (Steunkleur) Tj ET 0 g\n"
         self.check([spot % b"0"])

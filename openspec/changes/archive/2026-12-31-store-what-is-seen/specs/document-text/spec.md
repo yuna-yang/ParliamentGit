@@ -7,7 +7,7 @@ SHALL leave out:
   becomes the clipping path, and what is painted next shows through it);
 - a letter whose centre lies outside the clipping area in force, taken as the bounding box of each clipping path,
   narrowed by every later clipping path and by the box of a form XObject, restored by Q and passed into forms;
-- a letter painted without any opacity, or in the colour of its ground: what was painted last under its centre, a fill,
+- a letter painted without any opacity, or in the colour of its ground: what was painted last under its centre and near each of its corners, a fill,
   a stroked line (half the line width on either side, never what an outline encloses), or else the white page;
 - a letter under an opaque fill painted after it, at its centre and near each of its corners;
 - a letter whose centre lies more than 2 pt outside the page's CropBox, the box turned by the page's /Rotate as the

@@ -342,8 +342,8 @@ The check of a document's number and date SHALL compare the number the dossier p
 ### Requirement: The second reading of a PDF gives the painted letters once
 The second reader of a PDF (PDFium) SHALL give, for each page, only the letters PDFium's own data shows to be painted,
 each once: a letter in text render mode 3, a letter whose box centre lies outside the page's crop box, and a letter
-whose text object is clipped or is painted near white or not opaque, and whose hiding leaves every pixel of its box
-unchanged when the page is rendered, SHALL be left out, each counted by its reason; of letters of the same character
+that is not seen SHALL be left out, each counted by its reason. A letter is seen when the page, drawn without its text
+object and the repeats of it, changes over at least half the height and half the width of its box; an image painted over it does not hide it. Of letters of the same character
 whose boxes overlap by at least 80 % of the smaller one, only the first drawn SHALL be kept, the letters PDFium gives
 for one glyph (a ligature) never counting as copies of each other. A
 glyph PDFium marks as having no Unicode value SHALL NOT be given as a letter. PDFium's right-to-left handling loses
@@ -351,8 +351,7 @@ that mark, so a character without it whose bidirectional class is right to left 
 given as a letter either when PDFium gives no Unicode value for some other glyph of a font of the same name in the
 file. Known limits: the neutral glyph numbers of the same run lose the mark as well, and one that PDFium writes as a
 letter, a modifier letter or figures is still given, since nothing tells it from a real letter of such a font (it can
-only count a letter too many, towards a disagreement); and where a letter is drawn several times at one place PDFium
-gives only the first drawing, so a letter whose first drawing is not painted and a later one is can be lost. PDFium's
+only count a letter too many, towards a disagreement). PDFium's
 mark of a hyphen at a line end
 (U+0002) SHALL end the line. No rule of the first way's reader SHALL be imported or copied.
 
@@ -383,6 +382,14 @@ mark of a hyphen at a line end
 #### Scenario: A right-to-left letter of a font that gives its letters
 - **WHEN** every character PDFium gives of a font has a Unicode value
 - **THEN** its right-to-left letters are kept
+
+#### Scenario: Two footers in one place
+- **WHEN** a footer lies under a white box and another footer with some of the same letters is drawn on the box
+- **THEN** the second reading gives the letters of the footer that is seen, also those PDFium names the hidden one for
+
+#### Scenario: A descender under the edge of a cover
+- **WHEN** a cover hides a letter but for the end of its descender
+- **THEN** the letter is left out as not painted
 
 ### Requirement: pdf-text leaves coded passages and overlapping layers apart, with no share tolerance
 The check "pdf-text" SHALL leave out of both counts the area of every stored block of kind `not-text` (a passage whose
@@ -742,3 +749,10 @@ The second reading of a PDF SHALL count as glyphs without a letter all character
 #### Scenario: A page that shows nothing of it
 - **WHEN** the spaces of a font on page 1 draw something and page 2 holds letters of that font and no space
 - **THEN** the letters of both pages are left out as coded
+
+### Requirement: The second reader leaves out type too small to read by its own measure
+The second reading of a PDF SHALL leave out a letter whose type, by the matrix PDFium gives for its text object, is smaller than 1 point and whose box is smaller than 2 points in both directions, and SHALL count it as left out.
+
+#### Scenario: A digit in half-point type
+- **WHEN** a page prints a digit in type of half a point
+- **THEN** the second reading does not hold it and counts one letter as tiny

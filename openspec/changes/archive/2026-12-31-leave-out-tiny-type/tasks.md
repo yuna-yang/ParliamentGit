@@ -1,0 +1,4 @@
+- [x] 1.1 Test on both ways
+- [x] 1.2 The rule in both ways, each with its own measure of the type size
+- [x] 1.3 The three pages and the sample of agreeing pages
+- [x] 1.4 README, plan, deployment
