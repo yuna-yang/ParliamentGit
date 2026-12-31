@@ -258,7 +258,7 @@ class AnnexTests(SimpleTestCase):
 
     def test_every_document_of_an_annex_is_named(self):  # 56K0963005
         sheet = start(DELETE, *WHY).single(NAMES)
-        for page, title in enumerate(("ADVIES VAN DE RAAD", "een gewone bladzijde van het advies", "Avis n° 36/2025 du 21 mai"), 2):
+        for page, title in enumerate(("ADVIES VAN DE RAAD", "Tabel 3 toont dat de kosten dalen.", "Avis n° 36/2025 du 21 mai"), 2):
             sheet.single(title, WIDE)
             sheet.blocks[-1].page = page
         am = read_sheet(sheet.blocks).amendments[0]
@@ -286,6 +286,26 @@ class SameRoleTests(SimpleTestCase):
                 self.assertEqual((am.not_read, roles(am, "nl"), roles(am, "fr")), ("", "tij", "tij"))
                 self.assertEqual((am.text("nl", "instruction"), am.text("fr", "instruction")), (nl, fr))
 
+    def test_straight_marks_and_the_number_of_a_note_behind_the_wording(self):
+        for nl in ('Dat lid aanvullen met de volgende zin: "De bestanden gaan weg."', "Dat lid aanvullen met de volgende zin: “De bestanden gaan weg.”1"):
+            with self.subTest(nl):
+                am = self.read(nl, "Compléter cet alinéa par la phrase suivante:\n“Les fichiers sont supprimés.”")
+                self.assertEqual((am.not_read, roles(am, "nl"), roles(am, "fr")), ("", "tipj", "tipj"))
+
+    def test_wording_whose_end_is_not_told_is_refused(self):
+        am = self.read("1° aanvullen met de zin: “Een.”; 2° vervangen door: “Twee.”", "1° compléter par la phrase:\n“Un.”;\n2° remplacer par:\n“Deux.”")
+        self.assertIn("proposed wording in one language and an instruction in the other", am.not_read)
+
+    def test_wording_in_a_paragraph_of_its_own_in_one_language_only(self):
+        sheet = start(("Het lid aanvullen met de volgende zin:", "Compléter l’alinéa par la phrase suivante: “Les fichiers sont supprimés.”"))
+        am = read_sheet(sheet.single("“De bestanden worden verwijderd.”", LEFT).rows(*WHY).single(NAMES).blocks).amendments[0]
+        self.assertEqual((am.not_read, roles(am, "nl"), roles(am, "fr"), am.notes), ("", "tipj", "tipj", []))
+
+    def test_a_paragraph_that_opens_with_a_number_is_no_note(self):
+        sheet = start(DELETE, *WHY).band_of(("1 januari 2026 is de datum waarop de wet in werking treedt.", LEFT), ("1", (306.0, 308.0)), ("Voir l’avis.", (320.0, 547.0)))
+        am = read_sheet(sheet.single(NAMES).blocks).amendments[0]
+        self.assertEqual((roles(am, "nl"), am.text("nl", "footnote")), ("tijj", ""))
+
     def test_two_different_changes_are_told(self):  # 56K1315003
         sheet = start(("Deze considerans vervangen als volgt:", "Supprimer les mots “ce qui a été dit”."))
         sheet.single("“A. overwegende dat het volk beslist;”", LEFT)
@@ -295,6 +315,7 @@ class SameRoleTests(SimpleTestCase):
 
     def test_a_note_at_the_foot_is_one_in_both_languages(self):  # 56K1249002
         sheet = start(DELETE, *WHY).single(NAMES).band_of(("1 AVG: verordening van 2016.", LEFT), ("1", (306.0, 308.0)), ("RGPD: règlement de 2016.", (320.0, 547.0)))
+        sheet.blocks[-3].bottom = 8.1
         am = read_sheet(sheet.blocks).amendments[0]
         self.assertEqual((am.not_read, am.text("nl", "footnote"), am.text("fr", "footnote")), ("", "1 AVG: verordening van 2016.", "1 RGPD: règlement de 2016."))
 
@@ -332,6 +353,11 @@ class TableTests(SimpleTestCase):
                          ("", "Omdat het beter is.\n\nEen zin.\n\nDaarom dus.", "Parce que c’est mieux.\n\nUne phrase.\n\nVoilà pourquoi."))
         self.assertIn("a table in the justification, from p1-13 on (“Preventief /", am.notes[0].message.replace(am.notes[0].anchor, "p1-13"))
         self.assertIn("paragraphs left out)", am.notes[0].message)
+
+    def test_a_cell_that_reaches_over_the_middle_is_a_cell(self):  # 56K0963028
+        sheet = start(DELETE, *WHY).band_of(("Werking", (51.0, 109.0)), ("Berichten scannen", (145.0, 318.0)), ("Transacties", (339.0, 510.0)))
+        am = read_sheet(sheet.single(NAMES).blocks).amendments[0]
+        self.assertIn("amendment 1: a table in the justification", am.notes[0].message)
 
     def test_a_table_begins_at_its_header_and_takes_the_cells_that_stand_alone(self):  # 56K0963028
         sheet = start(DELETE, *WHY).rows(("De gelijkenis is treffend:", "La ressemblance est frappante:"))

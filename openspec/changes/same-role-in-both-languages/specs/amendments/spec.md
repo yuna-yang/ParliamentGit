@@ -1,7 +1,7 @@
 ## ADDED Requirements
 
 ### Requirement: A paragraph has one role in both languages
-Two paragraphs side by side SHALL have the same role. Where one column prints quoted words on a line of their own and the other runs them on, they SHALL be proposed wording in both when a colon announces them and they close the paragraph, and part of the instruction in both otherwise. A pair that stays apart SHALL refuse the amendment. When only one language has proposed wording, a note SHALL say so.
+Two paragraphs side by side SHALL have the same role. Where one column prints quoted words on a line of their own and the other runs them on, they SHALL be proposed wording in both when a colon announces them and they close the paragraph, and part of the instruction in both where the other column announces none. Any other pair SHALL refuse the amendment. When only one language has proposed wording, a note SHALL say so.
 
 #### Scenario: The wording runs on in one column
 - **WHEN** the Dutch column prints "aanvullen met de volgende zin: “De bestanden ...”" in one paragraph and the French prints the sentence on a new line

@@ -163,7 +163,9 @@ _MARKED = re.compile(r"^[“”«»\"„]")  # a paragraph that begins with a qu
 # An instruction that says wording follows ("vervangen als volgt:"), not one that says changes follow ("de volgende wijzigingen").
 _ANNOUNCES = re.compile(r"(?:(?<!wijzigen )(?<!aanpassen )als volgt|(?<!wijziging aanbrengen, )(?<!wijzigingen aanbrengen, )luidende?|luidt|ce qui suit|(?:rédigée?s?|libellée?s?) comme suit)\s*:$", re.I)
 # What opens a document, or a part of one, among the annexes behind the names.
-_DOCUMENT_TITLE = re.compile(r"(?:ADVIES|Advies|AVIS|Avis|BIJLAGEN?|Bijlagen?|ANNEXES?|Annexes?|Vergelijkende tabel|Tableau comparatif|TABEL|Tabel|TABLEAU|Tableau)\b")
+_DOCUMENT_TITLE = re.compile(r"(?:ADVIES|AVIS|BIJLAGEN?|ANNEXES?|TABEL|TABLEAU)(?![A-Z])|(?:Advies|Avis|Bijlagen?|Annexes?|Vergelijkende tabel|Tableau comparatif|Tabel|Tableau)"
+                             r"(?:\s*(?:$|[:–-]|n[r°]|\d+\W*$)|[\u0370-\uffff])")  # the last: a colon in a font that gives another letter (56K1243003)
+_RUN_ON = re.compile(r":\s+(?=[“«\"])")  # words quoted behind a colon
 _NOTE = re.compile(r"^(\d{1,3}) [^\W\d_]")
 _NOTE_TEXT = re.compile(r"^\d{1,3} \S")
 _NOTE_MARK = re.compile(r"^(?:\d{1,3}|\(\d{1,3}\)|\*{1,3})$")
@@ -527,9 +529,9 @@ def _placed(blocks) -> dict:
                 out[texts[0].anchor] = (side, f"{marks[0].text.strip()} {texts[0].text}", False)
             else:
                 out.update({b.anchor: "table" for b in found})
-        numbers = {m.group(1) for b in members if isinstance(place := out.get(b.anchor), tuple) and place[2] and (m := _NOTE.match(place[1]))}
+        numbers = {place[1].split()[0] for b in members if isinstance(place := out.get(b.anchor), tuple) and place[2] and _NOTE_TEXT.match(place[1])}
         for b in members:  # the number stands apart in one column and in the line of the note in the other (56K1249002)
-            if isinstance(place := out.get(b.anchor), tuple) and not place[2] and (m := _NOTE.match(place[1])) and m.group(1) in numbers:
+            if isinstance(place := out.get(b.anchor), tuple) and not place[2] and _small_letters(b) and _NOTE_TEXT.match(place[1]) and place[1].split()[0] in numbers:
                 out[b.anchor] = (place[0], place[1], True)
     return out
 
@@ -576,7 +578,7 @@ def _table_rows(blocks, placed: dict) -> set:
     not alike (56K0963028)."""
     def cell(b) -> bool:
         place = placed.get(b.anchor)
-        return place is None or isinstance(place, tuple) and not place[2] and not (len(b.text) >= PROSE_MIN and b.text.rstrip().endswith("."))
+        return place is None or isinstance(place, tuple) and not place[2] and not (len(b.text) >= PROSE_MIN and b.text.rstrip().endswith((".", ";")))
 
     pages: dict = {}
     for b in blocks:
@@ -952,11 +954,14 @@ def _side_by_side(am, places: dict) -> str:
 
 def _quoted_at_end(text: str) -> int:
     """Where the quotation begins that a colon announces and that runs to the end of a paragraph ("aanvullen met de volgende
-    zin: “De bestanden ...”."), -1 when the paragraph has none."""
-    for found in re.finditer(r":\s+(?=[“«])", text):
-        depth, rest = 0, text[found.end():].rstrip(" \n.;,")
+    zin: “De bestanden ...”."), -1 when the paragraph has none. The number of a note may stand behind the closing mark."""
+    for found in _RUN_ON.finditer(text):
+        depth, rest = 0, re.sub(r"(?<=[”»\"])\d{1,2}$", "", text[found.end():].rstrip(" \n.;,")).rstrip(" \n.;,")
         for i, ch in enumerate(rest):
-            depth += (ch in "“«") - (ch in "”»")
+            if ch == '"':  # the same mark opens and closes
+                depth += -1 if depth else 1
+            else:
+                depth += (ch in "“«") - (ch in "”»")
             if depth <= 0:
                 if i == len(rest) - 1 and depth == 0:
                     return found.end()
@@ -964,12 +969,21 @@ def _quoted_at_end(text: str) -> int:
     return -1
 
 
+def _split_wording(am, parts: list, at: int) -> None:
+    """Make one instruction and one wording of the parts of a paragraph, whose text has its wording from `at` on."""
+    first, text = parts[0], "\n".join(p.text for p in parts)
+    am.parts = [p for p in am.parts if not any(p is q for q in parts[1:])]
+    first.text = text[:at].rstrip()
+    am.parts.insert(next(i for i, p in enumerate(am.parts) if p is first) + 1, PartRec(first.language, "proposed", text[at:], first.anchor))
+
+
 def _same_roles(am, places: dict) -> str:
     """Give two paragraphs side by side the same roles where only the line ends set them apart: one column prints the quoted
     words on a line of their own, which reads as wording, and the other runs them on in the instruction. Announced by a
-    colon and closing the paragraph they are wording in both (56K1619005 no. 19); otherwise the paragraph is one instruction
-    that quotes words, in both (56K0854012 no. 29). When only one language has wording after that, the sheet prints two
-    different changes, and a note says so. Returns the anchor of a pair that stays apart, "" when none does."""
+    colon and closing the paragraph they are wording in both (56K1619005 no. 19). Where the other column has no such colon the
+    paragraph is one instruction that quotes words, in both (56K0854012 no. 29). When only one language has wording after
+    that, the sheet prints two different changes, and a note says so. Returns the anchor of a pair that is neither, ""
+    when there is none."""
     sides = {language: {} for language in ("nl", "fr")}
     for language, side in sides.items():
         for parts in _paragraphs(am, language):
@@ -987,16 +1001,19 @@ def _same_roles(am, places: dict) -> str:
         text = "\n".join(p.text for p in plain)
         at = _quoted_at_end(text)
         if at > 0 and [p.role for p in mixed] == ["instruction", "proposed"] and mixed[0].text.endswith(":"):
-            first = plain[0]
-            for part in plain[1:]:
-                am.parts.remove(part)
-            first.text = text[:at].rstrip()
-            am.parts.insert(next(i for i, p in enumerate(am.parts) if p is first) + 1, PartRec(first.language, "proposed", text[at:], first.anchor))
+            _split_wording(am, plain, at)
+        elif _RUN_ON.search(text):  # wording is announced here, and where it ends is not told
+            return plain[0].anchor
         else:
             mixed[0].role, mixed[0].text = "instruction", "\n".join(p.text for p in mixed)
-            for part in mixed[1:]:
-                am.parts.remove(part)
+            am.parts = [p for p in am.parts if not any(p is q for q in mixed[1:])]
     worded = [language for language in ("nl", "fr") if am.text(language, "proposed")]
+    if len(worded) == 1:
+        # The wording may stand in a paragraph of its own in one column and run on in the other.
+        for part in [p for p in am.parts if p.language != worded[0] and p.role == "instruction"]:
+            if (at := _quoted_at_end(part.text)) > 0:
+                _split_wording(am, [part], at)
+        worded = [language for language in ("nl", "fr") if am.text(language, "proposed")]
     if len(worded) == 1:
         anchor = next(p.anchor for p in am.parts if p.language == worded[0] and p.role == "proposed")
         am.notes.append(Issue(f"wording-{am.number}-print", f"amendment {am.number}: only the {LANGUAGE_NAMES[worded[0]]} column prints proposed wording, from {anchor} on: "
@@ -1121,6 +1138,7 @@ def read_sheet(blocks) -> SheetRec:
                 sides.setdefault(b.page, set()).add(_side(b))
     nameless: dict[int, tuple] = {}  # number -> (anchor, first line) of words left out there that may be names without a party
     pieces: dict[int, list] = {}  # number -> (anchor, text, whether it is a row of a table) of what was left out of its justification
+    to_all = None  # the value of `over` while annexes to all amendments are printed
     annexes: list[tuple] = []  # (amendment, [(anchor, first words) of each document or part], [the last page]) printed behind the names
     for b in blocks:
         if b.role == NOT_TEXT and b.margin:  # a page header or footer: left out, as a readable one is
@@ -1146,11 +1164,12 @@ def read_sheet(blocks) -> SheetRec:
                 leave(c)
                 c.am, c.phase = None, "over"
             latest, over = None, over or b.anchor
+            to_all = over
             if not any(n.key == "annex-to-all" for n in sheet.notes):
                 sheet.notes.append(Issue("annex-to-all", f"from {b.anchor} on, the sheet prints annexes to all its amendments ({first[0][:60]!r}); they belong to no "
                                                          "single amendment and were not read", b.anchor))
             continue
-        if over and annexes and latest is None and not any(n.key == "annex-to-all" for n in sheet.notes) and b.page > annexes[-1][2][0] and first and not _heading(first[0]):
+        if over and annexes and latest is None and over != to_all and b.page > annexes[-1][2][0] and first and not _heading(first[0]):
             if _DOCUMENT_TITLE.match(first[0]):
                 annexes[-1][1].append((b.anchor, _shown(first)))
             annexes[-1][2][0] = b.page
@@ -1194,7 +1213,7 @@ def read_sheet(blocks) -> SheetRec:
                 latest_signed = b.page
             elif all(c.am is latest and c.phase == "just" for c in columns) and not any(_misprinted(line) or _MINISTER.match(line) or _names_a_party(line, labels) for line in lines):
                 # A table or a line across both columns inside the justification: the amendment is read without it, and says so.
-                pieces.setdefault(latest.number, []).append((b.anchor, "\n".join(lines), side == "table" or "\t" in text))
+                pieces.setdefault(latest.number, []).append((b.anchor, "\n".join(lines), side == "table" or b.columns >= 3 or "\t" in text))
                 if all(map(_BARE_NAME.match, lines)):
                     nameless[latest.number] = (b.anchor, lines[0])
                 if len(pieces[latest.number]) == 1:
