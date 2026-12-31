@@ -11,6 +11,7 @@ from dataclasses import dataclass, field, replace
 
 CELL = 40.0  # points: the side of the squares that the shapes are looked up by
 SAME_COLOUR = 0.006  # of a channel from 0 to 1: a step and a half of 255, the finest a screen shows
+CORNER = 0.25  # share of a letter's width and height that lies outside the points looked at
 UNKNOWN = None  # a colour that cannot be judged
 WHITE = (1.0, 1.0, 1.0)
 _CURVE_STEPS = 8
@@ -148,9 +149,15 @@ class Painted:
                 return shape.colour if shape.opaque else UNKNOWN
         return WHITE
 
-    def covered(self, x, y, since: int) -> bool:
-        """Whether something opaque was painted at this point after the first `since` shapes."""
-        return any(number >= since and self.shapes[number].opaque and self.shapes[number].holds(x, y) for number in self._at(x, y))
+    def covers(self, box, since: int) -> bool:
+        """Whether nothing of this box is seen: something opaque was painted after the first `since` shapes at its centre
+        and near each of its corners. The outline of the letter itself, painted over it, covers the letter's strokes
+        and not its corners, and the letter is seen."""
+        x0, y0, x1, y1 = box
+        wide, high = (x1 - x0) * CORNER, (y1 - y0) * CORNER
+        points = [((x0 + x1) / 2, (y0 + y1) / 2), *((x, y) for x in (x0 + wide, x1 - wide) for y in (y0 + high, y1 - high))]
+        return all(any(number >= since and self.shapes[number].opaque and self.shapes[number].holds(x, y) for number in self._at(x, y))
+                   for x, y in points)
 
 
 def polygons(path, m) -> list:

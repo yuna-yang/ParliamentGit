@@ -1347,11 +1347,18 @@ def _painting():
             return len(again)
 
         def drop_covered(self) -> None:
-            """A letter whose centre lies under an opaque shape or image painted after it is not seen."""
-            under = [(holder, char) for holder, char, seen in self.drawn if seen and not char.get_text().isspace()
-                     and self.painted.covered((char.x0 + char.x1) / 2, (char.y0 + char.y1) / 2, char.shapes_before)]
-            self.dropped["covered"] += len(under)
-            pdfdeclared.remove(under)
+            """A letter under opaque shapes or images painted after it is not seen. Before drop_redrawn: a letter that is
+            covered may be drawn again on top."""
+            def under(glyph) -> bool:
+                return not glyph["text"].isspace() and self.painted.covers((glyph["x0"], glyph["top"], glyph["x1"], glyph["bottom"]), glyph["since"])
+
+            hidden = [entry for entry in self.drawn if entry[2] and under(_glyph(entry[1]))]
+            if hidden:
+                gone = {id(char) for _, char, _ in hidden}
+                self.drawn = [entry for entry in self.drawn if id(entry[1]) not in gone]
+                self.dropped["covered"] += len(hidden)
+                pdfdeclared.remove([(holder, char) for holder, char, _ in hidden])
+            self.replaced = [glyph for glyph in self.replaced if not under(glyph)]
 
         def drop_open(self, floor):
             """Forget the sequences still open from `floor` on: their content has ended without them."""
@@ -1449,8 +1456,8 @@ def painted_page(pdf, page, refused: Counter | None = None):
     device = device_class(pdf.rsrcmgr, pageno=page.page_number, laparams=pdf.laparams)
     interpreter_class(pdf.rsrcmgr, device).process_page(page.page_obj)
     device.drop_open(0)
-    redrawn = device.drop_redrawn()
     device.drop_covered()
+    redrawn = device.drop_redrawn()
     if refused is not None:
         refused.update(+device.refused)
     # pdfplumber reads the chars of a page from its cached layout (Page.layout keeps it in `_layout`; pdfplumber
@@ -1467,7 +1474,7 @@ def painted_page(pdf, page, refused: Counter | None = None):
 def _glyph(char) -> dict:
     """A pdfminer LTChar as _once reads a char; its y in the page's device space, which measures the same distances."""
     return {"text": char.get_text(), "fontname": char.fontname, "size": char.size, "upright": char.upright,
-            "x0": char.x0, "x1": char.x1, "top": char.y0, "bottom": char.y1}
+            "x0": char.x0, "x1": char.x1, "top": char.y0, "bottom": char.y1, "since": char.shapes_before}
 
 
 def _once(chars: list[dict]) -> list[dict]:
