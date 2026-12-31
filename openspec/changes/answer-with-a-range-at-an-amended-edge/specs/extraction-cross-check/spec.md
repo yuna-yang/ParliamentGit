@@ -66,7 +66,7 @@ The check of a dossier page against rules SHALL have verdicts of its own: no rul
 ## ADDED Requirements
 
 ### Requirement: Shared wording answers with a range at an amended edge
-Where the run of shared wording ends in words the other document does not hold, the method SHALL answer with a range of last paragraphs, from its last shared sentence to the next block printed around a text. At the start the range SHALL reach back to the first run of shared wording in the same part, and above that over short paragraphs only, when the one right above is not shared.
+Where the run of shared wording ends in words the other document does not hold, the method SHALL answer with a range of last paragraphs, from its last shared sentence to the next block printed around a text. At the start the range SHALL reach back to the first run of shared wording in the same part, and above that over short paragraphs only. Where nothing follows the run before the edge, there is no range.
 
 #### Scenario: The last article was amended
 - **WHEN** the adopted text gives the last article other words than the bill
@@ -77,7 +77,7 @@ Where the run of shared wording ends in words the other document does not hold, 
 - **THEN** the text may start as early as the first of them
 
 ### Requirement: A range confirms nothing
-A paragraph inside a range SHALL NOT be counted as confirmed by the shared wording: the row SHALL give the number of paragraphs left open (`detail.unconfirmed_blocks`), and neither the row nor a dossier page SHALL count that method among those that agree. When the shared wording is the only other method that gives paragraphs and leaves an edge open, the row SHALL be not comparable with the reason `amended-edge`. A paragraph outside the range SHALL be a difference.
+A paragraph inside a range SHALL NOT be counted as confirmed by the shared wording, also when the run of shared words stops at that very paragraph: the row SHALL give the number of paragraphs left open (`detail.unconfirmed_blocks`), and neither the row nor a dossier page SHALL count that method among those that agree. When the shared wording is the only other method that gives paragraphs and leaves an edge open, the row SHALL be not comparable with the reason `amended-edge`. A paragraph outside the range SHALL be a difference, and the tolerance at the start SHALL NOT be added to a range. A bookmark SHALL be compared with the range, not with the run.
 
 #### Scenario: Two methods and a range
 - **WHEN** the first way and the run of articles give the same paragraphs and the range allows them

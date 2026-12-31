@@ -205,7 +205,7 @@ def bounds_line(dossier, stages=None) -> dict | None:
             left_open = bool(check.detail.get("unconfirmed_blocks"))
             agreed = gave - left_open
             if left_open:
-                marked = "the text was amended where it starts or ends, and the wording shared with another document leaves that open" + (f"; {marked}" if marked else "")
+                marked = "the wording shared with another document stops before an edge of the text and leaves that open" + (f"; {marked}" if marked else "")
             if gave < 2:
                 text = f"no second program method gives paragraphs; {marked}"
             elif check.verdict == AGREE:
@@ -220,7 +220,7 @@ def bounds_line(dossier, stages=None) -> dict | None:
             text, verdict = "the program methods agree on what each source prints, and the sources print different values: see the check", CONFLICT
         else:
             open_edge = check.detail.get("reason_class") == "amended-edge"
-            text, verdict = ("the text was amended where it starts or ends: the one other program method allows this version and cannot confirm it" if open_edge else
+            text, verdict = ("no other program method confirms the first and the last paragraph: the wording shared with another document stops before one of them" if open_edge else
                              "no second program method could answer"), UNANSWERED
         rows.append({"number": stage.document.number, "label": stage.label, "text": text, "verdict": verdict})
     return {"rows": rows, "href": f"{reverse('checks', args=[dossier.legislature])}?dossier={dossier.code}",

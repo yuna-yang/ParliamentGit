@@ -22,7 +22,7 @@ REASONS = {
     "refused-at-store": "the first way locates a text, but it was refused when the dossier's versions were stored",
     "not-found": "the first way finds no version in the document (the row gives its reason)",
     "version-not-in-blocks": "the stored version names a paragraph that is not among the stored blocks",
-    "amended-edge": "the only other way that gives paragraphs is the wording shared with another document, and the text was amended where it starts or ends",
+    "amended-edge": "the only other way that gives paragraphs is the wording shared with another document, and the words where the text starts or ends are not shared: they were amended, or are not the text",
     "only-first-way": "no second way gives a first and last paragraph or the pages of the bill",
 }
 
@@ -185,23 +185,29 @@ def verdict(dossier, doc, docs, stage, blocks_of) -> Outcome:
             return [beside(first.start, shared.first), beside(first.end, shared.last)]
         return [spans[name].start - first.start, spans[name].end - first.end]
 
-    def apart(group: dict, ranges: bool = True) -> tuple[int, int]:
-        points = [s for n, s in group.items() if n != SHARED_WORDING or not ranges]
+    def apart(group: dict) -> tuple[int, int]:
+        points = [s for n, s in group.items() if n != SHARED_WORDING]
         if not points:
             return 0, 0
         starts, ends = [s.start for s in points], [s.end for s in points]
         start, end = max(starts) - min(starts), max(ends) - min(ends)
-        if SHARED_WORDING in group and ranges:  # a range contradicts a paragraph outside it, and says nothing for one inside it
+        if SHARED_WORDING in group:  # a range contradicts a paragraph outside it, and says nothing for one inside it
             start = max(start, *(abs(beside(s, shared.first)) for s in starts))
             end = max(end, *(abs(beside(e, shared.last)) for e in ends))
         return start, end
 
     def on_pages(group: dict) -> bool:
-        return pages is None or all(blocks[s.start].page == pages[0] and pages[0] <= blocks[s.end].page <= pages[1] for s in group.values())
+        """Whether each answer starts on the first page the bookmark gives and ends inside its pages; a range, whether it holds such paragraphs."""
+        if pages is None:
+            return True
+        edges = [((s.start, s.start), (s.end, s.end)) if n != SHARED_WORDING else (shared.first, shared.last) for n, s in group.items()]
+        return all(blocks[lo].page <= pages[0] <= blocks[hi].page and blocks[to_lo].page <= pages[1] and pages[0] <= blocks[to_hi].page for (lo, hi), (to_lo, to_hi) in edges)
 
-    def within(group: dict, ranges: bool = True) -> bool:
-        start, end = apart(group, ranges)
-        return start <= BOUNDS_START_BLOCKS and end <= BOUNDS_END_BLOCKS and on_pages(group)
+    def within(group: dict) -> bool:
+        start, end = apart(group)
+        # The tolerance at the start is for headings one way counts and another does not. A range holds those already.
+        outside = SHARED_WORDING in group and shared.first[0] != shared.first[1] and FIRST_WAY in group and beside(first.start, shared.first) != 0
+        return start <= BOUNDS_START_BLOCKS and end <= BOUNDS_END_BLOCKS and not outside and on_pages(group)
 
     first = spans[FIRST_WAY]
     start, end = apart(spans)
@@ -210,17 +216,21 @@ def verdict(dossier, doc, docs, stage, blocks_of) -> Outcome:
     beyond = sorted(name for name, (ds, de) in against.items() if abs(ds) > BOUNDS_START_BLOCKS or abs(de) > BOUNDS_END_BLOCKS)
     detail = {"against_first": against, "beyond_tolerance": beyond, "starts_apart": start, "ends_apart": end, "inside_bookmark": None if pages is None else inside,
               "paragraph_methods": len(spans), "pages_only": False}
-    # What the shared wording leaves open: paragraphs between its run and the first way's edges, inside its ranges.
-    open_start = SHARED_WORDING in spans and against[SHARED_WORDING][0] == 0 and shared.span.start != first.start
-    open_end = SHARED_WORDING in spans and against[SHARED_WORDING][1] == 0 and shared.span.end != first.end
+    # What the shared wording leaves open: an edge for which it allows more than one paragraph, the first way's among them.
+    # That its run stops at that very paragraph is no confirmation: the words behind it are not shared, whoever wrote them.
     left_open = ""
-    if open_start or open_end:
+    unconfirmed = [hi - lo if SHARED_WORDING in spans and lo <= point <= hi else 0
+                   for point, (lo, hi) in ((first.start, shared.first), (first.end, shared.last))] if shared else [0, 0]
+    if any(unconfirmed):
         detail["paragraph_methods"] = len(spans) - 1
-        detail["unconfirmed_blocks"] = [abs(shared.span.start - first.start) if open_start else 0, abs(shared.span.end - first.end) if open_end else 0]
-        where = " and ".join(what for what, is_open in (("starts", open_start), ("ends", open_end)) if is_open)
-        left_open = f" The {SHARED_WORDING} cannot say where the text {where}: it was amended there. It allows the first way's answer and does not confirm it."
+        detail["unconfirmed_blocks"] = unconfirmed
+        where = " and ".join(what for what, blocks_open in zip(("starts", "ends"), unconfirmed) if blocks_open)
+        edge = " and ".join(what for what, blocks_open in zip(("first", "last"), unconfirmed) if blocks_open)
+        left_open = (f" The {SHARED_WORDING} cannot say where the text {where}, because the words there are not shared: it allows the {edge} paragraph "
+                     "the first way gives and does not confirm it.")
         if len(spans) == 2 and within(spans):
-            return unanswered(methods, "amended-edge", "No run of articles was read to compare with." + left_open, detail)
+            return unanswered(methods, "amended-edge", "No run of articles was read to compare with." + left_open + ("" if pages is None else
+                              f" The PDF's bookmark puts the bill on pages {pages[0]} to {pages[1]}, where the first way's text lies; it gives no paragraph."), detail)
     if len(spans) == 1:  # the first way and the bookmark alone: pages were compared, no paragraph was
         detail["pages_only"] = True
         if inside:
@@ -243,17 +253,15 @@ def verdict(dossier, doc, docs, stage, blocks_of) -> Outcome:
             continue
         differs = [moved(by, what) for by, what in ((ds, "starts"), (de, "ends")) if by]
         parts.append(f"the {name} {' and '.join(differs)}" if differs else f"the {name} gives the same first and last paragraph")
-    summary = f"Against the first way: {'; '.join(parts)}.{left_open}"
+    summary = (f"Against the first way: {'; '.join(parts)}." if parts else "") + left_open
     if pages is not None:
         summary += (f" The PDF's bookmark puts the bill on pages {pages[0]} to {pages[1]}" + (", where every answer starts and within which every answer ends." if inside else
                     ", and not every answer starts on the first of them and ends within them."))
     result = TOLERANCE if within(spans) else DISAGREE
     summary += f" Tolerance: {BOUNDS_START_BLOCKS} blocks at the start, none at the end."
     if result == DISAGREE and answered > 2:
-        # The one method without which the others agree within the tolerance, when there is exactly one such method. The
-        # run of shared wording itself says more than the range around it: it is asked first.
-        rest = {n: {k: v for k, v in spans.items() if k != n} for n in spans}
-        alone = [n for n in spans if within(rest[n], ranges=False)] or [n for n in spans if within(rest[n])]
+        # The one method without which the others agree within the tolerance, when there is exactly one such method.
+        alone = [n for n in spans if within({k: v for k, v in spans.items() if k != n})]
         if pages is not None and start <= BOUNDS_START_BLOCKS and end <= BOUNDS_END_BLOCKS:
             alone.append("bookmarks of the PDF")
         if len(alone) == 1:
