@@ -11,7 +11,7 @@ from dataclasses import dataclass, replace
 
 from .pdftext import flow
 
-FINDER_VERSION = "stagefinder-0.5"
+FINDER_VERSION = "stagefinder-0.6"
 # 0.5: proposals to change the Rules, to set up an inquiry or to revise the Constitution, budgets, bills sent by
 # the Senate, the base text in a report; a heading TABEL / TABLEAU starts an annex; every refusal has a code.
 # 0.4: a cooperation agreement and the tables of an accounts bill end the text, the promulgation formula and a closing line
@@ -107,8 +107,10 @@ CLOSING = re.compile(r"^(?:brussel|bruxelles),?\s+(?:le\s+)?\d{1,2}\b")
 SAME = re.compile(r"\b(?:is|zijn) dezelfde als\b|\bis identiek aan\b|\b(?:est|sont) identiques?\b")
 _BROKEN_WORD = re.compile(r"(?<=[a-zé])-(?=[a-zé])")  # "de-zelfde", "iden-tique": a word hyphenated at a line end
 SAME_WITHIN = 3  # the sentence, set in two columns, can be read as up to this many blocks
-_DATE = re.compile(r"^(?:le )?\d{1,2}(?:er)?\s+\w+\s+\d{4}\.?$")
+_DATE = re.compile(r"^(?:le )?\d{1,2}(?:er)?\s+\w+\s+\d{4}[.,]?$")
 _SIGNED = re.compile(r"^(?:[^()\s][^()]{1,59}\([^()]{1,25}\)+\s*)+$")  # "Els Van Hoof (cd&v) Nathalie Muylle (cd&v)"
+# One signer on a line of its own, with a bracket missing or a stray mark behind it: "Sammy Mahdi (cd&v", "Dieter Vanbesien Ecolo-Groen)", "Nawal Farih (cd&v)#"
+_SIGNER = re.compile(r"^(?=[^()]*[()])[A-ZÀ-Ý][^()\d.;:]{2,59}\(?[^()\d.;:]{1,25}\)?#?$")
 SEARCH_AFTER_HEADING = 12  # a law proposed by members starts right after its heading
 SIGNED_WITHIN = 3  # the signatures follow the date under a members' bill within this many blocks
 
@@ -170,6 +172,24 @@ def own_text(text: str, main: bool, head: bool = True, tail: bool = True) -> str
     return text
 
 
+def _signatures(block) -> bool:
+    """Whether a block right under a date holds the names under a members' bill. Where one of several lines is misprinted, the others say so."""
+    if _SIGNED.match(norm(block.text)):
+        return True
+    lines = [line.strip() for line in block.text.strip().split("\n")]
+    return all(_SIGNER.match(line) for line in lines) and any(_SIGNED.match(line.rstrip("#")) for line in lines)
+
+
+def own_blocks(blocks, main: bool, language: str) -> list[tuple]:
+    """(block, its bill text on one line) for the blocks of a detected version, from its first to its last, in one language. A block whose
+    language could not be determined (a centred "Art. 3", a number) belongs to every language. What is no bill text is
+    left out: the dating line of one language can stand before the last paragraph of the other (56K0272001)."""
+    mine = [block for block in blocks if block.language in (language, "und")]
+    last = len(mine) - TAIL_BLOCKS
+    own = [(block, own_text(flow(block.text), main, i < FORMULA_BLOCKS, i >= last)) for i, block in enumerate(mine)]
+    return [(block, text) for block, text in own if text]
+
+
 def _trailing(block) -> bool:
     text = norm(block.text)
     if _DATE.match(text) or _SIGNED.match(text):
@@ -182,7 +202,7 @@ def _signed_date(blocks, texts, start: int) -> int | None:
     stand before the last French paragraph; then the text is closed by what follows that paragraph."""
     for i in range(start + 1, len(texts)):
         if _DATE.match(texts[i]):
-            signed = next((k for k in range(i + 1, min(i + 1 + SIGNED_WITHIN, len(texts))) if _SIGNED.match(texts[k])), None)
+            signed = next((k for k in range(i + 1, min(i + 1 + SIGNED_WITHIN, len(texts))) if _signatures(blocks[k])), None)
             if signed is not None:
                 return next((k + 1 for k in range(signed - 1, i, -1) if not _trailing(blocks[k])), i)
     return None

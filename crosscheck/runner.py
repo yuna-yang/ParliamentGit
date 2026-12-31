@@ -161,5 +161,7 @@ def totals(legislature: int) -> list[dict]:
         row = {"kind": kind, "title": title, "one_source": kind in CrossCheck.ONE_SOURCE, **{verdict: found[(kind, verdict)] for verdict in VERDICTS}}
         row["total"] = sum(row[verdict] for verdict in VERDICTS)
         row["reasons"] = by_reason[kind]
+        # Rows that agree where no second method confirms the last paragraph: part of `agree`, and named beside it.
+        row["on_one_mark"] = rows.filter(kind=kind, verdict=AGREE, detail__has_key="last_paragraph_rests_on").count() if kind == "version-bounds" else 0
         out.append(row)
     return out

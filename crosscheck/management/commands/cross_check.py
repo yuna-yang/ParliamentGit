@@ -7,6 +7,10 @@ from crosscheck.runner import CHECKS, run, totals
 from sources.models import Dossier
 
 
+def one_mark(row: dict) -> str:
+    return f" (of which {row['on_one_mark']} with no second method for the last paragraph)" if row["on_one_mark"] else ""
+
+
 def by_reason(row: dict) -> str:
     """The rows not comparable per reason class, as printed after their number: " (pointer 371, only-first-way 4)". A
     row stored without a class is counted as "no class"."""
@@ -69,7 +73,7 @@ class Command(BaseCommand):
                 self.stdout.write(f"  {row['kind']}: {row['total']} dossier page(s) against the rules (one source, no second method); no rule broken {row['holds']}, "
                                   f"a rule broken {row['broken']}, no rule could be tested {row['unanswered']}{by_reason(row)}")
                 continue
-            self.stdout.write(f"  {row['kind']}: {row['total']} compared; all methods agree {row['agree']}, within tolerance {row['tolerance']}, "
+            self.stdout.write(f"  {row['kind']}: {row['total']} compared; all methods agree {row['agree']}{one_mark(row)}, within tolerance {row['tolerance']}, "
                               f"disagree {row['disagree']}, not comparable {row['unanswered']}{by_reason(row)}; the sources differ: {row['conflict']}")
         failed = list(report.failed) if report else []
         if one is None and of_sittings:

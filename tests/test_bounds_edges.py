@@ -5,6 +5,8 @@ from django.test import SimpleTestCase
 from crosscheck import bounds
 from crosscheck.bounds import NoAnswer, Span
 
+from legislation.stagefinder import own_blocks
+
 from .test_stagefinder import blocks
 
 
@@ -49,10 +51,35 @@ class EdgeTests(SimpleTestCase):
         for text in ("Artikel 1", "Art. 2", "HOOFDSTUK 1", "Inwerkingtreding", "HOOFDSTUK II (NIEUW)", "Deze wet treedt in werking op 1 januari 2025.",
                      "La présente loi produit ses effets le 19 août 2023.", "Assentiment est donné à l’accord de coopération du 13 février 2024",
                      "Wetsontwerp tot wijziging van de wet van 3 juli 1978", "Projet pilote de points train", "Zie artikel 3.", "De minister van Justitie is belast met de uitvoering van deze wet.",
-                     "De minister belast met Energie brengt jaarlijks verslag uit over onze bevoorrading.", "De minister belast met de strijd tegen armoede in onze samenleving brengt verslag uit.", "La demande adressée au ministre chargé de la Santé vise à protéger notre population.", "2 september 2024", "TOTAAL KOSTEN (II. A. & B.)",
-                     "Dotation spécifique à l'Observatoire (ORB) pour le centre d'excellence (projet STCE)"):  # 56K0272001, 56K1038003, 56K0714006
+                     "De minister belast met Energie brengt jaarlijks verslag uit over onze bevoorrading.", "De minister belast met de strijd tegen armoede in onze samenleving brengt verslag uit.", "La demande adressée au ministre chargé de la Santé vise à protéger notre population.", "TOTAAL KOSTEN (II. A. & B.)",
+                     "Dotation spécifique à l'Observatoire (ORB) pour le centre d'excellence (projet STCE)"):  # 56K1038003, 56K0714006
             with self.subTest(text=text):
                 self.assertEqual(self.edge("Een paragraaf.", text, "Een andere paragraaf."), set())
+
+    def test_a_date_alone_without_a_date_or_a_name_near_it_is_no_edge(self):  # in a table
+        self.assertEqual(self.edge("Een paragraaf.", "2 september 2024", "Een andere paragraaf."), set())
+
+    def test_the_date_of_one_language_before_the_last_paragraph_of_the_other(self):  # 56K0272001, 56K1112001
+        # It is no part of the text (own_blocks leaves it out), and the text goes on behind it: only the second date is an edge.
+        rows = [(3, "nl", "Laatste zin."), (3, "nl", "2 september 2024"), (3, "fr", "Avant-dernière phrase."), (3, "fr", "Dernière phrase."), (3, "fr", "2 septembre 2024"), (3, "und", "Ann Example (PS)")]
+        self.assertEqual(bounds.edges(blocks(*rows)), {4, 5})
+        self.assertEqual([b.text for b, _ in own_blocks(blocks(*rows[:4]), True, "nl")], ["Laatste zin."])
+        self.assertEqual([b.text for b, _ in own_blocks(blocks(*rows[:4]), True, "fr")], ["Avant-dernière phrase.", "Dernière phrase."])
+        same = [(p, "nl" if text == "2 septembre 2024" else language, text) for p, language, text in rows]
+        self.assertIn(1, bounds.edges(blocks(*same)))  # not two languages
+        named = [*rows[:3], (3, "fr", "Bea Sample (PS)"), *rows[4:]]
+        self.assertIn(1, bounds.edges(blocks(*named)))  # names between the dates: two closing lines
+        far = [*rows[:2], *[(3, "fr", f"Phrase {n}.") for n in range(bounds.OTHER_COLUMN + 1)], *rows[4:]]
+        self.assertNotIn(1, bounds.edges(blocks(*far)))  # alone: no date and no name near it
+        near = [*rows[:2], *[(3, "fr", f"Phrase {n}.") for n in range(8)], (3, "fr", "2 septembre 2024"), (3, "und", "Ann Example (PS)")]
+        self.assertEqual(bounds.edges(blocks(*near)), {10, 11})
+        between = [*rows[:2], (3, "nl", "Nog een zin."), *rows[4:]]  # Dutch text goes on: a date in a list
+        self.assertIn(1, bounds.edges(blocks(*between)))
+
+    def test_a_misprinted_year_is_a_dating_line(self):  # 56K1620001
+        self.assertEqual(self.edge("Laatste zin.", "22 juni 206.", "22 juin 2026.", "Een zin."), {1, 2})
+        self.assertEqual(self.edge("Laatste zin.", "Gegeven te Brussel, 22 juni 206.", "Een zin."), {1})
+        self.assertEqual(self.edge("Laatste zin.", "De wet van 22 juni 206.", "Een zin."), set())
 
     def test_a_changed_title_is_marked_above_the_articles_only(self):
         self.assertEqual(self.edge("Artikel 1", "Een zin.", "(nieuw opschrift)", "Art. 2"), set())

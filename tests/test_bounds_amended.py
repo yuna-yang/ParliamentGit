@@ -141,7 +141,7 @@ class VerdictTests(SimpleTestCase):
         self.assertEqual((row.verdict, row.detail["reason_class"], row.detail["unconfirmed_blocks"]), (UNANSWERED, "amended-edge", [0, 2]))
         self.assertIn("amended-edge", rules.REASONS)
         exact = self.verdict([*COVER, *ADDRESS, *SAME], SAME, 5, 12)
-        self.assertEqual((exact.verdict, exact.summary), (AGREE, "2 methods give the same first and last paragraph."))
+        self.assertEqual((exact.verdict, exact.summary), (AGREE, "2 methods give the same first and last paragraph. Document 001 ends with the same paragraph."))
         self.assertEqual(self.verdict(rows, [*SAME, *request(9)], 5, 8).verdict, DISAGREE)
 
     def test_below_a_chapter_heading_the_open_end_is_said_too(self):

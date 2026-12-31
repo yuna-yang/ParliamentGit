@@ -3270,5 +3270,27 @@ introduces another one.
 Known limits: "Algemene bepaling" above article 1 of 56K1481001, a title without a number, stays outside the version. A
 declaration to revise the Constitution is not read (13 documents, 8 of them one sentence without an article). The date in one
 language stays inside the stored range where a paragraph of the other follows it; it is left out where the text is read by language.
-A signature with a missing bracket or another mark is not recognised as one. An independent review of the change
+A signature with a missing bracket or another mark is not recognised as one (corrected in BND-7). An independent review of the change
 found the lost French paragraph, a table inside an article that would have ended the text, and three tests that proved nothing; each is corrected.
+
+2027-01-01, cross-check fix item BND-7 (where each language ends, and what the agreement on the last paragraph rests on;
+`stagefinder-0.6`, `article-run-0.5`, `alignment-0.7`, `bounds-rules-0.6`), on branch `fix/one-date-inside`. No request to any
+site. Rebuilt on a copy of the work database with the commands of BND-6b. Of the 1,240 version documents 793 agreed, none
+disagreed and 447 could not be compared before; 794, 0 and 446 after. **In 96 of the 794 no second method confirms the last
+paragraph**, and the row, the dossier page, the checks page and the command say so: in 94 the document prints no closing line and
+no other document of the dossier ends with the same paragraph, so every method only takes the last paragraph of the document for the end; in 2
+(56K1531004, 56K1531007) every method stops at the same heading of an annex. Another document that only holds the words, and goes
+on behind them, is no confirmation.
+
+Nine versions have another last paragraph, because a date and names were shown as text: 56K0040001, 56K0160001, 56K0162001,
+56K0224001, 56K0599001, 56K1120001, 56K1663001 and 56K1752001 print one name with a bracket missing or a "#" behind it, and 56K1321001 a
+comma behind the date. Their first and last paragraphs were looked at on the printed page in both languages, and are right; so are
+those of 56K0272001, 56K1112001, 56K1265001, 56K1341001 and 56K1577001. In 56K0272001 the stored range holds the Dutch dating
+line, because the Dutch column is stored before the French one; the text, the comparison and the counts leave it out, and the row now names it.
+
+The end is now compared in each language: in 311 rows with a closing line, none differs. For 56K1378037 and 56K1751001 only
+one language has a run of articles closed by a dating line, and the row says so. 56K1536001 prints article 10 behind article 7, a reason of its own. 56K1620001 prints
+"22 juni 206." as its date; read as a dating line, it makes the document comparable, and it agrees.
+
+Known limits: a signature where every name is misprinted, or a single misprinted one, is not recognised. An independent review found
+that the first count (69) was too low, that a rule for the misprinted year never met a real document, and rules no test covered; each is corrected.

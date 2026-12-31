@@ -1,5 +1,6 @@
 """Annexes behind a text, treaties, files with several bills, and the names of the reasons why nothing can be compared (fix
 item BND-5). The comments name the documents each case stands for."""
+import re
 from types import SimpleNamespace
 from unittest import mock
 
@@ -7,7 +8,7 @@ from django.test import SimpleTestCase
 
 from crosscheck import bounds
 from crosscheck.bounds import Bill, NoAnswer, Span
-from crosscheck.models import AGREE, UNANSWERED
+from crosscheck.models import AGREE, DISAGREE, UNANSWERED
 from crosscheck.rules import bounds as rules
 
 from .test_bounds_edges import CLOSING, COVER, TITLE, article, articles
@@ -203,6 +204,83 @@ class ReasonTests(SimpleTestCase):
         rows = [*COVER, (4, "nl", "WETSONTWERP (I)"), *articles(5), *CLOSING, (7, "nl", "WETSONTWERP (II)"), *articles(7), *CLOSING]
         row = self.verdict(rows, stage=(4, 15), main=True)
         self.assertIn("2 numbered bills", next(m for m in row.methods if m["name"] == "bookmarks of the PDF")["reason"])
+
+    def test_no_second_method_for_the_last_paragraph(self):
+        text = [*COVER, *articles(5)]
+        # The document ends with its text, and no other document prints it: one assumption, made twice.
+        row = self.verdict(text, stage=(3, len(text) - 1))
+        self.assertEqual((row.verdict, row.detail["last_paragraph_rests_on"]), (AGREE, "end-of-document"), row.summary)
+        self.assertIn("No second method confirms the last paragraph", row.summary)
+        # Another version that ends with the same paragraph confirms it: at a closing line, or at the end of its document.
+        for number, other in (("001", MAIN), ("003", text)):
+            row = self.verdict(text, (number, other), stage=(3, len(text) - 1))
+            self.assertNotIn("last_paragraph_rests_on", row.detail, row.summary)
+            self.assertEqual(row.detail["ends_like"], number)
+            self.assertIn(f"Document {number} ends with the same paragraph", row.summary)
+        # One that prints the paragraph and goes on does not (56K1066004).
+        row = self.verdict(text, ("001", [*COVER, *TITLE, *articles(5, (100, 200, 300, 400)), *CLOSING]), stage=(3, len(text) - 1))
+        self.assertEqual((row.verdict, row.detail.get("last_paragraph_rests_on")), (AGREE, "end-of-document"), row.summary)
+        # Only the heading of the annex, which every method reads.
+        annexed = [*text, (7, "nl", "BIJLAGE"), *article(7, 1, 90)]
+        row = self.verdict(annexed, ("003", text), stage=(3, len(text) - 1))
+        self.assertNotIn("last_paragraph_rests_on", row.detail, row.summary)  # 003 ends there without an annex (56K1399003)
+        self.assertTrue(row.detail["annex_counts_once"])
+        self.assertIn("they count as one method", row.summary)
+        row = self.verdict(annexed, ("003", annexed), stage=(3, len(text) - 1))  # both stop at the same heading
+        self.assertEqual((row.verdict, row.detail["last_paragraph_rests_on"]), (AGREE, "annex-heading"), row.summary)
+        # A closing line.
+        row = self.verdict(MAIN, stage=(5, 16), main=True)
+        self.assertEqual(row.verdict, AGREE, row.summary)
+        self.assertNotIn("last_paragraph_rests_on", row.detail)
+
+    def test_each_language_ends_where_it_ends(self):  # 56K0272001
+        together, last_page = articles(5)[:8], article(6, 3, 300)  # the last page is stored column by column
+        dutch = [*together, *(r for r in last_page if r[1] == "nl")]
+        french = [r for r in last_page if r[1] == "fr"]
+        rows = [*COVER, *TITLE, *dutch, (6, "nl", "2 september 2024"), *french, (6, "fr", "2 septembre 2024"), (6, "nl", "Ann Example (PS)")]
+        bl, last = blocks(*rows), len(rows) - 3
+        row = self.verdict(rows, stage=(5, last), main=True)
+        self.assertEqual(row.verdict, AGREE, row.summary)
+        date = bl[5 + len(dutch)].anchor
+        self.assertEqual(row.detail["left_out"], [date])
+        self.assertEqual(row.detail["ends_by_language"], {"nl": [bl[4 + len(dutch)].anchor] * 2, "fr": [bl[last].anchor] * 2})
+        self.assertIn(date, row.summary)
+        with mock.patch("legislation.stagefinder._DATE", re.compile("never")):  # the site would show the date as text
+            row = self.verdict(rows, stage=(5, last), main=True)
+        self.assertEqual(row.verdict, DISAGREE)
+        self.assertIn("in Dutch the stored version ends at", row.summary)
+
+    def test_one_language_without_a_closed_run(self):  # 56K1378037, 56K1751001
+        rows = [*COVER, *TITLE, *articles(5), (6, "nl", "Gegeven te Brussel, 18 mei 2026"), (6, "nl", "FILIP")]
+        row = self.verdict(rows, stage=(5, len(rows) - 3), main=True)
+        self.assertEqual((row.verdict, list(row.detail["ends_by_language"])), (AGREE, ["nl"]), row.summary)
+        self.assertIn("not compared in that language", row.summary)
+
+    def test_a_paragraph_that_closes_another_text(self):
+        long = "Deze wet treedt in werking op de eerste dag van de maand na die waarin zij is bekendgemaakt in het Belgisch Staatsblad."
+        here = blocks((3, "nl", "Een zin."), (3, "nl", long))
+        front = [(1, "nl", "WETSONTWERP"), (2, "nl", "Afkortingen bij de nummering van de publicaties")]
+        half = long.index("maand")
+        for rows, ends in (([(3, "nl", long)], True), ([(3, "nl", long), (3, "nl", "Er volgt meer tekst.")], False), ([(3, "nl", long), (3, "fr", "Une phrase."), (3, "und", "18 mei 2026"), (3, "und", "18 mai 2026")], True),
+                           ([(3, "nl", long[:half]), (3, "fr", "Une phrase."), (3, "nl", long[half:])], True), ([(3, "nl", f"{long} {'En nog veel andere woorden die hier niet staan. ' * 4}")], False)):
+            with self.subTest(rows):
+                self.assertEqual(bounds.closes_another(here, 1, blocks(*front, *rows)), ends)
+
+    def test_a_jump_in_the_printed_numbering(self):  # 56K1536001
+        prose = [(5, language, f"{word} {n} " + " ".join(f"{word}{n}x{k}" for k in range(9)) + ".") for n in range(31) for language, word in (("nl", "lid"), ("fr", "alinéa"))]
+        own = [(6, "nl", "Art. 6"), (6, "fr", "Art. 6"), (6, "nl", "Deze wet treedt in werking op een datum die de Koning bepaalt."), (6, "fr", "La présente loi entre en vigueur à une date fixée par le Roi.")]
+        rows = [*COVER, *TITLE, *articles(5, (1, 2)), *prose, *article(6, 5, 1), *own, *CLOSING]  # too far from the closing line
+        with self.assertRaisesRegex(bounds.NumberingJump, "from article 2 to article 5"):
+            bounds.by_article_run(blocks(*rows))
+        with self.assertRaises(NoAnswer) as no_jump:
+            bounds.by_article_run(blocks(*[r for r in rows if r not in article(6, 5, 1)]))  # one higher number is no numbering
+        self.assertNotIsInstance(no_jump.exception, bounds.NumberingJump)
+        wrong = [(5, "fr", "Art. 3"), *[(p, "fr", t) for p, _, t in article(6, 4, 1)]]  # printed, and read in the other language (56K1202001)
+        with self.assertRaises(NoAnswer) as no_jump:
+            bounds.by_article_run(blocks(*rows[:len(rows) - 12], *wrong, *rows[len(rows) - 12:-4]))
+        self.assertNotIsInstance(no_jump.exception, bounds.NumberingJump)
+        row = self.verdict(rows, ("004", [*COVER, *articles(5, (1, 2)), *prose, *article(6, 5, 1), (6, "nl", "Art. 6"), (6, "fr", "Art. 6"), (6, "nl", "Een heel andere slotbepaling, die niemand kende."), (6, "fr", "Une disposition finale tout autre, inconnue jusqu'ici.")]), stage=(5, len(rows) - 5), main=True)
+        self.assertEqual((row.verdict, row.detail.get("reason_class")), (UNANSWERED, "numbering-jump"), row.summary)
 
     def test_the_annex_is_taken_off_for_both_ways(self):
         text = [*COVER, *articles(5)]

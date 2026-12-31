@@ -730,7 +730,7 @@ class PageTests(Base):
         self.assertIn('id="c-56K7-version-bounds-004"', html)
         self.assertNotIn('id="c-56K7-version-bounds-001"', html)
         for needed in ('<a href="/d/56K7/">56K7</a>', '<a href="/d/56K7/compare/">comparison of the versions</a>', '<a href="/d/56K7/doc/004/">text of 56K0007004 on this site</a>',
-                       '<a href="https://www.dekamer.be/FLWB/PDF/56/0007/56K0007004.pdf">official PDF of 56K0007004</a>', "run of numbered articles", "stagefinder-0.5",
+                       '<a href="https://www.dekamer.be/FLWB/PDF/56/0007/56K0007004.pdf">official PDF of 56K0007004</a>', "run of numbered articles", "stagefinder-0.6",
                        bounds.ARTICLE_RUN, "De minister maakt de lijst elk jaar bekend.", "ends 8 blocks later"):
             self.assertIn(needed, html)
         self.assertIn('href="/d/56K7/doc/004/#p3-1">first paragraph, p3-1</a>', html)
@@ -805,6 +805,25 @@ class PageTests(Base):
         CrossCheck.objects.filter(pk=row.pk).update(detail={**row.detail, "alone": ARTICLE_RUN})
         self.assertIn("document 004: the 3 program methods disagree (only the run of numbered articles differs): see the check",
                       self.client.get("/d/56K7/").content.decode())
+
+    def test_agreement_without_a_second_mark_is_counted_apart_and_said(self):
+        self.check()
+        rows = CrossCheck.objects.filter(kind="version-bounds")
+        agree = rows.filter(verdict=AGREE).count()
+        self.assertEqual(next(row for row in runner.totals(56) if row["kind"] == "version-bounds")["on_one_mark"], 0)
+        self.assertNotContains(self.client.get("/checks/56/"), 'id="one-mark"')
+        rows.exclude(verdict=AGREE).update(detail={"last_paragraph_rests_on": "end-of-document"})  # not among the rows that agree
+        check = rows.get(document__number="001")
+        check.detail = {**check.detail, "last_paragraph_rests_on": "end-of-document", "annex_counts_once": True}
+        check.save()
+        self.assertEqual(next(row for row in runner.totals(56) if row["kind"] == "version-bounds")["on_one_mark"], 1)
+        self.assertContains(self.client.get("/checks/56/"), f"in 1 of the {agree} rows that agree, no second method confirms the last paragraph")
+        line = unescape(self.client.get("/d/56K7/").content.decode())
+        self.assertIn("no second method confirms the last paragraph: the document prints no closing line", line)
+        self.assertIn("for the last paragraph two of them count as one", line)
+        out = StringIO()
+        call_command("cross_check", "56", "--check", "change-counts", stdout=out)
+        self.assertIn(f"all methods agree {agree} (of which 1 with no second method for the last paragraph)", out.getvalue())
 
 
 class DataTests(Base):
