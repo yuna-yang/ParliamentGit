@@ -60,7 +60,7 @@ class SignTests(SimpleTestCase):
 
     def test_a_sign_answers_for_its_own_place_only(self):
         second = self.BEFORE + SIGN + self.AFTER + "\n" + "een andere regel zonder teken"
-        self.assertEqual(self.compare(second, self.BEFORE + "₂" + self.AFTER, "een andere regel3 zonder teken"), (1, 0, 1, 1))
+        self.assertEqual(self.compare(second, self.BEFORE + "₂" + self.AFTER, "een andere regel³ zonder teken"), (1, 0, 1, 1))
 
     def test_a_sign_answers_for_one_letter(self):
         self.assertEqual(self.compare(self.BEFORE + SIGN + self.AFTER, self.BEFORE + "₂₃" + self.AFTER), (2, 0, 1, 0))
@@ -74,7 +74,44 @@ class SignTests(SimpleTestCase):
     def test_a_letter_that_is_given_elsewhere_does_not_answer_for_a_sign(self):
         """56K1076001 p.40: PDFium gives a letter where it is drawn, later than the line, and a space without a name in the line."""
         second = "de landen Argentinië" + SIGN + " Australië en Oostenrijk\n1"
-        self.assertEqual(self.compare(second, "de landen Argentinië1 Australië en Oostenrijk"), (0, 0, 1, 0))
+        self.assertEqual(self.compare(second, "de landen Argentinië¹ Australië en Oostenrijk"), (0, 0, 1, 0))
+
+    def test_a_sign_answers_for_raised_and_lowered_letters_only(self):
+        """A space is drawn without a shape too: it must not excuse a letter that the stored text has wrong."""
+        for stored in ("7", "a"):
+            self.assertEqual(self.compare(self.BEFORE + SIGN + self.AFTER, self.BEFORE + stored + self.AFTER), (1, 0, 1, 0))
+        page = read((50, 200, self.BEFORE), b"BT /F1 10 Tf 1 0 0 1 130 642 Tm ( ) Tj ET\n", (140, 200, "in de lucht"))
+        count = pdfwords.compare_page(["Een gewone regel van de tekst", self.BEFORE + "7" + self.AFTER], page)
+        self.assertEqual((count.only_stored, count.apart, count.signs), (1, 1, 0))
+
+    def test_a_sign_drawn_elsewhere_on_the_page_answers_for_nothing(self):
+        font = embedded_font([b"", b""], names={1: "₂"})
+        texts = []
+        for x, y in ((130, 642), (400, 142)):
+            blank = b"BT /S 10 Tf 1 0 0 1 %d %d Tm <0001> Tj ET\n" % (x, y)
+            texts.append(pdfwords.read_document(pdf([[(50, 200, self.BEFORE), blank, (140, 200, "in de lucht")]], fonts={"S": font}))[0].text)
+        self.assertEqual([SIGN in text for text in texts], [True, False])
+
+    def test_a_declared_text_is_read_once(self):
+        font = embedded_font([b"", b""], names={1: "₂"})
+        one, two = (b"BT /S 10 Tf 1 0 0 1 %d 642 Tm <0001> Tj ET\n" % x for x in (130, 134))
+        line = (50, 200, self.BEFORE)
+        for items, inside, times in (([line, declared(text_string("₂₇"), one, two)], "₂₇", 1), ([declared(text_string("uitstoot van CO₂"), line, one)], "₂", 1)):
+            text = pdfwords.read_document(pdf([[*items, (140, 200, "in de lucht")]], fonts={"S": font}))[0].text
+            self.assertEqual((text.count(inside), text.count("CO")), (times, 1))
+
+    def test_a_declared_text_is_read_in_each_of_its_codes(self):
+        font = embedded_font([b"", b""], names={1: "₂"})
+        blank = b"BT /S 10 Tf 1 0 0 1 130 642 Tm <0001> Tj ET\n"
+        for value in (b"(2)", b"<EFBBBF32>", b"<FEFF0032>"):
+            text = pdfwords.read_document(pdf([[(50, 200, self.BEFORE), declared(value, blank), (140, 200, "in de lucht")]], fonts={"S": font}))[0].text
+            self.assertRegex(text, "CO *2 *in")
+
+    def test_many_signs_cost_no_more_than_the_page(self):
+        import time
+        start = time.process_time()
+        self.compare(("abcdefgh" + SIGN) * 4000, "abcdefgh₂" * 3999 + "x³")
+        self.assertLess(time.process_time() - start, 5)
 
     def test_a_sign_with_too_few_letters_around_it_names_nothing(self):
         self.assertEqual(self.compare("CO" + SIGN, "CO₂"), (1, 0, 0, 0))
