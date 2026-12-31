@@ -180,7 +180,6 @@ def _stray(text: str) -> bool:
 SHINGLE = 4  # words; shorter blocks are compared whole
 ALIKE = 0.5  # share of a block's shingles that the other document must hold
 MIN_WORDS = 30  # a best run with fewer matching words than this is no alignment
-OPENING = 5  # blocks; where a stretch begins in the other document is the median place of this many of its first blocks
 NEAR = 0.8  # a block of the other document holds a block when it holds this share of the best count of shared word runs
 
 
@@ -192,8 +191,9 @@ def words(text: str) -> list[str]:
 
 _HYPHEN = re.compile(r"(?<=[^\W\d_])-(?=[^\W\d_])")
 
-# What the Chamber prints around a text and never in one. A run of shared wording never crosses such a block: two
-# documents of a dossier print the same address, the same names and the same dates around texts that differ.
+# What the Chamber prints around a text. A run of shared wording never crosses such a block: two documents of a dossier
+# print the same address, the same names and the same dates around texts that differ. None of the versions stored for
+# legislature 56 holds one inside it (README, "Verified"); a table that did, with two dates under each other, would be cut there.
 _ADDRESS = {("de", "kamer", "van", "volksvertegenwoordigers"), ("la", "chambre", "des", "représentants")}
 _KINDS = {"wetsvoorstel", "wetsontwerp", "voorstel", "ontwerp", "voorontwerp", "proposition", "projet", "avantprojet"}  # opens a type heading ...
 _KIND_WORDS = _KINDS | {"van", "wet", "bijzondere", "resolutie", "de", "loi", "spéciale", "résolution"}  # ... which holds no other words
@@ -203,6 +203,7 @@ _BARE_DATE = re.compile(rf"^{_DATE}\s*\.?$")
 _NAME = r"(?:(?:[A-ZÀ-Ý][\w.’'-]*|van|den?|der|du|la)\s+){2,6}\([^()\d]{1,25}\)\s*"  # "Els Van Hoof (cd&v)"
 _NAMES = re.compile(rf"^(?:{_NAME})+$")
 _SEVERAL_NAMES = re.compile(rf"^(?:{_NAME}){{2,}}$")
+_SEVERAL_DATES = re.compile(rf"^{_DATE}[\s.]+(?:{_DATE}[\s.]*(?:{_NAME})*|(?:{_NAME})+)$")  # "3 april 2026 3 avril 2026", "3 april 2026 Els Van Hoof (cd&v)"
 _LONGEST_EDGE = 60  # words; more signatures than this are not printed under one text
 
 
@@ -218,7 +219,7 @@ def edges(blocks) -> set[int]:
             continue
         if tuple(said) in _ADDRESS or said in (["filip"], ["philippe"]) or _SEE.match(text) or (said[0] in _KINDS and _KIND_WORDS.issuperset(said)):
             found.add(i)
-        elif _PLACE_AND_DATE.match(text) or _SEVERAL_NAMES.match(text):
+        elif _SEVERAL_NAMES.match(text) or _SEVERAL_DATES.match(text) or all(_PLACE_AND_DATE.match(line.strip()) for line in block.text.strip().split("\n")) or _PLACE_AND_DATE.match(text):
             found.add(i)
             dates.add(i)
         elif _BARE_DATE.match(text):
@@ -231,10 +232,13 @@ def edges(blocks) -> set[int]:
     return found | kept | names
 
 
+_ABBREVIATIONS = re.compile(r"afkorting(?:en)? bij de nummering|abréviations dans la numérotation", re.IGNORECASE)
+
+
 def _front(blocks) -> set[int]:
     """The pages left out: the cover, and the second page when it is the list of abbreviations that every document of
     the Chamber prints behind its cover. In a short document the text itself starts on the second page."""
-    second = any(b.page == 2 and re.search(r"\bafkorting", b.text, re.IGNORECASE) for b in blocks)
+    second = any(b.page == 2 and _ABBREVIATIONS.match(one_line(b.text)) for b in blocks)
     return {1, 2} if second else {1}
 
 
@@ -285,8 +289,8 @@ class Wording:
 class Stretch:
     """The blocks between two edges, and what of them the other document holds."""
     scored: list[tuple]  # (index of the block, *Wording.score)
-    articles: bool  # the heading of an article 1 stands in it in Dutch and in French
-    share: float  # words held, and words held word for word, each as a share of its words, added
+    articles: bool  # the heading of an article 1 stands in it
+    share: float  # words held, as a share of its words (from article 1 on)
 
     def places(self) -> list[int]:
         """The earliest place in the other document that holds each block, for the blocks that have one."""
@@ -325,37 +329,37 @@ def _stretches(blocks, wording: Wording) -> list[Stretch]:
     made = []
     for part in parts:
         scored = [(i, *wording.score(blocks[i].text)) for i in part]
-        size = sum(abs(gain) for _, gain, _, _ in scored)
-        if not size:
-            continue
-        held = sum(gain + (gain if whole else 0) for _, gain, _, whole in scored if gain > 0)
-        opened = {language for i in part for language in ("nl", "fr") if blocks[i].language in (language, "und")
-                  and any(article_number(line.strip()) == 1 for line in blocks[i].text.split("\n"))}
-        made.append(Stretch(scored, len(opened) == 2, held / size))
+        # Either language is enough: the heading of the other may be misread.
+        opened = next((i for i in part if any(article_number(line.strip()) == 1 for line in blocks[i].text.split("\n"))), None)
+        # The King's preamble stands between his name and article 1, and the adopted text does not print it.
+        counted = [gain for i, gain, _, _ in scored if opened is None or i >= opened]
+        size = sum(abs(gain) for gain in counted)
+        if size:
+            made.append(Stretch(scored, opened is not None, sum(gain for gain in counted if gain > 0) / size))
     return made
 
 
 def _is_annex(stretch: Stretch, before: list[Stretch]) -> bool:
     """Whether the other document prints this stretch behind one that stands before it here: a treaty with articles of
-    its own is printed after the bill that approves it, in both documents."""
+    its own is printed after the bill that approves it, in both documents. The one before must itself be held at least
+    half as well: a memorandum that quotes article 1 is not a bill with an annex."""
     mine = stretch.places()
     for other in before:
         theirs = other.places()
-        if mine and theirs and median(theirs) < median(mine[:OPENING]) and max(theirs) < median(mine):
+        if mine and theirs and other.share >= stretch.share / 2 and max(theirs) < median(mine):
             return True
     return False
 
 
-def by_alignment(blocks, other_blocks) -> Span:
-    """The run of blocks that shares its wording with the other document. No run crosses an edge (edges()), so the
-    document is first cut into the stretches between them. The text stands in a stretch with numbered articles, in both
-    languages; of several (the memorandum that comments on the articles, the preliminary draft with the opinion on it,
+def by_alignment(blocks, *others) -> Span:
+    """The run of blocks that shares its wording with the other document (or documents: the blocks of each). No run crosses an edge (edges()), so the
+    document is first cut into the stretches between them. The text stands in a stretch with numbered articles;
+    of several (the memorandum that comments on the articles, the preliminary draft with the opinion on it,
     the bill, the coordinated articles) it is the one of whose words the other document holds the largest share, and
     never an annex. In that stretch, or among all when none has articles (a resolution), the text is the run with the
     most words in paragraphs the other document holds word for word: an explanatory memorandum quotes the bill inside
     its own sentences, the bill is the paragraphs themselves. Between equals, the later one."""
-    front = _front(other_blocks)
-    wording = Wording([b for b in other_blocks if b.page not in front])
+    wording = Wording([b for other in others for front in (_front(other),) for b in other if b.page not in front])
     if not wording.shingles:
         raise NoAnswer("the document to align with holds no text after its first pages")
     found = [(stretch, [run for run in _runs(stretch.scored) if run[1] >= MIN_WORDS]) for stretch in _stretches(blocks, wording)]

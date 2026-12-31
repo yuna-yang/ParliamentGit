@@ -129,7 +129,7 @@ def verdict(dossier, doc, docs, stage, blocks_of) -> Outcome:
             others = [o for o in docs if o.pk != doc.pk]
             if not others:
                 raise bounds.NoAnswer("no other document of the dossier that prints the text is stored")
-            spans[name] = bounds.by_alignment(blocks, [b for o in others for b in blocks_of(o)])
+            spans[name] = bounds.by_alignment(blocks, *(blocks_of(o) for o in others))
             against = "document" + ("s " if len(others) > 1 else " ") + ", ".join(o.number for o in others)
         methods.append(method(name, bounds.ALIGNMENT, {**shown(spans[name]), "aligned_with": against},
                               shares=SHARES_BLOCKS + "; the dating line that closes the text; with the run of articles, how the heading of an article 1 is read"))

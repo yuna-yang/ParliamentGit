@@ -37,6 +37,7 @@ class EdgeTests(SimpleTestCase):
         for text in ("De Kamer van volksvertegenwoordigers,", "La Chambre des représentants", "WETSVOORSTEL", "PROJET DE LOI SPÉCIALE", "AVANT-PROJET DE LOI",
                      "VOORONTWERP VAN BIJZONDERE WET", "Wetsontwerp – Projet de loi", "PROPOSITION DE\nRÉSOLUTION", "VOORSTEL", "Zie:", "Voir:", "FILIP,", "PHILIPPE",
                      "Gegeven te Brussel, op 17 november 2025.", "Gegeven te Brussel,23 november 2025", "Donné à L’Île-d’Yeu, le 1er août 2026", "Gedaan te Brussel op 9 mei 2026",
+                     "Gegeven te Brussel, 18 mei 2026\nDonné à Bruxelles, le 18 mai 2026", "3 april 2026\n3 avril 2026", "3 april 2026\nEls Van Hoof (cd&v)",
                      "Brussel, 16 juli 2026.", "Bruxelles, le 16 juillet 2026.", "Els Van Hoof (cd&v)\nJean-Luc Crucke (Les Engagés)"):
             with self.subTest(text=text):
                 self.assertEqual(self.edge("Een paragraaf.", text, "Een andere paragraaf."), {1})
@@ -52,6 +53,7 @@ class EdgeTests(SimpleTestCase):
     def test_a_date_alone_counts_beside_another_date_or_above_a_name_and_one_name_below_a_date(self):
         self.assertEqual(self.edge("Laatste zin.", "3 april 2026", "3 avril 2026", "Els Van Hoof (cd&v)"), {1, 2, 3})
         self.assertEqual(self.edge("Laatste zin.", "3 april 2026", "Els Van Hoof (cd&v)"), {1, 2})
+        self.assertEqual(self.edge("Laatste zin.", "Brussel, 3 april 2026", "Els Van Hoof (cd&v)"), {1, 2})
         self.assertEqual(self.edge("Els Van Hoof (cd&v)", "Een zin."), set())
 
 
@@ -81,6 +83,16 @@ class BoundaryTests(SimpleTestCase):
         long = blocks(*COVER, *TITLE, *articles(5), *CLOSING)
         self.assertEqual(bounds.by_alignment(short, long), Span(1, 12))
         self.assertEqual(bounds.by_alignment(long, short), Span(5, 16))
+
+    def test_the_second_page_of_each_document_is_judged_by_itself(self):
+        # One of two other documents lists the abbreviations; the short one beside it begins on page 2.
+        short = blocks((1, "nl", "Tekst aangenomen door de commissie"), *articles(2))
+        self.assertEqual(bounds.by_alignment(blocks(*COVER, *TITLE, *articles(5), *CLOSING), blocks(*COVER, (3, "nl", "Dit is een verslag.")), short), Span(5, 16))
+
+    def test_a_text_that_speaks_of_an_abbreviation_is_not_the_list_of_them(self):
+        rows = [*articles(2), (2, "nl", "De afkorting FSMA wordt vervangen door de volledige naam van die autoriteit.")]
+        both = blocks((1, "nl", "Tekst aangenomen door de commissie"), *rows)
+        self.assertEqual(bounds.by_alignment(both, both), Span(1, 13))
 
     def test_a_document_that_only_points_to_another_brings_its_closing_lines_into_no_text(self):
         # 56K0191013 beside 56K0191014: the pointer prints the same date and signatures on its second page.
@@ -121,10 +133,35 @@ class ChoiceTests(SimpleTestCase):
         self.assertEqual(bounds.by_alignment(bill, adopted).start, 5)
         self.assertLessEqual(bounds.by_alignment(bill, adopted).end, 16)
 
+    SCOPE = [(3, "nl", "Artikel 1"), (3, "fr", "Article 1er"), (3, "nl", "Deze wet regelt een aangelegenheid als bedoeld in artikel 74 van de Grondwet."),
+             (3, "fr", "La présente loi règle une matière visée à l'article 74 de la Constitution.")]
+
+    def test_a_memorandum_that_quotes_article_1_does_not_make_the_bill_its_annex(self):
+        comment = [(3, "nl", f"Dit artikel voert punt {n} uit van het advies dat de indieners eerder in de commissie hebben toegelicht.") for n in range(4)]
+        text = [*self.SCOPE, *articles(5, (100, 200, 300, 400))[4:]]
+        bill = blocks(*COVER, *self.SCOPE, (3, "nl", "Art. 2"), (3, "fr", "Art. 2"), *comment, *TITLE, *text, *CLOSING)
+        self.assertEqual(bounds.by_alignment(bill, blocks(*COVER, *text)), Span(3 + 4 + 2 + 4 + 2, 3 + 4 + 2 + 4 + 2 + 15))
+
+    def test_a_bill_with_one_heading_misread_is_still_the_bill(self):
+        # The run then opens behind the misread heading.
+        text = [(p, l, "Article ler" if t == "Article 1er" else t) for p, l, t in articles(5)]
+        bill = blocks(*COVER, *self.DRAFT, *articles(3), *self.ADVICE, *TITLE, *text, *CLOSING)
+        start = 3 + 2 + 12 + 9 + 2
+        self.assertEqual(bounds.by_alignment(bill, blocks(*COVER, *articles(3))), Span(start + 2, start + 11))
+
+    def test_the_kings_preamble_does_not_count_against_the_bill(self):
+        preamble = [(5, "nl", "FILIP,"), (5, "fr", "PHILIPPE,"), (5, "nl", "Koning der Belgen, aan allen die nu zijn en hierna wezen zullen, Onze Groet."),
+                    (5, "fr", "Roi des Belges, à tous, présents et à venir, Salut."),
+                    (5, "nl", "De minister van Werk is ermee belast het ontwerp van wet, waarvan de tekst hierna volgt, in Onze naam in te dienen.")]
+        bill = blocks(*COVER, *self.DRAFT, *articles(3), *CLOSING, *TITLE, *preamble, *articles(5), *CLOSING)
+        start = 3 + 2 + 12 + 4 + 2 + 5
+        self.assertEqual(bounds.by_alignment(bill, blocks(*COVER, *articles(3))), Span(start, start + 11))
+
     def test_without_articles_the_text_is_the_run_with_the_most_words_held(self):
-        memo = [(3, "nl", "Wij vragen de federale regering een proefproject met treinpunten op te zetten, want loketten sluiten.")]
+        # The memorandum holds more of the shared words, inside sentences of its own.
+        memo = [(3, language, f"Zoals {n} keer gevraagd: {text}") for n in range(3) for _, language, text in REQUESTS]
         rows = [*COVER, *memo, (3, "nl", "VOORSTEL VAN RESOLUTIE"), *ADDRESS, *REQUESTS, (4, "nl", "3 april 2026"), (4, "fr", "3 avril 2026")]
-        self.assertEqual(bounds.by_alignment(blocks(*rows), blocks(*COVER, *ADDRESS, *REQUESTS)), Span(7, 10))
+        self.assertEqual(bounds.by_alignment(blocks(*rows), blocks(*COVER, *ADDRESS, *REQUESTS)), Span(18, 21))
 
     def test_a_paragraph_held_word_for_word_outweighs_the_reworded_one_beside_it(self):
         # 56K1719003: of the last article only the Dutch sentence was reworded.

@@ -10,7 +10,7 @@ so for one of these reasons, with the stored text right.
 
 - A run of shared wording never crosses what the Chamber prints around a text: the address of a resolution, a type heading
   (WETSVOORSTEL, PROJET DE LOI), "Zie:", the dating line, the King's name, the signatures.
-- Between those edges, the bill is the part with numbered articles in both languages of whose words the other document holds
+- Between those edges, the bill is the part with numbered articles of whose words the other document holds
   the largest share; a part the other document prints behind it (a treaty with articles of its own) is not the bill.
 - A hyphen between two letters is left out when words are compared.
 - Page 2 is left out only when it is the list of abbreviations.

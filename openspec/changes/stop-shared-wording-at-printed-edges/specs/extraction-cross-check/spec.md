@@ -30,7 +30,7 @@ For the shared wording of version-bounds, the words SHALL be compared without th
 - **THEN** the shared wording is read from that page on
 
 ### Requirement: Of several parts with the articles, the bill is the one held best
-When more than one part between such blocks holds the heading of an article 1 in both languages, the shared wording SHALL be read in the part of whose words the other document holds the largest share, words in paragraphs held word for word counting twice. A part that the other document prints behind an earlier one SHALL NOT be taken for the bill.
+When more than one part between such blocks holds the heading of an article 1, the shared wording SHALL be read in the part of whose words the other document holds the largest share, what stands before that heading (the King's preamble) left out. A part that the other document prints behind an earlier one SHALL NOT be taken for the bill, unless the earlier one is held less than half as well.
 
 #### Scenario: Draft and bill in one file
 - **WHEN** a file prints the preliminary draft with the opinion on it, and then the bill
@@ -38,4 +38,8 @@ When more than one part between such blocks holds the heading of an article 1 in
 
 #### Scenario: A treaty behind the bill
 - **WHEN** both documents print, behind the articles of the bill, a treaty with articles of its own, and only the bill was amended
+- **THEN** the shared wording is read in the bill
+
+#### Scenario: A memorandum that quotes article 1
+- **WHEN** the memorandum prints article 1 word for word and comments on the others, and the bill follows
 - **THEN** the shared wording is read in the bill
