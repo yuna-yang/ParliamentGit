@@ -68,8 +68,8 @@ A members' bill or resolution SHALL end before the date and signatures that clos
 ### Requirement: A missing mark means no version
 The system SHALL store no version for a document when a mark is not found, the kind of main document is not handled, most of the located blocks have no determinable language, or the text exceeds the block limit and more than a tenth of its blocks have none. The reason SHALL be given, with the document, in the text step's log line for that document and in the output and log of the command that rebuilds versions.
 
-#### Scenario: A text that is mostly tables
-- **WHEN** the located text consists mostly of tables without a heading that would make them an annex
+#### Scenario: Budget
+- **WHEN** the text located in an adopted budget consists mostly of tables, without a heading that would make them an annex
 - **THEN** no version is stored for the document and the reason says so
 
 #### Scenario: Heading only on the cover

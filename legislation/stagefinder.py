@@ -327,9 +327,9 @@ def find_in_main(blocks, type_label: str, title: str = "") -> Found:
             and (KING.match(texts[i]) or FORMULA_END.search(texts[i]))), None)
         if start is None:
             raise NotFound("no first article between the heading and the 'Gegeven te' line")
-        start = _with_twin(blocks, texts, start, first)
+        start = _with_part_heading(texts, _with_twin(blocks, texts, start, first), first - 1)
         annex = next((i for i in range(start + 1, end + 1) if _opens_annex(blocks, texts, i)), None)
-        return _range(blocks, start, end if annex is None else _before_annex_part(texts, annex, start) - 1)  # annexes before the King's line, as in a programme law
+        return _range(blocks, start, end if annex is None else _with_part_heading(texts, annex, start) - 1)  # annexes before the King's line, as in a programme law
     # The heading can be printed above the explanatory text too, so the last one counts; but one behind the date and signatures
     # opens a second text (56K1634001: the proposal, then the new regulation it annexes to the Rules).
     opening = next((i for i in at if _opens_text(texts, i, family)), at[-1])
@@ -403,20 +403,23 @@ def _text_without_closing_formula(blocks, texts, start: int, label: str, behind:
     "Brussel, <date>" or where the annexes start: a bill's annexes follow the King's signature and are outside its version,
     so they are left out here too."""
     start = _with_twin(blocks, texts, _after_address(texts, start), next(i for i, b in enumerate(blocks) if b.page > 1))
+    start = _with_part_heading(texts, start, next(i for i, b in enumerate(blocks) if b.page > 1) - 1)
     stop = next((i for i in range(start + 1, len(blocks)) if CLOSING.match(texts[i]) or _opens_annex(blocks, texts, i) or _goes_behind(texts, i, behind)), None)
     end = len(blocks) - 1
     if stop is not None:
-        end = _before_annex_part(texts, stop, start) - 1
+        end = _with_part_heading(texts, stop, start) - 1
     else:
         while end > start and _trailing(blocks[end]):
             end -= 1
     return _range(blocks, start, end, label)
 
 
-def _before_annex_part(texts, annex: int, start: int) -> int:
-    while annex - 1 > start and PART_ALONE.match(texts[annex - 1]):
-        annex -= 1
-    return annex
+def _with_part_heading(texts, at: int, after: int) -> int:
+    """The headings of a part ("EERSTE DEEL", "PREMIÈRE PARTIE") directly above a block belong to what opens there: an annex, or
+    the text itself (56K0853007). Never back to the block `after`."""
+    while at - 1 > after and PART_ALONE.match(texts[at - 1]):
+        at -= 1
+    return at
 
 
 def find_in_adopted(blocks, legislature: int, dossier: str, number: str, behind: tuple[set, set] = (set(), set())) -> Found:

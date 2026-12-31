@@ -119,6 +119,11 @@ class TableTests(SimpleTestCase):
                     (4, "nl", "Uitgaven van het departement."), (5, "nl", "Gegeven te Brussel, 28 oktober 2024."), (5, "nl", "FILIP"))
         self.assertEqual(span(find_in_main(bl, "BEGROTING - KAMER"), bl), TEXT)
 
+    def test_a_part_heading_above_the_first_article_opens_the_text(self):  # 56K0853007
+        parts = [(3, "nl", "EERSTE DEEL"), (3, "fr", "PREMIÈRE PARTIE")]
+        bl = blocks((1, "nl", "TEKST AANGENOMEN"), *parts, *ARTICLES)
+        self.assertEqual(span(find_in_adopted(bl, 56, "853", "7"), bl), ["EERSTE DEEL", "PREMIÈRE PARTIE", *TEXT])
+
     def test_a_table_an_article_puts_into_another_act_is_text(self):
         rows = ["Art. 3", "De tabel bij dezelfde wet wordt vervangen als volgt:", "TABEL 1", "Tarief A: 12 euro.", "Art. 4", "Deze wet treedt in werking op 1 januari 2027."]
         self.assertEqual(self.found(*[(5, "nl", t) for t in rows]), TEXT + rows)

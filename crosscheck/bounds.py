@@ -21,7 +21,8 @@ What they share, and so cannot check: the article run and the alignment read the
 three stop at the printed dating line, each by patterns of its own (the article run and the alignment share the names of
 the months and the reading of the heading "Artikel 1"). The alignment does not end at that line because it stands there,
 but it cannot run past it: that the text ends there is said by the shared words before it. An adopted text prints no such line: the article run and
-the alignment stop before the annex behind it, both by annex_start.
+the alignment stop before the annex behind it, both by annex_start (its heading, the wording of the main document, or
+the share of figures in what follows).
 
 Pure: lists in, positions out. A way that cannot answer raises NoAnswer with the reason; it never guesses.
 """
@@ -32,7 +33,7 @@ import unicodedata
 from dataclasses import dataclass
 from statistics import median
 
-ARTICLE_RUN = "article-run-0.4"  # 0.4: a line that opens in lower case is no heading of a first division
+ARTICLE_RUN = "article-run-0.4"  # 0.4: a line that opens in lower case is no heading of a first division; a second proposal behind a signed one is not read; tables behind an adopted text by their figures
 ALIGNMENT = "alignment-0.5"
 BOOKMARKS = "bookmarks-0.3"  # 0.2: the bookmarks of a second copy of the document are left out (PDF-8); 0.3: no answer for a file with several numbered bills
 
@@ -197,7 +198,7 @@ def by_article_run(blocks, *, needs_closing: bool = True) -> Span:
         closed = [r for r in runs if r.closed_at is not None]
         # An annex has articles of its own, and may be a decree the King closed. He closes the bill; the parties close the treaty behind it.
         closed = [r for r in closed if not _in_annex(blocks, r)] or closed
-        closed = [r for r in closed if r.by_king] or closed
+        closed = [r for r in closed if r.by_king] or _before_second_proposal(blocks, closed)
         if closed:
             chosen.append(closed[-1])
         elif runs and not needs_closing:
@@ -278,6 +279,18 @@ def _in_annex(blocks, run: Run) -> bool:
         if said and said[0] in _KINDS and _KIND_WORDS.issuperset(said):
             return False
     return False
+
+
+_EXPLANATORY = re.compile(r"^(?:toelichting|développements)$", re.IGNORECASE)
+
+
+def _before_second_proposal(blocks, closed: list[Run]) -> list[Run]:
+    """An explanatory text introduces the proposal behind it. One that opens behind a run the members closed introduces
+    another proposal: a new regulation, behind the proposal that annexes it to the Rules (56K1634001)."""
+    if not closed:
+        return closed
+    again = next((i for i in range(closed[0].closed_at, len(blocks)) if _EXPLANATORY.match(one_line(blocks[i].text))), len(blocks))
+    return [run for run in closed if run.first < again]
 
 
 _NUMBERED_BILL = re.compile(r"^(?:wetsontwerp|wetsvoorstel|projet de loi|proposition de loi)\s*\(([IVX]+|\d+)\)$", re.IGNORECASE)
@@ -541,6 +554,10 @@ def _ranges(blocks, stretch: Stretch, span: Span, earliest: int) -> Shared:
 ANNEX_SHARE = 0.25  # of the words from the annex on, those printed behind the bill and not in it. Legislature 56, at the start of a page: 0.37 and more in annexes, 0.02 and less elsewhere
 
 
+FIGURES_SHARE = 0.16  # of the words behind the last article's page, those that are figures. Legislature 56: 0.21 and more behind the ten texts with budget or accounts tables, 0.11 and less where articles or prose go on
+FIGURES_WORDS = 1000  # fewer words are the end of an article, which can hold a few amounts
+
+
 class Bill:
     """A bill in its main document: the wording of its text, and of what is printed behind the line that closes it."""
 
@@ -551,16 +568,23 @@ class Bill:
 
 def annex_start(blocks, bill: Bill | None) -> int | None:
     """The block that opens the annex printed behind an adopted text, which has no closing line; None when there is none.
-    It opens a page, behind the text's own last article: a page that opens with the heading of an annex or, where the
-    bill can be read in the main document, one from which on the text prints what the main document prints behind the
-    bill and not in it. The earlier of the two."""
+    It opens a page, behind the text's own last article: a page that opens with the heading of an annex; where the bill can
+    be read in the main document, one from which on the text prints what the main document prints behind the bill and not in
+    it; or the first page of all, when what follows is tables, told by the share of figures. The earliest of the three."""
     opened = [runs[0] for language in ("nl", "fr") if (runs := article_runs(blocks, language))]
     if not opened:
         return None
     last = max(run.last for run in opened)
     headed = next((i for i in range(last + 1, len(blocks)) if _opens_page(blocks, i) and _annex_heading(blocks[i].text)), None)
     printed = _printed_behind(blocks, last, bill) if bill else None
-    return min((i for i in (headed, printed) if i is not None), default=None)
+    return min((i for i in (headed, printed, _figures_behind(blocks, last)) if i is not None), default=None)
+
+
+def _figures_behind(blocks, last: int) -> int | None:
+    start = next((i for i in range(last + 1, len(blocks)) if _opens_page(blocks, i)), len(blocks))
+    printed = [word for block in blocks[start:] for word in block.text.split()]
+    figures = sum(any(c.isdigit() for c in word) and not any(c.isalpha() for c in word) for word in printed)
+    return start if len(printed) >= FIGURES_WORDS and figures >= FIGURES_SHARE * len(printed) else None
 
 
 def _opens_page(blocks, i: int) -> bool:
