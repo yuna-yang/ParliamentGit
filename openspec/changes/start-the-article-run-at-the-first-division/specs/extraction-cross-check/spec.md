@@ -73,7 +73,7 @@ A paragraph outside the range SHALL be a difference. A row SHALL name one method
 ## ADDED Requirements
 
 ### Requirement: The run of articles starts at the headings of the first division
-The run of numbered articles SHALL start at the farthest paragraph above article 1 that numbers a first division (1, I, 1er, Ier, eerste, premier), reached over paragraphs of at most 25 words and never across a paragraph printed around a text. A number in a date, a decimal or a fraction SHALL NOT count.
+The run of numbered articles SHALL start at the farthest heading above article 1 that numbers a first division (1, I, 1er, eerste, premier, een) in its first two words, reached over headings and titles and never across a sentence or a paragraph printed around a text. A number further on in a title, in a date, a decimal or a fraction SHALL NOT count.
 
 #### Scenario: Book, title and chapter
 - **WHEN** "TITEL 1", its title and "HOOFDSTUK 1" stand above article 1 in both languages
@@ -83,8 +83,12 @@ The run of numbered articles SHALL start at the farthest paragraph above article
 - **WHEN** "WETSVOORSTEL" stands above "HOOFDSTUK 1"
 - **THEN** the run starts at "HOOFDSTUK 1"
 
+#### Scenario: A title with an ordinal
+- **WHEN** "Wetsontwerp betreffende de rechtbanken van eerste aanleg" stands above article 1
+- **THEN** the run starts at article 1
+
 ### Requirement: Decimal article numbers are read by book
-Where a text prints no plain article 1, headings such as "Art. 1.12" SHALL be read as article 12 of book 1, and article 1 of the next book SHALL follow the last article of a book. A decimal number SHALL never be read as article 1.
+Where no run from a plain article 1 is closed, headings such as "Art. 1.12" SHALL be read as article 12 of book 1, and article 1 of the next book SHALL follow the last article of a book. A decimal number SHALL never be read as article 1.
 
 #### Scenario: A bill that inserts articles into a code
 - **WHEN** a bill has articles 1 and 2 of its own and quotes "Art. 1.1" of a code

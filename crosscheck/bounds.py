@@ -81,7 +81,7 @@ _DATE = rf"\d{{1,2}}(?:er)?\s+(?:{_MONTH})\s+\d{{4}}"
 # A dating line alone in its block: a date, or a place and a date ("Brussel, 12 juni 2025", "Donné à Bruxelles, le 18
 # mai 2026"). "Deze wet treedt in werking op 1 januari 2026." has no comma before the date and is an article. The
 # month is in lower case, as Dutch and French write it: "1 December 2023" in a table of an annex is no dating line.
-_DATING_LINE = re.compile(rf"^(?:(?:[^,.;:\d]{{2,40}},|{_GIVEN_AT}[^,.;:\d]{{2,30}}?)\s*(?:le\s+|op\s+|de\s+|den\s+)?)?{_DATE}\s*[.,]?$")
+_DATING_LINE = re.compile(rf"^(?:(?:[^,.;:\d]{{2,40}},\s*(?:le\s+|op\s+|de\s+|den\s+)?)?{_DATE}\s*\.?|{_GIVEN_AT}[^.;:\d]{{2,30}}?,?\s*(?:le\s+|op\s+)?{_DATE}\s*[.,]?)$")
 # ... or run into the end of the last article, after the sentence that closes it: "... bekendgemaakt. Brussel, 24 oktober 2025. FILIP ..."
 _DATING_INSIDE = re.compile(rf"[.;:”\"»]\s+(?:[A-ZÀ-Ý][^,.;:\d]{{1,40}},\s*(?:le\s+|op\s+|de\s+|den\s+)?){_DATE}")
 # What the King's order to publish the law begins with. It is printed under a bill the government signs and is no part of it.
@@ -90,7 +90,7 @@ TRAILING_WORDS = 3  # a last block of at most this many words without a closing 
 
 
 # "Art. 1.12", the twelfth article of book 1: a code numbers its articles so, and "Art. 1.1" is not article 1 of a bill.
-_DECIMAL = re.compile(r"^(?:[Aa]rt(?:ikel|icle)?\.?|ARTIKEL|ARTICLE|ART\.)\s*(\d{1,2})\.(\d{1,4})(?=\s*\.?\s*$|\.?\s+[^\Wa-zà-ÿ_])")
+_DECIMAL = re.compile(r"^(?:[Aa]rt(?:ikel|icle)?\.?|ARTIKEL|ARTICLE|ART\.)\s*(\d{1,2})\.(\d{1,4})(?=\s*\.?\s*$|\.?\s+(?:[^\Wa-zà-ÿ_]|[“\"«(§]))")
 
 
 def book_article(text: str) -> tuple[int, int] | None:
@@ -129,10 +129,13 @@ def opens_articles(text: str) -> bool:
 
 def article_runs(blocks, language: str) -> list[Run]:
     """The runs of consecutively numbered articles in one language, each from its article 1, in the order they open.
-    Decimal numbers are followed only where no article 1 is printed: a bill that puts articles 1.1 and on into a code
-    has articles of its own."""
-    return (_article_runs(blocks, language, lambda line: (0, number) if (number := article_number(line)) is not None else None)
-            or _article_runs(blocks, language, book_article))
+    Decimal numbers are followed only where no run from a plain article 1 is closed: a bill that puts articles 1.1 and
+    on into a code has articles of its own, and a memorandum may comment on "Artikel 1" of a code."""
+    plain = _article_runs(blocks, language, lambda line: (0, number) if (number := article_number(line)) is not None else None)
+    if any(run.closed_at is not None for run in plain):
+        return plain
+    decimal = _article_runs(blocks, language, book_article)
+    return decimal if not plain or any(run.closed_at is not None for run in decimal) else plain
 
 
 def _article_runs(blocks, language: str, numbered) -> list[Run]:
@@ -167,7 +170,7 @@ def _article_runs(blocks, language: str, numbered) -> list[Run]:
 
 def by_article_run(blocks, *, needs_closing: bool = True) -> Span:
     """The text is the last run of articles numbered from 1 that a dating line closes, in Dutch and in French; it
-    starts at the first of the two headings of article 1 and ends before the dating line. needs_closing=False (a text
+    starts at the headings of the first division above article 1 and ends before the dating line. needs_closing=False (a text
     adopted in committee prints no dating line): without any closed run, the last run ends with the document, so
     there this way cannot tell an annex from the text."""
     chosen, seen = [], 0
@@ -211,19 +214,22 @@ def by_article_run(blocks, *, needs_closing: bool = True) -> Span:
 
 
 SHORT = 25  # words; a heading, a title or the first line of an article, not a paragraph of a memorandum
-# "HOOFDSTUK 1", "CHAPITRE IER", "TITEL I", "EERSTE BOEK": a first division is said with its number. The first of a month is a date in a title.
-_FIRST = re.compile(rf"(?<![\w.,/(-])(?:1|I|(?i:1er|Ier|eerste|premi(?:er|ère)))(?![\w/-]|[.,]\d|\s+(?i:{_MONTH})\b)")
+# "HOOFDSTUK 1", "CHAPITRE IER", "TITEL I", "EERSTE BOEK", "CHAPITRE UN": a first division says its number with its first word or
+# right behind it. "Wetsontwerp betreffende de rechtbanken van eerste aanleg" is a title, "Loi du 1er mai" holds a date.
+_FIRST = re.compile(rf"^(?:[^\W\d][\w-]*\s+)?(?:(?:1|I|(?i:1er|1re|1ère|1ste|Ier|eerste|premi(?:er|ère)))(?!\w|[.,/-]\w|\s+(?i:{_MONTH})\b)|(?i:een|une?)$)")
+_LONGEST_TITLE = 60  # words; a longer block, or one over SHORT that ends as a sentence does, is no title
 
 
 def _first_division(blocks, article: int) -> int:
     """The first block of the headings that stand right above article 1 ("BOEK 1", its title, "HOOFDSTUK 1", its title,
-    each in two languages): the farthest short block that numbers a first division, before a longer block or an edge."""
+    each in two languages): the farthest short block that numbers a first division, before a paragraph or an edge."""
     around, start = edges(blocks), article
     for i in range(article - 1, -1, -1):
         text = one_line(blocks[i].text)
-        if i in around or len(words(text)) > SHORT:
+        size = len(words(text))
+        if i in around or size > _LONGEST_TITLE or size > SHORT and text.endswith((".", ";", ":", ",")):
             break
-        if _FIRST.search(text):
+        if size <= SHORT and _FIRST.match(text):
             start = i
     return start
 
@@ -260,7 +266,7 @@ _ORDER = re.compile(r"^(?:(?:de|les?|la)\s[^.;:]*?\bminist\w+\b[^.;:]*?\b(?:bela
                     r"|hebben wij besloten en besluiten wij\b|nous avons arrêté et arrêtons\b)", re.IGNORECASE)
 _SEE = re.compile(r"^(?:zie|voir)\s*:", re.IGNORECASE)  # the list of the dossier's documents
 _DOCUMENTS = re.compile(r"^Doc\.?\s+\d{2}\s+\d{4}\s*/")  # ... and the list itself: "Doc 56 0674/ (2024/2025): 001: ..."
-_PLACE_AND_DATE = re.compile(rf"^(?:(?i:gegeven|gedaan|donné|fait)\s+(?:te|à)\s+[^\d;:()]{{2,30}}?|[A-ZÀ-Ý][^\d,.;:()]{{1,30}},\s*(?:le\s+|op\s+|de\s+|den\s+)?){_DATE}\s*\.?$")
+_PLACE_AND_DATE = re.compile(rf"^(?:(?i:gegeven|gedaan|donné|fait)\s+(?:te|à)\s+[^\d;:()]{{2,30}}?|[A-ZÀ-Ý][^\d,.;:()]{{1,30}},\s*(?:le\s+|op\s+|de\s+|den\s+)?){_DATE}\s*[.,]?$")
 _BARE_DATE = re.compile(rf"^{_DATE}\s*\.?$")
 _NAME = r"(?:(?:[A-ZÀ-Ý][\w.’'-]*|van|den?|der|du|la)\s+){2,6}\([^()\d]{1,25}\)\s*"  # "Els Van Hoof (cd&v)"
 _NAMES = re.compile(rf"^(?:{_NAME})+$")

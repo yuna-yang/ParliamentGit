@@ -25,18 +25,19 @@ class FirstDivisionTests(SimpleTestCase):
                          ("TITEL 1", "TITRE 1ER", "Algemeen", "Généralités", "HOOFDSTUK 1", "CHAPITRE 1ER"),
                          ("EERSTE BOEK", "LIVRE PREMIER", "Boek van de ondernemingen die in dit boek worden bedoeld", "Des entreprises"),
                          ("HOOFSTUK 1", "CHAPITRE 1ER"),  # misprinted, 56K0986001
-                         ("AFDELING 1. ALGEMENE BEPALING", "SECTION 1RE. DISPOSITION GÉNÉRALE", "Eerste onderafdeling")):
+                         ("AFDELING 1. ALGEMENE BEPALING",), ("SECTION 1RE. DISPOSITION GÉNÉRALE",), ("Eerste onderafdeling",), ("CHAPITRE PREMIER",), ("HOOFDSTUK EEN",), ("CHAPITRE UN",),
+                         ("HOOFDSTUK 1- Algemene bepaling",), ("HOOFDSTUK 1", "Wijziging van de wet " + " ".join(f"woord{n}" for n in range(30)))):
             with self.subTest(headings=headings):
                 self.assertEqual(self.starts(*headings), 0)
 
     def test_what_numbers_no_first_division_is_left_out(self):
-        for text in ("Een titel zonder nummer", "HOOFDSTUK 2", "Wet van 1 januari 2025", "Loi du 1er mai 2024", "Bedrag van 1.5 miljoen", "Versie 1/2", "HOOFDSTUK 12"):
+        for text in ("Een titel zonder nummer", "HOOFDSTUK 2", "Wet van 1 januari 2025", "Loi du 1er mai 2024", "Bedrag van 1.5 miljoen", "Versie 1/2", "Bijlage 1-2", "Wetsontwerp betreffende de rechtbanken van eerste aanleg", "Projet de loi modifiant l’article 1 de la loi", "Wetsontwerp houdende eerste aanpassing van de begroting", "Een titel", "HOOFDSTUK 12"):
             with self.subTest(text=text):
                 self.assertEqual(self.starts(text), 1)
 
     def test_a_type_heading_or_a_paragraph_stops_the_walk(self):
         self.assertEqual(self.starts("HOOFDSTUK 1", "WETSVOORSTEL"), 2)  # 56K0177001
-        long = "Hoofdstuk 1 van de memorie van toelichting legt uit " + " ".join(f"woord{n}" for n in range(30))
+        long = "Hoofdstuk 1 van de memorie van toelichting legt uit " + " ".join(f"woord{n}" for n in range(30)) + "."
         self.assertEqual(self.starts("HOOFDSTUK 1", long), 2)
         self.assertEqual(self.starts("HOOFDSTUK 1", long, "HOOFDSTUK 1"), 2)
 
@@ -58,7 +59,7 @@ class ClosingTests(SimpleTestCase):
                                    "Gegeven te Brussel, 18 mei 2026"), 0)
 
     def test_a_date_inside_a_sentence_and_the_closing_line_of_a_treaty_end_nothing(self):
-        for text in ("Assentiment est donné à l’accord de coopération du 13 février 2024", "Deze wet treedt in werking op 1 januari 2026.", "Gedaan te Brussel op 15 mei 2023"):  # 56K0272001, 56K1660001
+        for text in ("Assentiment est donné à l’accord de coopération du 13 février 2024", "Deze wet treedt in werking op 1 januari 2026.", "Gedaan te Brussel op 15 mei 2023", "1 januari 2027,"):  # 56K0272001, 56K1660001
             with self.subTest(text=text):
                 self.assertEqual(self.ends(text, "Gegeven te Brussel, 18 mei 2026"), 1)
 
@@ -77,6 +78,16 @@ class DecimalTests(SimpleTestCase):
         self.assertIsNone(bounds.article_number("Art. 1.1. Dit wetboek"))
         rows = [*COVER, *TITLE, *article(5, 1, 100), *self.code("1.1", "1.2"), *article(5, 2, 200), *CLOSING]
         self.assertEqual(run(*rows), Span(5, 20))
+
+        # Two decimal numbers that go on in book 1 do not lengthen the run of an adopted text without a closing line either.
+        found = run(*COVER, *TITLE, *article(5, 1, 100), *self.code("1.1", "1.2"), *article(5, 2, 200), needs_closing=False)
+        self.assertEqual({r.at for r in bounds.article_runs(blocks(*COVER, *TITLE, *article(5, 1, 100), *self.code("1.1", "1.2"), *article(5, 2, 200)), "nl")}, {(0, 2)})
+        self.assertEqual(found, Span(5, 20))
+
+    def test_a_code_after_a_memorandum_and_with_paragraphs_behind_the_number(self):
+        memorandum = [(3, "nl", "Artikel 1"), (3, "fr", "Article 1er"), (3, "nl", "Dit artikel behoeft geen commentaar."), (3, "fr", "Cet article n’appelle pas de commentaire.")]
+        rows = [*COVER, *memorandum, *TITLE, *[(5, language, f"Art. 1.{n}. {opening} Bepaling {n}.") for n in range(1, 41) for language, opening in (("nl", "§ 1."), ("fr", "“"))], *CLOSING]
+        self.assertEqual(run(*rows), Span(9, 88))
 
     def test_a_missing_article_or_book_ends_the_run(self):
         for numbers in (("1.1", "1.3"), ("1.1", "3.1"), ("1.1", "2.2")):

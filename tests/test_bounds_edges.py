@@ -41,7 +41,7 @@ class EdgeTests(SimpleTestCase):
                      "hebben Wij besloten en besluiten Wij:", "Nous avons arrêté et arrêtons:", "(nieuw opschrift)", "(nouvel intitulé)",
                      "Gegeven te Brussel, op 17 november 2025.", "Gegeven te Brussel,23 november 2025", "Donné à L’Île-d’Yeu, le 1er août 2026", "Gedaan te Brussel op 9 mei 2026",
                      "Gegeven te Brussel, 18 mei 2026\nDonné à Bruxelles, le 18 mai 2026", "3 april 2026\n3 avril 2026", "3 april 2026\nEls Van Hoof (cd&v)",
-                     "Brussel, 16 juli 2026.", "Bruxelles, le 16 juillet 2026.", "Els Van Hoof (cd&v)\nJean-Luc Crucke (Les Engagés)"):
+                     "Brussel, 16 juli 2026.", "Gegeven te Brussel 18 januari 2026,", "Bruxelles, le 16 juillet 2026.", "Els Van Hoof (cd&v)\nJean-Luc Crucke (Les Engagés)"):
             with self.subTest(text=text):
                 self.assertEqual(self.edge("Een paragraaf.", text, "Een andere paragraaf."), {1})
 
