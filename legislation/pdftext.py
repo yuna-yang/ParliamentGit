@@ -39,8 +39,9 @@ for them (painted_page):
 
 * a letter that is never painted is dropped: text render mode 3 (invisible), outside the clipping area in force
   (the bounding box of each clipping path, and the box of each form XObject, intersected through q/Q and into forms),
-  or filled in white with no stroke where nothing but the white page lies under it (no filled shape of another
-  colour, no line stroked in another colour, no image, no shading painted there before);
+  drawn without any opacity, or in the colour of its ground (what was painted last under its centre; the page is white);
+* a letter under an opaque shape or image painted after it is dropped (legislation.pdfpaint says what counts as opaque
+  and what cannot be judged and so hides nothing);
 * a letter whose centre lies outside the page's CropBox (with a margin of PAGE_MARGIN) is dropped; the box is turned
   by the page's /Rotate exactly as the letters are;
 * a letter drawn again at the same place (a bold effect, a page number printed twice) is kept once: same text,

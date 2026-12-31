@@ -11,14 +11,16 @@ must keep its spaces. Of the other characters:
 
 * render mode 3 (invisible): left out ("invisible");
 * the centre of its box outside the page's crop box: left out ("off-page");
-* a doubtful letter: its object is cut by a clipping path (PDFium keeps a clip on an object only where it cuts it), or
-  is painted near white or not opaque. On a page with doubtful letters the page is rendered twice, as it is and with
-  the doubtful objects made invisible; a doubtful letter whose box shows no difference is left out ("not-painted").
-  This covers a clip of any shape, in a form or not, white letters on the white page (and keeps them on a dark shape,
-  an image or a shading), and a doubtful letter under a shape painted later. A letter that is not doubtful is not
-  rendered: a black letter under a white box drawn after it is kept. A letter in render mode 7 (it only adds to the
-  clip, and what is painted next shows through it) is kept: PDFium gives that clip to the shape painted next, so
-  hiding the letter changes no pixel and the image cannot judge it;
+* a letter that is not seen on the page: its text object is hidden, together with every other text object in the same
+  box, and the page is drawn again; the letter is seen when the page changes over at least SEEN of the height and of
+  the width of its box, otherwise it is left out ("not-painted"). This one test holds for a clip of any shape, white
+  or blue letters on the same ground, letters without opacity and a letter under a shape or an image painted later.
+  Asked only of a doubtful text object: clipped, near white, not opaque, or with a shape in its box that is painted
+  after it, is an image, a shading or a form, or has nearly its colour. PDFium names one text object for a letter that
+  is drawn more than once at one place, perhaps the one that is not seen: a letter without a change is asked again
+  together with the text objects on the same line in the same size that reach over it and of which PDFium gives no
+  letter there. A letter in render mode 7 (it only adds to the clip, and what is painted next shows through it) is
+  kept: PDFium gives that clip to the shape painted next, so hiding the letter changes no pixel;
 * a letter of the same character whose box overlaps a letter already kept by at least 80 % of the smaller box: the
   copy drawn later is left out ("repeated"), so a page drawn twice on the same spot is given once. (PDFium itself
   already gives a letter once that is drawn again at once for a bold effect.) The letters PDFium gives for one glyph
@@ -43,11 +45,6 @@ must keep its spaces. Of the other characters:
   private-use character is no letter or digit and counts in neither text;
 * a character in an area the stored text marks as not text (a block of kind "not-text": the first way's passage whose
   font gives no letters), in the body or in a page margin, in any language, is left out, and counted.
-
-A known fault of this reading: where a letter is drawn several times at one place, PDFium gives only the first drawing.
-If that one is not painted (drawn in the colour of what lies under it, the visible letter drawn over it), the letter is
-left out as not painted although a person sees it: a row can then disagree with letters only in the stored text (seen
-on slides, 56K1775001 pp. 11-13, 16 and 19, where it explains part of the letters lost; the rest is not explained).
 
 PDFium writes U+0002 for a hyphen at a line end and no line end after it ("supplémen\x02Nr. 7 van ..."): it is written
 as a line end. Where PDFium's boxes show letters of different characters on one spot (two texts drawn over each other:
