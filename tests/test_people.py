@@ -508,7 +508,7 @@ class SignatoryCompareTests(SimpleTestCase):
     def test_fewer_signatories_than_authors_is_not_compared_when_signatures_are_missing(self):
         verdict, summary, _, detail = self.verdict(self.side("1", incomplete=2), self.side("12"))
         self.assertEqual(verdict, "unanswered")
-        self.assertIn("lists 1 author(s) no signature line names (Cor Van Tester), and 2 amendment(s) of the sheet have no signature line read", summary)
+        self.assertIn("lists 1 author(s) no signature line names (Cor Van Tester), and the names under 2 amendment(s) of the sheet could not be read", summary)
         self.assertEqual(detail["only_listed"], ["Cor Van Tester"])
         self.assertEqual(self.verdict(self.side("13", incomplete=2), self.side("12"))[0], "disagree")  # a signatory the page does not list is a difference whatever is missing
         self.assertEqual(self.verdict(self.side("1", incomplete=2), self.side("1"))[0], "agree")
@@ -566,7 +566,7 @@ class SignatoryCheckTests(People):
         self.author("Bea, Sample", "07108", document=partly)
         self.author("Cor, Van Tester", "00972", document=partly)
         self.amendment(1, signed=["Bea Sample"], document=partly)
-        self.amendment(2, document=partly)
+        self.amendment(2, document=partly, not_read="amendment 2: not read")
         unlisted = self.document("006", "AMENDEMENT")
         self.amendment(1, signed=["Bea Sample"], document=unlisted)
         out = self.run_check()
@@ -582,7 +582,7 @@ class SignatoryCheckTests(People):
         self.assertIn("not joined to one person: Bea Sampel (Groep A)", open_name.methods[0]["reason"])
         holes = self.row(partly)
         self.assertEqual((holes.verdict, holes.methods[0]["answer"], holes.answered), ("unanswered", None, 1))
-        self.assertEqual(holes.methods[0]["reason"], "1 of 2 amendment(s) have no signature line read, and the lines read name 1 person(s): Bea Sample")
+        self.assertEqual(holes.methods[0]["reason"], "the names under 1 of 2 amendment(s) could not be read, and the lines read name 1 person(s): Bea Sample")
         self.assertIn("the dossier page lists no author for the sheet", self.row(unlisted).summary)
         html = self.client.get("/checks/56/", {"check": "sheet-signatories", "verdict": "disagree"}).content.decode()
         self.assertIn("1 person: Cor Van Tester", html)

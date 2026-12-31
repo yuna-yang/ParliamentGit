@@ -306,6 +306,10 @@ is compared otherwise than before: PDFium's words of its two halves are compared
 Fix item HDG-1 (heading counter `heading-count-0.3`, rules `sheets-rules-0.2`) makes every amendment-numbers row out of
 date once: run `cross_check 56 --check amendment-numbers` after `import_amendments 56`. It reads the 804 PDFs again.
 
+Fix item SIG-1 (`signatories-0.2`, `signatories-rules-0.2`, `sheets-rules-0.3`) makes the rows of both checks of the
+amendment sheets out of date once: run `cross_check 56 --check sheet-signatories --check amendment-numbers` after
+`match_names 56`. The first took 8 s for 804 sheets, the second reads the PDFs again (787 s on a work copy).
+
 Route B differs in the first command on the laptop (add `--exclude legislation.DocumentText --exclude
 legislation.TextBlock --exclude legislation.BlockSearch`) and on the server replaces `build_search_index` by
 `import_texts 56`, `import_texts 56 --scope main`, `import_amendments 56`, `find_versions 56`,
