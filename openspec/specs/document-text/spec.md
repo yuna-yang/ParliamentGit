@@ -401,18 +401,6 @@ asked of a sign two and a half times as tall as the line beside it.
 - **WHEN** lines of 6 pt type are set 5.5 pt apart and the next line leaves 2.5 pt of white
 - **THEN** they are one block
 
-### Requirement: A line too low to be seen
-A line lower than one point SHALL end no paragraph and SHALL be stored at the end of the paragraph it lies in; one
-above the first paragraph of its column is stored at the end of that paragraph.
-
-#### Scenario: A letter too small to be seen
-- **WHEN** a 0.1 pt digit lies between two lines of a paragraph
-- **THEN** the two lines follow each other in the block and the digit is its last line
-
-#### Scenario: A letter too small to be seen above a paragraph
-- **WHEN** a 0.1 pt digit lies above the first line of a column
-- **THEN** the first block of the column begins with that line and the digit is its last line
-
 ### Requirement: A full line closely followed runs on
 A line of justified text whose next line is of its type size (within a tenth) and stands less than two type heights
 below SHALL run on into it, whatever the pitch, since no empty line fits between them. A line is one of justified text when three lines or more of its column or
@@ -609,3 +597,14 @@ A glyph whose character is a private-use character that the tables of symbol fon
 #### Scenario: A thin space with an outline of no area
 - **WHEN** a font with true letters names U+202F for a glyph whose outline encloses no area
 - **THEN** its letters are stored
+
+### Requirement: Type too small to read is no text
+A letter SHALL be left out when its type, the font size as scaled on the page, is smaller than 1 point and its box is smaller than 2 points in both directions. A small sign in type of ordinary size SHALL be stored. In a Type 3 font, which has a scale of its own, the height its glyphs can have SHALL count instead of the type size.
+
+#### Scenario: A digit in half-point type
+- **WHEN** a page prints a digit in type of half a point beside a line in type of 10 points
+- **THEN** the line is stored and the digit is not
+
+#### Scenario: A full stop
+- **WHEN** a sentence in type of 10 points ends in a full stop whose ink is smaller than 1 point
+- **THEN** the full stop is stored

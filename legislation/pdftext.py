@@ -39,7 +39,10 @@ for them (painted_page):
 
 * a letter that is never painted is dropped: text render mode 3 (invisible), outside the clipping area in force
   (the bounding box of each clipping path, and the box of each form XObject, intersected through q/Q and into forms),
-  drawn without any opacity, or in the colour of its ground (what was painted last under its centre and near its corners; the page is white);
+  drawn without any opacity, or in the colour of its ground (what was painted last under its centre and near its corners;
+  the page is white);
+* a letter set in type smaller than TINY is dropped: a mark nobody can read (a digit on 56K0597001 p.37). The size of the type
+  counts, never the height of the ink, which is as small for a full stop or a dash;
 * a letter under an opaque shape painted after it is dropped (legislation.pdfpaint says what counts as opaque and what
   cannot be judged and so hides nothing, an image among them);
 * a letter whose centre lies outside the page's CropBox (with a margin of PAGE_MARGIN) is dropped; the box is turned
@@ -63,9 +66,7 @@ with their rotation and boxed where they lie on the page. A landscape table prin
 A file that holds its document twice (second_copy, fix item PDF-8: 56K1538001 has all of pages 1 to 164 again from
 page 165) is extracted whole here; store_text keeps the first copy.
 
-Pure: bytes in, records out. Known limits (kept visible, not hidden): a letter too small to be seen (0.1 pt, behind
-a footnote call in some files) is stored as a line of its own, at the end of its paragraph; words hyphenated at a line end stay
-hyphenated; drop capitals on cover pages come out as separate fragments; scanned PDFs have no text and are refused;
+Pure: bytes in, records out. Known limits (kept visible, not hidden): words hyphenated at a line end stay hyphenated; drop capitals on cover pages come out as separate fragments; scanned PDFs have no text and are refused;
 a clipping path counts by its bounding box, so a letter inside the box of a curved clip but outside the curve is kept
 (a filled shape counts by its box too, and a stroked line by the box of each segment, widened by half the line width);
 a letter covered by a shape painted after it is kept; ragged text set double on a page whose header reaches further
@@ -93,7 +94,7 @@ from . import pdfdeclared, pdfglyphs, pdfpaint
 
 logger = logging.getLogger(__name__)
 
-EXTRACTOR_VERSION = "pdftext-0.10-dev3"  # 0.2: control characters are removed from the words; 0.3: only painted letters, once;
+EXTRACTOR_VERSION = "pdftext-0.10-dev4"  # 0.2: control characters are removed from the words; 0.3: only painted letters, once;
 # 0.4: sideways text is read in its own direction; 0.5: columns measured against the page's own text, tables by rows;
 # 0.6: lines and paragraphs from the height of the letters; 0.7: the text the file declares for its glyphs (ActualText);
 # 0.8: a passage whose font gives no letters is a block of role "not-text", never "(cid:N)" (fix item PDF-6);
@@ -114,7 +115,8 @@ EMPTY = 2.0  # line heights: a distance this large holds a whole empty line, and
 TRIPLE = 3.0  # line heights: a distance this large is no leading
 FLUSH = 0.5  # points: line ends this near each other are one margin
 TOUCH = 0.3  # points: how near a space character stands to the word it separates
-SPECK = 1.0  # points: a line this low is no line a reader sees, and ends no paragraph
+TINY = 1.0  # points: type set smaller (font size times matrix) is not printed text. A Type 3 font has a scale of its own: there
+# the height its glyphs can have counts, and where the font does not tell that, no letter is too small
 WHITE = 0.5  # type heights: less white than this between two lines holds no blank line
 # Columns (rules a-f of fix item PDF-3). Lengths are in em, the median height of the page's words, or in word spaces.
 FLOOR = 0.5  # em: the narrowest gutter
@@ -917,21 +919,16 @@ def _left_groups(languages) -> list[list[int]]:
 
 
 def _paragraphs(col_lines, page_gaps, edge: float):
-    """The lines of a column in paragraphs. A line lower than SPECK is stored at the end of the paragraph it lies in,
-    so that it cuts no sentence in two. `edge`: the right edge of the page's text, under which the column's own double
+    """The lines of a column in paragraphs. `edge`: the right edge of the page's text, under which the column's own double
     distances are counted (_gaps)."""
     own, justified = _gaps(col_lines, edge), _margins(col_lines)
-    para, specks, above = [], [], None
+    para: list = []
     for line in col_lines:
-        if _size(line) < SPECK:
-            specks.append(line)
-            continue
-        if above is not None and _apart(above, line, justified, own, page_gaps):
-            yield para + specks
-            para, specks = [], []
-        above = line
+        if para and _apart(para[-1], line, justified, own, page_gaps):
+            yield para
+            para = []
         para.append(line)
-    yield para + specks
+    yield para
 
 
 def _block(page_no, band, column, columns, role, para, turn=0, page_box=None, sep=" ") -> BlockRec:
@@ -1018,15 +1015,11 @@ def _page_blocks(page_no, words, height, band=0, turn=0, page_box=None, rules=()
         page_gaps = _gaps(body, edge)
         justified = _margins(body)
         unit = _Unit(_em([w for line in body for w in line]), _word_space(body) or 0.0)
-        bands, cur, above = [], [body[0]], body[0]
-        for line in body[1:]:
-            if _size(line) >= SPECK:
-                if _size(above) >= SPECK and _apart(above, line, justified, page_gaps):
-                    bands.append(cur)
-                    cur = []
-                above = line
-            cur.append(line)
-        bands.append(cur)
+        bands = [[body[0]]]
+        for above, line in zip(body, body[1:]):
+            if _apart(above, line, justified, page_gaps):
+                bands.append([])
+            bands[-1].append(line)
         gutters = _page_gutters(bands, unit, rules)
         for band_lines in bands:
             for columns, cols, tables in _band_cells(band_lines, gutters, unit):
@@ -1479,12 +1472,16 @@ def _painting():
             mode = textstate.render
             ink = pdfpaint.colour(graphicstate.ncolor, graphicstate.ncs) if mode in _FILL_ONLY and not isinstance(textstate.font, PDFType3Font) else pdfpaint.UNKNOWN
             unseen = self.look.nothing(mode in _FILL_ONLY, mode in _STROKE_ONLY)
+            type_height = abs(textstate.fontsize)
+            if isinstance(textstate.font, PDFType3Font):
+                type_height = abs(textstate.fontsize * textstate.font.vscale * (textstate.font.bbox[3] - textstate.font.bbox[1])) or math.inf
             kept = []
             for obj in objs[start:]:
                 if isinstance(obj, LTChar):
                     x, y = (obj.x0 + obj.x1) / 2, (obj.y0 + obj.y1) / 2
                     obj.shapes_before = len(self.painted.shapes)
-                    reason = ("not-painted" if mode in _INVISIBLE or unseen else "clipped" if not _inside(self.clip, x, y)
+                    tiny = type_height * math.hypot(*obj.matrix[2:4]) < TINY and obj.x1 - obj.x0 < 2 * TINY
+                    reason = ("not-painted" if mode in _INVISIBLE or unseen else "tiny" if tiny else "clipped" if not _inside(self.clip, x, y)
                               else "same-as-background" if self.painted.is_ground(ink, (obj.x0, obj.y0, obj.x1, obj.y1))
                               else "off-page" if not _inside(self.visible, x, y) else "")
                     self.drawn.append((objs, obj, not reason))
@@ -1503,7 +1500,7 @@ def _painting():
 def painted_page(pdf, page, refused: Counter | None = None):
     """The page as a reader of the print sees it: (a pdfplumber page holding only the letters painted on the page,
     each once, with the text the file declares for them; the count of the letters left out, by reason: not-painted,
-    clipped, same-as-background, covered, off-page, repeated). `refused` gathers the declared texts not applied, by reason."""
+    clipped, same-as-background, covered, off-page, repeated, tiny). `refused` gathers the declared texts not applied, by reason."""
     interpreter_class, device_class = _painting()
     device = device_class(pdf.rsrcmgr, pageno=page.page_number, laparams=pdf.laparams)
     interpreter_class(pdf.rsrcmgr, device).process_page(page.page_obj)

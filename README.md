@@ -3231,3 +3231,8 @@ image hides no letter, since programs that remove transparency redraw parts of w
 does change what is seen (most on 56K0715001 pp. 67-68, 80 each); they are stored, whether the image shows them or not. What cannot
 be judged hides nothing either: a clip that is not one upright box, a soft mask or a blend, overprinting in a colour
 other than black, a dashed or slanted line, a layer that may be switched off.
+
+2026-12-31, cross-check fix item PDF-12 (type too small to read; `pdftext-0.10` and `pdfium-text-0.3`), on branch
+`fix/pdf-tiny-type` into `pdf-series-2`. No request to any site. Both readers leave out a letter in type below 1 point: a mark
+nobody can read. On its three pages (56K1244001 p. 106, 56K0597001 p. 37, 56K0963029 p. 218) the letters that only one reading
+has fell from 13 to 0.

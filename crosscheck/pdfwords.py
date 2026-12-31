@@ -10,6 +10,7 @@ Spaces, and the spaces and line ends PDFium adds, are kept as they are: a space 
 must keep its spaces. Of the other characters:
 
 * render mode 3 (invisible): left out ("invisible");
+* type set smaller than TINY (the font size times every matrix in force), with a box as small: left out ("tiny");
 * the centre of its box outside the page's crop box: left out ("off-page");
 * a letter that is not seen on the page: its text object is hidden, together with every other text object in the same
   box, and the page is drawn again; the letter is seen when the page changes over at least SEEN of the height and of
@@ -98,6 +99,7 @@ LIGHT = 192  # a paint colour whose every channel is at least this is near white
 # share of the smaller box two letters of one character overlap by to be one letter drawn twice: the copies measured
 # overlap by 0.97 to 1, the second text layer of 56K1821001 p. 157 (drawn 1.3 to 2 pt off) by 0.53 to 0.73
 SAME_SPOT = 0.8
+TINY = 1.0  # points: the type size under which nothing is printed text; the box counts too (PDFium gives the glyph's own), for a Type 3 font has a scale of its own
 COPY = 1.0  # points: text objects whose boxes differ by at most this on every side are one text drawn more than once
 LIGHT_STEP = 64  # of 255: a letter on a shape whose colour is nearer than this in every channel is rendered to decide
 APART = 2.0  # points between text objects that are hidden together
@@ -625,6 +627,8 @@ def _read_page(pdf, index, areas, unmapped_fonts, spaces=None, false_fonts=froze
                 x, y = (box[0] + box[2]) / 2, (box[1] + box[3]) / 2
                 if shown.mode == 3:
                     left_out["invisible"] += 1
+                elif math.hypot(*shown.line[2:4]) < TINY and max(box[2] - box[0], box[3] - box[1]) < 2 * TINY:
+                    left_out["tiny"] += 1
                 elif not _centre_in(crop, x, y):
                     left_out["off-page"] += 1
                 else:

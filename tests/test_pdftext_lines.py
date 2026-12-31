@@ -41,7 +41,7 @@ def paragraph(y, lines, pitch, x0=48, x1=547, size=10):
 
 class VersionTests(SimpleTestCase):
     def test_version(self):
-        self.assertEqual(EXTRACTOR_VERSION, "pdftext-0.10-dev3")
+        self.assertEqual(EXTRACTOR_VERSION, "pdftext-0.10-dev4")
 
 
 class LineTests(SimpleTestCase):
@@ -75,17 +75,12 @@ class LineTests(SimpleTestCase):
         items = [sized(48, 116, "8", 5.8), (48 + width("8", 5.8) + width(" "), 120, "Zie het advies van de Raad van State.")]
         self.assertEqual(texts(items), ["8 Zie het advies van de Raad van State."])
 
-    def test_a_speck_of_a_letter_is_not_put_into_the_line_and_cuts_no_paragraph(self):
-        # 56K1754001 p.88: a 0.1 pt "4" behind each footnote call, painted and seen by no reader
+    def test_a_speck_of_a_letter_is_not_stored_and_cuts_no_paragraph(self):
+        # 56K1754001 p.88: a 0.1 pt "4" behind each footnote call, painted and seen by no reader (PDF-12)
         items = [(48, 120, "de dringende redenen die de minister aanvoert"), sized(120, 119, "4", 0.1),
                  (48, 132, "zijn niet van aard om de termijn te verkorten."), (48, 144, "Het advies wordt daarom niet gevraagd.")]
-        # it stands at the end of its paragraph, so it cuts no sentence in two (56K1754001 p.86)
         self.assertEqual(texts(items), ["de dringende redenen die de minister aanvoert\nzijn niet van aard om de termijn te verkorten.\n"
-                                        "Het advies wordt daarom niet gevraagd.\n4"])
-
-    def test_a_speck_above_the_first_line_of_a_column_is_stored_at_the_end_of_its_paragraph(self):
-        items = [sized(48, 96, "7", 0.1), (48, 108, "alpha beta gamma"), (48, 120, "delta epsilon zeta")]
-        self.assertEqual(texts(items), ["alpha beta gamma\ndelta epsilon zeta\n7"])
+                                        "Het advies wordt daarom niet gevraagd."])
 
     def test_small_figures_stay_in_their_row(self):
         items = []
