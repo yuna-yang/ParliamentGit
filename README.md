@@ -3212,3 +3212,18 @@ another article, a limit of the rule. It found headings whose note was read but 
 paragraphs that lost their article after a quoted division heading; both are corrected, with tests. The slowest comparison
 takes 2.5 seconds; 1,500 nearly identical paragraphs on each side, which no stored text has, took 37. The check's second count
 still follows its old definitions (364 agree, 214 within tolerance, 10 disagree) until CNT-3.
+
+2026-12-31, cross-check fix item CNT-3 (the check's own count of changed paragraphs; `second-count-0.2`, `counts-rules-0.3`),
+on branch `fix/second-count`. No request to any site. The second count follows the definitions of the comparison and shares
+none of its code: it cuts the stored lines into paragraphs, reads headings and notes, measures and pairs by procedures of its
+own, and there is no tolerance; the paragraphs themselves are compared too. `cross_check 56 --check change-counts` on a copy of the work database, 588 comparisons: all
+agree (364 agreed, 214 were within the tolerance and 10 disagreed with the former second count; 397, 161 and 30 before CNT-1).
+While it was written it found one fault of its own, French notes in the plural ("anciens art. 16 et 17"), and none of the comparison. On 1,500
+random texts the two differ in 3 (an independent review: 8 of 4,500), each time in what has moved, where several pairings are equally good. That review planted 17 faults in a copy of the
+comparison: 15 made the check disagree, in 2 to 510 comparisons; two (division numbers with "bis", moved paragraphs giving way)
+change nothing in the stored texts and are held by tests alone. It also found that the comparison reads the reference "Artikel
+15/10bis van dezelfde wet" as a heading; no paragraph of the stored texts is concerned, and it is left to the next version of
+the comparison (CNT-4). What agreement does not
+show: both start from the stored text. In 15 of the 588 comparisons the plan names an error in that text (footnotes stored
+as paragraphs, paragraphs cut by a page, words or columns read wrongly); these now agree on the same wrong paragraphs, and only
+the items about the stored text (PDF-17, PDF-18, CNT-4) can correct them.
