@@ -20,7 +20,7 @@ REASONS = {
     "pointer": "the document only says that its text is that of another document",
     "ambiguous-pointer": "the document says that its text is that of another document, and does not name exactly one document of its dossier",
     "partial-pointer": "the document holds only some articles of the bill and prints none of them: it refers to pages of another document",
-    "target-has-no-text": "the document says that its text is that of another document, in which the first way finds no version",
+    "target-has-no-text": "the document says that its text is that of another document, of which no version is stored",
     "pointer-not-stored": "the first way reads that the text is that of another document, which has a version, and no version is stored for the document",
     "refused-at-store": "the first way locates a text, but it was refused when the dossier's versions were stored",
     "no-text-heading": "the document is of a kind (a report, a budget, a proposal to change the Rules) in which the first way knows no heading that opens a text",
@@ -63,7 +63,7 @@ def units(legislature: int, dossier: Dossier | None) -> Iterator[Unit]:
             return held[doc.pk]
 
         def bill_of(main, bills=bills, blocks_of=blocks_of):
-            """The bill of a main document and what stands behind it; None when it is not stored or has no articles."""
+            """The bill of a main document and what stands behind it; None when it is not stored or its articles do not say where the bill ends."""
             if main is None:
                 return None
             if main.pk not in bills:
@@ -73,7 +73,7 @@ def units(legislature: int, dossier: Dossier | None) -> Iterator[Unit]:
                     bills[main.pk] = None
             return bills[main.pk]
 
-        texts = [(doc.code_raw, doc.text.snapshot.sha256, doc.text.extractor_version) for doc in docs]
+        texts = [(doc.code_raw, doc.is_main, doc.text.snapshot.sha256, doc.text.extractor_version) for doc in docs]
         for doc in docs:
             stage = stages.get(doc.pk)
             located = sorted(stages) if stage is None else (stage.from_anchor, stage.to_anchor, pointed_to(stage), stage.finder_version)
@@ -152,7 +152,7 @@ def verdict(dossier, doc, docs, stage, blocks_of, bill_of, stages) -> Outcome:
             if not others:
                 raise bounds.NoAnswer("no adopted text of the dossier is stored with its own text")
         else:
-            others = [o for o in docs if o.pk != doc.pk]
+            others = [o for o in docs if o.pk != doc.pk and len(bounds.own_pages(blocks_of(o))) >= MIN_ALIGN_BLOCKS]
             if not others:
                 raise bounds.NoAnswer("no other document of the dossier that prints the text is stored")
         shared = bounds.by_alignment(text, *(blocks_of(o) for o in others))

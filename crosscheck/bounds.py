@@ -6,7 +6,8 @@ is unlikely to be repeated by another:
 
 * article run: the numbered articles themselves. In each language the article headings are read ("Artikel 1",
   "Art. 2", "Article 1er"), runs of consecutive numbers that start at 1 are formed, and the bill is the last run that
-  is closed by a dating line ("Gegeven te Brussel, 18 mei 2026", "3 april 2026", "Brussel, 12 juni 2025");
+  is closed by a dating line ("Gegeven te Brussel, 18 mei 2026", "3 april 2026", "Brussel, 12 juni 2025"), the King's before
+  any other, and that stands in no annex;
 * alignment: the words of another document of the same dossier that prints the text (for the main document: the
   adopted texts). The run of blocks that shares the most wording with that document is the text. A run never crosses
   what the Chamber prints around a text (address, type heading, dating line, signatures), and of the parts of a file
@@ -19,7 +20,8 @@ What they share, and so cannot check: the article run and the alignment read the
 (a block cut wrongly by the PDF reader misleads all three: the text check in crosscheck.pdfwords looks at that); all
 three stop at the printed dating line, each by patterns of its own (the article run and the alignment share the names of
 the months and the reading of the heading "Artikel 1"). The alignment does not end at that line because it stands there,
-but it cannot run past it: that the text ends there is said by the shared words before it.
+but it cannot run past it: that the text ends there is said by the shared words before it. An adopted text prints no such line: the article run and
+the alignment stop before the annex behind it, both by annex_start.
 
 Pure: lists in, positions out. A way that cannot answer raises NoAnswer with the reason; it never guesses.
 """
@@ -32,7 +34,7 @@ from statistics import median
 
 ARTICLE_RUN = "article-run-0.3"
 ALIGNMENT = "alignment-0.5"
-BOOKMARKS = "bookmarks-0.3"  # 0.2: the bookmarks of a second copy of the document are left out (PDF-8)
+BOOKMARKS = "bookmarks-0.3"  # 0.2: the bookmarks of a second copy of the document are left out (PDF-8); 0.3: no answer for a file with several numbered bills
 
 
 class NoAnswer(Exception):
@@ -40,7 +42,7 @@ class NoAnswer(Exception):
 
 
 class NoArticles(NoAnswer):
-    """The document numbers no articles."""
+    """No line of the document opens with the heading of an article, of whatever number."""
 
 
 class NotShared(NoAnswer):
@@ -92,6 +94,7 @@ _DATE = rf"\d{{1,2}}(?:er)?\s+(?:{_MONTH})\s+\d{{4}}"
 # month is in lower case, as Dutch and French write it: "1 December 2023" in a table of an annex is no dating line.
 _DATING_LINE = re.compile(rf"^(?:(?:[^,.;:\d]{{2,40}},\s*(?:le\s+|op\s+|de\s+|den\s+)?)?{_DATE}\s*\.?|{_GIVEN_AT}[^.;:\d]{{2,30}}?,?\s*(?:le\s+|op\s+)?{_DATE}\s*[.,]?)$")
 # ... or run into the end of the last article, after the sentence that closes it: "... bekendgemaakt. Brussel, 24 oktober 2025. FILIP ..."
+_CLOSES = ".;:”\"» \n"
 _DATING_INSIDE = re.compile(rf"[.;:”\"»]\s+(?:[A-ZÀ-Ý][^,.;:\d]{{1,40}},\s*(?:le\s+|op\s+|de\s+|den\s+)?){_DATE}")
 # What the King's order to publish the law begins with. It is printed under a bill the government signs and is no part of it.
 _PROMULGATION = re.compile(r"^(?:kondigen deze wet af|promulguons la présente loi)\b", re.IGNORECASE)
@@ -173,14 +176,15 @@ def _article_runs(blocks, language: str, numbered) -> list[Run]:
         text = one_line(block.text)
         if i > current.last and _DATING_LINE.match(text):
             current.closed_at, current.by_king = i, _GIVEN.match(text) is not None
-        elif _DATING_INSIDE.search(text):
+        elif inside := _DATING_INSIDE.search(text):
             current.closed_at, current.closed_inside = i, True
+            current.by_king = _GIVEN.match(inside.group().lstrip(_CLOSES)) is not None
     return runs
 
 
 def by_article_run(blocks, *, needs_closing: bool = True) -> Span:
-    """The text is the last run of articles numbered from 1 that the King's dating line closes, or where he closes none
-    the last that any dating line closes outside an annex, in Dutch and in French; it starts at the headings of the
+    """The text is the last run of articles numbered from 1, outside an annex, that the King's dating line closes, or
+    where he closes none the last that any dating line closes, in Dutch and in French; it starts at the headings of the
     first division above article 1 and ends before the dating line. needs_closing=False (a text adopted in committee
     prints no dating line): without any closed run, the last run ends with the document. So the caller first takes off
     an annex behind such a text (annex_start)."""
@@ -191,15 +195,17 @@ def by_article_run(blocks, *, needs_closing: bool = True) -> Span:
         runs = article_runs(blocks, language)
         seen += len(runs)
         closed = [r for r in runs if r.closed_at is not None]
-        # The King closes the bill; the treaty printed behind it is closed by its parties. An annex has articles of its own too.
-        closed = [r for r in closed if r.by_king] or [r for r in closed if not _in_annex(blocks, r)] or closed
+        # An annex has articles of its own, and may be a decree the King closed. He closes the bill; the parties close the treaty behind it.
+        closed = [r for r in closed if not _in_annex(blocks, r)] or closed
+        closed = [r for r in closed if r.by_king] or closed
         if closed:
             chosen.append(closed[-1])
         elif runs and not needs_closing:
             chosen.append(runs[-1])
     if not chosen:
         if not seen:
-            raise NoArticles("no line opens with the heading of an article 1")
+            numbered = any(_HEADING.match(line.strip()) or _DECIMAL.match(line.strip()) for block in blocks for line in block.text.split("\n"))
+            raise (NoAnswer if numbered else NoArticles)("no line opens with the heading of an article 1")
         raise NoAnswer("no run of articles numbered from 1 is closed by a dating line")
     if any(run.closed_at is not None for run in chosen):
         # A run that a dating line closes in one language says where the text ends; the other language's run, left
@@ -254,12 +260,19 @@ def _first_division(blocks, article: int) -> int:
 _ANNEX = re.compile(r"^(?:bijlagen?|annexes?)\b", re.IGNORECASE)
 
 
+def _annex_heading(text: str) -> bool:
+    """"BIJLAGE", "Bijlage 1 bij boek VII van het Wetboek"; not "Bijlage 1 bij dezelfde wet wordt vervangen als volgt:"."""
+    text = one_line(text)
+    size = len(words(text))
+    return _ANNEX.match(text) is not None and size <= SHORT and not text.endswith((":", ";", ",")) and (size <= 3 or not text.endswith("."))
+
+
 def _in_annex(blocks, run: Run) -> bool:
     """Whether the first heading of a part above the articles is that of an annex, and not the type heading of a text."""
     for i in range(run.first - 1, -1, -1):
         text = one_line(blocks[i].text)
         said = words(text)
-        if len(said) <= SHORT and _ANNEX.match(text):
+        if _annex_heading(text):
             return True
         if said and said[0] in _KINDS and _KIND_WORDS.issuperset(said):
             return False
@@ -378,6 +391,14 @@ class Wording:
                 held = self.shingles.setdefault(tuple(tokens[i:i + SHINGLE]), [])
                 if not held or held[-1] != position:
                     held.append(position)
+
+    def holds(self, text: str) -> bool:
+        """Whether score() is above 0, without looking for the places: a table repeats its rows thousands of times."""
+        tokens = tuple(words(text))
+        total = len(tokens) - SHINGLE + 1
+        if total < 1:
+            return bool(tokens) and tokens in self.short
+        return sum(tokens[i:i + SHINGLE] in self.shingles for i in range(total)) >= ALIKE * total
 
     def score(self, text: str) -> tuple[int, list[int], bool]:
         """(+ the number of words of a block whose wording the other document holds, or - that number when it does
@@ -517,7 +538,6 @@ def _ranges(blocks, stretch: Stretch, span: Span, earliest: int) -> Shared:
 # ---------------------------------------------------------------- the annex behind an adopted text
 
 ANNEX_SHARE = 0.25  # of the words from the annex on, those printed behind the bill and not in it. Legislature 56, at the start of a page: 0.37 and more in annexes, 0.02 and less elsewhere
-ONE_LANGUAGE = 12  # blocks; the articles are printed in two languages, side by side
 
 
 class Bill:
@@ -530,49 +550,39 @@ class Bill:
 
 def annex_start(blocks, bill: Bill | None) -> int | None:
     """The block that opens the annex printed behind an adopted text, which has no closing line; None when there is none.
-    It opens a page. bill given: from there on the text prints what the main document prints behind the bill and not in
-    it. bill None (its main document is not stored): from there on the text is printed in one language. Or its page opens
-    with the heading of an annex, and articles numbered from 1 again stand on that page."""
-    first = next((i for i, b in enumerate(blocks) if any(opens_articles(line.strip()) for line in b.text.split("\n"))), None)
-    if first is None:
+    It opens a page, behind the text's own last article: a page that opens with the heading of an annex or, where the
+    bill can be read in the main document, one from which on the text prints what the main document prints behind the
+    bill and not in it. The earlier of the two."""
+    opened = [runs[0] for language in ("nl", "fr") if (runs := article_runs(blocks, language))]
+    if not opened:
         return None
-    return next((start for start in (_printed_behind(blocks, first, bill) if bill else _one_language(blocks, first), _annexed_articles(blocks)) if start is not None), None)
+    last = max(run.last for run in opened)
+    headed = next((i for i in range(last + 1, len(blocks)) if _opens_page(blocks, i) and _annex_heading(blocks[i].text)), None)
+    printed = _printed_behind(blocks, last, bill) if bill else None
+    return min((i for i in (headed, printed) if i is not None), default=None)
 
 
-def _annexed_articles(blocks) -> int | None:
-    for run in article_runs(blocks, "nl")[1:]:
-        opens = run.first
-        while opens and blocks[opens - 1].page == blocks[run.first].page:
-            opens -= 1
-        if opens and _ANNEX.match(one_line(blocks[opens].text)):
-            return opens
-    return None
+def _opens_page(blocks, i: int) -> bool:
+    """Whether a page opens with this block, and not in the middle of a sentence."""
+    return blocks[i].page != blocks[i - 1].page and not blocks[i].text[:1].islower()
 
 
-def _one_language(blocks, first: int) -> int | None:
-    last = max((i for i, b in enumerate(blocks) if _HEADING.match(one_line(b.text))), default=first)
-    for i in range(last + 1, len(blocks)):
-        ahead = {b.language for b in blocks[i:i + ONE_LANGUAGE]}
-        if blocks[i].page != blocks[i - 1].page and len(blocks) - i >= ONE_LANGUAGE and not {"nl", "fr"} <= ahead:
-            return i
-    return None
-
-
-def _printed_behind(blocks, first: int, bill: Bill) -> int | None:
-    gains = []
-    for block in blocks:
-        in_bill, behind = bill.text.score(block.text)[0] > 0, bill.behind.score(block.text)[0] > 0
-        gains.append(len(words(block.text)) * (behind - in_bill))
+def _printed_behind(blocks, last: int, bill: Bill) -> int | None:
+    """The best cut must itself open a page: the end of a last article can resemble the coordinated text behind the bill
+    (56K1532006), and an annex that is not found is a disagreement to see, an article cut off is not."""
+    gains = [0] * len(blocks)
     best, start, total = 0, None, 0
-    for i in range(len(blocks) - 1, first, -1):
+    for i in range(len(blocks) - 1, last, -1):
+        text = blocks[i].text
+        gains[i] = len(words(text)) * (bill.behind.holds(text) - bill.text.holds(text))
         total += gains[i]
         if total > best:
             best, start = total, i
     if start is None:
         return None
-    while start - 1 > first and not gains[start - 1] and blocks[start - 1].page == blocks[start].page:  # its heading, printed otherwise in the bill
+    while start - 1 > last and not gains[start - 1] and not _opens_page(blocks, start):  # its heading, printed otherwise in the bill
         start -= 1
-    if blocks[start].page == blocks[start - 1].page or best < ANNEX_SHARE * sum(len(words(b.text)) for b in blocks[start:]):
+    if not _opens_page(blocks, start) or best < ANNEX_SHARE * sum(len(words(b.text)) for b in blocks[start:]):
         return None
     return start
 

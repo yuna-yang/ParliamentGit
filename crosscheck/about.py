@@ -44,7 +44,7 @@ ABOUT = {
         ],
         "shares": "The first three read the same stored blocks, made by one PDF reader: a block cut wrongly misleads all three. All three stop at the "
                   "printed dating line, each recognising it by patterns of its own. The run of articles and the shared wording take the annex behind an adopted text off by the same rule (what the main document prints behind "
-                  "the bill, or a part in one language, or articles numbered again under the heading of an annex). The bookmarks come from the file itself and share nothing with the others but the file. " + SECOND_COPY_PAGE,
+                  "the bill, or a page behind the last article that opens with the heading of an annex, which the first way reads too). The bookmarks come from the file itself and share nothing with the others but the file. " + SECOND_COPY_PAGE,
         "agreement": f"Agree: at least two methods give paragraphs, all of them the same first and the same last paragraph, and with a bookmark the text starts on the "
                      f"first page of the bill's part and ends inside it. There is no tolerance: 4 blocks are "
                      f"a whole article in two languages, so any difference in the first or the last paragraph is a disagreement. Where the shared wording gives a range, it is not counted among the "

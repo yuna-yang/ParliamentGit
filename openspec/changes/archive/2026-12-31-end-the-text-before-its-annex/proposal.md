@@ -8,7 +8,7 @@ that cannot be compared say "not found" for five different reasons.
 
 ## What Changes
 - The annex behind an adopted text is found by comparing it with the main document: what that prints behind the bill's closing line and not in the bill is annex.
-- Where the main document is not stored, an annex is recognised by standing in one language, or by the heading of an annex over articles numbered from 1 again.
+- A page behind the last article that opens with the heading of an annex opens one too, as where the main document is not stored.
 - Of several closed runs of articles the one the King closes is the bill; a treaty is closed by its parties.
 - A file with several numbered bills has no answer by articles or bookmarks.
 - Reasons of their own: `ambiguous-pointer`, `partial-pointer`, `target-has-no-text`, `no-text-heading`, `rewritten-resolution`.
