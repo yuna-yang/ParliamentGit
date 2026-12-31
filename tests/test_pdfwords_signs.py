@@ -32,6 +32,16 @@ class RepeatTests(SimpleTestCase):
         page = read((50, 200, "QQ"), b"BT /F1 14 Tf 1 0 0 1 48.4 640.6 Tm (Q) Tj ET\n")
         self.assertEqual(page.text.count("Q"), 3)
 
+    def test_what_tells_a_repeat_from_two_texts(self):
+        def text(*items):
+            return read(*items).text.split("tekst")[1].strip()
+        # a narrow letter drawn again just beside itself overlaps the first by little
+        self.assertEqual(text((50, 200, "i"), (50.9, 200, "i")), "i")
+        # one letter over the other in type nearly as large
+        self.assertEqual(text((50, 200, "Q"), b"BT /F1 13 Tf 1 0 0 1 48.8 641 Tm (Q) Tj ET\n"), "QQ")
+        # the first letters coincide, the next ones do not: two texts
+        self.assertEqual(text((50, 200, "AH"), (51, 200, "AN")), "AHAN")
+
     def test_double_letters_of_a_word_are_no_repeats(self):
         self.assertIn("Illegaal", read((50, 200, "Illegaal")).text)
 
