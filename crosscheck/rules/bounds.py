@@ -15,20 +15,28 @@ from .. import bounds, outcome
 from ..models import AGREE, DISAGREE, TOLERANCE
 from ..outcome import SHARES_BLOCKS, Outcome, Unit, method, unanswered
 
-RULES = "bounds-rules-0.3"
+RULES = "bounds-rules-0.4"
 REASONS = {
     "pointer": "the document only says that its text is that of another document",
-    "pointer-not-stored": "the first way reads that the text is that of another document, and no version is stored for the document",
+    "ambiguous-pointer": "the document says that its text is that of another document, and does not name exactly one document of its dossier",
+    "partial-pointer": "the document holds only some articles of the bill and prints none of them: it refers to pages of another document",
+    "target-has-no-text": "the document says that its text is that of another document, in which the first way finds no version",
+    "pointer-not-stored": "the first way reads that the text is that of another document, which has a version, and no version is stored for the document",
     "refused-at-store": "the first way locates a text, but it was refused when the dossier's versions were stored",
+    "no-text-heading": "the document is of a kind (a report, a budget, a proposal to change the Rules) in which the first way knows no heading that opens a text",
     "not-found": "the first way finds no version in the document (the row gives its reason)",
     "version-not-in-blocks": "the stored version names a paragraph that is not among the stored blocks",
     "amended-edge": "the only other way that gives paragraphs is the wording shared with another document, and the words where the text starts or ends are not shared: they were amended, or are not the text",
+    "rewritten-resolution": "a text without numbered articles that shares its wording with no other document of the dossier: it was rewritten, and nothing else marks its edges",
     "only-first-way": "no second way gives a first and last paragraph or the pages of the bill",
 }
 
 # No tolerance, at the start or at the end: every way counts the headings of the first division, and nothing printed
 # explains a difference. Four blocks are a whole article in two languages.
 MIN_ALIGN_BLOCKS = 8  # an adopted document with fewer blocks behind its front pages only points to another document
+
+# The finder says in words why it finds no version; the beginnings of the sentences that name a class of their own.
+NOT_FOUND = {"says its text is the same as another document's": "ambiguous-pointer", "holds only": "partial-pointer", "main documents of the kind": "no-text-heading"}
 
 FIRST_WAY = "headings and closing lines"
 SHARED_WORDING = "wording shared with another document"
@@ -47,19 +55,31 @@ def units(legislature: int, dossier: Dossier | None) -> Iterator[Unit]:
         # What the first way located in a document: a version, or the text of a document that holds a part of the bill.
         stages = {p.document_id: p for p in TextPart.objects.filter(document__dossier=d)} | {s.document_id: s for s in d.text_stages.select_related("same_as__document")}
         held: dict[int, list] = {}
+        bills: dict[int, bounds.Bill | None] = {}
 
         def blocks_of(doc, held=held):
             if doc.pk not in held:
                 held[doc.pk] = list(TextBlock.objects.filter(doc_text=doc.text, role="body").only("anchor", "page", "language", "text"))
             return held[doc.pk]
 
+        def bill_of(main, bills=bills, blocks_of=blocks_of):
+            """The bill of a main document and what stands behind it; None when it is not stored or has no articles."""
+            if main is None:
+                return None
+            if main.pk not in bills:
+                try:
+                    bills[main.pk] = bounds.Bill(blocks_of(main))
+                except bounds.NoAnswer:
+                    bills[main.pk] = None
+            return bills[main.pk]
+
         texts = [(doc.code_raw, doc.text.snapshot.sha256, doc.text.extractor_version) for doc in docs]
         for doc in docs:
             stage = stages.get(doc.pk)
-            located = None if stage is None else (stage.from_anchor, stage.to_anchor, pointed_to(stage), stage.finder_version)
+            located = sorted(stages) if stage is None else (stage.from_anchor, stage.to_anchor, pointed_to(stage), stage.finder_version)
             yield Unit(d, doc, doc.number, [FINDER_VERSION, bounds.ARTICLE_RUN, bounds.ALIGNMENT, bounds.BOOKMARKS, MIN_ALIGN_BLOCKS,
                                            doc.type_label, texts, located],
-                       lambda d=d, doc=doc, docs=docs, stage=stage, blocks_of=blocks_of: verdict(d, doc, docs, stage, blocks_of))
+                       lambda d=d, doc=doc, docs=docs, stage=stage, blocks_of=blocks_of, bill_of=bill_of, stages=stages: verdict(d, doc, docs, stage, blocks_of, bill_of, stages))
 
 
 def pointed_to(stage: TextStage | TextPart) -> str:
@@ -67,7 +87,7 @@ def pointed_to(stage: TextStage | TextPart) -> str:
     return stage.same_as.document.number if isinstance(stage, TextStage) and stage.same_as_id else ""
 
 
-def verdict(dossier, doc, docs, stage, blocks_of) -> Outcome:
+def verdict(dossier, doc, docs, stage, blocks_of, bill_of, stages) -> Outcome:
     from legislation.stagefinder import FINDER_VERSION, NotFound, find_in_adopted, find_in_main
 
     blocks = blocks_of(doc)
@@ -88,10 +108,11 @@ def verdict(dossier, doc, docs, stage, blocks_of) -> Outcome:
             found = find_in_main(blocks, doc.type_label, dossier.title) if doc.is_main else find_in_adopted(blocks, dossier.legislature, dossier.number, doc.number)
             reason = ("the finder locates a text here, but no version is stored for the document: it was refused when the dossier's versions were "
                       "stored (see find_versions)" if not found.same_as else f"the finder reads that the text is that of document {found.same_as}, and no version is stored")
-            no_first = "pointer-not-stored" if found.same_as else "refused-at-store"
+            target = next((o for o in docs if o.number == found.same_as), None)
+            no_first = "refused-at-store" if not found.same_as else "pointer-not-stored" if target and target.pk in stages else "target-has-no-text"
         except NotFound as exc:
             reason = f"no version found: {exc}"
-            no_first = "not-found"
+            no_first = next((name for said, name in NOT_FOUND.items() if str(exc).startswith(said)), "not-found")
         methods.append(method(FIRST_WAY, FINDER_VERSION, None, reason))
     elif pointed_to(stage):
         pointer = pointed_to(stage)
@@ -103,14 +124,21 @@ def verdict(dossier, doc, docs, stage, blocks_of) -> Outcome:
         spans[FIRST_WAY] = bounds.Span(index[stage.from_anchor], index[stage.to_anchor])
         methods.append(method(FIRST_WAY, stage.finder_version, shown(spans[FIRST_WAY]), shares=SHARES_BLOCKS + "; the dating line that closes the text"))
     not_run = "not run: the document only says that its text is that of another document" if pointer else ""
+    # An annex behind an adopted text, which no line closes: the two next ways read the text before it.
+    annex = None if doc.is_main or pointer else bounds.annex_start(blocks, bill_of(next((o for o in docs if o.is_main), None)))
+    text = blocks[:annex]
+    before_annex = {} if annex is None else {"annex_from": blocks[annex].anchor}
+    shares_annex = "" if annex is None else "; where the annex behind the text starts"
+    no_articles = not_shared = False
     # 2. the run of numbered articles
     name = "run of numbered articles"
     try:
         if not_run:
             raise bounds.NoAnswer(not_run)
-        spans[name] = bounds.by_article_run(blocks, needs_closing=doc.is_main)
-        methods.append(method(name, bounds.ARTICLE_RUN, shown(spans[name]), shares=SHARES_BLOCKS + "; the dating line that closes the text"))
+        spans[name] = bounds.by_article_run(text, needs_closing=doc.is_main)
+        methods.append(method(name, bounds.ARTICLE_RUN, {**shown(spans[name]), **before_annex}, shares=SHARES_BLOCKS + "; the dating line that closes the text" + shares_annex))
     except bounds.NoAnswer as exc:
+        no_articles = isinstance(exc, bounds.NoArticles)
         methods.append(method(name, bounds.ARTICLE_RUN, None, str(exc)))
     # 3. the wording of another document of the dossier
     name = SHARED_WORDING
@@ -127,13 +155,14 @@ def verdict(dossier, doc, docs, stage, blocks_of) -> Outcome:
             others = [o for o in docs if o.pk != doc.pk]
             if not others:
                 raise bounds.NoAnswer("no other document of the dossier that prints the text is stored")
-        shared = bounds.by_alignment(blocks, *(blocks_of(o) for o in others))
+        shared = bounds.by_alignment(text, *(blocks_of(o) for o in others))
         spans[name] = shared.span
         ranges = {key: [blocks[lo].anchor, blocks[hi].anchor] for key, (lo, hi) in (("from_range", shared.first), ("to_range", shared.last)) if lo != hi}
         against = "document" + ("s " if len(others) > 1 else " ") + ", ".join(o.number for o in others)
-        methods.append(method(name, bounds.ALIGNMENT, {**shown(spans[name]), **ranges, "aligned_with": against},
-                              shares=SHARES_BLOCKS + "; the dating line that closes the text; with the run of articles, how the heading of an article 1 is read"))
+        methods.append(method(name, bounds.ALIGNMENT, {**shown(spans[name]), **ranges, **before_annex, "aligned_with": against},
+                              shares=SHARES_BLOCKS + "; the dating line that closes the text; with the run of articles, how the heading of an article 1 is read" + shares_annex))
     except bounds.NoAnswer as exc:
+        not_shared = isinstance(exc, bounds.NotShared)
         methods.append(method(name, bounds.ALIGNMENT, None, str(exc)))
     # 4. the bookmarks of the PDF (government bills)
     pages = None
@@ -142,6 +171,8 @@ def verdict(dossier, doc, docs, stage, blocks_of) -> Outcome:
         try:
             if not_run:
                 raise bounds.NoAnswer(not_run)
+            if len(bills := bounds.numbered_bills(blocks)) > 1:
+                raise bounds.NoAnswer(f"the file holds {len(bills)} numbered bills, and its bookmarks do not say which one is this dossier's")
             raw = outcome.load_copy(doc.text.snapshot.sha256, doc.code_raw)
             try:
                 marks, page_count = bounds.first_copy(*bounds.read_bookmarks(raw), doc.text.second_copy_page)
@@ -164,6 +195,8 @@ def verdict(dossier, doc, docs, stage, blocks_of) -> Outcome:
         tail = ("No other way answered." if not others else "One other way answered." if len(others) == 1 else
                 "The two other ways give the same first and last paragraph." if others[0] == others[1] else "The two other ways answer differently.")
         return unanswered(methods, no_first, f"The first way gives no first and last paragraph ({methods[0]['reason']}). {tail}")
+    if answered < 2 and no_articles and not_shared:
+        return unanswered(methods, "rewritten-resolution", "Only the first way answered: the text has no numbered articles, and no other document of the dossier shares its wording.")
     if answered < 2:
         return unanswered(methods, "only-first-way", "Only the first way answered.")
 

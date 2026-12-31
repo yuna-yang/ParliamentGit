@@ -70,7 +70,7 @@ class VerdictTests(SimpleTestCase):
             held[pk] = blocks(*COVER, *text)
             docs.append(SimpleNamespace(pk=pk, is_main=False, number=f"00{pk}", type_label=""))
         stage = SimpleNamespace(same_as_id=None, from_anchor=held[0][first].anchor, to_anchor=held[0][last].anchor, finder_version="test")
-        return rules.verdict(None, doc, [doc, *docs], stage, lambda d: held[d.pk])
+        return rules.verdict(None, doc, [doc, *docs], stage, lambda d: held[d.pk], lambda main: None, {})
 
     AMENDED = [*COVER, *articles(5, (100, 200)), *article(5, 3, 1)[:2], *REWORDED]  # blocks 3 to 14
     OTHER = articles(3)
