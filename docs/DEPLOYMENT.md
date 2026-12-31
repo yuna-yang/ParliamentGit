@@ -323,6 +323,9 @@ Where BND-6a is not yet deployed, one `read_discussion 56` serves both.
 Fix item BND-3 (`alignment-0.3`, `bounds-rules-0.2`) has no migration and needs `cross_check 56 --check version-bounds`
 (1,240 documents, about 2 to 3 minutes on a work copy).
 
+Fix item BND-4 (`article-run-0.2`, `alignment-0.4`, `bounds-rules-0.3`) has no migration and needs the same command; one
+run serves both.
+
 Fix item CNT-1 (`diff-0.4`, `summary-0.4`) hides the stored counts until they are made again: `build_change_summary 56`,
 `read_discussion 56`, `cross_check 56 --check change-counts` (13 minutes on a busy work computer). No migration.
 Deploy it together with CNT-2 when both are there: until then the longest comparison pages take seconds longer.

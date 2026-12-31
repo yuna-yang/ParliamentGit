@@ -30,8 +30,8 @@ import unicodedata
 from dataclasses import dataclass
 from statistics import median
 
-ARTICLE_RUN = "article-run-0.1"
-ALIGNMENT = "alignment-0.3"
+ARTICLE_RUN = "article-run-0.2"
+ALIGNMENT = "alignment-0.4"
 BOOKMARKS = "bookmarks-0.2"  # 0.2: the bookmarks of a second copy of the document are left out (PDF-8)
 
 
@@ -70,23 +70,38 @@ def one_line(text: str) -> str:
 # An article heading opens the block and is followed by the end of the block, a full stop, or the capital, digit or
 # quotation mark that opens the article's first sentence. "Artikel 12 van dezelfde wet wordt opgeheven" is a sentence
 # about another act; "Art. 2/1" and "Art. 2bis" are articles a bill inserts into another act, never its own numbering.
-_HEADING = re.compile(r"^(?:[Aa]rt(?:ikel|icle)?\.?|ARTIKEL|ARTICLE|ART\.)\s*(\d{1,4}|premier)\s*(?:er|ER|ste)?"
+_HEADING = re.compile(r"^(?:[Aa]rt(?:ikel|icle)?\.?|ARTIKEL|ARTICLE|ART\.)\s*(\d{1,4}(?!\.?\d)|premier)\s*(?:er|ER|ste)?"
                       r"(?=\s*\.|\s*$|\s+[^\Wa-zà-ÿ_]|\s+[“\"«(§])")
 _ONLY_ARTICLE = re.compile(r"^(?:enig artikel|article unique)\b", re.IGNORECASE)
 _MONTH = ("januari|februari|maart|april|mei|juni|juli|augustus|september|oktober|november|december|"
           "janvier|février|fevrier|mars|avril|mai|juin|juillet|août|aout|septembre|octobre|novembre|décembre|decembre")
+# The King's line needs no comma: "Gegeven te Brussel 18 januari 2026," (56K1314001). "Gedaan te", "Fait à" close a treaty.
+_GIVEN_AT = r"(?i:gegeven|donné)\s+(?:te|à)\s+"
 _DATE = rf"\d{{1,2}}(?:er)?\s+(?:{_MONTH})\s+\d{{4}}"
 # A dating line alone in its block: a date, or a place and a date ("Brussel, 12 juni 2025", "Donné à Bruxelles, le 18
 # mai 2026"). "Deze wet treedt in werking op 1 januari 2026." has no comma before the date and is an article. The
 # month is in lower case, as Dutch and French write it: "1 December 2023" in a table of an annex is no dating line.
-_DATING_LINE = re.compile(rf"^(?:[^,.;:\d]{{2,40}},\s*(?:le\s+|op\s+|de\s+|den\s+)?)?{_DATE}\.?$")
+_DATING_LINE = re.compile(rf"^(?:(?:[^,.;:\d]{{2,40}},\s*(?:le\s+|op\s+|de\s+|den\s+)?)?{_DATE}\s*\.?|{_GIVEN_AT}[^.;:\d]{{2,30}}?,?\s*(?:le\s+|op\s+)?{_DATE}\s*[.,]?)$")
 # ... or run into the end of the last article, after the sentence that closes it: "... bekendgemaakt. Brussel, 24 oktober 2025. FILIP ..."
 _DATING_INSIDE = re.compile(rf"[.;:”\"»]\s+(?:[A-ZÀ-Ý][^,.;:\d]{{1,40}},\s*(?:le\s+|op\s+|de\s+|den\s+)?){_DATE}")
+# What the King's order to publish the law begins with. It is printed under a bill the government signs and is no part of it.
+_PROMULGATION = re.compile(r"^(?:kondigen deze wet af|promulguons la présente loi)\b", re.IGNORECASE)
 TRAILING_WORDS = 3  # a last block of at most this many words without a closing mark is a page number or a name, not text
 
 
+# "Art. 1.12", the twelfth article of book 1: a code numbers its articles so, and "Art. 1.1" is not article 1 of a bill.
+_DECIMAL = re.compile(r"^(?:[Aa]rt(?:ikel|icle)?\.?|ARTIKEL|ARTICLE|ART\.)\s*(\d{1,2})\.(\d{1,4})(?=\s*\.?\s*$|\.?\s+(?:[^\Wa-zà-ÿ_]|[“\"«(§]))")
+
+
+def book_article(text: str) -> tuple[int, int] | None:
+    """(book, article) of a heading with a decimal number."""
+    match = _DECIMAL.match(text)
+    return (int(match.group(1)), int(match.group(2))) if match else None
+
+
 def article_number(text: str) -> int | None:
-    """The number of the article whose heading opens this block (text on one line); None when none does."""
+    """The number of the article whose heading opens this block (text on one line); None when none does, or when the
+    number is a decimal one."""
     if _ONLY_ARTICLE.match(text):
         return 1
     match = _HEADING.match(text)
@@ -99,7 +114,7 @@ def article_number(text: str) -> int | None:
 class Run:
     first: int  # block that holds the heading of article 1
     last: int  # block that holds the heading of the last article of the run
-    articles: int
+    at: tuple[int, int]  # (book, number) of that article; book 0 where the articles are numbered through
     closed_at: int | None = None  # block of the dating line that closes the run; None: no dating line follows it
     closed_inside: bool = False  # the dating line is run into the block of the last article, which is then the last block
 
@@ -107,8 +122,24 @@ class Run:
 CLOSING_WITHIN = 60  # blocks; a dating line further than this after the last article heading closes something else
 
 
+def opens_articles(text: str) -> bool:
+    """Whether this line is the heading of a first article: "Artikel 1", or "Art. 1.1" of a code."""
+    return article_number(text) == 1 or book_article(text) == (1, 1)
+
+
 def article_runs(blocks, language: str) -> list[Run]:
     """The runs of consecutively numbered articles in one language, each from its article 1, in the order they open.
+    Decimal numbers are followed only where no run from a plain article 1 is closed: a bill that puts articles 1.1 and
+    on into a code has articles of its own, and a memorandum may comment on "Artikel 1" of a code."""
+    plain = _article_runs(blocks, language, lambda line: (0, number) if (number := article_number(line)) is not None else None)
+    if any(run.closed_at is not None for run in plain):
+        return plain
+    decimal = _article_runs(blocks, language, book_article)
+    return decimal if not plain or any(run.closed_at is not None for run in decimal) else plain
+
+
+def _article_runs(blocks, language: str, numbered) -> list[Run]:
+    """The runs of articles whose headings numbered() reads as (book, number); after the last article of a book comes the first of the next.
     A heading may stand on a line of its own inside a block. A heading extends the latest run that waits for its
     number; one whose number no run waits for is left out (an article quoted from another act). A dating line closes
     the run that was extended last, and a closed run takes no more articles."""
@@ -118,14 +149,15 @@ def article_runs(blocks, language: str) -> list[Run]:
         if block.language not in (language, "und"):
             continue
         for line in block.text.split("\n"):
-            number = article_number(line.strip())
-            if number == 1:
-                current = Run(i, i, 1)
+            at = numbered(line.strip())
+            if at in ((0, 1), (1, 1)):
+                current = Run(i, i, at)
                 runs.append(current)
-            elif number is not None:
-                waiting = next((r for r in reversed(runs) if r.closed_at is None and r.articles == number - 1), None)
+            elif at is not None:
+                before = [(at[0], at[1] - 1)] if at[1] > 1 else []  # the article before this one ...
+                waiting = next((r for r in reversed(runs) if r.closed_at is None and (r.at in before or at[1] == 1 and r.at[0] == at[0] - 1)), None)
                 if waiting is not None:
-                    waiting.last, waiting.articles, current = i, number, waiting
+                    waiting.last, waiting.at, current = i, at, waiting
         if current is None or current.closed_at is not None or i - current.last > CLOSING_WITHIN:
             continue
         text = one_line(block.text)
@@ -138,7 +170,7 @@ def article_runs(blocks, language: str) -> list[Run]:
 
 def by_article_run(blocks, *, needs_closing: bool = True) -> Span:
     """The text is the last run of articles numbered from 1 that a dating line closes, in Dutch and in French; it
-    starts at the first of the two headings of article 1 and ends before the dating line. needs_closing=False (a text
+    starts at the headings of the first division above article 1 and ends before the dating line. needs_closing=False (a text
     adopted in committee prints no dating line): without any closed run, the last run ends with the document, so
     there this way cannot tell an annex from the text."""
     chosen, seen = [], 0
@@ -176,9 +208,30 @@ def by_article_run(blocks, *, needs_closing: bool = True) -> Span:
         raise NoAnswer("the Dutch and the French run of articles found do not stand in the same part of the document")
     start, end = min(r.first for r in chosen), max(ends)
     last = max(r.last for r in chosen)
-    while end > last and _DATING_LINE.match(text(end)):  # the first language's dating line, standing before the second's
+    while end > last and (_DATING_LINE.match(text(end)) or _PROMULGATION.match(text(end))):  # the first language's dating line stands before the second's
         end -= 1
-    return Span(start, end)
+    return Span(_first_division(blocks, start), end)
+
+
+SHORT = 25  # words; a heading, a title or the first line of an article, not a paragraph of a memorandum
+# "HOOFDSTUK 1", "CHAPITRE IER", "TITEL I", "EERSTE BOEK", "CHAPITRE UN": a first division says its number with its first word or
+# right behind it. "Wetsontwerp betreffende de rechtbanken van eerste aanleg" is a title, "Loi du 1er mai" holds a date.
+_FIRST = re.compile(rf"^(?:[^\W\d][\w-]*\s+)?(?:(?:1|I|(?i:1er|1re|1ère|1ste|Ier|eerste|premi(?:er|ère)))(?!\w|[.,/-]\w|\s+(?i:{_MONTH})\b)|(?i:een|une?)$)")
+_LONGEST_TITLE = 60  # words; a longer block, or one over SHORT that ends as a sentence does, is no title
+
+
+def _first_division(blocks, article: int) -> int:
+    """The first block of the headings that stand right above article 1 ("BOEK 1", its title, "HOOFDSTUK 1", its title,
+    each in two languages): the farthest short block that numbers a first division, before a paragraph or an edge."""
+    around, start = edges(blocks), article
+    for i in range(article - 1, -1, -1):
+        text = one_line(blocks[i].text)
+        size = len(words(text))
+        if i in around or size > _LONGEST_TITLE or size > SHORT and text.endswith((".", ";", ":", ",")):
+            break
+        if size <= SHORT and _FIRST.match(text):
+            start = i
+    return start
 
 
 def _stray(text: str) -> bool:
@@ -189,7 +242,6 @@ def _stray(text: str) -> bool:
 
 SHINGLE = 4  # words; shorter blocks are compared whole
 ALIKE = 0.5  # share of a block's shingles that the other document must hold
-SHORT = 25  # words; a heading, a title or the first line of an article, not a paragraph of a memorandum
 MIN_WORDS = 30  # a best run with fewer matching words than this is no alignment
 NEAR = 0.8  # a block of the other document holds a block when it holds this share of the best count of shared word runs
 
@@ -213,7 +265,8 @@ _NEW_TITLE = re.compile(r"^\((?:nieuw opschrift|nouvel intitulé)\)$", re.IGNORE
 _ORDER = re.compile(r"^(?:(?:de|les?|la)\s[^.;:]*?\bminist\w+\b[^.;:]*?\b(?:belast|chargée?s?)\b[^.;:]*?\b(?:in onze naam|en notre(?: nom|,? à la chambre))\b"
                     r"|hebben wij besloten en besluiten wij\b|nous avons arrêté et arrêtons\b)", re.IGNORECASE)
 _SEE = re.compile(r"^(?:zie|voir)\s*:", re.IGNORECASE)  # the list of the dossier's documents
-_PLACE_AND_DATE = re.compile(rf"^(?:(?i:gegeven|gedaan|donné|fait)\s+(?:te|à)\s+[^\d;:()]{{2,30}}?|[A-ZÀ-Ý][^\d,.;:()]{{1,30}},\s*(?:le\s+|op\s+|de\s+|den\s+)?){_DATE}\s*\.?$")
+_DOCUMENTS = re.compile(r"^Doc\.?\s+\d{2}\s+\d{4}\s*/")  # ... and the list itself: "Doc 56 0674/ (2024/2025): 001: ..."
+_PLACE_AND_DATE = re.compile(rf"^(?:(?i:gegeven|gedaan|donné|fait)\s+(?:te|à)\s+[^\d;:()]{{2,30}}?|[A-ZÀ-Ý][^\d,.;:()]{{1,30}},\s*(?:le\s+|op\s+|de\s+|den\s+)?){_DATE}\s*[.,]?$")
 _BARE_DATE = re.compile(rf"^{_DATE}\s*\.?$")
 _NAME = r"(?:(?:[A-ZÀ-Ý][\w.’'-]*|van|den?|der|du|la)\s+){2,6}\([^()\d]{1,25}\)\s*"  # "Els Van Hoof (cd&v)"
 _NAMES = re.compile(rf"^(?:{_NAME})+$")
@@ -224,16 +277,19 @@ _LONGEST_EDGE = 60  # words; more signatures than this are not printed under one
 
 def edges(blocks) -> set[int]:
     """The blocks that stand around a text and belong to none: the address of a resolution, a type heading
-    ("WETSVOORSTEL", "PROJET DE LOI"), "Zie:", the dating line, the signatures, the King's name and his order to present the bill. A date alone, or one
-    name with a party, is also printed in tables and headings: it counts beside another date or below one."""
+    ("WETSVOORSTEL", "PROJET DE LOI"), "Zie:" and the list of documents, the dating line, the signatures, the King's
+    name, his order to present the bill and his order to publish it. A date alone, or one name with a party, is also
+    printed in tables and headings: it counts beside another date or below one."""
     found, dates, single, title = set(), set(), {}, True  # title: no article 1 was read yet
     for i, block in enumerate(blocks):
         text = one_line(block.text)
         said = words(text)
-        title = title and article_number(text) != 1
+        title = title and not opens_articles(text)
+        if _DOCUMENTS.match(text):
+            found.add(i)
         if not said or len(said) > _LONGEST_EDGE:
             continue
-        if tuple(said) in _ADDRESS or said in (["filip"], ["philippe"]) or _SEE.match(text) or _ORDER.match(text) or (title and _NEW_TITLE.match(text)) or (said[0] in _KINDS and _KIND_WORDS.issuperset(said)):
+        if tuple(said) in _ADDRESS or said in (["filip"], ["philippe"]) or _SEE.match(text) or _ORDER.match(text) or _PROMULGATION.match(text) or (title and _NEW_TITLE.match(text)) or (said[0] in _KINDS and _KIND_WORDS.issuperset(said)):
             found.add(i)
         elif _SEVERAL_NAMES.match(text) or _SEVERAL_DATES.match(text) or all(_PLACE_AND_DATE.match(line.strip()) for line in block.text.strip().split("\n")) or _PLACE_AND_DATE.match(text):
             found.add(i)
@@ -352,7 +408,7 @@ def _stretches(blocks, wording: Wording) -> list[Stretch]:
     for part in parts:
         scored = [(i, *wording.score(blocks[i].text)) for i in part]
         # The heading in one language is enough, since the other may be misread; the text must be in both.
-        opened = next((i for i in part if any(article_number(line.strip()) == 1 for line in blocks[i].text.split("\n"))), None)
+        opened = next((i for i in part if any(opens_articles(line.strip()) for line in blocks[i].text.split("\n"))), None)
         # The King's preamble stands between his name and article 1, and the adopted text does not print it.
         counted = [gain for i, gain, _, _ in scored if opened is None or i >= opened]
         size = sum(abs(gain) for gain in counted)

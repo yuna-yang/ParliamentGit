@@ -15,7 +15,7 @@ from .. import bounds, outcome
 from ..models import AGREE, DISAGREE, TOLERANCE
 from ..outcome import SHARES_BLOCKS, Outcome, Unit, method, unanswered
 
-RULES = "bounds-rules-0.2"
+RULES = "bounds-rules-0.3"
 REASONS = {
     "pointer": "the document only says that its text is that of another document",
     "pointer-not-stored": "the first way reads that the text is that of another document, and no version is stored for the document",
@@ -26,17 +26,8 @@ REASONS = {
     "only-first-way": "no second way gives a first and last paragraph or the pages of the bill",
 }
 
-# Tolerances, each from the differences measured on legislature 56 on 2026-12-26 (README, "Verified").
-# Blocks between the FIRST paragraphs two ways give. The article run starts at article 1 and the first way at the
-# heading of the first division, which with its title in two languages is 4 blocks. Measured between those two ways
-# over 647 documents: 0 blocks in 331, 1 in 1, 4 in 307, 5 in 3, and then 71 and more.
-BOUNDS_START_BLOCKS = 6
-# Blocks between the LAST paragraphs two ways give: none. Nothing printed explains a difference there. Between the first
-# way and the article run the last paragraphs were the same in 620 of those 647 documents (1 block apart in 6, 3 in 1,
-# 10 and more in 20). The shared wording ended 1 to 6 blocks away from the first way's end in 90 of 705 documents
-# (earlier in 85): 4 blocks is a whole article in two languages, so at the end every difference is a disagreement for
-# a person to look at.
-BOUNDS_END_BLOCKS = 0
+# No tolerance, at the start or at the end: every way counts the headings of the first division, and nothing printed
+# explains a difference. Four blocks are a whole article in two languages.
 MIN_ALIGN_BLOCKS = 8  # an adopted document with fewer blocks behind its front pages only points to another document
 
 FIRST_WAY = "headings and closing lines"
@@ -66,7 +57,7 @@ def units(legislature: int, dossier: Dossier | None) -> Iterator[Unit]:
         for doc in docs:
             stage = stages.get(doc.pk)
             located = None if stage is None else (stage.from_anchor, stage.to_anchor, pointed_to(stage), stage.finder_version)
-            yield Unit(d, doc, doc.number, [FINDER_VERSION, bounds.ARTICLE_RUN, bounds.ALIGNMENT, bounds.BOOKMARKS, BOUNDS_START_BLOCKS, BOUNDS_END_BLOCKS, MIN_ALIGN_BLOCKS,
+            yield Unit(d, doc, doc.number, [FINDER_VERSION, bounds.ARTICLE_RUN, bounds.ALIGNMENT, bounds.BOOKMARKS, MIN_ALIGN_BLOCKS,
                                            doc.type_label, texts, located],
                        lambda d=d, doc=doc, docs=docs, stage=stage, blocks_of=blocks_of: verdict(d, doc, docs, stage, blocks_of))
 
@@ -205,22 +196,16 @@ def verdict(dossier, doc, docs, stage, blocks_of) -> Outcome:
 
     first = spans[FIRST_WAY]
     open_first, open_last = (shared is not None and lo != hi for lo, hi in ((shared.first, shared.last) if shared else ((0, 0), (0, 0))))
-    # The tolerance at the start is for headings one way counts and another does not. A range holds those already.
-    outside = open_first and beside(first.start, shared.first) != 0
-
-    def near(group: dict) -> bool:
-        start, end = apart(group)
-        return start <= BOUNDS_START_BLOCKS and end <= BOUNDS_END_BLOCKS and not (outside and {FIRST_WAY, SHARED_WORDING} <= group.keys())
 
     def settles(group: dict) -> bool:
         """Whether two methods of the group give its paragraphs; one that leaves an edge open gives none there."""
-        return near(group) and len(group) - (SHARED_WORDING in group and (open_first or open_last)) > 1
+        return apart(group) == (0, 0) and len(group) - (SHARED_WORDING in group and (open_first or open_last)) > 1
+
     start, end = apart(spans)
     inside = on_pages(spans)
     against = {name: from_first(name) for name in spans if name != FIRST_WAY}
-    beyond = sorted(name for name, (ds, de) in against.items() if abs(ds) > BOUNDS_START_BLOCKS or abs(de) > BOUNDS_END_BLOCKS
-                    or (outside and name == SHARED_WORDING))
-    detail = {"against_first": against, "beyond_tolerance": beyond, "starts_apart": start, "ends_apart": end, "inside_bookmark": None if pages is None else inside,
+    differing = sorted(name for name, (ds, de) in against.items() if ds or de)
+    detail = {"against_first": against, "beyond_tolerance": differing, "starts_apart": start, "ends_apart": end, "inside_bookmark": None if pages is None else inside,
               "paragraph_methods": len(spans), "pages_only": False}
     # What the shared wording leaves open: an edge for which it allows more than one paragraph, the first way's among them.
     # That its run stops at that very paragraph is no confirmation: the words behind it are not shared, whoever wrote them.
@@ -244,7 +229,7 @@ def verdict(dossier, doc, docs, stage, blocks_of) -> Outcome:
                            "starts on the first of them and ends within them. A bookmark gives pages, not paragraphs: no method confirms the first or the last "
                            "paragraph.", 0, detail)
         return Outcome(methods, DISAGREE, f"No other method gives paragraphs. The PDF's bookmark puts the bill on pages {pages[0]} to {pages[1]}, and the first way's text "
-                       f"(pages {blocks[first.start].page} to {blocks[first.end].page}) does not start on the first of them and end within them.", BOUNDS_START_BLOCKS + 1, detail)
+                       f"(pages {blocks[first.start].page} to {blocks[first.end].page}) does not start on the first of them and end within them.", 1, detail)
     if start == end == 0 and inside:
         return Outcome(methods, AGREE, f"{len(spans) - bool(left_open)} methods give the same first and last paragraph.{left_open}" + ("" if pages is None else
                        f" The PDF's bookmark puts the bill on pages {pages[0]} to {pages[1]}: the text starts on the first of them and ends within them (pages, not paragraphs)."),
@@ -263,15 +248,13 @@ def verdict(dossier, doc, docs, stage, blocks_of) -> Outcome:
     if pages is not None:
         summary += (f" The PDF's bookmark puts the bill on pages {pages[0]} to {pages[1]}" + (", where every answer starts and within which every answer ends." if inside else
                     ", and not every answer starts on the first of them and ends within them."))
-    result = TOLERANCE if near(spans) and inside else DISAGREE
-    summary += f" Tolerance: {BOUNDS_START_BLOCKS} blocks at the start, none at the end{', and none beyond a range' if outside else ''}."
-    if result == DISAGREE and answered > 2:
-        # The one method without which the others agree within the tolerance, when there is exactly one such method.
+    if answered > 2:
+        # The one method without which the others agree, when there is exactly one such method.
         rest = {n: {k: v for k, v in spans.items() if k != n} for n in spans}
         alone = [n for n in spans if settles(rest[n]) and on_pages(rest[n])]
         if pages is not None and settles(spans):
             alone.append("bookmarks of the PDF")
         if len(alone) == 1:
             detail["alone"] = alone[0]
-            summary += f" Without the {alone[0]} the other methods agree within the tolerance."
-    return Outcome(methods, result, summary.strip(), max(start, end, 0 if inside else BOUNDS_START_BLOCKS + 1), detail)
+            summary += f" Without the {alone[0]} the other methods agree."
+    return Outcome(methods, DISAGREE, summary.strip(), max(start, end, 0 if inside else 1), detail)

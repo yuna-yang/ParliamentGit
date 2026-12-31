@@ -80,13 +80,13 @@ class ArticleRunTests(SimpleTestCase):
     def test_the_bill_is_the_last_run_of_articles_that_a_dating_line_closes(self):
         bl, chapter, article_1, last = hefboom()
         self.assertEqual([b.text for b in bl].count("HOOFDSTUK 1"), 3)
-        self.assertEqual(bounds.by_article_run(bl), Span(article_1, last))
-        # The first way starts at the heading of the chapter, four blocks earlier, and ends at the same paragraph.
+        self.assertEqual(bounds.by_article_run(bl), Span(chapter, last))
+        # The first way starts at the heading of the chapter too, and ends at the same paragraph.
         found = find_in_main(bl, "WETSONTWERP - KAMER")
         self.assertEqual((found.from_anchor, found.to_anchor), (bl[chapter].anchor, bl[last].anchor))
         self.assertEqual(article_1 - chapter, 4)
         runs = bounds.article_runs(bl, "nl")
-        self.assertEqual([(r.articles, r.closed_at is not None) for r in runs], [(2, False), (3, False), (3, True)])  # memorandum, draft, bill
+        self.assertEqual([(r.at[1], r.closed_at is not None) for r in runs], [(2, False), (3, False), (3, True)])  # memorandum, draft, bill
 
     def test_a_sentence_about_another_act_or_an_inserted_article_is_no_heading(self):
         for text, number in (("Artikel 1", 1), ("Article 1er", 1), ("Art. 12.", 12), ("Art. 3 De Koning bepaalt de regels.", 3), ("Enig artikel", 1), ("Article unique", 1),
@@ -319,7 +319,7 @@ class CommandTests(Base):
         self.load(sheets_too=True)
         with mock.patch("sources.importer.fetch", side_effect=AssertionError("the cross-check asks the official site for nothing")):
             out = self.check()
-        self.assertIn("version-bounds: 3 compared; all methods agree 0, within tolerance 2, disagree 0, not comparable 1", out)
+        self.assertIn("version-bounds: 3 compared; all methods agree 2, within tolerance 0, disagree 0, not comparable 1", out)
         self.assertIn("pdf-text: 4 compared; all methods agree 4, within tolerance 0, disagree 0, not comparable 0", out)
         self.assertIn("document-facts: 4 compared; all methods agree 2, within tolerance 0, disagree 0, not comparable 2", out)
         self.assertIn("page-rules: 1 dossier page(s) against the rules (one source, no second method); no rule broken 1, a rule broken 0, no rule could be tested 0", out)
@@ -337,14 +337,13 @@ class CommandTests(Base):
         # "HOOFDSTUK 1" stands on pages 3, 4 and 6: every way puts the bill on page 6, and the bookmarks agree.
         self.assertEqual([m["name"] for m in main.methods], [FIRST, ARTICLE_RUN, WORDING, BOOKMARKS])
         self.assertEqual((answers[FIRST]["from_text"], answers[FIRST]["from_page"], answers[FIRST]["to_page"]), ("CHAPITRE 1er", 6, 7))
-        self.assertEqual((answers[ARTICLE_RUN]["from_text"], answers[ARTICLE_RUN]["from_page"]), ("Article 1er", 6))
+        self.assertEqual((answers[ARTICLE_RUN]["from_text"], answers[ARTICLE_RUN]["from_page"]), ("CHAPITRE 1er", 6))
         self.assertEqual((answers[WORDING]["from"], answers[WORDING]["to"], answers[WORDING]["aligned_with"]), (answers[FIRST]["from"], answers[FIRST]["to"], "document 004"))
         self.assertEqual(answers[BOOKMARKS], {"first_page": 6, "last_page": 7})
-        self.assertEqual((main.verdict, main.measure, main.answered), (TOLERANCE, 4, 4))
-        self.assertEqual((main.detail["paragraph_methods"], main.detail["starts_apart"], main.detail["ends_apart"], main.detail["pages_only"]), (3, 4, 0, False))
-        self.assertIn("the run of numbered articles starts 4 blocks later", main.summary)
-        self.assertIn("Tolerance: 6 blocks at the start, none at the end.", main.summary)
-        self.assertEqual(main.detail["against_first"][ARTICLE_RUN], [4, 0])
+        self.assertEqual((main.verdict, main.measure, main.answered), (AGREE, 0, 4))
+        self.assertEqual((main.detail["paragraph_methods"], main.detail["starts_apart"], main.detail["ends_apart"], main.detail["pages_only"]), (3, 0, 0, False))
+        self.assertIn("3 methods give the same first and last paragraph.", main.summary)
+        self.assertEqual(main.detail["against_first"][ARTICLE_RUN], [0, 0])
         self.assertTrue(all(m["version"] and m["shares"] for m in main.methods))
         stage = TextStage.objects.get(document__number="001")
         self.assertEqual((answers[FIRST]["from"], answers[FIRST]["to"]), (stage.from_anchor, stage.to_anchor))  # the first way is what the site shows
@@ -554,7 +553,7 @@ class CommandTests(Base):
                 mock.patch.object(bounds, "by_alignment", side_effect=NoAnswer("no adopted text of the dossier is stored with its own text")):
             self.check("--check", "version-bounds")
         main = self.row("version-bounds", "001")
-        self.assertEqual((main.verdict, main.measure, main.detail["pages_only"], main.detail["inside_bookmark"]), (DISAGREE, 7, True, False))
+        self.assertEqual((main.verdict, main.measure, main.detail["pages_only"], main.detail["inside_bookmark"]), (DISAGREE, 1, True, False))
         self.assertEqual(main.summary, "No other method gives paragraphs. The PDF's bookmark puts the bill on pages 4 to 4, and the first way's text (pages 6 to 7) "
                          "does not start on the first of them and end within them.")
 
@@ -570,11 +569,11 @@ class CommandTests(Base):
         self.load(**{"56K0007004": adopted_text(articles=amended)})
         self.check("--check", "version-bounds")
         main = self.row("version-bounds", "001")
-        self.assertEqual(main.detail["against_first"], {ARTICLE_RUN: [4, 0], WORDING: [0, 0]})
-        self.assertEqual((main.verdict, main.measure, main.detail["unconfirmed_blocks"], main.detail["paragraph_methods"]), (TOLERANCE, 4, [0, 4], 2))
+        self.assertEqual(main.detail["against_first"], {ARTICLE_RUN: [0, 0], WORDING: [0, 0]})
+        self.assertEqual((main.verdict, main.measure, main.detail["unconfirmed_blocks"], main.detail["paragraph_methods"]), (AGREE, 0, [0, 4], 2))
         self.assertIn("The wording shared with another document cannot say where the text ends, because the words there are not shared: it allows the last paragraph the first way gives and does not confirm it.", main.summary)
         line = self.client.get("/d/56K7/").content.decode()
-        self.assertIn("document 001: 2 program methods agree on the last paragraph and within 6 blocks on the first; the wording shared with another document "
+        self.assertIn("document 001: 2 of 3 program methods agree on the first and the last paragraph; the wording shared with another document "
                       "stops before an edge of the text and leaves that open; the text lies on the pages", line)
         # A last paragraph that differs is a disagreement however small: here the stored version ends one paragraph early.
         stage = TextStage.objects.get(document__code_raw="56K0007001")
@@ -582,7 +581,6 @@ class CommandTests(Base):
         self.check("--check", "version-bounds")
         main = self.row("version-bounds", "001")
         self.assertEqual((main.verdict, main.detail["ends_apart"]), (DISAGREE, 2))
-        self.assertIn("Tolerance: 6 blocks at the start, none at the end.", main.summary)
         line = self.client.get("/d/56K7/").content.decode()
         self.assertIn("document 001: the 4 program methods disagree: see the check", line)
         self.assertIn('class="gap" id="cross-check"', line)
@@ -624,7 +622,7 @@ class CommandTests(Base):
         self.assertEqual(self.answers(main)[BOOKMARKS], {"first_page": 4, "last_page": 4})
         self.assertEqual((main.verdict, main.detail["inside_bookmark"], main.detail["alone"]), (DISAGREE, False, BOOKMARKS))
         self.assertIn("The PDF's bookmark puts the bill on pages 4 to 4, and not every answer starts on the first of them", main.summary)
-        self.assertIn("Without the bookmarks of the PDF the other methods agree within the tolerance.", main.summary)
+        self.assertIn("Without the bookmarks of the PDF the other methods agree.", main.summary)
 
     def test_articles_that_go_on_after_what_the_first_way_takes_for_an_annex_are_a_disagreement(self):
         after = (("Annexe", "Bijlage"), ("Liste des médicaments visés par la loi", "Lijst van de door de wet bedoelde geneesmiddelen"),
@@ -639,7 +637,7 @@ class CommandTests(Base):
         self.assertEqual((adopted.verdict, adopted.detail["beyond_tolerance"]), (DISAGREE, [ARTICLE_RUN]))
         self.assertNotIn("alone", adopted.detail)
         self.assertEqual(adopted.measure, adopted.detail["against_first"][ARTICLE_RUN][1])
-        self.assertIn("the run of numbered articles starts 4 blocks later and ends 8 blocks later", adopted.summary)
+        self.assertIn("the run of numbered articles ends 8 blocks later", adopted.summary)
 
     def test_a_document_no_version_was_found_in_says_what_the_other_ways_found(self):
         broken = government_bill().replace(b"Donn\xe9 \xe0 Bruxelles, le 18 mai 2026", b"Fait a Bruxelles un jour de mai").replace(b"Gegeven te Brussel, 18 mei 2026", b"Gedaan te Brussel op een dag")
@@ -681,14 +679,14 @@ class PageTests(Base):
         html = response.content.decode()
         self.assertIn("Agreement of program methods is evidence, not proof, and no editor has checked these rows.", html)
         self.assertIn('<a href="?check=version-bounds&amp;verdict=disagree#rows">1<span class="vh"> rows where the methods disagree', html)
-        self.assertIn('<a href="?check=version-bounds&amp;verdict=tolerance#rows">1<span', html)
+        self.assertIn('<a href="?check=version-bounds&amp;verdict=agree#rows">1<span', html)
         # The default list is the disagreements of the start and end check: one row, the adopted text.
         self.assertIn("Where a version of the text starts and ends in its document: methods disagree", html)
         self.assertIn('id="c-56K7-version-bounds-004"', html)
         self.assertNotIn('id="c-56K7-version-bounds-001"', html)
         for needed in ('<a href="/d/56K7/">56K7</a>', '<a href="/d/56K7/compare/">comparison of the versions</a>', '<a href="/d/56K7/doc/004/">text of 56K0007004 on this site</a>',
                        '<a href="https://www.dekamer.be/FLWB/PDF/56/0007/56K0007004.pdf">official PDF of 56K0007004</a>', "run of numbered articles", "stagefinder-0.4",
-                       "article-run-0.1", "De minister maakt de lijst elk jaar bekend.", "ends 8 blocks later"):
+                       bounds.ARTICLE_RUN, "De minister maakt de lijst elk jaar bekend.", "ends 8 blocks later"):
             self.assertIn(needed, html)
         self.assertIn('href="/d/56K7/doc/004/#p3-1">first paragraph, p3-1</a>', html)
         self.assertNotIn("verified", html.lower())
@@ -696,7 +694,7 @@ class PageTests(Base):
 
     def test_lists_by_check_verdict_and_dossier_and_refuses_what_it_cannot_read(self):
         self.check()
-        within = self.client.get("/checks/56/?check=version-bounds&verdict=tolerance").content.decode()
+        within = self.client.get("/checks/56/?check=version-bounds&verdict=agree").content.decode()
         self.assertIn('id="c-56K7-version-bounds-001"', within)
         self.assertIn("pages 6 to 7 of the file", within)
         pointer = self.client.get("/checks/56/?check=version-bounds&verdict=unanswered").content.decode()
@@ -743,7 +741,7 @@ class PageTests(Base):
             with self.subTest(address=address):
                 html = self.client.get(address).content.decode()
                 line = unescape(html[html.index('id="cross-check"'):].split("</p>")[0])
-                self.assertIn("document 001: 3 program methods agree on the last paragraph and within 6 blocks on the first; "
+                self.assertIn("document 001: 3 of 3 program methods agree on the first and the last paragraph; "
                               "the text lies on the pages the PDF's bookmark gives", line)
                 self.assertIn("document 004: the 3 program methods disagree: see the check", line)
                 self.assertNotIn("document 005", line)  # it only says its text is that of another document
@@ -760,7 +758,7 @@ class PageTests(Base):
         self.check()
         row = CrossCheck.objects.get(kind="version-bounds", key="004")
         CrossCheck.objects.filter(pk=row.pk).update(detail={**row.detail, "alone": ARTICLE_RUN})
-        self.assertIn("document 004: the 3 program methods disagree (only the run of numbered articles differs beyond the tolerance): see the check",
+        self.assertIn("document 004: the 3 program methods disagree (only the run of numbered articles differs): see the check",
                       self.client.get("/d/56K7/").content.decode())
 
 
@@ -776,7 +774,7 @@ class DataTests(Base):
         rows = list(csv.DictReader(io.StringIO(b"".join(response.streaming_content).decode("utf-8-sig"))))
         self.assertEqual(len(rows), CrossCheck.objects.count())
         main = next(r for r in rows if r["check"] == "version-bounds" and r["document"] == "56K0007001")
-        self.assertEqual((main["dossier"], main["verdict"], main["methods_answered"], main["difference"], main["origin"], main["language"]), ("56K7", "tolerance", "4", "4", "software", ""))
+        self.assertEqual((main["dossier"], main["verdict"], main["methods_answered"], main["difference"], main["origin"], main["language"]), ("56K7", "agree", "4", "0", "software", ""))
         answers = json.loads(main["answers"])
         self.assertEqual([a["name"] for a in answers], [FIRST, ARTICLE_RUN, WORDING, BOOKMARKS])
         self.assertEqual(answers[3]["answer"], {"first_page": 6, "last_page": 7})
@@ -790,7 +788,7 @@ class DataTests(Base):
         entries = self.client.get("/api/v1/dossiers/56K7/").json()["cross_checks"]
         self.assertEqual(len(entries), len(rows))
         entry = next(e for e in entries if e["check"] == "version-bounds" and e["document"] == "56K0007001")
-        self.assertEqual((entry["verdict"], entry["difference"], [m["name"] for m in entry["methods"]]), ("tolerance", 4, [FIRST, ARTICLE_RUN, WORDING, BOOKMARKS]))
+        self.assertEqual((entry["verdict"], entry["difference"], [m["name"] for m in entry["methods"]]), ("agree", 0, [FIRST, ARTICLE_RUN, WORDING, BOOKMARKS]))
         self.assertTrue(entry["compared_at"] and entry["summary"])
         # A release freezes what the dossier states; the cross-checks are remade at any time and are in no release.
         from releases.export import export_dossier

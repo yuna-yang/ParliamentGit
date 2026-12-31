@@ -35,12 +35,13 @@ class EdgeTests(SimpleTestCase):
 
     def test_what_is_printed_around_a_text(self):
         for text in ("De Kamer van volksvertegenwoordigers,", "La Chambre des représentants", "WETSVOORSTEL", "PROJET DE LOI SPÉCIALE", "AVANT-PROJET DE LOI",
-                     "VOORONTWERP VAN BIJZONDERE WET", "Wetsontwerp – Projet de loi", "PROPOSITION DE\nRÉSOLUTION", "VOORSTEL", "Zie:", "Voir:", "FILIP,", "PHILIPPE", "Le ministre du Budget est chargé de présenter, en Notre nom, à la Chambre des représentants le projet de loi dont la teneur suit:",
+                     "VOORONTWERP VAN BIJZONDERE WET", "Wetsontwerp – Projet de loi", "PROPOSITION DE\nRÉSOLUTION", "VOORSTEL", "Zie:", "Voir:", "Doc 56 0674/ (2024/2025):\n001: Wetsvoorstel van mevrouw X c.s.\n002: Amendementen.", "Kondigen deze wet af, bevelen dat zij met ’s Lands zegel wordt bekleed.",
+                     "FILIP,", "PHILIPPE", "Le ministre du Budget est chargé de présenter, en Notre nom, à la Chambre des représentants le projet de loi dont la teneur suit:",
                      "De eerste minister en de minister van Justitie zijn ermee belast in onze naam bij de Kamer het ontwerp van wet in te dienen, waarvan de tekst hierna volgt:",
                      "hebben Wij besloten en besluiten Wij:", "Nous avons arrêté et arrêtons:", "(nieuw opschrift)", "(nouvel intitulé)",
                      "Gegeven te Brussel, op 17 november 2025.", "Gegeven te Brussel,23 november 2025", "Donné à L’Île-d’Yeu, le 1er août 2026", "Gedaan te Brussel op 9 mei 2026",
                      "Gegeven te Brussel, 18 mei 2026\nDonné à Bruxelles, le 18 mai 2026", "3 april 2026\n3 avril 2026", "3 april 2026\nEls Van Hoof (cd&v)",
-                     "Brussel, 16 juli 2026.", "Bruxelles, le 16 juillet 2026.", "Els Van Hoof (cd&v)\nJean-Luc Crucke (Les Engagés)"):
+                     "Brussel, 16 juli 2026.", "Gegeven te Brussel 18 januari 2026,", "Bruxelles, le 16 juillet 2026.", "Els Van Hoof (cd&v)\nJean-Luc Crucke (Les Engagés)"):
             with self.subTest(text=text):
                 self.assertEqual(self.edge("Een paragraaf.", text, "Een andere paragraaf."), {1})
 
