@@ -829,8 +829,11 @@ def _with_signs(text: str, stored: list[str]) -> tuple[str, int]:
     """The second text with the letters of the signs it cannot name (SIGN), and how many. PDFium does not say which letter such
     a sign is, only that one is drawn there: it is the stored one where a stored line has the same letters on both sides
     (at least MIN_LINE of them) and at most as many letters more as there are signs. A stored place answers for one sign: of
-    "145²⁶ van" and "145²⁷ van", the one that the second text already gives is taken."""
+    "145²⁶ van" and "145²⁷ van", the one that the second text already gives is taken. And only letters answer that the stored
+    text holds more of than the second gives: PDFium can give the letter elsewhere, in the order it is drawn, and the sign
+    is then a space without a name."""
     found, given, taken = 0, letters(text), Counter()
+    missing = Counter("".join(stored)) - Counter(given)
 
     def named(match) -> str:
         nonlocal found
@@ -842,7 +845,8 @@ def _with_signs(text: str, stored: list[str]) -> tuple[str, int]:
         held = Counter(m.group(1) for line in stored for m in between.finditer(line))
         for letter, times in held.items():
             place = before + letter + after
-            if letter and times > given.count(place) + taken[place]:
+            if letter and times > given.count(place) + taken[place] and not Counter(letter) - missing:
+                missing.subtract(letter)
                 taken[place] += 1
                 found += len(letter)
                 return letter
