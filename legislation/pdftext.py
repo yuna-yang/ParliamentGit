@@ -39,8 +39,9 @@ for them (painted_page):
 
 * a letter that is never painted is dropped: text render mode 3 (invisible), outside the clipping area in force
   (the bounding box of each clipping path, and the box of each form XObject, intersected through q/Q and into forms),
-  or filled in white with no stroke where nothing but the white page lies under it (no filled shape of another
-  colour, no line stroked in another colour, no image, no shading painted there before);
+  drawn without any opacity, or in the colour of its ground (what was painted last under its centre and near its corners; the page is white);
+* a letter under an opaque shape painted after it is dropped (legislation.pdfpaint says what counts as opaque and what
+  cannot be judged and so hides nothing, an image among them);
 * a letter whose centre lies outside the page's CropBox (with a margin of PAGE_MARGIN) is dropped; the box is turned
   by the page's /Rotate exactly as the letters are;
 * a letter drawn again at the same place (a bold effect, a page number printed twice) is kept once: same text,
@@ -85,14 +86,14 @@ import statistics
 import unicodedata
 from bisect import bisect_left, bisect_right, insort
 from collections import Counter
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from itertools import groupby
 
-from . import pdfdeclared, pdfglyphs
+from . import pdfdeclared, pdfglyphs, pdfpaint
 
 logger = logging.getLogger(__name__)
 
-EXTRACTOR_VERSION = "pdftext-0.10-dev2"  # 0.2: control characters are removed from the words; 0.3: only painted letters, once;
+EXTRACTOR_VERSION = "pdftext-0.10-dev3"  # 0.2: control characters are removed from the words; 0.3: only painted letters, once;
 # 0.4: sideways text is read in its own direction; 0.5: columns measured against the page's own text, tables by rows;
 # 0.6: lines and paragraphs from the height of the letters; 0.7: the text the file declares for its glyphs (ActualText);
 # 0.8: a passage whose font gives no letters is a block of role "not-text", never "(cid:N)" (fix item PDF-6);
@@ -1072,22 +1073,16 @@ def _page_blocks(page_no, words, height, band=0, turn=0, page_box=None, rules=()
 _INVISIBLE = (3,)  # the text render mode that paints nothing. Mode 7 is kept: by the PDF standard its letters become the
 # clipping path, and what is painted next shows through them. No mode-7 letter was found in the regression texts; the
 # gradient headings of 56K1225001 are drawn twice and clipped, not in mode 7, and the clip and repeat rules take them
+LARGE_LETTER = 24.0  # points: a letter this high may be the ground of smaller ones
 _FILL_ONLY = (0, 4)  # text render modes that fill the letters and do not stroke them
-_WHITE = {"DeviceGray": 1, "CalGray": 1, "DeviceRGB": 3, "CalRGB": 3, "DeviceCMYK": 4, "ICCBased": None}
+_STROKE_ONLY = (1, 5)
 
 
-def _white(color, space) -> bool:
-    """Whether a fill colour is white (paints like the empty page). Only device, calibrated and ICC colour spaces are
-    judged: in any other (a separation, an index, a pattern) the colour is taken as ink."""
-    values = color if isinstance(color, (tuple, list)) else (color,)
-    name = getattr(space, "name", None)
-    if name not in _WHITE or not values or not all(isinstance(v, (int, float)) for v in values):
-        return False
-    if _WHITE[name] not in (None, len(values)):
-        return False
-    if len(values) == 4:
-        return all(v <= 0.001 for v in values)  # CMYK: no ink
-    return len(values) in (1, 3) and all(v >= 0.999 for v in values)
+def _first_colour(space):
+    """The colour a colour space starts with when it is set: every ink full for a separation, else black."""
+    if space.name in ("Separation", "DeviceN"):
+        return (1.0,) * space.ncomponents
+    return (0.0, 0.0, 0.0, 1.0) if space.ncomponents == 4 else (0.0,) * space.ncomponents
 
 
 def _box(points, m) -> tuple[float, float, float, float]:
@@ -1134,6 +1129,22 @@ def _segments(path):
     return out
 
 
+def _no_ink(spec) -> bool:
+    """pdfpaint.no_ink for a /Separation or /DeviceN colour space: [name, inks, alternate space, function]."""
+    from pdfminer.pdftypes import PDFStream, resolve1
+
+    if len(spec) < 4:
+        return False
+    alternate, function = resolve1(spec[2]), resolve1(spec[3])
+    alternate = resolve1(alternate[0]) if isinstance(alternate, list) and alternate else alternate
+    data = function.get_data() if isinstance(function, PDFStream) else b""
+    function = function.attrs if isinstance(function, PDFStream) else function
+    if not isinstance(function, dict):
+        return False
+    values = {key: resolve1(function[key]) for key in ("FunctionType", "C0", "BitsPerSample", "Encode", "Decode", "Range") if key in function}
+    return pdfpaint.no_ink(str(getattr(alternate, "name", alternate)), {k: [resolve1(v) for v in x] if isinstance(x, list) else x for k, x in values.items()}, data)
+
+
 _PAINTING = None
 
 
@@ -1144,24 +1155,24 @@ def _painting():
     if _PAINTING is not None:
         return _PAINTING
     from pdfminer.layout import LTChar
+    from pdfminer.pdfcolor import PDFColorSpace
+    from pdfminer.pdffont import PDFType3Font
     from pdfminer.pdfinterp import LITERAL_FORM, PDFPageInterpreter
     from pdfminer.pdftypes import dict_value, list_value, resolve1, stream_value
     from pdfminer.psparser import PSLiteral, literal_name
     from pdfminer.utils import MATRIX_IDENTITY, mult_matrix
     from pdfplumber.page import PDFPageAggregatorWithMarkedContent
 
-    everywhere = (float("-inf"), float("-inf"), float("inf"), float("inf"))
-
     class Interpreter(PDFPageInterpreter):
         """pdfminer ignores clipping paths (its W and W* do nothing). This one keeps the clip in force as a box in device
         space: saved and restored with q and Q, narrowed by W, W* and the box of a form, and passed into forms."""
 
-        def __init__(self, rsrcmgr, device, clip=None):
+        def __init__(self, rsrcmgr, device, clip=None, look=pdfpaint.Look(), graphicstate=None):
             super().__init__(rsrcmgr, device)
-            self.inherited_clip = clip
+            self.inherited_clip, self.inherited_look, self.inherited_state = clip, look, graphicstate
 
         def dup(self):
-            return self.__class__(self.rsrcmgr, self.device, self.clip)
+            return self.__class__(self.rsrcmgr, self.device, self.clip, self.seen_through, self.graphicstate.copy())
 
         def init_resources(self, resources):
             """Keeps with each font the dictionary it was built from, for legislation.pdfglyphs."""
@@ -1169,22 +1180,58 @@ def _painting():
             for name, spec in dict_value(dict_value(resources or {}).get("Font", {})).items():
                 if name in self.fontmap:
                     self.fontmap[name].spec = dict_value(spec)
+            # pdfminer gives every separation one shared colour space: each gets its own here, with its inks
+            for name, spec in dict_value(dict_value(resources or {}).get("ColorSpace", {})).items():
+                spec, space = resolve1(spec), self.csmap.get(name)
+                if space is not None and space.name in ("Separation", "DeviceN") and isinstance(spec, list) and len(spec) > 1:
+                    self.csmap[name] = PDFColorSpace(space.name, space.ncomponents)
+                    self.csmap[name].inks = str(resolve1(spec[1]))
+                    self.csmap[name].bare = _no_ink(spec)
 
         def init_state(self, ctm):
             super().init_state(ctm)
-            self.clip = self.inherited_clip
+            self.clip, self.seen_through = self.inherited_clip, self.inherited_look
+            if self.inherited_state is not None:  # a form begins in the colours and line width of what draws it; pdfminer: in black
+                self.graphicstate = self.inherited_state.copy()
 
         def get_current_state(self):
-            return (*super().get_current_state(), self.clip)
+            return (*super().get_current_state(), self.clip, self.seen_through)
 
         def set_current_state(self, state):
             super().set_current_state(state[:3])
-            self.clip = state[3]
+            self.clip, self.seen_through = state[3:]
+
+        def do_gs(self, name):
+            """pdfminer passes over the graphics state dictionaries: what they say of opacity and blending is kept."""
+            super().do_gs(name)
+            spec = dict_value(dict_value((self.resources or {}).get("ExtGState", {})).get(literal_name(name), {}))
+            self.seen_through = self.seen_through.with_state({k: resolve1(spec[k]) for k in ("ca", "CA", "BM", "SMask", "op", "OP") if k in spec})
+
+        def do_w(self, linewidth):
+            """pdfminer turns the width by the matrix of the moment it is set, along x only: kept here as it is given."""
+            super().do_w(linewidth)
+            if isinstance(linewidth, (int, float)):
+                self.graphicstate.linewidth = linewidth
+
+        # pdfminer keeps the last colour when a colour space is set: the standard starts anew from the space's first colour
+        def do_cs(self, name):
+            super().do_cs(name)
+            self.graphicstate.ncolor = _first_colour(self.graphicstate.ncs)
+
+        def do_CS(self, name):
+            super().do_CS(name)
+            self.graphicstate.scolor = _first_colour(self.graphicstate.scs)
 
         def do_W(self):
             points = _path_points(self.curpath)
             if points:
-                self.clip = _meet(self.clip, _box(points, self.ctm))
+                self.narrow(_box(points, self.ctm), pdfpaint.polygons(self.curpath, self.ctm))
+
+        def narrow(self, box, outlines):
+            """The clip is kept as a box: where it is another shape, what is painted within that box is not known."""
+            self.clip = _meet(self.clip, box)
+            if not pdfpaint.upright(outlines):
+                self.seen_through = replace(self.seen_through, vague=True)
 
         def do_W_a(self):
             self.do_W()
@@ -1225,27 +1272,64 @@ def _painting():
             # A marked-content sequence lies within one content stream: a form ends none that was opened outside it, and
             # what it leaves open ends with it, unapplied.
             outside, self.device.floor = self.device.floor, len(self.device.spans)
-            saved = self.clip
+            saved, look = self.clip, self.seen_through
             spec = self.xobjmap.get(literal_name(xobjid_arg))
             if spec is not None:
                 xobj = stream_value(spec)
                 if xobj.get("Subtype") is LITERAL_FORM and "BBox" in xobj:
                     x0, y0, x1, y1 = (float(v) for v in list_value(xobj["BBox"]))
                     matrix = mult_matrix(list_value(xobj.get("Matrix", MATRIX_IDENTITY)), self.ctm)
-                    self.clip = _meet(self.clip, _box([(x0, y0), (x1, y0), (x0, y1), (x1, y1)], matrix))
+                    corners = [("m", x0, y0), ("l", x1, y0), ("l", x1, y1), ("l", x0, y1)]
+                    self.narrow(_box(_path_points(corners), matrix), pdfpaint.polygons(corners, matrix))
+                    if "Group" in xobj:  # painted as one: what is set inside starts anew under what holds for the whole
+                        self.seen_through = self.seen_through.of_group()
+                if "OC" in xobj:
+                    self.seen_through = replace(self.seen_through, vague=True)  # a layer: it may be switched off
+            self.device.clip, self.device.look = self.clip, self.seen_through
             try:
                 super().do_Do(xobjid_arg)
             finally:
-                self.clip = saved
+                self.clip, self.seen_through = saved, look
+                self.device.set_ctm(self.ctm)  # pdfminer leaves the matrix of the form in force
                 self.device.drop_open(self.device.floor)
                 self.device.floor = outside
 
         def do_sh(self, name):
-            self.device.ground.append(self.clip or everywhere)  # a shading paints the whole clipping area
+            # a shading paints the whole clipping area, in colours that are not known here
+            self.device.painted.add(pdfpaint.Shape(self.clip or self.device.visible, pdfpaint.UNKNOWN, False))
 
         def do_TJ(self, seq):
-            self.device.clip = self.clip  # Tj, ' and " come here too
+            self.device.clip, self.device.look = self.clip, self.seen_through  # Tj, ' and " come here too
             super().do_TJ(seq)
+            if self.textstate.render >= 4:  # the letters clip what is painted after them
+                self.seen_through = replace(self.seen_through, vague=True)
+
+        def do_EI(self, obj):
+            self.device.clip, self.device.look = self.clip, self.seen_through
+            super().do_EI(obj)
+
+        def paint(self, operator, *args):
+            """Every operator that paints a path reaches the device through these."""
+            self.device.clip, self.device.look = self.clip, self.seen_through
+            getattr(super(), operator)(*args)
+
+        def do_S(self):
+            self.paint("do_S")
+
+        def do_f(self):
+            self.paint("do_f")
+
+        def do_F(self):  # the older name of f; pdfminer passes over it
+            self.paint("do_f")
+
+        def do_f_a(self):
+            self.paint("do_f_a")
+
+        def do_B(self):
+            self.paint("do_B")
+
+        def do_B_a(self):
+            self.paint("do_B_a")
 
     class Device(PDFPageAggregatorWithMarkedContent):
         """Drops each letter that is not painted as it is drawn; its advance is kept, so the letters after it stay in place.
@@ -1256,27 +1340,29 @@ def _painting():
             super().__init__(*args, **kwargs)
             self.clip = None
             self.visible = None  # set by begin_page
-            self.ground: list[tuple] = []  # boxes painted with something other than white, in drawing order
+            self.painted = pdfpaint.Painted()  # what is painted beside the letters, in drawing order
+            self.look = pdfpaint.Look()
+            self.in_path = False
             self.dropped: Counter = Counter()
-            self.spans: list[tuple] = []  # open marked content: (the declared text or _NO_TEXT, len(drawn) at its start)
+            self.spans: list[tuple] = []  # open marked content: (the declared text or _NO_TEXT, len(drawn) at its start, whether it is a layer)
             self.drawn: list[tuple] = []  # every letter of the page: (the list that holds it, the letter, painted)
             self.replaced: list[dict] = []  # letters as they were before a declared text changed them (drop_redrawn)
             self.floor = 0  # sequences below this were opened outside the form being read
             self.refused: Counter = Counter()  # declared texts that were not applied, by reason
 
-        def open(self, props):
+        def open(self, props, layer=False):
             value = props["ActualText"] if isinstance(props, dict) and "ActualText" in props else _NO_TEXT
-            self.spans.append((value, len(self.drawn)))
+            self.spans.append((value, len(self.drawn), layer))
 
         def begin_tag(self, tag, props=None):
             super().begin_tag(tag, props)
-            self.open(props)
+            self.open(props, literal_name(tag) == "OC")
 
         def end_tag(self):
             super().end_tag()
             if len(self.spans) <= self.floor:
                 return  # an EMC with no sequence of this content stream to end
-            value, start = self.spans.pop()
+            value, start, _ = self.spans.pop()
             if value is not _NO_TEXT:
                 inside = self.drawn[start:]
                 before = [_glyph(char) for _, char, seen in inside if seen]
@@ -1303,9 +1389,23 @@ def _painting():
             pdfdeclared.remove(again)
             return len(again)
 
+        def drop_covered(self) -> None:
+            """A letter under opaque shapes painted after it is not seen. Before drop_redrawn: a letter that is
+            covered may be drawn again on top."""
+            def under(glyph) -> bool:
+                return not glyph["text"].isspace() and self.painted.covers((glyph["x0"], glyph["top"], glyph["x1"], glyph["bottom"]), glyph["since"])
+
+            hidden = [entry for entry in self.drawn if entry[2] and under(_glyph(entry[1]))]
+            if hidden:
+                gone = {id(char) for _, char, _ in hidden}
+                self.drawn = [entry for entry in self.drawn if id(entry[1]) not in gone]
+                self.dropped["covered"] += len(hidden)
+                pdfdeclared.remove([(holder, char) for holder, char, _ in hidden])
+            self.replaced = [glyph for glyph in self.replaced if not under(glyph)]
+
         def drop_open(self, floor):
             """Forget the sequences still open from `floor` on: their content has ended without them."""
-            self.refused["unclosed"] += sum(value is not _NO_TEXT for value, _ in self.spans[floor:])
+            self.refused["unclosed"] += sum(value is not _NO_TEXT for value, *_ in self.spans[floor:])
             del self.spans[floor:]
 
         def begin_page(self, page, ctm):
@@ -1322,16 +1422,41 @@ def _painting():
             self.visible = (vx0 - PAGE_MARGIN, vy0 - PAGE_MARGIN, vx1 + PAGE_MARGIN, vy1 + PAGE_MARGIN)
 
         def paint_path(self, gstate, stroke, fill, evenodd, path):
-            super().paint_path(gstate, stroke, fill, evenodd, path)
-            points = _path_points(path)
-            if fill and points and not _white(gstate.ncolor, gstate.ncs):
-                self.ground.append(_box(points, self.ctm))
-            if stroke and not _white(gstate.scolor, gstate.scs):
+            if self.in_path:  # pdfminer calls this again for every part of a path: the path counts once, whole
+                super().paint_path(gstate, stroke, fill, evenodd, path)
+                return
+            self.in_path = True
+            try:
+                super().paint_path(gstate, stroke, fill, evenodd, path)
+            finally:
+                self.in_path = False
+            known = not any(layer for *_, layer in self.spans)  # a layer may be switched off
+            if fill:
+                outlines = pdfpaint.polygons(path, self.ctm)
+                points = [p for outline in outlines for p in outline]
+                ink = pdfpaint.colour(gstate.ncolor, gstate.ncs)
+                if points:
+                    self.painted.add(pdfpaint.Shape(_box(points, (1, 0, 0, 1, 0, 0)), ink,
+                                                    known and self.look.fill(ink) and gstate.ncs.name != "Pattern", outlines, evenodd), self.clip)
+            if stroke:
                 # A stroke paints its lines, not what they enclose: one box per segment, widened by half the line width
+                # on its two sides, not beyond its ends. The box of a slanted line holds more than the line, and that of a
+                # dashed one its gaps: it hides nothing, and what it shows is not known.
                 a, b, c, d, _, _ = self.ctm
-                half = gstate.linewidth * max(math.hypot(a, b), math.hypot(c, d)) / 2
-                for x0, y0, x1, y1 in (_box(seg, self.ctm) for seg in _segments(path)):
-                    self.ground.append((x0 - half, y0 - half, x1 + half, y1 + half))
+                wide, high = gstate.linewidth * math.hypot(a, c) / 2, gstate.linewidth * math.hypot(b, d) / 2
+                whole = max(abs(b), abs(c)) < 1e-6 or max(abs(a), abs(d)) < 1e-6
+                whole = whole and not (gstate.dash and gstate.dash[0])
+                ink = pdfpaint.colour(gstate.scolor, gstate.scs)
+                for segment in _segments(path):
+                    x0, y0, x1, y1 = _box(segment, self.ctm)
+                    upward, level = x1 - x0 < 0.01, y1 - y0 < 0.01
+                    straight = whole and len(segment) == 2 and (upward or level)
+                    if not straight or upward:
+                        x0, x1 = x0 - wide, x1 + wide
+                    if not straight or level:
+                        y0, y1 = y0 - high, y1 + high
+                    self.painted.add(pdfpaint.Shape((x0, y0, x1, y1), ink if straight else pdfpaint.UNKNOWN,
+                                                    straight and known and self.look.stroke(ink) and gstate.scs.name != "Pattern"), self.clip)
 
         def render_char(self, matrix, font, fontsize, scaling, rise, cid, ncs, graphicstate):
             if font.get_descent() < -DEEPEST:
@@ -1343,25 +1468,31 @@ def _painting():
 
         def render_image(self, name, stream):
             super().render_image(name, stream)
-            self.ground.append(self.cur_item.bbox)  # the figure the image fills; what it shows there is not known
+            # What an image shows is not known, so it hides nothing: programs that remove transparency from a page draw
+            # pieces of it, words included, again as images over the letters (56K1231001 p.7: "Rechtvaardige").
+            self.painted.add(pdfpaint.Shape(self.cur_item.bbox, pdfpaint.UNKNOWN, False), self.clip)
 
         def render_string(self, textstate, seq, ncs, graphicstate):
             objs = self.cur_item._objs
             start = len(objs)
             super().render_string(textstate, seq, ncs, graphicstate)
             mode = textstate.render
-            white = mode in _FILL_ONLY and _white(graphicstate.ncolor, graphicstate.ncs)
+            ink = pdfpaint.colour(graphicstate.ncolor, graphicstate.ncs) if mode in _FILL_ONLY and not isinstance(textstate.font, PDFType3Font) else pdfpaint.UNKNOWN
+            unseen = self.look.nothing(mode in _FILL_ONLY, mode in _STROKE_ONLY)
             kept = []
             for obj in objs[start:]:
                 if isinstance(obj, LTChar):
                     x, y = (obj.x0 + obj.x1) / 2, (obj.y0 + obj.y1) / 2
-                    reason = ("not-painted" if mode in _INVISIBLE else "clipped" if not _inside(self.clip, x, y)
-                              else "same-as-background" if white and not any(_inside(g, x, y) for g in self.ground)
+                    obj.shapes_before = len(self.painted.shapes)
+                    reason = ("not-painted" if mode in _INVISIBLE or unseen else "clipped" if not _inside(self.clip, x, y)
+                              else "same-as-background" if self.painted.is_ground(ink, (obj.x0, obj.y0, obj.x1, obj.y1))
                               else "off-page" if not _inside(self.visible, x, y) else "")
                     self.drawn.append((objs, obj, not reason))
                     if reason:
                         self.dropped[reason] += 1
                         continue
+                    if obj.y1 - obj.y0 >= LARGE_LETTER:  # what stands on a large letter stands on ink in part
+                        self.painted.add(pdfpaint.Shape((obj.x0, obj.y0, obj.x1, obj.y1), pdfpaint.UNKNOWN, False), self.clip)
                 kept.append(obj)
             objs[start:] = kept
 
@@ -1372,11 +1503,12 @@ def _painting():
 def painted_page(pdf, page, refused: Counter | None = None):
     """The page as a reader of the print sees it: (a pdfplumber page holding only the letters painted on the page,
     each once, with the text the file declares for them; the count of the letters left out, by reason: not-painted,
-    clipped, same-as-background, off-page, repeated). `refused` gathers the declared texts not applied, by reason."""
+    clipped, same-as-background, covered, off-page, repeated). `refused` gathers the declared texts not applied, by reason."""
     interpreter_class, device_class = _painting()
     device = device_class(pdf.rsrcmgr, pageno=page.page_number, laparams=pdf.laparams)
     interpreter_class(pdf.rsrcmgr, device).process_page(page.page_obj)
     device.drop_open(0)
+    device.drop_covered()
     redrawn = device.drop_redrawn()
     if refused is not None:
         refused.update(+device.refused)
@@ -1394,7 +1526,7 @@ def painted_page(pdf, page, refused: Counter | None = None):
 def _glyph(char) -> dict:
     """A pdfminer LTChar as _once reads a char; its y in the page's device space, which measures the same distances."""
     return {"text": char.get_text(), "fontname": char.fontname, "size": char.size, "upright": char.upright,
-            "x0": char.x0, "x1": char.x1, "top": char.y0, "bottom": char.y1}
+            "x0": char.x0, "x1": char.x1, "top": char.y0, "bottom": char.y1, "since": char.shapes_before}
 
 
 def _once(chars: list[dict]) -> list[dict]:

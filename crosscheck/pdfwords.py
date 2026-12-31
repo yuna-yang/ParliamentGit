@@ -11,14 +11,17 @@ must keep its spaces. Of the other characters:
 
 * render mode 3 (invisible): left out ("invisible");
 * the centre of its box outside the page's crop box: left out ("off-page");
-* a doubtful letter: its object is cut by a clipping path (PDFium keeps a clip on an object only where it cuts it), or
-  is painted near white or not opaque. On a page with doubtful letters the page is rendered twice, as it is and with
-  the doubtful objects made invisible; a doubtful letter whose box shows no difference is left out ("not-painted").
-  This covers a clip of any shape, in a form or not, white letters on the white page (and keeps them on a dark shape,
-  an image or a shading), and a doubtful letter under a shape painted later. A letter that is not doubtful is not
-  rendered: a black letter under a white box drawn after it is kept. A letter in render mode 7 (it only adds to the
-  clip, and what is painted next shows through it) is kept: PDFium gives that clip to the shape painted next, so
-  hiding the letter changes no pixel and the image cannot judge it;
+* a letter that is not seen on the page: its text object is hidden, together with every other text object in the same
+  box, and the page is drawn again; the letter is seen when the page changes over at least SEEN of the height and of
+  the width of its box, otherwise it is left out ("not-painted"). This one test holds for a clip of any shape, white
+  or blue letters on the same ground, letters without opacity and a letter under a shape painted later. An image hides
+  no letter, since what it shows is not known: a letter without a change under a later image is asked without it.
+  Asked only of a doubtful text object: clipped, near white, not opaque, or with a shape in its box that is painted
+  after it, is an image, a shading or a form, or has nearly its colour. PDFium names one text object for a letter that
+  is drawn more than once at one place, perhaps the one that is not seen: a letter without a change is asked again
+  together with the text objects on the same line in the same size that reach over it and of which PDFium gives no
+  letter there. A letter in render mode 7 (it only adds to the clip, and what is painted next shows through it) is
+  kept: PDFium gives that clip to the shape painted next, so hiding the letter changes no pixel;
 * a letter of the same character whose box overlaps a letter already kept by at least 80 % of the smaller box: the
   copy drawn later is left out ("repeated"), so a page drawn twice on the same spot is given once. (PDFium itself
   already gives a letter once that is drawn again at once for a bold effect.) The letters PDFium gives for one glyph
@@ -43,11 +46,6 @@ must keep its spaces. Of the other characters:
   private-use character is no letter or digit and counts in neither text;
 * a character in an area the stored text marks as not text (a block of kind "not-text": the first way's passage whose
   font gives no letters), in the body or in a page margin, in any language, is left out, and counted.
-
-A known fault of this reading: where a letter is drawn several times at one place, PDFium gives only the first drawing.
-If that one is not painted (drawn in the colour of what lies under it, the visible letter drawn over it), the letter is
-left out as not painted although a person sees it: a row can then disagree with letters only in the stored text (seen
-on slides, 56K1775001 pp. 11-13, 16 and 19, where it explains part of the letters lost; the rest is not explained).
 
 PDFium writes U+0002 for a hyphen at a line end and no line end after it ("supplémen\x02Nr. 7 van ..."): it is written
 as a line end. Where PDFium's boxes show letters of different characters on one spot (two texts drawn over each other:
@@ -92,7 +90,7 @@ import math
 import re
 import unicodedata
 from collections import Counter
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 
 READER = "pdfium-text-0.3-dev1"
 MIN_LINE = 8  # letters and digits; a shorter line (a number, a name) can stand anywhere on a page by chance
@@ -100,6 +98,14 @@ LIGHT = 192  # a paint colour whose every channel is at least this is near white
 # share of the smaller box two letters of one character overlap by to be one letter drawn twice: the copies measured
 # overlap by 0.97 to 1, the second text layer of 56K1821001 p. 157 (drawn 1.3 to 2 pt off) by 0.53 to 0.73
 SAME_SPOT = 0.8
+COPY = 1.0  # points: text objects whose boxes differ by at most this on every side are one text drawn more than once
+LIGHT_STEP = 64  # of 255: a letter on a shape whose colour is nearer than this in every channel is rendered to decide
+APART = 2.0  # points between text objects that are hidden together
+SEEN = 0.5  # share of a letter's height and of its width over which the page changes without it
+FINE = 4  # dots per point of the second drawing: a hairline leaves nothing at one dot per point
+MOST_PIXELS = 24_000_000  # of a drawing of a page: a page that is larger at one dot per point is not drawn, and all its letters count as seen
+MOST_DRAWINGS = 200  # of one page: letters that would need more of them count as seen
+BOUNDLESS = (-1e6, -1e6, 1e6, 1e6)
 # share of the smaller box two letters of different characters, at least three glyphs apart in PDFium's order, overlap
 # by to be drawn over each other: no such pair overlaps at all on every page of 44 documents of agree and tolerance rows;
 # the page number drawn half over the footer of 56K0659001 p. 32 overlaps by 0.13 to 0.19, the two layers of 56K1821001
@@ -163,31 +169,152 @@ def _centre_in(box, x, y) -> bool:
     return box[0] <= x <= box[2] and box[1] <= y <= box[3]
 
 
-class _Objects:
-    """What PDFium says of the text object behind a character, asked once per object."""
+def _address(obj) -> int:
+    return ctypes.cast(obj, ctypes.c_void_p).value
 
-    def __init__(self):
+
+def _times(m, n):
+    """The matrix that applies m first and n after it, each as (a, b, c, d, e, f)."""
+    a, b, c, d, e, f = m
+    p, q, r, s, t, u = n
+    return a * p + b * r, a * q + b * s, c * p + d * r, c * q + d * s, e * p + f * r + t, e * q + f * s + u
+
+
+def _moved(box, m):
+    a, b, c, d, e, f = m
+    xs = [a * x + c * y + e for x in (box[0], box[2]) for y in (box[1], box[3])]
+    ys = [b * x + d * y + f for x in (box[0], box[2]) for y in (box[1], box[3])]
+    return min(xs), min(ys), max(xs), max(ys)
+
+
+def _meet(a, b) -> bool:
+    return a[0] < b[2] and b[0] < a[2] and a[1] < b[3] and b[1] < a[3]
+
+
+@dataclass
+class _Text:
+    """A text object as PDFium gives it."""
+    obj: object
+    box: Box  # in PDF page space
+    mode: int
+    doubtful: bool  # whether something may keep it from being seen
+    under: tuple  # the images drawn over its box after it
+    text: str
+    line: tuple  # its type size and direction (as a matrix, in page space) and how far its baseline lies from the origin
+    copies: list = field(default_factory=list)  # other text objects with the same text in the same box
+
+
+class _Objects:
+    """Everything drawn on a page, forms opened, in drawing order: which text objects may not be seen."""
+
+    def __init__(self, page, textpage):
         import pypdfium2.raw as raw
 
-        self.raw, self.seen = raw, {}
+        self.raw, self.textpage, self.texts = raw, textpage, {}
+        shapes: list[tuple] = []  # (order, box, colour or None) of what is not text
+        texts: list[tuple] = []  # (order, colours, _Text)
+        order = 0
+        stack = [(raw.FPDFPage_GetObject(page, i), (1, 0, 0, 1, 0, 0), False) for i in reversed(range(raw.FPDFPage_CountObjects(page)))]
+        numbers = [ctypes.c_float() for _ in range(4)]
+        while stack:
+            obj, matrix, clipped = stack.pop()
+            kind, order = raw.FPDFPageObj_GetType(obj), order + 1
+            if kind == raw.FPDF_PAGEOBJ_FORM:
+                own = raw.FS_MATRIX()
+                if not raw.FPDFPageObj_GetMatrix(obj, own):
+                    raise SecondReadError("PDFium gives no matrix for a form")
+                inner = _times((own.a, own.b, own.c, own.d, own.e, own.f), matrix)
+                # what holds for the form as a whole (its opacity, a blend) is not told of the objects in it
+                within = clipped or self._clipped(obj) or bool(raw.FPDFPageObj_HasTransparency(obj))
+                stack += [(raw.FPDFFormObj_GetObject(obj, i), inner, within) for i in reversed(range(raw.FPDFFormObj_CountObjects(obj)))]
+                continue
+            if not raw.FPDFPageObj_GetBounds(obj, *numbers):
+                continue  # nothing drawn
+            box = _moved(tuple(n.value for n in numbers), matrix)
+            if not all(map(math.isfinite, box)):  # numbers beyond what a page can hold: it may lie anywhere
+                box = BOUNDLESS
+            if kind == raw.FPDF_PAGEOBJ_TEXT:
+                mode = raw.FPDFTextObj_GetTextRenderMode(obj)
+                colours = [self._colour(obj, stroke) for stroke, modes in ((False, (0, 2, 4, 6)), (True, (1, 2, 5, 6))) if mode in modes]
+                doubtful = clipped or self._clipped(obj) or any(min(c[:3]) >= LIGHT or c[3] < 255 for c in colours)
+                texts.append((order, colours, _Text(obj, box, mode, doubtful, (), self._string(obj), self._line(obj, matrix))))
+            else:
+                filled = None
+                if kind == raw.FPDF_PAGEOBJ_PATH:
+                    fill, stroke = ctypes.c_int(), ctypes.c_int()
+                    raw.FPDFPath_GetDrawMode(obj, fill, stroke)
+                    if not fill.value and not stroke.value:
+                        continue
+                    filled = self._colour(obj, not fill.value)
+                shapes.append((order, box, filled, obj if kind == raw.FPDF_PAGEOBJ_IMAGE else None))
+        self._judge(shapes, texts)
 
-    def of(self, obj):
-        key = ctypes.cast(obj, ctypes.c_void_p).value
-        if key not in self.seen:
-            raw = self.raw
-            mode = raw.FPDFTextObj_GetTextRenderMode(obj)
-            clip = raw.FPDFPageObj_GetClipPath(obj)
-            clipped = bool(clip) and raw.FPDFClipPath_CountPaths(clip) > 0
-            colours = []
-            for get, used in ((raw.FPDFPageObj_GetFillColor, mode in (0, 2, 4, 6)), (raw.FPDFPageObj_GetStrokeColor, mode in (1, 2, 5, 6))):
-                if used:
-                    r, g, b, a = (ctypes.c_uint() for _ in range(4))
-                    if not get(obj, r, g, b, a):
-                        raise SecondReadError("PDFium gives no colour for a text object")
-                    colours.append((r.value, g.value, b.value, a.value))
-            light = any(min(c[:3]) >= LIGHT or c[3] < 255 for c in colours)
-            self.seen[key] = (mode, clipped or light, obj)
-        return self.seen[key]
+    def _line(self, obj, matrix) -> tuple:
+        own, size = self.raw.FS_MATRIX(), ctypes.c_float()
+        if not self.raw.FPDFPageObj_GetMatrix(obj, own) or not self.raw.FPDFTextObj_GetFontSize(obj, size):
+            raise SecondReadError("PDFium gives no matrix or no type size for a text object")
+        a, b, c, d, e, f = _times((own.a, own.b, own.c, own.d, own.e, own.f), matrix)
+        return a * size.value, b * size.value, c * size.value, d * size.value, (a * f - b * e) / (math.hypot(a, b) or 1)
+
+    def _string(self, obj) -> str:
+        size = self.raw.FPDFTextObj_GetText(obj, self.textpage, None, 0)  # bytes, UTF-16LE with a closing NUL
+        data = (ctypes.c_ushort * (size // 2 + 1))()
+        self.raw.FPDFTextObj_GetText(obj, self.textpage, data, size)
+        return bytes(data)[:max(size - 2, 0)].decode("utf-16-le", "replace")
+
+    def _colour(self, obj, stroke) -> tuple:
+        r, g, b, a = (ctypes.c_uint() for _ in range(4))
+        if not (self.raw.FPDFPageObj_GetStrokeColor if stroke else self.raw.FPDFPageObj_GetFillColor)(obj, r, g, b, a):
+            raise SecondReadError("PDFium gives no colour for an object")
+        return r.value, g.value, b.value, a.value
+
+    def _clipped(self, obj) -> bool:
+        """Whether an object is clipped (PDFium keeps a clip on an object only where it cuts it)."""
+        clip = self.raw.FPDFPageObj_GetClipPath(obj)
+        return bool(clip) and self.raw.FPDFClipPath_CountPaths(clip) > 0
+
+    def _judge(self, shapes, texts) -> None:
+        cells: dict[tuple, list] = {}
+        large = []
+        for shape in shapes:
+            x0, y0, x1, y1 = (int(v // 64) for v in shape[1])
+            if (x1 - x0 + 1) * (y1 - y0 + 1) > 64:
+                large.append(shape)
+                continue
+            for cx in range(x0, x1 + 1):
+                for cy in range(y0, y1 + 1):
+                    cells.setdefault((cx, cy), []).append(shape)
+        same: dict[tuple, list] = {}
+        for order, colours, text in texts:
+            self.texts[_address(text.obj)] = text
+            if text.mode == 3:
+                continue
+            x0, y0, x1, y1 = text.box
+            key = round(x0), round(y0)
+            near = [other for dx in (-1, 0, 1) for dy in (-1, 0, 1) for other in same.get((key[0] + dx, key[1] + dy), ())
+                    if _same_text(other.text, text.text) and all(abs(a - b) <= COPY for a, b in zip(other.box, text.box))]
+            for other in near:
+                other.copies.append(text)
+                text.copies.append(other)
+            same.setdefault(key, []).append(text)
+            around = {s[0]: s for cx in range(int(x0 // 64), int(x1 // 64) + 1) for cy in range(int(y0 // 64), int(y1 // 64) + 1) for s in cells.get((cx, cy), ())}
+            around = [shape for shape in [*around.values(), *large] if _meet(shape[1], text.box)]
+            text.under = tuple(image for at, _, _, image in around if image is not None and at > order)
+            text.doubtful = text.doubtful or any(at > order or colour is None or any(max(abs(p - q) for p, q in zip(colour[:3], ink[:3])) < LIGHT_STEP for ink in colours)
+                                                 for at, _, colour, _ in around)
+
+    def of(self, obj) -> _Text:
+        text = self.texts.get(_address(obj))
+        if text is None:
+            raise SecondReadError("PDFium names a text object that is not on the page")
+        return text
+
+
+def _same_text(a: str, b: str) -> bool:
+    """Whether two text objects in one box may be one text drawn twice. PDFium leaves the letters of a text object
+    that repeats one just before it out of its text page: such an object has no letters of its own."""
+    a, b = a.strip(), b.strip()
+    return not a or not b or a == b
 
 
 def _font_name(obj) -> bytes:
@@ -277,40 +404,165 @@ class _UnmappedFonts:
             page.close()
 
 
-def _rendered(page, hide) -> tuple[bytes, int, tuple[int, int]]:
-    """The page rendered at 72 dpi in colour (3 bytes a pixel), with the text objects in `hide` made invisible: its
-    pixels, the bytes per row and its size."""
-    import pypdfium2.raw as raw
+class _Given:
+    """The room that the letters and spaces PDFium gives of each text object take on the page: each as wide as it moves
+    the pen and as high as the font, and with the gap before it where PDFium adds a space of its own there."""
 
-    for obj in hide:
-        if not raw.FPDFTextObj_SetTextRenderMode(obj, 3):
-            raise SecondReadError("PDFium cannot hide a text object to render the page without it")
-    bitmap = page.render(scale=1, rev_byteorder=False, prefer_bgrx=False)
-    try:
-        return bytes(bitmap.buffer), bitmap.stride, (bitmap.width, bitmap.height)
-    finally:
-        bitmap.close()
+    def __init__(self):
+        self.boxes: dict[int, list[Box]] = {}
+        self.last: tuple | None = None  # (address of the text object, its last letter's index and room)
 
+    def add(self, obj, textpage, index) -> None:
+        import pypdfium2.raw as raw
 
-def _pixels(page, box, size) -> list[tuple[int, int, int, int]]:
-    """The device rectangle (x0, y0, x1, y1), in pixels at 72 dpi, of a box in page space (x0, y0, x1, y1)."""
-    import pypdfium2.raw as raw
-
-    width, height = size
-    xs, ys = [], []
-    for x, y in ((box[0], box[1]), (box[2], box[3]), (box[0], box[3]), (box[2], box[1])):
-        dx, dy = ctypes.c_int(), ctypes.c_int()
-        raw.FPDF_PageToDevice(page, 0, 0, width, height, 0, x, y, dx, dy)
-        xs.append(dx.value)
-        ys.append(dy.value)
-    return max(min(xs), 0), max(min(ys), 0), min(max(xs) + 1, width), min(max(ys) + 1, height)
+        rect, address = raw.FS_RECTF(), _address(obj)
+        if not raw.FPDFText_GetLooseCharBox(textpage, index, rect):
+            raise SecondReadError("PDFium gives no box for a character")
+        box = room = rect.left, rect.bottom, rect.right, rect.top
+        if self.last is not None and self.last[0] == address and self.last[1] < index - 1:
+            before = self.last[2]
+            room = min(box[0], before[0]), min(box[1], before[1]), max(box[2], before[2]), max(box[3], before[3])
+        self.boxes.setdefault(address, []).append(room)
+        self.last = address, index, box
 
 
-def _differs(images, stride, rect) -> bool:
+class _Seen:
+    """Whether letters are seen: their text object, together with its copies, is hidden and the page drawn again; a
+    letter is seen when the page changes over at least SEEN of the height and of the width of its box (what a
+    neighbour or a descender under the edge of a cover leaves there is less). Objects that lie apart are hidden
+    together, objects near each other one after the other. Drawn first at a dot per point; the letters not seen there
+    again at FINE dots, and then together with the text objects that PDFium gives no letter of at that place: it
+    names one text object for a letter that is drawn more than once, and that may be the one that is not seen."""
+
+    def __init__(self, page, objects, given):
+        self.page, self.objects, self.given, self.drawings = page, objects, given, 0
+
+    def _draw(self, scale) -> tuple[bytes, int, tuple[int, int]]:
+        bitmap = self.page.render(scale=scale, rev_byteorder=False, prefer_bgrx=False)
+        try:
+            return bytes(bitmap.buffer), bitmap.stride, (bitmap.width, bitmap.height)
+        finally:
+            bitmap.close()
+
+    def _pixels(self, box, size) -> tuple[int, int, int, int]:
+        """The device rectangle of a box in page space."""
+        import pypdfium2.raw as raw
+
+        xs, ys, dx, dy = [], [], ctypes.c_int(), ctypes.c_int()
+        for x, y in ((box[0], box[1]), (box[2], box[3])):
+            raw.FPDF_PageToDevice(self.page, 0, 0, *size, 0, x, y, dx, dy)
+            xs.append(dx.value)
+            ys.append(dy.value)
+        return max(min(xs), 0), max(min(ys), 0), min(max(xs) + 1, size[0]), min(max(ys) + 1, size[1])
+
+    def _hide(self, texts, hidden) -> None:
+        import pypdfium2.raw as raw
+
+        for text in texts:
+            for one in (text, *text.copies):
+                if not raw.FPDFTextObj_SetTextRenderMode(one.obj, 3 if hidden else max(one.mode, 0)):
+                    raise SecondReadError("PDFium cannot hide a text object to render the page without it")
+
+    def _repeats(self, box, text) -> list:
+        """The text objects on the same line in the same size that reach over the middle of a letter and of which PDFium
+        gives neither a letter nor a space there."""
+        x, y = (box[0] + box[2]) / 2, (box[1] + box[3]) / 2
+        return [other for address, other in self.objects.texts.items()
+                if other.obj is not text.obj and other.mode != 3 and _centre_in(other.box, x, y)
+                and all(abs(a - b) <= COPY for a, b in zip(other.line, text.line))
+                and not any(_centre_in(letter, x, y) for letter in self.given.boxes.get(address, ()))]
+
+    def unseen(self, letters: list[tuple]) -> set[int]:
+        """letters: (number, box, _Text). The numbers of those that are not seen."""
+        for scale in (1, FINE):
+            if not letters:
+                break
+            if scale == FINE:
+                together: dict[frozenset, _Text] = {}
+                again = []
+                for number, box, text in letters:
+                    also = text.copies + [other for other in self._repeats(box, text) if other not in text.copies]
+                    key = frozenset(_address(one.obj) for one in (text, *also))
+                    if key not in together:
+                        around = [one.box for one in (text, *also)]
+                        together[key] = replace(text, copies=also, box=(min(b[0] for b in around), min(b[1] for b in around),
+                                                                        max(b[2] for b in around), max(b[3] for b in around)))
+                    again.append((number, box, together[key]))
+                letters = again
+            letters = self._unchanged(letters, scale)
+        # An image may show the letters it covers (a program that removed transparency drew them again as an image), and
+        # what it shows is not known: it hides no letter. Asked again without the images over the text object.
+        under: dict[tuple, list] = {}
+        for entry in letters:
+            under.setdefault(tuple(map(_address, entry[2].under)), []).append(entry)
+        letters = under.pop((), [])
+        for covered in under.values():
+            images = covered[0][2].under
+            self._switch(images, False)
+            letters += self._unchanged(covered, FINE)
+            self._switch(images, True)
+        return {number for number, _, _ in letters}
+
+    def _switch(self, images, on) -> None:
+        import pypdfium2.raw as raw
+
+        for image in images:
+            if not raw.FPDFPageObj_SetIsActive(image, on):
+                raise SecondReadError("PDFium cannot leave an image out to render the page without it")
+
+    def _unchanged(self, letters, scale) -> list[tuple]:
+        """Those of the letters whose box does not change when their text objects are hidden."""
+        size = self.page.get_size()
+        most = math.sqrt(MOST_PIXELS / max(size[0] * size[1], 1))
+        if most < 1:
+            return []
+        scale = min(scale, most)
+        before, stride, pixels = self._draw(scale)
+        left = []
+        for group in _apart({id(t): t for _, _, t in letters}.values()):
+            if self.drawings >= MOST_DRAWINGS:
+                break
+            self.drawings += 1
+            self._hide(group.values(), True)
+            after, _, _ = self._draw(scale)
+            self._hide(group.values(), False)
+            left += [entry for entry in letters if id(entry[2]) in group
+                     and not _changed((before, after), stride, self._pixels(entry[1], pixels))]
+        return left
+
+
+def _apart(texts) -> list[dict]:
+    """Text objects in groups whose boxes lie at least APART points from each other."""
+    groups: list[tuple[dict, dict]] = []
+    for text in texts:
+        x0, y0, x1, y1 = text.box[0] - APART, text.box[1] - APART, text.box[2] + APART, text.box[3] + APART
+        cells = [(cx, cy) for cx in range(int(x0 // 64), int(x1 // 64) + 1) for cy in range(int(y0 // 64), int(y1 // 64) + 1)]
+        for members, taken in groups:
+            if not any(_meet((x0, y0, x1, y1), other) for cell in cells for other in taken.get(cell, ())):
+                break
+        else:
+            members, taken = {}, {}
+            groups.append((members, taken))
+        members[id(text)] = text
+        for cell in cells:
+            taken.setdefault(cell, []).append(text.box)
+    return [members for members, _ in groups]
+
+
+def _changed(images, stride, rect) -> bool:
+    """Whether two drawings of a page differ over at least SEEN of the height and of the width of a rectangle."""
     (a, b), (x0, y0, x1, y1) = images, rect
     if x1 <= x0 or y1 <= y0:
         return False
-    return any(a[y * stride + 3 * x0:y * stride + 3 * x1] != b[y * stride + 3 * x0:y * stride + 3 * x1] for y in range(y0, y1))
+    rows, left, right = [], x1, x0
+    for y in range(y0, y1):
+        at = y * stride
+        one, two = a[at + 3 * x0:at + 3 * x1], b[at + 3 * x0:at + 3 * x1]
+        if one != two:
+            rows.append(y)
+            across = [x for x in range(x1 - x0) if one[3 * x:3 * x + 3] != two[3 * x:3 * x + 3]]
+            left, right = min(left, x0 + across[0]), max(right, x0 + across[-1] + 1)
+    return bool(rows) and rows[-1] + 1 - rows[0] >= SEEN * (y1 - y0) and right - left >= SEEN * (x1 - x0)
 
 
 def _turned(x, y, frame):
@@ -352,7 +604,7 @@ def _read_page(pdf, index, areas, unmapped_fonts, spaces=None, false_fonts=froze
         areas = [_to_page(area, frame) for area in areas or ()]
         textpage = page.get_textpage()
         try:
-            objects, chars, fonts = _Objects(), [], _Fonts()
+            objects, chars, given, fonts = _Objects(page, textpage), [], _Given(), _Fonts()
             left_out: Counter = Counter()
             corners = [ctypes.c_double() for _ in range(4)]
             glyphs, previous, matrix = 0, None, raw.FS_MATRIX()
@@ -362,14 +614,16 @@ def _read_page(pdf, index, areas, unmapped_fonts, spaces=None, false_fonts=froze
                 if spaces is not None and obj and chr(code).isspace() and not raw.FPDFText_IsGenerated(textpage, i):
                     if raw.FPDFText_GetCharBox(textpage, i, *corners):
                         spaces.add(fonts.of(obj), code, (corners[0].value, corners[2].value, corners[1].value, corners[3].value))
+                if obj:
+                    given.add(obj, textpage, i)
                 if not obj or chr(code).isspace():  # a space or a line end PDFium adds, or a space: no ink to judge, kept as it is
                     chars.append([code, None, None, False, None, False])
                     continue
-                mode, doubtful, handle = objects.of(obj)
+                shown = objects.of(obj)
                 raw.FPDFText_GetCharBox(textpage, i, *corners)
                 box = (corners[0].value, corners[2].value, corners[1].value, corners[3].value)  # left, bottom, right, top
                 x, y = (box[0] + box[2]) / 2, (box[1] + box[3]) / 2
-                if mode == 3:
+                if shown.mode == 3:
                     left_out["invisible"] += 1
                 elif not _centre_in(crop, x, y):
                     left_out["off-page"] += 1
@@ -380,16 +634,13 @@ def _read_page(pdf, index, areas, unmapped_fonts, spaces=None, false_fonts=froze
                     glyphs, previous = glyph, (i, box)
                     unmapped = raw.FPDFText_HasUnicodeMapError(textpage, i) == 1 or (_right_to_left(code) and _font_name(obj) in unmapped_fonts)
                     unmapped = unmapped or bool(false_fonts) and fonts.of(obj) in false_fonts
-                    chars.append([code, box, handle if doubtful else None, unmapped, glyph,
+                    chars.append([code, box, shown if shown.doubtful and shown.mode != 7 else None, unmapped, glyph,
                                   chr(code).isalnum() and _across(textpage, i, matrix, frame[1])])
-            doubtful = {ctypes.cast(c[2], ctypes.c_void_p).value: c[2] for c in chars if c[2] is not None}
-            if doubtful:
-                shown, stride, size = _rendered(page, ())
-                hidden, _, _ = _rendered(page, doubtful.values())
-                for c in chars:
-                    if c[2] is not None and not _differs((shown, hidden), stride, _pixels(page, c[1], size)):
-                        c[0] = None
-                        left_out["not-painted"] += 1
+            unseen = _Seen(page, objects, given).unseen([(n, c[1], c[2]) for n, c in enumerate(chars) if c[2] is not None])
+            for n in unseen:
+                chars[n][0] = None
+            if unseen:
+                left_out["not-painted"] += len(unseen)
             kept, grid, out, spots, coded, in_area, readable, characters, sideways = [], {}, [], [], 0, 0, [], 0, 0
             for code, box, _, unmapped, glyph, across in chars:
                 if code is None:

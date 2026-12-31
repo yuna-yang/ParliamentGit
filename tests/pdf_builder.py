@@ -61,7 +61,7 @@ CODED_FONT = ("<< /Type /Font /Subtype /Type0 /BaseFont /JTEJOL+Calibri /Encodin
 
 
 def pdf(pages, bookmarks=(), keywords="", cropbox=None, forms=None, rotate=None, properties=None, fonts=None,
-        mediabox=(0, 0, 595, 842)) -> bytes:
+        mediabox=(0, 0, 595, 842), entries="") -> bytes:
     """pages: list of pages; a page is a list of items, each (x, y_from_top, text) or raw content-stream operators as
     bytes, drawn in that order. A4, 10 pt type. The text state (render mode, colour) set by raw operators carries on.
     bookmarks: (title, page index from 0) for the file's outline; keywords: the Keywords entry of its properties;
@@ -69,7 +69,8 @@ def pdf(pages, bookmarks=(), keywords="", cropbox=None, forms=None, rotate=None,
     draw with b"/name Do"; rotate: the /Rotate of every page (degrees clockwise, a multiple of 90); properties:
     {name: property list dictionary as bytes} in the /Properties of every page's and form's resources; fonts: {name:
     font dictionary} beside /F1, e.g. {"F2": CODED_FONT} (a dictionary may name further objects as built by
-    embedded_font); mediabox: (x0, y0, x1, y1) of every page (items are placed from y = 842 down, whatever the box)."""
+    embedded_font); mediabox: (x0, y0, x1, y1) of every page (items are placed from y = 842 down, whatever the box);
+    entries: more entries of every page's and form's resources, such as "/ExtGState << /None << /ca 0 >> >>"."""
     objects = ["<< /Type /Catalog /Pages 2 0 R >>", None,
                "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>"]
     font_refs = "/F1 3 0 R"
@@ -84,7 +85,7 @@ def pdf(pages, bookmarks=(), keywords="", cropbox=None, forms=None, rotate=None,
         font_refs += f" /{name} {refs[-1]}"
     xobjects = []
     named = " ".join(f"/{name} {value.decode('latin-1')}" for name, value in (properties or {}).items())
-    named = f" /Properties << {named} >>" if named else ""
+    named = (f" /Properties << {named} >>" if named else "") + (f" {entries}" if entries else "")
     for name, (bbox, ops) in (forms or {}).items():
         head = b"<< /Type /XObject /Subtype /Form /BBox [%s] /Resources << /Font << %s >>%s >> /Length %d >>\nstream\n" % (
             " ".join(str(v) for v in bbox).encode(), font_refs.encode(), named.encode("latin-1"), len(ops))
