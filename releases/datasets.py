@@ -146,7 +146,7 @@ def name_outcomes() -> dict:
 
 def _amendments() -> Iterable:
     outcomes = name_outcomes()
-    rows = (Amendment.objects.select_related("document__dossier", "document__text__snapshot").prefetch_related("parts")
+    rows = (Amendment.objects.select_related("document__dossier", "document__text__snapshot", "document__sheet_reading").prefetch_related("parts")
             .annotate(n=Cast("document__dossier__number", IntegerField()))
             .order_by("document__dossier__legislature", "document__dossier__chamber", "n", "document__number", "number", "id"))
     for am in rows.iterator(chunk_size=CHUNK):
@@ -379,6 +379,8 @@ TABLES = (
                    lambda am: next((p.anchor for p in am.parts.all() if p.role == "heading"), "")),
             Column("not_read", "Empty when the amendment was read. Otherwise the reason the software gave for not placing its text; read the amendment in the official PDF.",
                    lambda am: am.not_read),
+            Column("reader_notes", "Where the quotation marks of the sheet did not tell the proposed wording from the instruction and the software settled it: which mark, and by what it told the wording from "
+                   "the instruction, separated by “ | ”; empty otherwise, also where a misprinted mark left the division clear.", lambda am: " | ".join(n["message"] for n in am.reader_notes)),
             Column("reader_version", "Version of the software that read the amendment.", lambda am: am.parser_version),
             Column("origin", "“software”: read by software from the sheet, checked by no editor; a paragraph may stand under the wrong heading. "
                    "“editor”: read by the same software for a case file, where an editor follows up what it could not settle.",

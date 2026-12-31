@@ -215,14 +215,15 @@ class LayoutTests(SimpleTestCase):
         self.assertEqual([p.role for p in am.parts if p.language == "nl"], ["heading", "target", "instruction", "proposed", "instruction"])
         self.assertEqual(am.text("fr", "proposed"), "“Le texte nouveau.”")  # words in quotation marks inside an instruction stay there
 
-    def test_quotation_mark_that_closes_what_was_not_opened_is_not_guessed(self):  # a misprint on 56K1378041 no. 159
+    def test_quotation_mark_that_closes_what_was_not_opened_is_settled_by_the_other_column(self):  # a misprint on 56K1378041 no. 159
         s = Sheet().rows(
             ("Nr. 1 van de heer Tester", "N° 1 de M. Tester"), ("Art. 88/1 (nieuw)", "Art. 88/1 (nouveau)"),
             ("Een hoofdstuk 7 invoegen, luidende:", "Insérer un chapitre 7, rédigé comme suit:"),
             ("“Hoofdstuk 7. Annualisering van de index” en\nverbeterde meting van de prijzen”", "“Chapitre 7. Annualisation de l’indice et\nmeilleure mesure des prix”"))
         am, = read(s).amendments
-        self.assertIn("amendment 1 (nl): a quotation mark at p1-7 closes wording that the instruction did not open", am.not_read)
-        self.assertEqual(am.text("fr", "proposed"), "")  # the French side read well; the amendment as a whole is not read
+        self.assertEqual(am.not_read, "")
+        self.assertEqual(am.text("nl", "proposed"), "“Hoofdstuk 7. Annualisering van de index” en\nverbeterde meting van de prijzen”")  # as printed
+        self.assertEqual(am.text("nl", "instruction"), "Een hoofdstuk 7 invoegen, luidende:")
 
     def test_unknown_line_in_capitals_is_not_guessed(self):
         s = plain()

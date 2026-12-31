@@ -42,9 +42,9 @@ def sheet_state(reading: SheetReading) -> dict:
     amendments = list(reading.document.amendments.all())
     unread = [a for a in amendments if a.not_read]
     read = len(amendments) - len(unread)
-    state = "refused" if not read else "full" if not unread and not reading.notes else "part"
+    state = "refused" if not read else "full" if not unread and not reading.open_notes else "part"
     reasons = [(None, reading.refused)] if reading.refused else []
-    reasons += [(a.number, a.not_read) for a in unread] + [(None, note["message"]) for note in reading.notes]
+    reasons += [(a.number, a.not_read) for a in unread] + [(None, note["message"]) for note in reading.open_notes]
     return {"state": state, "read": read, "not_read": len(unread), "reasons": reasons}
 
 

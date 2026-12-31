@@ -109,7 +109,7 @@ def decision_entry(d) -> dict:
 
 def amendments_of(dossier: Dossier):
     """The amendments stored for a dossier, read or not, by sheet and number."""
-    return (Amendment.objects.filter(document__dossier=dossier).select_related("document")
+    return (Amendment.objects.filter(document__dossier=dossier).select_related("document__sheet_reading")
             .prefetch_related("parts", "sponsors__listed_author").order_by("document__number", "number", "id"))
 
 
@@ -124,7 +124,7 @@ def amendment_entry(am) -> dict:
                      for s in am.sponsors.all()],
         "parts": [{"language": p.language, "role": p.role, "anchor": p.anchor, "text": p.text} for p in am.parts.all()],
         "parser": am.parser_version,
-        "origin": am.origin, "not_read": am.not_read, "sub_amendment_of": am.parent_number, "signed_printed": am.signatures,
+        "origin": am.origin, "not_read": am.not_read, "sub_amendment_of": am.parent_number, "signed_printed": am.signatures, "reader_notes": am.reader_notes,
     }
 
 

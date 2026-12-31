@@ -93,6 +93,15 @@ class SheetReading(models.Model):
     def __str__(self) -> str:
         return f"reading of {self.document}"
 
+    @property
+    def open_notes(self) -> list:
+        """The notes that say something of the sheet may be missing."""
+        return [note for note in self.notes if not note.get("key", "").startswith("wording-")]
+
+    def settled_notes(self, number: int) -> list:
+        """The notes that say how a misprint in an amendment that was read was settled (key "wording-<number>-<language>")."""
+        return [note for note in self.notes if note.get("key", "").startswith(f"wording-{number}-")]
+
 
 class BlockSearch(models.Model):
     """The search index row of one body paragraph: its words as PostgreSQL reads them in the text search configuration
@@ -129,6 +138,12 @@ class Amendment(models.Model):
     @property
     def marked_withdrawn(self) -> bool:
         return bool(self.withdrawn_printed_fr or self.withdrawn_printed_nl)
+
+    @property
+    def reader_notes(self) -> list:
+        """[{message, anchor}]: what the reader settled in an amendment that it read, as a misprinted quotation mark."""
+        reading = getattr(self.document, "sheet_reading", None)
+        return [{"message": n["message"], "anchor": n["anchor"]} for n in reading.settled_notes(self.number)] if reading else []
 
     def __str__(self) -> str:
         return f"{self.document} amendment {self.number}"
