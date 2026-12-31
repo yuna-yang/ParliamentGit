@@ -330,6 +330,9 @@ Fix item CNT-1 (`diff-0.4`, `summary-0.4`) hides the stored counts until they ar
 `read_discussion 56`, `cross_check 56 --check change-counts` (13 minutes on a busy work computer). No migration.
 Deploy it together with CNT-2 when both are there: until then the longest comparison pages take seconds longer.
 
+Fix item BND-5 (`article-run-0.3`, `alignment-0.5`, `bookmarks-0.3`, `bounds-rules-0.4`) has no migration and needs the same
+command; one run serves all three.
+
 Fix item CNT-2 (`diff-0.5`, `summary-0.5`, `discussed-0.4`) adds a column (`legislation.0016_change_summary_moved`): run
 `migrate`, then `build_change_summary 56`, `read_discussion 56` and `cross_check 56 --check change-counts`. Done for CNT-1
 and CNT-2 together these three run once.

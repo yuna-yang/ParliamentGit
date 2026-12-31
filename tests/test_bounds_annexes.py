@@ -1,0 +1,192 @@
+"""Annexes behind a text, treaties, files with several bills, and the names of the reasons why nothing can be compared (fix
+item BND-5). The comments name the documents each case stands for."""
+from types import SimpleNamespace
+from unittest import mock
+
+from django.test import SimpleTestCase
+
+from crosscheck import bounds
+from crosscheck.bounds import Bill, NoAnswer, Span
+from crosscheck.models import AGREE, UNANSWERED
+from crosscheck.rules import bounds as rules
+
+from .test_bounds_edges import CLOSING, COVER, TITLE, article, articles
+from .test_stagefinder import blocks
+
+
+def table(page, first, count=6, language="nl"):
+    return [(page, language, f"Tabel {n} " + " ".join(f"cijfer{n}x{k}" for k in range(12))) for n in range(first, first + count)]
+
+
+MAIN = [*COVER, *TITLE, *articles(5), *CLOSING, (7, "nl", "BIJLAGE BIJ HET WETSONTWERP"), *table(7, 1)]
+
+
+class AnnexTests(SimpleTestCase):
+    TEXT = [*COVER, *articles(5)]
+
+    def start(self, *rows, bill=None):
+        return bounds.annex_start(blocks(*rows), bill)
+
+    def test_the_annex_is_what_the_main_document_prints_behind_the_bill(self):  # 56K0216003, 56K1143005, 56K1750004
+        bill = Bill(blocks(*MAIN))
+        cut = len(self.TEXT)
+        self.assertEqual(self.start(*self.TEXT, *table(7, 1), bill=bill), cut)
+        # Its heading is printed otherwise, and a part of it was amended.
+        self.assertEqual(self.start(*self.TEXT, (7, "nl", "Bijlage 1"), *table(7, 1, 3), *table(8, 50, 3), bill=bill), cut)
+
+    def test_no_annex(self):
+        bill = Bill(blocks(*MAIN))
+        self.assertIsNone(self.start(*self.TEXT, bill=bill))
+        self.assertIsNone(self.start(*self.TEXT, *article(6, 6, 300), bill=bill))  # a new article is in neither part
+        self.assertIsNone(self.start(*self.TEXT, *table(5, 1), bill=bill))  # it does not open a page
+        self.assertIsNone(self.start(*COVER, *table(5, 1), bill=bill))  # no articles
+        self.assertIsNone(self.start(*self.TEXT, *table(7, 1, 1), *table(7, 70, 6), bill=bill))  # one paragraph of seven
+
+    def test_what_the_bill_prints_too_is_no_annex(self):
+        shared = table(5, 80, 3)  # a table inside the bill, which its memorandum of tables behind it repeats
+        bill = Bill(blocks(*COVER, *TITLE, *articles(5), *shared, *CLOSING, *shared, *table(7, 1)))
+        self.assertIsNone(self.start(*self.TEXT, *[(6, language, text) for _, language, text in shared], bill=bill))
+
+    def test_the_last_article_of_the_text_is_never_an_annex(self):
+        treaty = [(8, "nl", "Dit Verdrag treedt in werking op 1 januari 2026."), (8, "fr", "Le présent Traité entre en vigueur le 1er janvier 2026.")]
+        bill = Bill(blocks(*MAIN, *treaty))
+        new = [(7, "nl", "Art. 4"), (7, "fr", "Art. 4"), (7, "nl", "Deze wet treedt in werking op 1 januari 2026."), (7, "fr", "La présente loi entre en vigueur le 1er janvier 2026.")]
+        text = [*COVER, *articles(5, (1, 2, 3))]
+        self.assertIsNone(self.start(*text, *new, bill=bill))
+        # Its end on the next page resembles the treaty too, in the middle of a sentence or not.
+        self.assertIsNone(self.start(*text, *new[:3], (8, "fr", new[3][2]), bill=Bill(blocks(*MAIN, *treaty, (9, "nl", new[2][2])))))
+        self.assertIsNone(self.start(*text, *new[:2], *table(7, 90, 1), (8, "nl", "deze wet treedt in werking op 1 januari 2026."), bill=bill))
+
+    def test_the_heading_of_an_annex_opens_it(self):  # 56K1378028, 56K1531004, 56K1634004; their main documents are not stored or not read
+        cut = len(self.TEXT)
+        for heading in ("BIJLAGE", "ANNEXE 1", "Bijlage 1 bij boek VII van het Wetboek van economisch recht", "Bijlage 1."):
+            with self.subTest(heading=heading):
+                self.assertEqual(self.start(*self.TEXT, (7, "nl", heading), *articles(7, (100, 200, 300))), cut)
+        for sentence in ("Bijlage 1 bij dezelfde wet wordt vervangen als volgt:", "Bijlage 1 bij dezelfde wet wordt opgeheven.", "De bijlage"):
+            with self.subTest(sentence=sentence):
+                self.assertIsNone(self.start(*self.TEXT, (7, "nl", sentence), *table(7, 1)))
+        self.assertIsNone(self.start(*self.TEXT, (5, "nl", "BIJLAGE"), *table(5, 1)))  # it does not open a page
+        # An annex replaced inside article 3: the articles go on behind it.
+        self.assertIsNone(self.start(*COVER, *articles(5, (1, 2, 3)), (7, "nl", "BIJLAGE"), *article(8, 4, 4)))
+
+    def test_an_annex_starts_at_its_heading_where_its_first_pages_were_amended(self):
+        rows = [*self.TEXT, (7, "nl", "Bijlage 1"), *table(7, 50), *table(8, 1)]
+        self.assertEqual(self.start(*rows, bill=Bill(blocks(*MAIN))), len(self.TEXT))
+
+
+class TreatyTests(SimpleTestCase):
+    TREATY = [(7, "nl", "VERDRAG"), (7, "fr", "TRAITÉ"), *articles(7, (100, 200, 300))]
+
+    def test_the_king_closes_the_bill_and_the_parties_the_treaty(self):  # 56K1130001, 56K1702001, 56K0619001
+        bill = [*COVER, *TITLE, *articles(5), *CLOSING]
+        alone = bounds.by_article_run(blocks(*bill))
+        for line, fr in (("Gedaan te Brussel, 19 oktober 2018", "Fait à Bruxelles, le 19 octobre 2018"), ("Brussel, 19 april 2024", "Bruxelles, le 19 avril 2024")):
+            with self.subTest(line=line):
+                self.assertEqual(bounds.by_article_run(blocks(*bill, *self.TREATY, (8, "nl", line), (8, "fr", fr))), alone)
+
+    def test_the_kings_line_run_into_the_last_article(self):
+        def text(page, line, fr):
+            rows = articles(page)
+            return [*TITLE, *rows[:-2], (page, "nl", rows[-2][2] + " " + line), (page, "fr", rows[-1][2] + " " + fr)]
+        draft = [*COVER, *TITLE, *articles(3), (3, "nl", "Gegeven te Brussel, 2 mei 2025"), (3, "fr", "Donné à Bruxelles, le 2 mai 2025")]
+        bill = text(5, "Gegeven te Brussel, 18 mei 2026.", "Donné à Bruxelles, le 18 mai 2026.")
+        start = len(draft) + len(TITLE)
+        self.assertEqual(bounds.by_article_run(blocks(*draft, *bill)), Span(start, len(draft) + len(bill) - 1))
+        treaty = [*self.TREATY, (8, "nl", "Gedaan te Brussel, 19 oktober 2018"), (8, "fr", "Fait à Bruxelles, le 19 octobre 2018")]
+        self.assertEqual(bounds.by_article_run(blocks(*draft, *bill, *treaty)), Span(start, len(draft) + len(bill) - 1))
+
+    def test_a_decree_the_king_closed_in_an_annex(self):
+        bill = [*COVER, *TITLE, *articles(5), *CLOSING]
+        rows = [*bill, (7, "nl", "BIJLAGE"), (7, "fr", "ANNEXE"), *articles(7), *CLOSING]
+        self.assertEqual(bounds.by_article_run(blocks(*rows)), bounds.by_article_run(blocks(*bill)))
+
+    def test_a_draft_the_members_closed_stands_before_the_bill(self):
+        closing = [(6, "nl", "Brussel, 12 juni 2025"), (6, "fr", "Bruxelles, le 12 juin 2025")]
+        first = [*COVER, *TITLE, *articles(5), *closing]
+        rows = [*first, *TITLE, *articles(9), *closing]
+        self.assertEqual(bounds.by_article_run(blocks(*rows)).start, len(first) + len(TITLE))
+        # Under the heading of an annex the later articles are not the text.
+        annexed = [*first, (9, "nl", "Bijlage"), (9, "fr", "Annexe"), *articles(9), *closing]
+        self.assertEqual(bounds.by_article_run(blocks(*annexed)), bounds.by_article_run(blocks(*first)))
+
+
+class WordingTests(SimpleTestCase):
+    def test_holds_says_what_score_says(self):
+        wording = bounds.Wording(blocks(*MAIN))
+        for _, _, text in [*MAIN, *article(5, 4, 9), (1, "nl", ""), (1, "nl", "BIJLAGE"), (1, "nl", "17 0 0 0 0 42"), (1, "nl", "Tabel 1 cijfer1x0 cijfer1x1 iets anders hier")]:
+            with self.subTest(text=text[:40]):
+                self.assertEqual(wording.holds(text), wording.score(text)[0] > 0)
+
+
+class NumberedBillsTests(SimpleTestCase):
+    def test_a_file_with_two_numbered_bills_answers_for_neither(self):  # 56K1619001 and 56K1620001 are one file
+        rows = [*COVER, (4, "nl", "WETSONTWERP (I)"), (4, "fr", "PROJET DE LOI (I)"), *articles(5), *CLOSING, (7, "nl", "WETSONTWERP (II)"), (7, "fr", "PROJET DE LOI (II)"), *articles(7), *CLOSING]
+        self.assertEqual(bounds.numbered_bills(blocks(*rows)), {"I", "II"})
+        with self.assertRaisesRegex(NoAnswer, "2 numbered bills"):
+            bounds.by_article_run(blocks(*rows))
+        self.assertEqual(bounds.numbered_bills(blocks((1, "nl", "WETSONTWERP (I)"), (1, "nl", "WETSONTWERP (II)"), *TITLE)), set())
+
+
+class ReasonTests(SimpleTestCase):
+    def verdict(self, text, *others, stages=None, stage=None, label="", main=False, bill=None):
+        held = {0: blocks(*text)}
+        doc = SimpleNamespace(pk=0, is_main=main, number="001" if main else "004", type_label=label, code_raw="56K0007004", text=SimpleNamespace(snapshot=SimpleNamespace(sha256=""), second_copy_page=None))
+        docs = [doc]
+        for pk, (number, rows) in enumerate(others, start=1):
+            held[pk] = blocks(*rows)
+            docs.append(SimpleNamespace(pk=pk, is_main=number == "001", number=number, type_label=""))
+        if stage is not None:
+            stage = SimpleNamespace(same_as_id=None, from_anchor=held[0][stage[0]].anchor, to_anchor=held[0][stage[1]].anchor, finder_version="test")
+        with mock.patch.object(rules.outcome, "load_copy"), mock.patch.object(bounds, "read_bookmarks", return_value=([], 9)):
+            return rules.verdict(SimpleNamespace(legislature=56, number=7, title=""), doc, docs, stage, lambda d: held[d.pk], lambda main: bill, stages or {})
+
+    def reason(self, *args, **options):
+        row = self.verdict(*args, **options)
+        self.assertEqual(row.verdict, UNANSWERED)
+        self.assertIn(row.detail["reason_class"], rules.REASONS)
+        return row.detail["reason_class"]
+
+    def same(self, said):
+        return [(1, "nl", "TEKST AANGENOMEN DOOR DE COMMISSIE"), (2, "nl", "Afkortingen"), (3, "nl", said)]
+
+    def test_the_finders_sentences_have_a_class(self):
+        # The finder itself writes the sentences: a change of its words would be seen here.
+        self.assertEqual(self.reason(self.same("De tekst aangenomen in tweede lezing is dezelfde als de tekst van de artikelen aangenomen in eerste lezing.")), "ambiguous-pointer")  # 56K1604005
+        self.assertEqual(self.reason([*COVER, *TITLE], main=True, label="VERSLAG - KAMER"), "no-text-heading")
+        self.assertEqual(self.reason([*COVER, *TITLE], main=True, label="WETSVOORSTEL - KAMER"), "not-found")
+
+    def test_a_pointer_to_a_document_without_a_text(self):  # 56K0530006
+        for stages, said in (({}, "target-has-no-text"), ({1: object()}, "pointer-not-stored")):
+            with self.subTest(said=said), mock.patch("legislation.stagefinder.find_in_adopted", return_value=SimpleNamespace(same_as="003")):
+                self.assertEqual(self.reason(self.same("Dezelfde tekst."), ("003", COVER), stages=stages), said)
+
+    def test_a_partial_pointer(self):  # 56K1378040
+        from legislation.stagefinder import NotFound
+        with mock.patch("legislation.stagefinder.find_in_adopted", side_effect=NotFound("holds only articles 56 to 88 of the bill, and none of them is printed in it")):
+            self.assertEqual(self.reason(self.same("De tekst is dezelfde.")), "partial-pointer")
+
+    def test_a_rewritten_resolution(self):  # 56K0206001
+        text = [*COVER, *[(3, language, f"{n}. " + " ".join(f"{word}{n}x{k}" for k in range(14))) for n in range(1, 8) for language, word in (("nl", "woord"), ("fr", "mot"))]]
+        other = [*COVER, *table(3, 1), *table(3, 1, 6, "fr")]
+        self.assertEqual(self.reason(text, ("002", other), stage=(3, 16)), "rewritten-resolution")
+
+    def test_only_a_text_without_any_article_is_a_rewritten_resolution(self):
+        prose = [(3, language, f"{n}. " + " ".join(f"{word}{n}x{k}" for k in range(14))) for n in range(1, 8) for language, word in (("nl", "woord"), ("fr", "mot"))]
+        other = [*COVER, *table(3, 1), *table(3, 1, 6, "fr")]
+        self.assertEqual(self.reason([*COVER, *prose, (3, "nl", "Art. 2"), (3, "fr", "Art. 2")], ("002", other), stage=(3, 18)), "only-first-way")  # "Artike1 1" was misread
+        self.assertEqual(self.reason([*COVER, *prose], ("002", [*COVER, (3, "nl", "Dezelfde tekst.")]), stage=(3, 16)), "only-first-way")  # nothing to compare with
+        self.assertEqual(self.reason([*COVER, *prose], stage=(3, 16)), "only-first-way")
+
+    def test_the_bookmarks_of_a_file_with_two_numbered_bills(self):
+        rows = [*COVER, (4, "nl", "WETSONTWERP (I)"), *articles(5), *CLOSING, (7, "nl", "WETSONTWERP (II)"), *articles(7), *CLOSING]
+        row = self.verdict(rows, stage=(4, 15), main=True)
+        self.assertIn("2 numbered bills", next(m for m in row.methods if m["name"] == "bookmarks of the PDF")["reason"])
+
+    def test_the_annex_is_taken_off_for_both_ways(self):
+        text = [*COVER, *articles(5)]
+        rows = [*text, *table(7, 1)]
+        row = self.verdict(rows, ("001", MAIN), stage=(3, len(text) - 1), bill=Bill(blocks(*MAIN)))
+        self.assertEqual(row.verdict, AGREE, row.summary)
+        for method in row.methods[1:3]:
+            self.assertEqual(method["answer"]["annex_from"], blocks(*rows)[len(text)].anchor)
+            self.assertIn("where the annex behind the text starts", method["shares"])
