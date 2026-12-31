@@ -90,13 +90,12 @@ SHALL leave out:
 - a letter whose centre lies outside the clipping area in force, taken as the bounding box of each clipping path,
   narrowed by every later clipping path and by the box of a form XObject, restored by Q and passed into forms;
 - a letter painted without any opacity, or in the colour of its ground: what was painted last under its centre and near each of its corners, a fill,
-  a stroked line (half the line width on either side, never what an outline encloses), or else the white page;
-- a letter under an opaque fill painted after it, at its centre and near each of its corners;
+  a straight stroked line (half the line width on either side and not beyond its ends, never what an outline encloses), or else the white page;
+- a letter under an opaque fill or straight stroked line painted after it, at its centre and near each of its corners;
 - a letter whose centre lies more than 2 pt outside the page's CropBox, the box turned by the page's /Rotate as the
   letters are.
 
-The advance of a letter left out SHALL be kept, so that the letters after it stay in place. What cannot be judged (a pattern, a blend mode, a soft mask, what an image shows) SHALL NOT make a letter disappear.
-
+The advance of a letter left out SHALL be kept, so that the letters after it stay in place.
 #### Scenario: The previous page of a table outside the page
 - **WHEN** a page holds text at x = -300, outside its box
 - **THEN** that text is not stored and the page's own text is
@@ -134,6 +133,28 @@ The advance of a letter left out SHALL be kept, so that the letters after it sta
 #### Scenario: A colour without ink
 - **WHEN** letters are drawn in a separation with tint 0
 - **THEN** they are white, and are not stored on the white page
+
+### Requirement: What cannot be judged hides no letter
+Whatever is painted over or under a letter SHALL hide it only where its place, its colour and its opacity are certain. A
+letter SHALL NOT disappear because of an image, a shading, a pattern or an index; a blend mode, a soft mask or
+overprinting; a slanted or dashed stroke; a clip that is not one upright box; a layer, which may be switched off; a very
+complicated outline; or a large letter under a small one.
+
+#### Scenario: A cover cut by a clip of two boxes
+- **WHEN** a fill drawn after a word is clipped to two boxes on either side of that word
+- **THEN** the word is stored
+
+#### Scenario: A form drawn in white
+- **WHEN** a page sets white, and then draws a form that writes on a black box without setting a colour
+- **THEN** its letters are white and stored, since a form begins in the colours of what draws it
+
+#### Scenario: Overprinting
+- **WHEN** a box without ink overprints a line
+- **THEN** the line is stored: on paper the box leaves nothing there
+
+#### Scenario: A separation whose tint 0 shows ink
+- **WHEN** letters are drawn with tint 0 in a separation whose function gives red for it
+- **THEN** they are stored
 
 ### Requirement: Each painted letter once
 A letter with the same text, font, size and direction as a letter already kept, within 1 pt and within half its width

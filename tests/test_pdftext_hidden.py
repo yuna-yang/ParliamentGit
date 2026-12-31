@@ -198,6 +198,16 @@ class HiddenTests(SimpleTestCase):
                 self.assertIn(UNDER[2], pdfwords.read_document(raw)[0].text)
         self.assertNotIn(UNDER[2], pdfwords.read_document(raw)[0].text)
 
+    def test_the_check_sees_a_letter_of_which_half_shows(self):
+        for top, seen in ((641, "HEL"), (647, "")):
+            with self.subTest(top=top):
+                raw = pdf([[LINE, (50, 200, "HEL"), b".9 g 45 632 200 %d re f 0 g\n" % (top - 632)]])
+                self.assertEqual(pdfwords.read_document(raw)[0].text.replace(LINE[2], "").strip(), seen)
+
+    def test_the_check_draws_small_type_again_in_more_dots(self):
+        raw = pdf([[LINE, b".9 g BT /F1 2 Tf 1 0 0 1 50 642 Tm (lil) Tj ET 0 g\n"]])
+        self.assertIn("lil", pdfwords.read_document(raw)[0].text)
+
 
 class InkTests(SimpleTestCase):
     def test_what_a_separation_shows_without_ink(self):
