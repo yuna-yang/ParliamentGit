@@ -40,3 +40,10 @@ class FalseDepthTests(SimpleTestCase):
         raw = pdf([[line(50, 200, "Het"), (75, 200, "artikel"), line(120, 200, "vervalt."), *BODY]], fonts={"C1": font(-2464)})
         _, blocks = extract_blocks(raw)
         self.assertIn("Het artikel vervalt.", [b.text for b in blocks])
+
+    def test_the_limit_and_the_depth_that_stands_in(self):
+        for descent, box in ((-500, (195.0, 205.0)), (-501, (192.5, 202.5)), (-2464, (192.5, 202.5))):
+            with self.subTest(descent=descent):
+                _, blocks = extract_blocks(self.page(descent, line(50, 200, "Artikel in Cambria")))
+                found = next(b for b in blocks if "Cambria" in b.text)
+                self.assertEqual((found.top, found.bottom), box)
