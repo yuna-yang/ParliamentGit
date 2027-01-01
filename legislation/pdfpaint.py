@@ -21,7 +21,8 @@ MOST_POINTS = 2000  # of an outline that is judged: each letter near it is compa
 MOST_CELLS = 100  # a shape that reaches over more is kept in one list
 PIECE = 6.0  # points: a drawn line is looked at in pieces of about this length
 THIN = 2.0  # points: what is at most so thick is a line; one line over another hides no line
-MOST_LINES = 5000  # of a page: one with more is a drawing
+MOST_LINES = 5000  # of a page, looked at: one with more is a drawing
+MOST_DRAWN = 50000  # of a page, kept
 EVERYWHERE = (-math.inf, -math.inf, math.inf, math.inf)
 _CURVE_STEPS = 8
 _COMPONENTS = {"DeviceGray": 1, "CalGray": 1, "DeviceRGB": 3, "CalRGB": 3, "DeviceCMYK": 4, "ICCBased": None}
@@ -160,6 +161,7 @@ class Painted:
     lines: list[tuple[int, tuple]] = field(default_factory=list)  # (number of its shape, box) of each thin straight thing
     _cells: dict = field(default_factory=dict)
     _large: list = field(default_factory=list)  # numbers of the shapes that reach over many cells
+    _broad: dict = field(default_factory=dict)  # as _cells, without the thin lines: what a line can lie on or under
 
     def add(self, shape: Shape, clip=None) -> None:
         if not all(map(math.isfinite, shape.box)):  # a number beyond what a page can hold: where it is, is not known
@@ -175,13 +177,15 @@ class Painted:
             return
         number = len(self.shapes)
         self.shapes.append(shape)
-        self.lines += [(number, line) for line in lines if len(self.lines) <= MOST_LINES]
+        self.lines += [(number, line) for line in lines if len(self.lines) <= MOST_DRAWN]
         if not ((x1 - x0) / CELL + 1) * ((y1 - y0) / CELL + 1) <= MOST_CELLS:
             self._large.append(number)
             return
         for cx in range(int(x0 // CELL), int(x1 // CELL) + 1):
             for cy in range(int(y0 // CELL), int(y1 // CELL) + 1):
                 self._cells.setdefault((cx, cy), []).append(number)
+                if not _is_thin(shape.box):
+                    self._broad.setdefault((cx, cy), []).append(number)
 
     def _at(self, x, y) -> list[int]:
         return sorted(self._cells.get((int(x // CELL), int(y // CELL)), []) + self._large)
@@ -209,12 +213,15 @@ class Painted:
 
     def seen_lines(self) -> list[tuple[float, float, float, float]]:
         """The drawn lines as a reader sees them: the pieces of about PIECE points of each that nothing opaque covers and
-        that do not stand on their own colour. The boxes of what is seen; none on a page with more than MOST_LINES lines,
-        which is a drawing."""
-        if len(self.lines) > MOST_LINES:
+        that do not stand on their own colour. The boxes of what is seen. On a page with more than MOST_LINES lines those
+        shorter than a piece are left out (the ticks of a chart), and all of them where as many are left: a drawing."""
+        lines = self.lines
+        if len(lines) > MOST_LINES:
+            lines = [(n, line) for n, line in lines if max(line[2] - line[0], line[3] - line[1]) >= PIECE]
+        if len(lines) > MOST_LINES or len(self.lines) > MOST_DRAWN:
             return []
         out = []
-        for number, line in self.lines:
+        for number, line in lines:
             shape = self.shapes[number]
             x0, y0, x1, y1 = line
             k = 0 if x1 - x0 > y1 - y0 else 1  # the side it runs along
@@ -241,15 +248,15 @@ class Painted:
         return any(self._seen_at(number, shape, x, y) for x, y in points)
 
     def _seen_at(self, number: int, shape: Shape, x, y) -> bool:
-        here = [n for n in self._at(x, y) if n != number and self.shapes[n].holds(x, y)]
-        if any(n > number and self.shapes[n].opaque and not self._thin(n) for n in here):
-            return False
-        under = [n for n in here if n < number]
-        ground = WHITE if not under else self.shapes[under[-1]].colour if self.shapes[under[-1]].opaque else UNKNOWN
-        return shape.colour is UNKNOWN or ground is UNKNOWN or not same(shape.colour, ground) or bool(under) and self._thin(under[-1])
-
-    def _thin(self, number: int) -> bool:
-        return _is_thin(self.shapes[number].box)
+        """Lines are left out of what may cover a line or be its ground: where two meet, both are seen."""
+        ground = WHITE
+        for n in sorted(self._broad.get((int(x // CELL), int(y // CELL)), []) + self._large):
+            if n == number or not (n < number or self.shapes[n].opaque) or not self.shapes[n].holds(x, y):
+                continue
+            if n > number:
+                return False
+            ground = self.shapes[n].colour if self.shapes[n].opaque else UNKNOWN
+        return shape.colour is UNKNOWN or ground is UNKNOWN or not same(shape.colour, ground)
 
 
 def _is_thin(box) -> bool:

@@ -132,7 +132,7 @@ HAIR = 0.1  # points: the least width given to a drawn line
 RULE_WIDTH = 2.0  # points: a drawn line or rectangle at most this wide, and taller than wide, is a vertical rule
 # A list mark: "1.", "12)", "3°", "001:", "a)", "b.", "III.", "(ii)", "(a)", or one sign that is no letter or figure (a dash, a bullet,
 # an arrow, the "/" of an unanswered form question). A footnote's bare number is no mark.
-DASHES = tuple("-–—.,:;+*/=()")  # a sign that is no list mark when it stands alone in a cell
+DASHES = tuple("-–—.,:;+*/=()%‰§&#@?!")  # a sign that is no list mark when it stands alone in a cell; nor is that of a currency
 _MARK = re.compile(r"^(?:\(?\d{1,3}[).°:]|\(?(?:[a-zA-Z]{1,2}|[ivxlcIVXLC]{1,6})[).]|\((?:\d{1,3}|[a-zA-Z]{1,4})\)|[^\w\s\ufffd])$")
 # A figure: digits with their signs and separators ("1.208", "-343", "+66.545", "0,00", "12 %"), at least three digits
 # or a decimal separator (a two-digit number alone is as likely a mark or a footnote number).
@@ -656,10 +656,11 @@ def _chains(items, key, step: float):
 
 
 def _strip(group, side: int, floor: float) -> tuple[float, float]:
-    """The strip that the spaces of a group share. The far edge of up to CROSSING of them may lie within it where the
-    strip is narrower than the floor without that: one label as long as its column is wide (56K0484001 p.15)."""
+    """The strip that the spaces of a group share. In a group of STRONG lines the far edge of up to CROSSING of them may
+    lie within it where the strip is narrower than the floor without that: one label as long as its column is wide
+    (56K0484001 p.15). In four loosely set lines of prose three spaces meet at one place by chance."""
     lefts, rights = sorted((g[1] for g in group), reverse=True), sorted(g[2] for g in group)
-    for skip in range(int(CROSSING * len(group)) + 1):
+    for skip in range(int(CROSSING * len(group)) + 1 if len(group) >= STRONG else 1):
         left, right = lefts[skip if side == 2 else 0], rights[skip if side == 1 else 0]
         if right - left >= floor:
             return left, right
@@ -837,16 +838,22 @@ def _own_gutters(lines, unit: _Unit, alone: bool = False) -> list[_Gutter]:
 def _marks_with_text(leaves, unit: _Unit) -> list:
     """The columns of a band, with a list mark alone in its cell, or LONE em behind the text in it, moved to the text in
     the next one ("b." between the answers of two columns whose other lines show no gutter before it, 56K1571001 p.94). A
-    dash or a point alone is a cell of a table or the end of another cell's line, and stays."""
+    dash, a point or a percent sign alone is a cell of a table or the end of another cell's line, and stays, and so does
+    a mark that a drawn rule parts from the next cell, or a letter or number in a column that holds texts too."""
     held = [any(leaf) for leaf in leaves]
     leaves = [list(leaf) for leaf in leaves]
     for left, right in zip(leaves, leaves[1:]):
+        alone = all(_is_mark(cell) for cell in left if cell)
         for i, (cell, after) in enumerate(zip(left, right)):
             if len(cell) > 1 and cell[-1]["x0"] - cell[-2]["x1"] >= LONE * unit.em:
                 text, cell = cell[:-1], cell[-1:]
             else:
                 text = []
-            if after and _is_list_mark(cell) and not _is_mark(after) \
+            if not (after and _is_list_mark(cell)):
+                continue
+            sign = len(cell[0]["text"]) == 1 and not cell[0]["text"].isalnum()  # a bullet or an arrow opens a text wherever it is
+            ruled = any(cell[-1]["x1"] - RULE_WIDTH <= x <= after[0]["x0"] + RULE_WIDTH for x in _rule_cuts(cell))
+            if (text or alone or sign) and not ruled and not _is_mark(after) \
                     and not _MARK.match(after[0]["text"]) and not _FIGURE.match(after[0]["text"]):
                 left[i], right[i] = text, cell + after
     return [leaf for leaf, had in zip(leaves, held) if any(leaf) or not had]
@@ -869,7 +876,7 @@ def _is_mark(cell) -> bool:
 def _is_list_mark(cell) -> bool:
     """A mark that can only open a text: no dash, point or other sign, and no abbreviation ("(NCIA)")."""
     text = "".join(w["text"] for w in cell)
-    return _is_mark(cell) and text not in DASHES and not re.fullmatch(r"\([A-Z]{2,}\)", text)
+    return _is_mark(cell) and text not in DASHES and unicodedata.category(text[0]) != "Sc" and not re.fullmatch(r"\([A-Z]{2,}\)", text)
 
 
 def _is_figure(cell) -> bool:
@@ -920,14 +927,19 @@ def _rule_cuts(line) -> list[float]:
     return line[0].get("rules", ()) if line else ()
 
 
+def _all_near(xs, others) -> bool:
+    """Whether each of these places is within RULE_WIDTH of one of the others (sorted)."""
+    return all((k := bisect_left(others, x - RULE_WIDTH)) < len(others) and others[k] <= x + RULE_WIDTH for x in xs)
+
+
 def _ruled(lines) -> list[tuple[int, int, list[_Gutter]]]:
     """The lines of a column in runs (first, end, gutters): those that the same drawn rules stand beside, none of which
     runs through a line of the run, with a gutter at each rule that parts two words of a line; and the lines between."""
     out: list[tuple[int, int, list[_Gutter]]] = []
     start, cuts = 0, []
     for i, line in enumerate(lines):
-        xs = [x for x in _rule_cuts(line) if not _crosses(line, x)]
-        same = i > start and all(any(abs(x - y) <= RULE_WIDTH for y in b) for a, b in ((cuts, xs), (xs, cuts)) for x in a)
+        xs = sorted(x for x in _rule_cuts(line) if not _crosses(line, x))
+        same = i > start and _all_near(cuts, xs) and _all_near(xs, cuts)
         if i > start and not same:
             out.append((start, i, cuts))
             start = i
@@ -1857,6 +1869,8 @@ def page_text(page_no, chars, page_box, drawn=(), known=None) -> list[BlockRec]:
         sets.setdefault(turn_of(c), []).append(c)
     px0, pt0, px1, pt1 = page_box
     upright = sets.pop(0, [])
+    for turn in [turn for turn in known or () if turn and turn not in sets]:
+        del known[turn]  # a page without text in this direction stands between
     blocks = _page_blocks(page_no, _words(upright), pt1 - pt0, rules=_rules(drawn), readable=_readable(upright), known=known)
     for turn in sorted(sets):
         frame = [{**c, "x0": x0, "top": top, "x1": x1, "bottom": bottom, "doctop": top, "upright": True}
