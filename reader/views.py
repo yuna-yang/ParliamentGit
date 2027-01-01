@@ -38,6 +38,11 @@ def healthz(request):
     return HttpResponse("ok", content_type="text/plain")
 
 
+def about(request):
+    """What this site is, where its data comes from and who answers for it. The one page that says it is a trial."""
+    return render(request, "reader/about.html", {"contact": settings.SITE_CONTACT})
+
+
 PER_PAGE = 50
 QUERY_MAX = 100
 

@@ -107,10 +107,51 @@ jobs:
           grep POSTGRES_PASSWORD refusal.txt
       - name: Ports in use before the production stack starts
         run: sudo ss -ltnp | grep -E ':(80|443|8080|8443) ' || echo "none of 80, 443, 8080, 8443 is in use"
+      # docs/DEPLOYMENT.md, step 4: until the owner says yes the data is loaded into a stack that answers nobody.
+      # "stop web" is what restore.sh does before it exchanges the databases; here there is no web container yet.
+      - name: The first start runs the database and the migrations and opens nothing
+        run: |
+          docker compose build
+          docker compose up -d --wait db
+          docker compose run --rm -T migrate
+          docker compose run --rm -T --no-deps import migrate --check
+          docker compose stop web
+          test "$(docker compose ps --services)" = db
+          if curl --silent --insecure --output /dev/null https://localhost:8443/; then echo "the site answers before it was opened"; exit 1; fi
+      # The commands are read from the guide, so that what is run here is what an operator types. -T: no terminal here.
+      - name: The guide's commands for the search work while the site is closed
+        run: |
+          sed -n "/^docker compose run --rm import shell -c '$/,/^'$/p" docs/DEPLOYMENT.md | sed 's/run --rm/run --rm -T/' > timing.sh
+          sh timing.sh | tee timing.txt
+          test "$(grep -cE '^(wet|belasting) 200 [0-9.]+ s' timing.txt)" = 4
+          grep -E '^   docker compose (exec db psql .*shared_buffers|restart db)' docs/DEPLOYMENT.md | sed 's/exec db/exec -T db/' > memory.sh
+          sh -e memory.sh | tee memory.txt
+          grep -qx ' *2GB' memory.txt
+          docker compose exec -T db psql -v ON_ERROR_STOP=1 -U parliament -d parliament -c "VACUUM (ANALYZE, PARALLEL 0)" -c "ALTER SYSTEM RESET shared_buffers"
+          docker compose restart db && docker compose up -d --wait db
+          # A value no server has the memory for: the database must not start, and the guide's way back must work.
+          docker compose exec -T db psql -U parliament -d parliament -c "ALTER SYSTEM SET shared_buffers = '4000GB'"
+          docker compose restart db || true
+          sleep 10
+          if docker compose exec -T db pg_isready -U parliament; then echo "the database started with 4000 GB"; exit 1; fi
+          grep -E '^   docker compose stop db && ' docs/DEPLOYMENT.md > back.sh
+          test "$(wc -l < back.sh)" = 1
+          sh -e back.sh
+          docker compose exec -T db psql -U parliament -d parliament -Atc "SHOW shared_buffers" | grep -qx 128MB
+          docker compose run --rm -T --no-deps import migrate --check
+          test "$(docker compose ps --services)" = db
       - name: Start the production stack
         run: docker compose up -d --build --wait
       - name: The production stack passes the smoke test over TLS
         run: sh docs/deploy/smoke-test.sh https://localhost:8443 --insecure
+      - name: The About page alone says that this is a trial version
+        run: |
+          test "$(curl --silent --insecure https://localhost:8443/about/ | grep -c "Trial version.")" = 1
+          for page in / /search/ /downloads/ /this-page-does-not-exist/; do
+            curl --silent --insecure "https://localhost:8443$page" > page.html
+            grep -q "Parliament Git" page.html
+            if grep -i trial page.html; then echo "$page says trial"; exit 1; fi
+          done
       - name: Plain http is sent to https
         run: test "$(curl --silent --output /dev/null --write-out '%{http_code} %{redirect_url}' http://localhost:8080/search/)" = "308 https://localhost/search/"
       - name: The database is not reachable from outside the stack

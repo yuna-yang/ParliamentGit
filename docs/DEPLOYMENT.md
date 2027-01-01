@@ -1,13 +1,14 @@
 # Deployment notes
 
-Status on 26 December 2026: **the site has never been deployed.** On the authoring machine the application has run
+Status on 1 January 2027: **the site has never been deployed.** On the authoring machine the application has run
 with SQLite and Django's development server, and for work item 21 also in public mode behind the proxy (Caddy, TLS
 with its own certificate) and on a scratch PostgreSQL 16.2. No container has been started there: the machine has no
 Docker. The automatic checks on GitHub ran and passed on 24 December 2026: migrations and all tests on PostgreSQL
 16 (including the trigger that protects source snapshots), the deployment checks in public mode, the build of the
 front-end file, and the container image built and started with compose until `/healthz` answered. Work item 21
-added the production stack, the backup and restore scripts, the readiness check and a smoke test, and extended
-those automatic checks to start the production stack; **that extension has not run yet.** Everything a first
+added the production stack, the backup and restore scripts, the readiness check and a smoke test. Since then the
+automatic checks also start the production stack on GitHub's machine, with the proxy's own certificate and without
+data, and it passes the smoke test over TLS (20 checks; run 53056398197, 31 December 2026). Everything a first
 deployment needs except the owner's choices is in "First deployment on a server"; day-to-day running is in
 `docs/OPERATIONS.md`. Record what you verify in `README.md` under "Verified".
 
@@ -31,9 +32,8 @@ commands in this document are the same for both.
 (through `migrate`, which every start runs first), so after an update the site and the tool container run the same
 code. With an image per service the tool container kept the code of the day it was first built, because `up` does
 not start it and so did not rebuild it: the nightly refresh and `deploy_check` would have run an old version on a
-database the new one had already changed (found in review on 26 December 2026; settled by `docker compose config`
-and Docker's documentation, **not by a run**: the automatic checks on GitHub add a file, update, and ask the tool
-container for it). The name is asked of no registry (`pull_policy: never`).
+database the new one had already changed (found in review on 26 December 2026). The automatic checks on GitHub add a
+file, update, and ask the tool container for it: it has the file. The name is asked of no registry (`pull_policy: never`).
 
 The public site has no write path. The only login is the editor's review desk at `/review/`.
 
@@ -83,6 +83,11 @@ means the answer was produced by the same command on the authoring machine and "
 documentation says. Correct this section when you do it for real, and record the day in `README.md` under
 "Verified".
 
+**The site opens to the public in step 10 and not before.** Until then only the database runs. `docker compose up`
+without the name of a service starts the application and the proxy too, and that opens the site: before step 10 use
+it only as the steps write it (`docker compose up -d --wait db`). Commands that start with `docker compose run --rm
+import` start the database when it is not running and apply waiting migrations; nothing they start answers readers.
+
 The reference system is Debian 13 ("trixie"): Docker supports it and its packages hold restic 0.18. The backup
 script needs restic 0.17 or later and refuses to run with an older one. `wetten.example` stands for the domain
 name, `deploy` for the account, `/opt/parliamentgit` for the folder.
@@ -91,7 +96,7 @@ name, `deploy` for the account, `/opt/parliamentgit` for the folder.
 
 | What | Used for | Where it goes |
 |---|---|---|
-| A server with a public address (Debian 13, 40 GB of disk is enough for years, see `docs/OPERATIONS.md`, "Disk") | everything | steps 1 to 4 |
+| A server with a public address (Debian 13, an SSD, not a hard disk: the search reads much; 40 GB of disk is enough for years, see `docs/OPERATIONS.md`, "Disk") | everything | steps 1 to 4 |
 | A domain name whose A record (and AAAA record, if the server has an IPv6 address) points at the server | the address of the site and its certificate | `SITE_URL` |
 | A bucket at an S3-compatible storage service, **not with the same provider as the server**, and a key that may read and write that bucket only | the backups | `/etc/parliamentgit/backup.env` |
 | An address the Chamber's operators can write to | sent with every request to the Chamber's site | `SOURCE_CONTACT` |
@@ -179,7 +184,7 @@ Then edit `.env`. Every setting is explained in `.env.example`; a server changes
 | `DJANGO_HSTS_SECONDS` | leave it out at first (one hour); `31536000` once the site has run for some weeks under its final name |
 | `SOURCE_CONTACT` | **the owner's choice, not made yet.** An address the Chamber's operators can write to. While it is empty the site fetches without a contact address, as it does today, and `deploy_check` prints a note |
 | `REFRESH_CHECKIN_URL` | the address the monitor gave for the refresh (step 9); empty until then |
-| `SITE_CONTACT` | name and address of the person who answers for the site; empty keeps the report form closed |
+| `SITE_CONTACT` | name and address of the person who answers for the site, shown to every reader on `/about/` and at the report form; empty keeps the form closed and names nobody |
 | `DATA_LICENCE_NAME`, `DATA_LICENCE_URL` | leave as they are (CC BY 4.0) unless another licence was chosen |
 | `DATABASE_URL` | ignored by the production stack (it builds the address from `POSTGRES_PASSWORD`); leave the line |
 | `REFRESH_MAX_REQUESTS`, `DEPLOY_CHECK_REFRESH_DAYS`, `REPORTS_PER_HOUR`, `REPORT_CONTACT_DAYS`, `REPORT_KEEP_DAYS`, `HTTP_PORT`, `HTTPS_PORT`, `LOG_DRIVER` | leave out: the defaults are the decided values |
@@ -189,36 +194,22 @@ Then edit `.env`. Every setting is explained in `.env.example`; a server changes
 | `docker compose config --quiet` | seen: no output and exit status 0 with the settings above. Seen without `POSTGRES_PASSWORD`: `required variable POSTGRES_PASSWORD is missing a value: set POSTGRES_PASSWORD in .env`; the same for `SITE_URL` |
 | `docker compose config --services` | seen: `db migrate web proxy` |
 
-### 4. First start
-
-The domain name must already point at the server: the proxy asks Let's Encrypt for a certificate as soon as it
-starts, and Let's Encrypt checks the name by calling the server on ports 80 and 443.
+### 4. First start: the database only
 
 ```
-docker compose up -d --build --wait
+docker compose build                      # the image of the application; the first time it takes some minutes (not measured)
+docker compose up -d --wait db            # the database, and nothing else
+docker compose run --rm migrate           # the tables
+docker compose run --rm import createsuperuser      # the editor's account for the review desk; it is not moved from the laptop
 ```
 
-This builds the image, starts the database, applies the migrations, starts the application and the proxy, and
-returns when all three report healthy. The first build downloads the base images and takes some minutes (not
-measured).
+Nothing answers on ports 80 and 443 yet: the application and the proxy are not started before step 10, so nobody
+sees an empty or half-loaded site.
 
 | Check | Answer |
 |---|---|
-| `docker compose ps` | expected: `db`, `web` and `proxy` with the state `running (healthy)` |
-| `sh docs/deploy/smoke-test.sh https://wetten.example` | seen (on the laptop, through the same proxy settings): one line `ok   <path>` per check, then `All 20 checks passed at https://wetten.example` |
-| `sudo ss -tlnp \| grep -E ':(80\|443\|5432\|8000) '` | expected: lines for ports 80 and 443 only. The database and the application are reachable from inside the stack alone |
-| `curl -sI http://wetten.example/search/ \| head -n 3` | seen (local ports): `308 Permanent Redirect` with `Location: https://…/search/` |
-
-If the smoke test fails on every line with `no answer`, the certificate is not there yet: `docker compose logs
-proxy | tail -n 30` shows why (most often the name does not point at the server yet; the proxy keeps trying by
-itself). Seen for an address nothing listens on: every line reads `FAIL <path>  no answer (no connection, a
-certificate that is not accepted, or nothing complete within 60 s)` and the last `15 of 15 checks failed`.
-
-Create the editor's account for the review desk (it is not moved from the laptop):
-
-```
-docker compose run --rm import createsuperuser
-```
+| `docker compose ps --services` | `db` and nothing else. The automatic checks on GitHub run the first three commands and this one on the production stack |
+| `sudo ss -tlnp \| grep -E ':(80\|443\|5432\|8000) '` | expected: no line |
 
 ### 5. Bringing the data over
 
@@ -242,6 +233,26 @@ half an hour of loading and costs two hours of reading and a comparison nobody h
 from the Chamber is a third route and the worst one: 5,274 listed PDFs at one request per five seconds are more
 than seven hours of requests the Chamber's site need not answer twice.
 
+Route A was rehearsed again on 1 January 2027 with the whole of legislature 56 (code of main at `835043f`, 1,963
+dossiers, 4,113 texts with 1,797,472 paragraphs), on the same laptop, into a PostgreSQL 16.2 on an external hard disk:
+
+| | 1 January 2027 |
+|---|---|
+| What travels | `data.jsonl.gz`, 378 MB, 2,258,082 rows; and the archive, 6,277 files of 1.70 GB, of which the database names 6,260 (each read whole: none missing, none altered) |
+| Writing the file (laptop) | 459 s. It took 2.0 GB of memory for a short time: run nothing else beside it |
+| Loading it | 3,617 s (one hour), all or nothing. With PostgreSQL it took less than 0.3 GB of memory |
+| Search index | 625 s, 1,582,846 paragraphs |
+| Database | 1,171 MB after loading, 1,733 MB with the search index |
+| Result | every table has the same rows with the same values. Times keep milliseconds only, because the file's format cuts the rest. 182 pages, files and JSON answers asked of both databases are the same but for those times and the order of names inside 34 JSON answers |
+| The site on it, in public mode behind TLS | the smoke test passed (24 checks with a dossier and a legislature); `deploy_check` refused for two reasons only, no completed refresh and no check-in address, which steps 7 and 9 provide |
+
+**The server needs an SSD and memory for the search.** A search for a common word reads up to 250 MB of the database. On
+that hard disk, which gave 1 to 9 MB a second, such a search took 20 to 71 seconds when its part was not in memory, and mostly
+0.2 to 0.9 seconds when it was. Not measured on an SSD with this amount of data: step 6 times it on the server before the site opens.
+
+Known limit: the 10 texts of the two sample dossiers of legislature 55 were read by the first version of the text
+reader (`pdftext-0.1`) and travel as they are; no step here reads them again.
+
 Route A, on the laptop (Git Bash; `PYTHONUTF8=1` is needed on Windows, without it the command stops after some
 seconds with a `charmap` error):
 
@@ -252,6 +263,9 @@ PYTHONUTF8=1 uv run python manage.py dumpdata --format jsonl \
 tar -cf var/move/archive.tar -C var/archive .
 scp var/move/data.jsonl.gz var/move/archive.tar deploy@wetten.example:/opt/parliamentgit/var/inbox/
 ```
+
+The command writes the database that `DATABASE_URL` names, so name the checked copy, and run it with the code that
+will run on the server: the file fits the tables of that code only.
 
 Accounts and sessions are left out on purpose: no password travels, and no table of the site refers to an account.
 Do not run a fetch on the laptop between writing the file and copying the archive, so that the two belong together.
@@ -271,13 +285,13 @@ rm var/inbox/data.jsonl.gz var/inbox/archive.tar
 
 | Check | Answer |
 |---|---|
-| `loaddata` | seen: `Installed 1208606 object(s) from 1 fixture(s)` (the number is that of the day; `dumpdata` does not print it) |
+| `loaddata` | seen on 1 January 2027: `Installed 2258082 object(s) from 1 fixture(s)` (the number is that of the day; `dumpdata` does not print it) |
 | the `tar` line | not run in a container. It writes through the application's own account, so the files belong to it, and it never replaces a file that is already there |
 | `verify-archive` | seen (on a restored copy, 26 December): `5582 files in …, each with the SHA-256 digest it is named after`; a file that was altered is named and the command fails |
-| `build_search_index` | seen: `done: 1270 documents, 1086117 paragraphs indexed; not in the index: 0` |
-| `build_change_summary 56` | seen: `350 dossier(s) with two or more versions: 0 row(s) written, 700 already current, 0 not counted` (the counts came with the data) |
-| `coverage 56` | seen: 350 comparisons, 350 with counts in Dutch and in French, 0 waiting |
-| `cross_check 56` | not run in a container, and on PostgreSQL for one dossier only (`cross_check 56 --dossier 56K0714` on the scratch PostgreSQL, 26 December: 10 rows computed in 10 seconds, a second run 1 second with every row `already current`). The whole legislature was run on a copy of the local SQLite database (work item 29, README, "Verified"): 10 minutes 11 seconds on 26 December, and 5 seconds when nothing is left to compute. It prints one line per check with the numbers compared, agreeing and disagreeing, then the rows not comparable per reason class in brackets and the rows whose sources differ (`; the sources differ: N`); the page-rules line has no such count, because a check with one source cannot have two. After an upgrade that changes a check's rules version every row of that check is computed again once (fix item PREP-1 changed all of them: see README, "Verified") |
+| `build_search_index` | seen: `done: 4113 documents, 1582846 paragraphs indexed; not in the index: 0` |
+| `build_change_summary 56` | seen: `369 dossier(s) with two or more versions: 0 row(s) written, 738 already current, 0 not counted` (the counts came with the data) |
+| `coverage 56` | seen: 369 comparisons, 369 with counts in Dutch and in French, 0 waiting |
+| `cross_check 56` | after route A only the 612 rows of change-counts are computed again, once: they name the time of each count, and the file cuts it to milliseconds (seen for 56K0714 on 1 January 2027: 2 of 2 rows, every other row `already current`). Not run in a container, and on PostgreSQL for one dossier only (`cross_check 56 --dossier 56K0714` on the scratch PostgreSQL, 26 December: 10 rows computed in 10 seconds, a second run 1 second with every row `already current`). The whole legislature was run on a copy of the local SQLite database (work item 29, README, "Verified"): 10 minutes 11 seconds on 26 December, and 5 seconds when nothing is left to compute. It prints one line per check with the numbers compared, agreeing and disagreeing, then the rows not comparable per reason class in brackets and the rows whose sources differ (`; the sources differ: N`); the page-rules line has no such count, because a check with one source cannot have two. After an upgrade that changes a check's rules version every row of that check is computed again once (fix item PREP-1 changed all of them: see README, "Verified") |
 
 `cross_check 56` (work item 29) is optional and makes no request: it answers each extraction step again by other
 program methods from the stored rows and the PDFs in the archive, and stores the answers for `/checks/56/` and for
@@ -419,21 +433,72 @@ articles, and `read_register` with `match_names` for the person lookup.
 | with an archive folder that was not copied | seen (an empty folder in its place): `readiness.E005`, `3240 of 3240 stored copies have no file in the archive in …; the first is 9f77…` |
 | on a database without any table | seen (an empty SQLite file): `readiness.E003`, `35 migration(s) are not applied: …`, with the command to run, and no other line about the data |
 
-### 7. The timers: refresh and the daily clean-up
-
-Install the refresh as "Installing the timer" under "Nightly refresh" describes, running it once by hand first, and
-the daily job the report form promises:
+Then time the search, which reads more than any other page. This asks the search page inside the tool container, for two
+common words, each twice; the site stays closed:
 
 ```
-sudo cp docs/deploy/parliamentgit-purge-reports.service docs/deploy/parliamentgit-purge-reports.timer /etc/systemd/system/
-sudo systemctl daemon-reload
-sudo systemctl enable --now parliamentgit-purge-reports.timer
+docker compose run --rm import shell -c '
+import time; from urllib.parse import urlsplit; from django.conf import settings; from django.test import Client
+c = Client(SERVER_NAME=urlsplit(settings.SITE_URL).hostname)
+for word in ("wet", "wet", "belasting", "belasting"):
+    start = time.time(); answer = c.get("/search/", {"q": word}, secure=True); print(word, answer.status_code, round(time.time() - start, 1), "s")
+'
 ```
 
 | Check | Answer |
 |---|---|
-| `systemctl list-timers 'parliamentgit-*'` | expected: one line per timer with its next start (refresh between 02:30 and 03:15, clean-up 04:15, backup about 05:00 after step 8) |
-| `sudo systemctl start parliamentgit-purge-reports.service && systemctl status parliamentgit-purge-reports.service` | expected: `Active: inactive (dead)` with `status=0/SUCCESS` (a one-shot unit that succeeded) |
+| each line: the word, 200, the seconds | expected on an SSD: the second call of a word under 1 s, the first under about 5 s. Seen on 1 January 2027 with the whole of legislature 56 on a PostgreSQL on a slow external hard disk, just started: `wet` 70.7 s and then 4.4 s, `belasting` 20.4 s and then 0.2 s. GitHub's checks run this command and those below in the containers, without data |
+
+If it is slower, do not open the site yet; a slow search holds one of the eight threads that answer readers:
+
+1. **The first call is slow, the second is not**: the database was read from the disk. Run the command again. When only
+   the first run after a start is slow, run it as soon as you can after every restart of the server or the database. It helps
+   these two words most, and readers may come first: after a restart an open site answers again by itself. When other
+   words stay slow, the disk is too slow or the memory too small for the database (1.7 GB): `free -h` shows under `available`
+   what is left for it.
+2. **The second call is slow too**: give PostgreSQL more memory of its own. It takes 128 MB unless told otherwise; a
+   quarter of the server's memory is the usual advice. The `2GB` here is for a server with 8 GB: on another one
+   (`free -h`, `total`) write a quarter of its own. Before the site is open:
+
+   ```
+   docker compose exec db psql -U parliament -d parliament -c "ALTER SYSTEM SET shared_buffers = '2GB'"
+   docker compose restart db && docker compose up -d --wait db
+   docker compose exec db psql -U parliament -d parliament -c "SHOW shared_buffers"
+   ```
+
+   The setting stays in the database volume. `ALTER SYSTEM RESET shared_buffers` and a restart take it back. If the
+   database does not start any more, the value was too large; this takes the line out of its settings file and starts it:
+
+   ```
+   docker compose stop db && docker compose run --rm --no-deps --entrypoint sed db -i '/^shared_buffers/d' /var/lib/postgresql/data/postgresql.auto.conf && docker compose up -d --wait db
+   ```
+
+   Tried on the
+   database above with 512 MB: `wet` 0.6 s on the second call and `belasting` 0.2 s; by then the system also held
+   more of the files in memory, so not all of the gain is the setting's.
+3. **Still slow**: run `docker compose exec db psql -U parliament -d parliament -c "VACUUM (ANALYZE, PARALLEL 0)"`,
+   which renews what PostgreSQL knows about its tables (without `PARALLEL 0` it may ask for more shared memory than a
+   container has), and time it again. If that does not help, leave the site closed and look at the server:
+   its disk, and what else runs on it.
+
+### 7. The timers: refresh and the daily clean-up
+
+Install the refresh as "Installing the timer" under "Nightly refresh" describes, running it once by hand first, and
+copy the daily job the report form promises. That job runs inside the application, so its timer is switched on in
+step 10:
+
+```
+sudo cp docs/deploy/parliamentgit-purge-reports.service docs/deploy/parliamentgit-purge-reports.timer /etc/systemd/system/
+sudo systemctl daemon-reload
+```
+
+The run by hand asks the Chamber's site, at most 600 requests at one per five seconds: make it only when the owner
+has agreed that the site follows the Chamber every night.
+
+| Check | Answer |
+|---|---|
+| `systemctl list-timers 'parliamentgit-*'` | expected: one line per timer with its next start (refresh between 02:30 and 03:15, backup about 05:00 after step 8, clean-up 04:15 after step 10) |
+| after step 10: `sudo systemctl start parliamentgit-purge-reports.service && systemctl status parliamentgit-purge-reports.service` | expected: `Active: inactive (dead)` with `status=0/SUCCESS` (a one-shot unit that succeeded) |
 
 ### 8. Backups
 
@@ -469,20 +534,55 @@ read them, and the only other copy of it is on the server the backup is meant to
 At the check-in monitor create two checks that each expect one signal a day with a few hours of grace. Put the
 address of the first in `.env` as `REFRESH_CHECKIN_URL` (see "Check-in monitor") and the address of the second in
 `/etc/parliamentgit/backup.env` as `BACKUP_CHECKIN_URL`. The refresh and the backup then report their start, their
-success or their failure; a night without a signal raises the alarm at the monitor. Neither the checks of this
-repository nor these timers watch whether the site answers readers: for that, point an outside uptime check at
-`https://wetten.example/healthz` (it answers `ok`). No monitor has been chosen and no signal has been sent to a
-real one.
-
-### 10. The last look
+success or their failure; a night without a signal raises the alarm at the monitor. The runs made by hand in steps 7
+and 8 came before the addresses were set: wait one night, or start both once more (the refresh asks the Chamber's site
+again):
 
 ```
+sudo systemctl start parliamentgit-refresh.service parliamentgit-backup.service
+```
+
+| Check | Answer |
+|---|---|
+| the monitor | expected: both checks green. No monitor has been chosen and no signal has been sent to a real one |
+
+### 10. Opening the site, after the owner's yes
+
+Before asking the owner: step 6 prints `Ready:` and its timing of the search is good, the first backup and the restore
+drill of step 8 passed, and both checks at the monitor are green.
+
+**Then the owner says yes, in so many words. Without it, stop here.**
+
+The domain name must already point at the server: the proxy asks Let's Encrypt for a certificate as soon as it
+starts, and Let's Encrypt checks the name by calling the server on ports 80 and 443.
+
+```
+docker compose run --rm import deploy_check      # once more: it must print the line that starts with "Ready:"
+docker compose up -d --wait                      # starts the application and the proxy: the site is public from here
 sh docs/deploy/smoke-test.sh https://wetten.example --dossier 56K0714 --legislature 56
-docker compose run --rm import deploy_check
+sudo systemctl enable --now parliamentgit-purge-reports.timer      # its job runs inside the application, so not earlier
 ```
 
-Seen for the first, on the laptop through the proxy with the data of the day: `All 24 checks passed`. The second
-must print the line that starts with `Ready:`. From here on `docs/OPERATIONS.md` is the page to keep open.
+To close the site again at any moment: `docker compose stop proxy`. The data stays as it is.
+
+| Check | Answer |
+|---|---|
+| `docker compose ps` | expected: `db`, `web` and `proxy` with the state `running (healthy)` |
+| the smoke test | seen (on the laptop, through the proxy, with the data of the day): one line `ok   <path>` per check, then `All 24 checks passed at …`; with `/about/`, added since, it is 25, and 21 without the two options, which GitHub's checks pass on the production stack |
+| `sudo ss -tlnp \| grep -E ':(80\|443\|5432\|8000) '` | expected: lines for ports 80 and 443 only. The database and the application are reachable from inside the stack alone |
+| `curl -sI http://wetten.example/search/ \| head -n 3` | seen (local ports): `308 Permanent Redirect` with `Location: https://…/search/` |
+
+If the smoke test fails on every line with `no answer`, the certificate is not there yet: `docker compose logs
+proxy | tail -n 30` shows why (most often the name does not point at the server yet; the proxy keeps trying by
+itself). Seen for an address nothing listens on: every line reads `FAIL <path>  no answer (no connection, a
+certificate that is not accepted, or nothing complete within 60 s)` and the last `15 of 15 checks failed`.
+
+Neither the checks of this repository nor the timers watch whether the site answers readers: for that, point an
+outside uptime check at `https://wetten.example/healthz` now (it answers `ok`).
+
+Look at a few pages in a browser too, on a telephone as well; `/about/`, and only that page, says that this is a
+trial version (`reader/templates/reader/about.html`; take the paragraph out when the trial ends). From here on
+`docs/OPERATIONS.md` is the page to keep open.
 
 ### What was run and what was not
 
@@ -490,9 +590,11 @@ Run on the authoring machine on 25 and 26 December 2026 (Windows, no Docker; the
 "Verified"):
 
 - The two stack files were read by the standalone Compose program (v5.8.1, `config`), with and without the
-  required settings. **No container was started**: the image was not built and the stack did not run. The automatic
-  checks on GitHub build the image, start both stacks and run the smoke test against them; those steps were written
-  here and **have not run yet**.
+  required settings. No container was started there. **GitHub's checks do start them**, on every change: they build
+  the image, start both stacks without data, run the smoke test against them (the production stack over TLS, with the
+  proxy's own certificate), and look at the ports, the proxy's log and an update. They also run step 4 and see that
+  only the database runs after it.
+- **Not run in a container: step 5 with real data**, the refresh, and the certificate of Let's Encrypt.
 - The proxy settings were loaded by Caddy 2.11.9 itself, which served the site over TLS (its own certificate for
   `localhost`, high ports) in front of the application in public mode with the local data. No certificate was
   asked from Let's Encrypt.
@@ -881,7 +983,9 @@ a word was left out, and answers with status 400 and the reason when a query exc
 nothing else in every place searched; it also answers 400 for "titles only" with a language other than Dutch, since
 titles are stored in Dutch only. On the laptop copy a search page took 0.1 to 0.4 s once the server had the index in
 memory, with or without the filters on type and status, and 2 to 6 s for the first searches after a start (25
-December 2026, while other work ran on the laptop; not the production machine).
+December 2026, while other work ran on the laptop; not the production machine). With the whole legislature (1 January
+2027, 1,582,846 paragraphs) it mostly took 0.2 to 0.9 s from memory and up to 71 s from a slow external hard disk; see
+"Bringing the data over".
 
 ### Counting the changed paragraphs
 
@@ -1057,7 +1161,7 @@ ciphertext verification failed` and the script went no further.
 
 ### Restoring for real
 
-The server is lost, or the data on it is wrong. On a new server do steps 1 to 4 of "First deployment" (the `.env`
+The server is lost, or the data on it is wrong. On a new server do steps 1 to 3 of "First deployment" (the `.env`
 comes out of the backup: see below), install restic, put back `/etc/parliamentgit/backup.env` and the password
 file from your own copy, then:
 
@@ -1065,14 +1169,22 @@ file from your own copy, then:
 sudo mkdir -m 700 /var/lib/parliamentgit-restore
 sudo docs/deploy/restore.sh fetch /var/lib/parliamentgit-restore/now         # dump, archive and .env of the newest backup
 sudo cat /var/lib/parliamentgit-restore/now/settings/.env                    # the old settings, to copy into .env
-docker compose up -d --build --wait                                          # an empty site
+docker compose build && docker compose up -d --wait db                       # the database only: nothing is public yet
+docker compose run --rm import migrate                                       # the tables, and the volume of the archive
 sudo docs/deploy/restore.sh archive /var/lib/parliamentgit-restore/now       # adds the files; never overwrites
 sudo docs/deploy/restore.sh database /var/lib/parliamentgit-restore/now --replace-live-database
-docker compose up -d --wait
-docker compose run --rm import deploy_check
+docker compose run --rm import deploy_check                                  # read it before the next line
+docker compose up -d --wait                                                  # opens the site
 sh docs/deploy/smoke-test.sh https://wetten.example --legislature 56
 sudo docs/deploy/restore.sh clean /var/lib/parliamentgit-restore/now
 ```
+
+The backup holds the data, not the memory setting of the database (`shared_buffers`, step 6). If the old server had one,
+set it again on a new server and time the search as in step 6, before the line that opens the site.
+
+A new server has no timers yet: then install and switch on the three of them (refresh, clean-up, backup) with the `cp`,
+`daemon-reload` and `enable` lines of steps 7, 8 and 10. Do not run `restic init` and make no new password: the
+repository of the backups exists.
 
 On a server that is still running, stop the refresh first (`docs/OPERATIONS.md`, "Stopping the refresh"): the
 `database` step ends every connection to the live database, and a refresh that runs at that moment fails.
@@ -1378,17 +1490,14 @@ Node. To change it: `cd frontend && npm ci && npm run build && npm test`, then c
 ## Known gaps
 
 - **The site has never been deployed.** No server, domain name, backup storage, check-in monitor or contact address
-  for the Chamber has been chosen. The production stack has not been started anywhere: its file was read by the
-  Compose program only, and the automatic checks that start it were written and have not run. Importing, checking
-  and publishing inside the containers have not been executed either. That one update renews the image for the
-  site and for the tool container alike ("What runs") follows from the stack files and Docker's documentation; no
-  update has been made anywhere.
+  for the Chamber has been chosen. The production stack runs in the automatic checks on GitHub only, for a few
+  minutes and without data. Importing, checking and publishing inside the containers have not been executed.
 - The backup and restore scripts ran on the authoring machine against a repository in a folder with stand-ins for
   `docker`, never as root on Linux, never against an S3 bucket. The systemd units, the journal's 14-day limit and
   Docker's journal log driver were not run at all.
 - Nothing in the repository watches from outside whether the site answers; the check-in monitor only hears from
   the refresh and the backup.
-- The memory the stack needs was not measured, and neither was the time of the first image build.
+- The memory the stack needs was not measured, nor the search on an SSD with the whole legislature, and neither was the time of the first image build.
 - The reader test planned with this item (one journalist and one researcher using the site) was skipped by the
   owner's decision.
 - No rate limiting or caching layer in front of the JSON interface and the CSV downloads; a slow or repeated

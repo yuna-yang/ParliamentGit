@@ -176,7 +176,7 @@ a restore that is tried (`docs/deploy/backup.sh`, `docs/deploy/restore.sh`), a s
 (`docs/deploy/smoke-test.sh`), `manage.py deploy_check`, which refuses to call the site ready while something
 required is missing, a numbered runbook (`docs/DEPLOYMENT.md`, "First deployment on a server") and a page for the
 person who runs the site (`docs/OPERATIONS.md`). Each part was run as far as a laptop without Docker allows (see
-"Verified"); nothing ran on a server, and the automatic checks that start the new stack have not run yet. Open,
+"Verified"); nothing ran on a server. The automatic checks on GitHub start the stack, without data. Open,
 and the owner's: the host, the domain name, the storage for the backups, the check-in monitor and the contact
 address sent to the Chamber's site. The reader test planned with this item was skipped by the owner's decision.
 
@@ -3297,10 +3297,28 @@ prints a mark of its own there (a closing line, a heading or the end of the docu
 - Changed paragraphs: 612 of 612 comparisons agree, as before.
 - Two rounds of independent review and a last look; what they found is corrected. Each rule was broken once in a copy of
   the code to see that a test notices. The last correction (a numbered paragraph behind a request with sub-requests) was
-  checked by its author only.
+  reviewed after the merge.
 Known limits, all on altered copies, no real document found: two dates and a name without a party at the foot of a page
 cut a text whose last article goes on overleaf, and the check agrees. A misread year, or names of several signatories
-joined in one line, leave the dates and names in the text; the row then disagrees or stays without an answer.
+joined in one line, leave the dates and names in the text; the row then disagrees or stays without an answer. Read once
+more by an independent reviewer after the merge: in a report, a page number between the last request and a numbered
+paragraph behind it makes finder and check both take that paragraph, and a request in the middle of a list that ends in
+"etc." ends the check's run there (the row disagrees or stays without an answer). The four real reports are right.
+
+2027-01-01, the About page and the order of a first deployment. `/about/`, linked in the footer, says once that this is a
+trial version, not an official site, with errors in its texts; no other page, file, feed or JSON answer says it. The
+page also tells what the site does, where its data comes from and where to report an error, and names `SITE_CONTACT`
+when it is set. An unknown address gets a page of the site with links to the dossiers and the search, instead of the
+framework's bare text. Looked at in a browser with the launch data, wide and at 375 pixels, light and dark: nothing is wider than the
+screen. The guide (`docs/DEPLOYMENT.md`) now starts the database only, loads and checks the data, and opens the
+site in its last step, after the owner's yes; before, step 4 opened an empty site. GitHub's checks run the closed start
+on the production stack. The move of the data was rehearsed on 1 January 2027 with a copy of the whole database built
+with the code of main at `835043f`: written in 459 s, loaded into a PostgreSQL 16.2 on a laptop in an hour, indexed for
+the search in 625 s. All 2,258,082 rows are the same there, apart from times cut to milliseconds; the smoke test passed in
+public mode behind TLS, and `deploy_check` refused only for the missing refresh and the missing check-in address. From
+a slow hard disk a search took up to 71 s, from memory mostly under a second. Known limit: the 10 texts of the two sample
+dossiers of legislature 55 are still those of the first text reader (`pdftext-0.1`). Not run: the steps on a server, and
+loading real data into a container.
 
 Nine versions have another last paragraph, because a date and names were shown as text: 56K0040001, 56K0160001, 56K0162001,
 56K0224001, 56K0599001, 56K1120001, 56K1663001 and 56K1752001 print one name with a bracket missing or a "#" behind it, and 56K1321001 a
