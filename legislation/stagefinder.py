@@ -630,7 +630,7 @@ def rebuild_detected(dossier) -> tuple[int, list[tuple[str, str]]]:
             stage.same_as, stage.evidence_anchor = target, item.evidence_anchor
         else:
             stage.from_anchor, stage.to_anchor = item.from_anchor, item.to_anchor
-            sizes = [len(stage.paragraphs(language)) for language in ("nl", "fr")]
+            sizes = [len(stage.located(language)) for language in ("nl", "fr")]
             if min(sizes) and max(sizes) - min(sizes) > max(3, MAX_LANGUAGE_GAP * max(sizes)):
                 problems.append((doc.code_raw, f"the Dutch and French texts found differ too much in length ({sizes[0]} and {sizes[1]} paragraphs)"))
                 continue

@@ -253,7 +253,7 @@ class CountTests(SimpleTestCase):
                 self.assertIsNone(counts.heading(text))
 
     def test_paragraphs_are_cut_from_the_stored_lines(self):
-        blocks = [("a", "", "HOOFDSTUK 1\nAlgemene bepaling\nArtikel 1\nDeze wet regelt een\nzaak van de"), ("b", "", "overheid."), ("c", "", "Art. 2 (nieuw)"), ("d", "", "Zie, bedoeld in\nArtikel 8,\nvan de wet.")]
+        blocks = [("a", 1, "HOOFDSTUK 1\nAlgemene bepaling\nArtikel 1\nDeze wet regelt een\nzaak van de"), ("b", 1, "overheid."), ("c", 1, "Art. 2 (nieuw)"), ("d", 1, "Zie, bedoeld in\nArtikel 8,\nvan de wet.")]
         self.assertEqual(counts.paragraphs(blocks), ["HOOFDSTUK 1 Algemene bepaling", "Artikel 1 Deze wet regelt een zaak van de overheid.", "Art. 2 (nieuw) Zie, bedoeld in Artikel 8, van de wet."])
 
     def test_the_two_ways_agree_on_random_texts(self):

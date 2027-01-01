@@ -12,6 +12,8 @@ from collections import Counter
 from dataclasses import dataclass
 from difflib import SequenceMatcher
 
+from .notecalls import without_calls
+
 MATCHER_VERSION = "match-0.1"  # the rule is unchanged since 0.1; ProposedIndex only prepares it for many lookups
 MIN_CONTAINED = 24  # letters and digits; shorter additions ("cinq", "de") occur by chance in any amendment
 SAME_PARAGRAPH = 0.9
@@ -25,7 +27,7 @@ def _runs(key: str) -> Counter:
 
 def squeeze(text: str) -> str:
     """Letters and digits only, lower case: immune to line-end hyphens, spacing and quotation marks."""
-    text = unicodedata.normalize("NFC", text)
+    text = unicodedata.normalize("NFC", without_calls(text))
     return "".join(ch for ch in text if ch.isalnum()).casefold()
 
 
@@ -141,7 +143,7 @@ def find_matches(amendments, language: str, added: str, paragraph: str) -> list[
 
 
 def plain(text: str) -> str:
-    return " ".join(unicodedata.normalize("NFC", text).split())
+    return " ".join(unicodedata.normalize("NFC", without_calls(text)).split())
 
 
 def trace(stages, language: str, text: str, paragraphs_of, known: dict | None = None) -> list[dict]:

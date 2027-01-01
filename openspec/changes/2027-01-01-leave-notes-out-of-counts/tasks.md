@@ -1,0 +1,5 @@
+- [x] Tests first: calls, page cuts, a version with notes, the check's own way
+- [x] Leave notes and their calls out of a version; join what a page cuts
+- [x] The same in the check's own code
+- [x] Page texts, API, deployment guide
+- [ ] Measure on texts read by the final reader, and compare the regression cases with the printed page

@@ -516,18 +516,19 @@ class DetectedVersionTests(BulkTextBase):
         self.assertEqual(problems, [("56K0007005", "says its text is the same as document 004, in which no version was found")])
 
     def test_a_version_is_found_and_read_through_its_notes(self):
-        """Notes at the foot of a column are text of the version, as before they had a role of their own (PDF-19)."""
+        """Where a version starts and ends does not depend on which blocks are notes (PDF-19); its text leaves them out (CNT-4)."""
         s = site()
         self.read_pages(s)
         self.texts(s)
         dossier = Dossier.objects.get()
 
         def found():
-            return [(st.key, st.from_anchor, st.to_anchor, [st.paragraphs(language) for language in ("nl", "fr")]) for st in TextStage.objects.order_by("order")]
+            return [(st.key, st.from_anchor, st.to_anchor, [[(block.anchor, text) for block, text, _ in st.located(language)] for language in ("nl", "fr")]) for st in TextStage.objects.order_by("order")]
         before = rebuild_detected(dossier), found()
         TextBlock.objects.filter(role="body").update(role="footnote")
         self.assertEqual((rebuild_detected(dossier), found()), before)
         self.assertTrue(before[1][0][3][0])
+        self.assertEqual(TextStage.objects.order_by("order")[0].paragraphs("nl"), [])
 
     def test_editor_versions_are_never_replaced_by_detected_ones(self):
         import_case(compare_case().manifest(), offline=True)

@@ -32,15 +32,19 @@ from dataclasses import dataclass, field
 from difflib import SequenceMatcher
 from typing import NamedTuple
 
+from .notecalls import CALL, without_calls
+
 # 0.2: a heading "Art. 4 (vroeger art. 3)" or "Art. 3 (nieuw)" is joined to its paragraph
 # 0.3: read with the stored line ends: a word broken there, and a heading on a line of its own inside a block
 # 0.4: one alignment of the whole text (_chain); before, identical paragraphs that repeat could tie the wrong places together
 # 0.5: only spaces or capitals differ: no change; similarity is the longest common word sequence; a division number is joined to
 # its title; the note "(vroeger art. 3)" names the partner of its article; what is left and at least MOVED alike has moved
-ENGINE_VERSION = "diff-0.5"
+# 0.6: a number that calls a note is passed over (notecalls); a paragraph cut by a page is one, also where it goes on with a
+# capital, a figure or a bracket
+ENGINE_VERSION = "diff-0.6"
 SIMILAR = 0.5
 MOVED = 0.8  # how alike two paragraphs left over must be to be one paragraph that stands elsewhere
-_TOKEN = re.compile(r"\s+|[^\W_]+(?:[-’'][^\W_]+)*-?|[^\w\s]|_", re.UNICODE)
+_TOKEN = re.compile(CALL.pattern + r"|\s+|[^\W_]+(?:[-’'][^\W_]+)*-?|[^\w\s]|_", re.UNICODE)
 _QUOTES = str.maketrans({"’": "'", "‘": "'", "“": '"', "”": '"', "«": '"', "»": '"', "\u00a0": " ", "\u202f": " "})
 
 
@@ -61,6 +65,8 @@ def key(token: str) -> str:
     (a word split at a line end); between digits ("10-12") and on its own ("-5") it is kept, so numbers never merge."""
     if token.isspace():
         return " "
+    if CALL.fullmatch(token):
+        return ""
     return _SOFT_HYPHEN.sub("", token.translate(_QUOTES)).casefold()
 
 
@@ -71,13 +77,13 @@ _WORD = re.compile(r"[^\W_]+")
 def form(text: str) -> str:
     """What makes two paragraphs the same paragraph: letters with their accents, digits and punctuation, in order. Spaces,
     capitals, the style of quotation marks, and a hyphen between two letters or after the last letter of a word are left out."""
-    text = unicodedata.normalize("NFC", text).replace("\u00ad", "").translate(_QUOTES)
+    text = unicodedata.normalize("NFC", without_calls(text)).replace("\u00ad", "").translate(_QUOTES)
     return "".join(_ANY_HYPHEN.sub("", text).split()).casefold()
 
 
 def words(text: str) -> tuple[str, ...]:
     """The words that similarity is measured on: runs of letters and digits, without the hyphens form() leaves out."""
-    return tuple(_WORD.findall(_ANY_HYPHEN.sub("", unicodedata.normalize("NFKC", text).replace("\u00ad", "")).casefold()))
+    return tuple(_WORD.findall(_ANY_HYPHEN.sub("", unicodedata.normalize("NFKC", without_calls(text)).replace("\u00ad", "")).casefold()))
 
 
 def _keys(text: str) -> list[str]:
@@ -123,6 +129,7 @@ def join_article_headings(paragraphs: list[tuple]) -> list[tuple]:
 def article_alone(text: str) -> bool:
     """The paragraph is the number of an article, with its note, and nothing else; also printed twice, in both languages
     ("Art. 30 (vroeger art. 21) Art. 30 (ancien art. 21)")."""
+    text = without_calls(text)
     head = opening(text)
     return bool(_ARTICLE_ONLY.match(text.strip()) or head and head.is_article and (head.bare or article_alone(head.rest)))
 
@@ -142,15 +149,78 @@ def renumbered_only(left: str, right: str) -> bool:
 
 
 _OPEN_END = re.compile(r"[^\s.;:!?”\"»)…]$")
+_QUOTED_END = re.compile(r"[^\s.;:!?…]\s*[”\"»)]$")  # "de woorden “x”" / "vervangen door": open when lower case follows
+
+
+# A paragraph that a page cuts before a capital, a figure or a bracket. What opens a paragraph of its own: the mark of a
+# list, a point or a paragraph ("2°", "3.", "b)", "(ii)", "17bis.", "§ 1er.", "F.", a dash), not "5°, pour autant que" or "1.000 euro".
+_S = r"(?:bis|ter|quater|quinquies|sexies|septies|octies|novies|decies)?"
+_MARK = re.compile(rf"(?:\d{{1,3}}(?:\.\d{{1,3}})*{_S}(?:°{_S}(?:/\d+{_S})?[.)]?|(?:/\d+{_S})?[.)])|\d{{1,3}}(?:\.\d{{1,2}})+|[A-Za-z]{{1,2}}(?:[.)]|°)|[IVXLC]+[.)]"
+                   rf"|\(?(?:[ivx]+|\d{{1,3}})\)|\([A-Za-z]\)|\([IVXLC]+\)|§\s*\d+\w*(?:/\d+{_S})?(?:\.|(?=\s+[“\"]?[A-ZÀ-Þ]))|[–—∙*-]|[•●▪])(?=\s|$)|[•●▪∙]")
+_REFERS = re.compile(rf"\d{{1,3}}°(?:/\d+{_S})?\s+(?:van|du|tot|en|et|à)\b")  # "eerste lid," / "6° van de wet"
+_LISTS = re.compile(r"\b(?:en|of|et|ou)$", re.IGNORECASE)  # "... duurzame vorm; of" / "2° ..."
+_PART = re.compile(r"(?:deel|partie|ondertitel|sous-titre)\s+(?:\d|[IVXLC]+\b)", re.IGNORECASE)
+# A word with which a sentence begins when it has a capital; inside a sentence such a word has none.
+_BEGINS = frozenset("""le la les l un une des du de d ce cet cette ces il elle ils elles on si lorsque lorsqu pour dans en au aux à par sur sans sauf sous tout toute
+    tous toutes chaque aucun aucune quand après avant est sont ne
+    het een op bij voor van met als indien wanneer tenzij deze dit die dat elke elk iedere ieder onder onverminderd na tot te ten ter door zodra er om aan uit
+    over alle geen ingeval behoudens""".split())
+# A word that leaves the sentence open whatever follows it: "... worden de woorden" / "“In de meergemeentezones wordt”".
+_LEAVES_OPEN = frozenset("""le la les l un une des du de d au aux à par sur sans dans pour entre mot mots phrase et ou
+    het een van in op bij voor met tot te door aan tussen woord woorden zin en of""".split())
+_CAPTION = re.compile(r"(?:tab(?:el|leau)|bijlagen?|annexes?|figu(?:ur|re))\b", re.IGNORECASE)
+_LAST_WORD = re.compile(r"[^\W_]*(?=[\W_]*$)")
+_FULL = 0.7  # how long the last line over a page cut is at least, of the longest line of its page: an ended paragraph leaves it short
+_PAGE = re.compile(r"p(\d+)-")
+
+
+def _page(anchor: str) -> int | None:
+    found = _PAGE.match(anchor or "")
+    return int(found[1]) if found else None
+
+
+def _runs_over(before: str | None, first: str, second: str) -> bool:
+    """Whether the last paragraph of a page goes on in the first of the next one. The first half has no closing punctuation (a
+    quotation mark or bracket closes nothing when lower case follows) and is running text: no number, caption, row of a table or heading, nor the title under the number of a division
+    (`before`, the paragraph above it). The second opens with no mark and no heading, and not as a sentence does. Whether
+    the last line is full, as in a paragraph that goes on, is asked by join_continuations."""
+    first, second = without_calls(first).strip(), second.strip()
+    if not (_OPEN_END.search(first) or second[:1].islower() and _QUOTED_END.search(first)) or not re.search(r"[^\W\d_]", second):
+        return False
+    if "\t" in first or not any(char.islower() for char in first) or _CAPTION.match(first.lstrip("“”«»\"' ")):
+        return False
+    above, head = opening(before) if before else None, opening(first)
+    if above and above.bare and not above.is_article or head and (head.bare or not head.is_article):
+        return False
+    own = second.lstrip("“”«»\"' ")
+    mark = _MARK.match(own) and (not _REFERS.match(own) or _LISTS.search(first))
+    if mark or opening(own) or _SOLE.match(own) or _CAPTION.match(own) or own[:1].isupper() and _PART.match(own):
+        return False
+    word = _WORD.match(own)
+    begins = word is not None and word[0].casefold() in _BEGINS and word[0] == word[0].capitalize()  # not the "CE" of "663/2009/CE"
+    return not begins or _LAST_WORD.search(first)[0].casefold() in _LEAVES_OPEN
 
 
 def join_continuations(paragraphs: list[tuple]) -> list[tuple]:
     """A paragraph cut by a page or column break arrives as two blocks. Join a block that ends without closing
-    punctuation to a following block that starts with a lower-case letter. Applied to both versions alike."""
+    punctuation to a following block that starts with a lower-case letter, or that stands on the next page and goes on
+    with the sentence (_runs_over) under a full line. Applied to both versions alike."""
+    longest: dict = {}  # page -> the length of its longest stored line
+    for paragraph in paragraphs:
+        if len(paragraph) > 2:
+            page = _page(paragraph[0])
+            longest[page] = max(longest.get(page, 0), *(len(without_calls(row).strip()) for row in paragraph[2].split("\n")))
+
+    def full(paragraph: tuple, page: int) -> bool:
+        return len(paragraph) < 3 or len(without_calls(paragraph[2].rstrip().rpartition("\n")[2]).strip()) >= _FULL * longest[page]
     out: list[tuple] = []
+    last = None  # the page the paragraph before ends on
     for paragraph in paragraphs:
         anchor, text = paragraph[0], paragraph[1].strip()
-        if out and text[:1].islower() and _OPEN_END.search(out[-1][1]):
+        page, above = _page(anchor), last
+        last = page
+        if out and (text[:1].islower() and _OPEN_END.search(without_calls(out[-1][1]))
+                    or None not in (page, above) and page == above + 1 and full(out[-1], above) and _runs_over(out[-2][1] if len(out) > 1 else None, out[-1][1], text)):
             previous = out[-1][1]
             joiner = "" if previous.endswith("-") else " "
             out[-1] = _joined(out[-1], paragraph, previous + joiner + text)
@@ -190,9 +260,10 @@ def cut_headings(paragraphs: list[tuple]) -> list[tuple]:
     out: list[tuple] = []
     for paragraph in paragraphs:
         rows = [row for row in (line.strip() for line in _lines(paragraph).split("\n")) if row]
+        plain = [without_calls(row) for row in rows]
         starts = {0}
         for n in range(len(rows)):
-            kind = _heading_line(rows, n)
+            kind = _heading_line(plain, n)
             if kind:
                 starts.add(n)
             if kind == "division":
@@ -211,10 +282,11 @@ def cut_headings(paragraphs: list[tuple]) -> list[tuple]:
 _KINDS = {"chapitre": "hoofdstuk", "titre": "titel", "sous-section": "onderafdeling", "section": "afdeling", "livre": "boek", "artikel": "art", "article": "art", "artikelen": "art", "articles": "art"}
 _KIND = r"(hoofdstuk|chapitre|titel|titre|onderafdeling|sous-section|afdeling|section|boek|livre|art(?:ikel|icle)?)"
 _KIND_NAMED = _KIND.replace("art(?:ikel|icle)?", "art(?:ikel(?:en)?|icles?)?")  # "(anciens articles 7 et 8)": the first one named
-_COUNTED = r"\.?\s*(\d+|[ivxlc]+)((?:\s*(?:er|re|ère|bis|ter|quater|quinquies|sexies|septies|octies|novies|decies)|(?<=\d)[a-z])(?!\w))?((?:[./:]\d+)*)"
+_SUFFIX = r"(?:er|re|ère|bis|ter|quater|quinquies|sexies|septies|octies|novies|decies)"
+_COUNTED = rf"\.?\s*(\d+|[ivxlc]+)((?:\s*{_SUFFIX}|(?<=\d)[a-z])(?!\w))?((?:[./:]\d+(?:{_SUFFIX}(?!\w))?)*)"
 _OPENING = re.compile(rf"{_KIND}{_COUNTED}(?!\w)", re.IGNORECASE)
 _FORMER = re.compile(rf"\.?\s*\(\s*(?:(nieuw|nouveau|nouvelle)|(?:vroegere?|ancien(?:ne)?s?)\s+{_KIND_NAMED}{_COUNTED}[^)]*)\s*\)", re.IGNORECASE)
-_SOLE = re.compile(r"(?:Enig artikel|Article unique)\b", re.IGNORECASE)  # a heading without a number
+_SOLE = re.compile(r"(?:Enig artikel|Article unique)(?![^\W\d_])", re.IGNORECASE)  # a heading without a number
 _NEW = ("", "new")
 _ROMAN = {"i": 1, "v": 5, "x": 10, "l": 50, "c": 100}
 
@@ -238,13 +310,13 @@ def _name(kind: str, number: str, suffix: str | None, further: str) -> tuple[str
     if not number.isdigit():
         values = [_ROMAN[letter] for letter in number]
         number = str(sum(-value if value < after else value for value, after in zip(values, values[1:] + [0])))
-    return _KINDS.get(kind, kind), number + ("" if suffix in ("er", "re", "ère") else suffix) + further
+    return _KINDS.get(kind, kind), number + ("" if suffix in ("er", "re", "ère") else suffix) + further.lower()
 
 
 def opening(text: str) -> Opening | None:
     """The heading of an article or a division that a paragraph opens with; None for a
     reference ("Artikel 12 van dezelfde wet ...", "Hoofdstuk 4, afdeling 2, en ...")."""
-    text = text.strip()
+    text = without_calls(text).strip()
     match = _OPENING.match(text)
     if match is None or not text[:1].isupper():
         return None
@@ -501,6 +573,8 @@ def _segments(ta: list[str], tb: list[str], opcodes: list) -> list[Segment]:
 
     for op, i1, i2, j1, j2 in opcodes:
         if op == "equal" or op == "replace" and form("".join(ta[i1:i2])) == form("".join(tb[j1:j2])):  # "etla" / "et la"
+            push("equal", "".join(tb[j1:j2]))
+        elif op != "replace" and not without_calls("".join(ta[i1:i2] + tb[j1:j2])):  # only the number that calls a note
             push("equal", "".join(tb[j1:j2]))
         else:
             if op in ("delete", "replace"):

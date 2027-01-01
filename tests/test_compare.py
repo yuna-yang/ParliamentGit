@@ -553,8 +553,8 @@ class StageTests(ImportBase):
                       "a line that holds only the number of an article, chapter, title, section or book is taken as a heading of its own",
                       "where the stored text shows the line ends", "both versions appear as printed, hyphens included",
                       "Still shown as a change although the wording is the same: several paragraphs, a list or a quoted text that one printing stores as one block "
-                      "and the other as several, and a paragraph cut by a page break before a capital letter or a number",
-                      "Measured on the 350 comparisons of legislature 56 in December 2026: at least 255 of the 13,436 Dutch and 183 of the 13,112 French paragraphs"):
+                      "and the other as several.", "Notes printed at the foot of a page are left out of both versions where the software recognised them",
+                      "Measured on the 350 comparisons of legislature 56 in December 2026, when many paragraphs cut by a page break were still among them: at least 255 of the 13,436 Dutch and 183 of the 13,112 French paragraphs"):
             with self.subTest(limit=limit):
                 self.assertIn(limit, note)
 

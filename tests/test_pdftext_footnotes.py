@@ -162,7 +162,7 @@ class NoFootnoteTests(SimpleTestCase):
 
 
 class ReaderTests(Stored):
-    """A note is text of the document: what read it as body before reads it still."""
+    """A note is text of the document: what read it as body before reads it still, except the versions that are compared (CNT-4)."""
 
     def setUp(self):
         text = [(48, 90, "Artikel 1"), (306, 90, "Article 1"), *TEXT]
@@ -184,7 +184,8 @@ class ReaderTests(Stored):
         inside = list(self.text.blocks.filter(role__in=TEXT_ROLES, page=3).values_list("anchor", flat=True))
         stage = TextStage.objects.create(dossier=self.text.document.dossier, key="a", order=1, label="a", document=self.text.document,
                                          from_anchor=inside[0], to_anchor=self.blocks[-1].anchor)  # a version whose last block is a note
-        self.assertIn(self.blocks[0].anchor, [anchor for anchor, _ in stage.paragraphs("nl")])
+        self.assertIn(self.blocks[0].anchor, [block.anchor for block, _, _ in stage.located("nl")])
+        self.assertNotIn(self.blocks[0].anchor, [anchor for anchor, _ in stage.paragraphs("nl")])
         self.assertEqual(stage.languages(), ["nl", "fr"])
 
     def test_a_reader_finds_a_note_and_opens_it(self):

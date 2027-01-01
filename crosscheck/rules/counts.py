@@ -10,14 +10,14 @@ from __future__ import annotations
 from collections import Counter
 from typing import Iterator
 
-from legislation.models import ChangeSummary
+from legislation.models import ChangeSummary, TextBlock
 from sources.models import Dossier
 
 from .. import counts
 from ..models import AGREE, DISAGREE
-from ..outcome import Outcome, Unit, method, unanswered
+from ..outcome import TEXT_ROLES, Outcome, Unit, method, unanswered
 
-RULES = "counts-rules-0.3"
+RULES = "counts-rules-0.4"
 REASONS = {
     "version-not-located": "a version can no longer be located in the stored blocks, so the second count was not made",
 }
@@ -42,6 +42,18 @@ def _only_one(first: list[str], second: list[str]) -> int:
     return max((one - two).total(), (two - one).total())
 
 
+def _plain(text: str) -> str:
+    """A paragraph of the first way without the raised numbers that call notes: it writes them behind a word joiner."""
+    first, *rest = text.split("\u2060")
+    return first + "".join(piece.lstrip("⁰¹²³⁴⁵⁶⁷⁸⁹") for piece in rest)
+
+
+def _stored(stage, language: str) -> list[tuple]:
+    """The blocks of a version as it was located, without notes and their calls by the check's own rules."""
+    blocks = TextBlock.objects.filter(doc_text__document_id=stage.source().document_id, role__in=TEXT_ROLES).values_list("anchor", "page", "role", "language", "text")
+    return counts.without_notes([(b.anchor, b.page, b.role, lines) for b, _, lines in stage.located(language)], list(blocks))
+
+
 def verdict(row) -> Outcome:
     from legislation.diffing import normalise_paragraphs  # the first way's own answer to how the text is cut
 
@@ -50,11 +62,12 @@ def verdict(row) -> Outcome:
     methods = [method(FIRST, row.engine_version, first, shares=shares)]
     try:
         printed = [stage.printed(row.language) for stage in (row.from_stage, row.to_stage)]
+        stored = [_stored(stage, row.language) for stage in (row.from_stage, row.to_stage)]
     except ValueError:
         methods.append(method(SECOND, counts.PAIRER, None, "a version can no longer be located in the stored blocks"))
         return unanswered(methods, "version-not-located", "A version can no longer be located in the stored blocks, so the second count was not made.")
-    left, right = (counts.paragraphs(blocks) for blocks in printed)
-    otherwise = sum(_only_one([counts.same(p[1]) for p in normalise_paragraphs(blocks)], [counts.same(text) for text in own]) for blocks, own in zip(printed, (left, right)))
+    left, right = (counts.paragraphs(blocks) for blocks in stored)
+    otherwise = sum(_only_one([counts.same(_plain(p[1])) for p in normalise_paragraphs(blocks)], [counts.same(text) for text in own]) for blocks, own in zip(printed, (left, right)))
     second = counts.count(left, right)
     methods.append(method(SECOND, counts.PAIRER, second, shares=shares))
     apart = {key: second[key] - first[key] for key in COUNT_KEYS if second[key] != first[key]}
