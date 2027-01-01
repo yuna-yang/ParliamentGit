@@ -76,6 +76,8 @@ class SectionTests(SimpleTestCase):
             with self.subTest(name):
                 added = "4. Een lid vraagt het woord" + (";" if "list" in name else ".")
                 self.assertEqual(self.check(*self.HEAD, *ends, *between, (4, "nl", added), *self.NEXT), [t for _, _, t in ends])
+        # A numbered point behind the next section says nothing about the list of requests either.
+        self.assertEqual(self.check(*self.HEAD, *closed, (4, "nl", "4. Een lid vraagt het woord."), *self.NEXT, (5, "nl", "9. het punt van een lid;")), [t for _, _, t in closed])
         # A request in the middle of the list that ends in "etc." does not close it, when one behind it still ends as in a list.
         listed = [(3, "nl", "A. overwegende;"), (3, "fr", "A. considérant;")]
         for letter in "BC":
