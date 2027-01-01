@@ -32,7 +32,7 @@ from .. import outcome, pdfwords
 from ..models import AGREE, DISAGREE, TOLERANCE
 from ..outcome import TEXT_ROLES, Outcome, Unit, method, unanswered, unit_key
 
-RULES = "text-rules-0.4-dev3"  # 0.4: printed rows, lines cut too often, word spaces and the language of a block (PDF-14); 0.3: a second copy of the document is confirmed with PDFium and left out of the comparison
+RULES = "text-rules-0.4"  # 0.4: printed rows, lines cut too often, word spaces and the language of a block (PDF-14); 0.3: a second copy of the document is confirmed with PDFium and left out of the comparison
 REASONS = {
     "second-reader-failed": "the second reader (PDFium) cannot read the file or one of its pages",
     "coded-font": "the text is in a font that gives no letters: neither reader can read it, and nothing else is left to compare",

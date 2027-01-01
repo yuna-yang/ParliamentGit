@@ -104,13 +104,15 @@ from . import pdfdeclared, pdfglyphs, pdfpaint
 
 logger = logging.getLogger(__name__)
 
-EXTRACTOR_VERSION = "pdftext-0.10-dev9"  # 0.2: control characters are removed from the words; 0.3: only painted letters, once;
+EXTRACTOR_VERSION = "pdftext-0.10"  # 0.2: control characters are removed from the words; 0.3: only painted letters, once;
 # 0.4: sideways text is read in its own direction; 0.5: columns measured against the page's own text, tables by rows;
 # 0.6: lines and paragraphs from the height of the letters; 0.7: the text the file declares for its glyphs (ActualText);
 # 0.8: a passage whose font gives no letters is a block of role "not-text", never "(cid:N)" (fix item PDF-6);
 # 0.9: of a file that holds its document twice, the second copy is not stored (fix item PDF-8);
-# 0.10: a false depth of a font moves its letters no more (fix item PDF-9), ...,
+# 0.10: a false depth of a font moves its letters no more (fix item PDF-9), no letter that cannot be known is stored
+# (PDF-10), nor one a reader of the page does not see (PDF-11) or that is too small to read (PDF-12),
 # columns and cells joined into one line are read apart (fix item PDF-15), and so are the two languages of a page (PDF-16);
+# rows and words are told by their own type (PDF-17);
 # a column takes its language from the pages beside it where its own text does not tell it (PDF-18); a note at the foot
 # of a column is a block of role "footnote" (PDF-19)
 NOT_TEXT = "not-text"
