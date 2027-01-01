@@ -49,10 +49,10 @@ class AboutTests(TestCase):
             self.assertIn(link, main)
 
     def test_the_site_is_called_by_its_name_and_never_by_the_old_one(self):
-        for path in self.PAGES + ("/about/",) + self.DATA:
+        for path, status in [(p, 200) for p in self.PAGES + ("/about/",) + self.DATA] + [("/this-page-does-not-exist/", 404)]:
             with self.subTest(path=path):
-                html = self.body(path)
-                self.assertNotIn("Parliament Git", html)
+                html = self.body(path, status)
+                self.assertNotIn("parliament git", html.lower())
                 if path not in self.DATA:
                     self.assertIn('<header class="site"><a href="/">Belgian Law Diff</a>', html)
                     self.assertRegex(html, r"<title>[^<]*Belgian Law Diff</title>")

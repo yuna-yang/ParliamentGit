@@ -1,7 +1,8 @@
 # Belgian Law Diff
 
-Called Parliament Git until 1 January 2027. The code keeps the old name where no reader sees a title: the Python package
-and the services (`parliamentgit`), the XML namespace and the release format `parliamentgit-dossier-1`.
+Called Parliament Git until 1 January 2027. Identifiers that software or a server depends on keep the old name: the Python
+and frontend packages, the services, Docker image, volumes and folders of the deployment, the XML namespace
+`urn:parliamentgit:document:1` and the release format `parliamentgit-dossier-1`.
 
 Reconstructs how a bill changes through a parliament, with every statement tied to a source you can open.
 First jurisdiction: the Belgian federal Chamber. Original product design: `Who-Wrote-the-Law.md`. Current plan, the
@@ -3344,3 +3345,8 @@ of one change stay out. The title of a dossier's pages starts with the bill inst
 plainly at 70 characters, 647 would share theirs with another dossier, because most begin with the name of the law they change;
 keeping the stated purpose leaves 189, which the code behind the title tells apart. `tests/test_findable.py`; not run: a real
 server, and nothing was submitted to a search engine.
+
+2027-01-01, the name of the site. "Parliament Git" became "Belgian Law Diff" in the page header, titles, feeds, references, the
+data licence and the review desk. Keys of references and names of CSV files now begin with `belgianlawdiff-`, and both User-Agents
+(requests to the Chamber, the check-in) carry the new name; there is no alias for the old ones. In the launch data the old name
+stands only in the format mark of the two releases, which stays. The full test suite ran on GitHub only.
