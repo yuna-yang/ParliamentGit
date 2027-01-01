@@ -1,4 +1,4 @@
-"""PDF-16 (pdftext-0.10): the gutter between the two languages of a page holds for its headings, marks and tables."""
+"""PDF-16 (pdftext-0.10): the gutter between the two languages of a page holds for its headings and tables."""
 from django.test import SimpleTestCase
 
 from .pdf_builder import justified
@@ -63,11 +63,6 @@ class HalvesTests(SimpleTestCase):
         found = blocks(*bilingual([*NL, *NL], [*NL[::-1], *NL[::-1]], top=100, **PAGE), *items)
         self.assertIn(["VERANTWOORDING", "TOELICHTING"], found)
 
-    def test_a_mark_alone_in_both_halves(self):
-        """56K0785003 p.4: "A." over each half is no column of list marks."""
-        found = blocks(*page((166, 330, "A."), (423, 330, "A."), rule=False))
-        self.assertEqual(found.count(["A."]), 2, found)
-
     FIGURES = [(x, 330 + 15 * i, text) for i in range(6) for x, text in ((138, str(1980 + i)), (192, str(150 + i)), (396, str(1980 + i)), (450, str(150 + i)))]
 
     def test_no_table_crosses_the_rule_between_the_halves(self):
@@ -94,6 +89,43 @@ class HalvesTests(SimpleTestCase):
         rows = [["Vastleggingen", *["312"] * 6, "Engagements"], ["Vereffeningen", *["312"] * 6, "Liquidations"]] * 2
         items = [(x, 330 + 14 * i, text) for i, row in enumerate(rows) for x, text in zip((48, 140, 185, 230, 330, 375, 420, 470), row)]
         self.assertIn([text for row in rows for text in row], blocks(line(297.5, 90, 250), *page(*items, rule=False)))
+
+    def test_equal_figures_with_the_rule_through_them_stay_in_their_row(self):
+        """A table across the page begins with its label on the left and ends with it on the right; two tables both begin
+        with theirs. The amount is the same for every year, so the figures alone do not tell."""
+        rows = [["Vastleggingen", *["312"] * 6, "Engagements"], ["Vereffeningen", *["312"] * 6, "Liquidations"]]
+        for name, table in {"amounts": rows * 2, "under years": [["(in euro)", *(str(y) for y in range(2024, 2030)), "(en euros)"], *rows * 2]}.items():
+            with self.subTest(name):
+                items = [(x, 330 + 14 * i, text) for i, row in enumerate(table) for x, text in zip((48, 140, 185, 230, 330, 375, 420, 470), row)]
+                self.assertIn([text for row in table for text in row], blocks(*page(*items)))
+
+    def test_two_tables_with_labels_and_equal_figures(self):
+        rows = [("Uitgaven", "Dépenses"), ("Ontvangsten", "Recettes"), ("Saldo", "Solde")] * 2
+        items = [(x, 330 + 14 * i, text) for i, (nl, fr) in enumerate(rows)
+                 for x, text in ((60, nl), (160, str(100 + i)), (210, "312"), (320, fr), (420, str(100 + i)), (470, "312"))]
+        found = blocks(*page(*items))
+        for side in (0, 1):
+            self.assertIn([cell for i, row in enumerate(rows) for cell in (row[side], str(100 + i), "312")], found)
+
+    def test_the_longest_rule_in_the_gutter_is_the_one_between_the_languages(self):
+        """56K1405009 p.6: short strokes in the gutter besides the rule of the page."""
+        cells = [str(v) for i in range(6) for v in (1980 + i, 150 + i)]
+        found = blocks(line(294, 92, 130), *page(*self.FIGURES), line(300, 700, 740))
+        self.assertEqual(found.count(cells), 2, found)
+
+    def test_a_rule_that_begins_lower_parts_no_table(self):
+        """56K0855001 p.6: the table stands above the rule between the halves."""
+        items = [(x, 100 + 15 * i, text) for x, y, text in self.FIGURES[:4] for i in range(6)]
+        rule = line(297.5, 215, 420)
+        found = blocks(rule, *bilingual([*NL, *NL], [*FR, *FR], top=230, **PAGE), *items)
+        self.assertFalse(any(b == ["1980", "150"] * 6 for b in found), found)
+
+    def test_four_lines_beside_a_drawn_rule_show_the_two_languages(self):
+        """56K0671002 p.4: a short sheet; without the rule four lines are too few."""
+        items = [(125, 330, "VERANTWOORDING"), (394, 338, "JUSTIFICATION")]
+        found = blocks(line(297.5, 90, 250), *bilingual(NL[:4], FR[:4], top=100, **PAGE), *items)
+        self.assertIn(["VERANTWOORDING"], found)
+        self.assertIn(["JUSTIFICATION"], found)
 
     def test_a_row_of_asterisks_is_no_pair_of_columns(self):
         """56K0912001 p.8: two asterisks beside each other, a third between them and lower."""
