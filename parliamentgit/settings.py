@@ -53,6 +53,7 @@ INSTALLED_APPS = [
 ]
 
 MIDDLEWARE = [
+    "reader.findable.SearchEngineMiddleware",  # first: every answer passes it, files and redirects too
     "django.middleware.security.SecurityMiddleware",
     "whitenoise.middleware.WhiteNoiseMiddleware",
     "django.contrib.sessions.middleware.SessionMiddleware",
@@ -78,6 +79,7 @@ TEMPLATES = [
                 "django.contrib.auth.context_processors.auth",
                 "django.contrib.messages.context_processors.messages",
                 "reader.discussion.shown_context",
+                "reader.findable.main_address",
             ]
         },
     }
@@ -156,6 +158,9 @@ if REPORT_KEEP_DAYS < REPORT_CONTACT_DAYS:
 # paragraph, the Discussion and passage pages, and their files and lists. Off by default: the development plan has
 # about 30 committee reports read by hand before anything of it is shown, and the owner switches it on after that.
 DISCUSSION_SHOWN = _flag("DISCUSSION_SHOWN")
+# SEARCH_ENGINES=1 lets search engines list this site. Off by default: every answer then asks them not to (reader.findable).
+# The owner switches it on when the trial ends (docs/DEPLOYMENT.md, "Letting search engines in").
+SEARCH_ENGINES = _flag("SEARCH_ENGINES")
 # The only cookie a reader gets is the one protecting the report form; it ends with the browser session.
 CSRF_COOKIE_AGE = None
 

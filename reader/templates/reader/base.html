@@ -4,6 +4,9 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{% block title %}Parliament Git{% endblock %}</title>
+{% block address %}{% if main_address %}<link rel="canonical" href="{{ main_address }}{% if main_address_pages %}{% if page.number > 1 %}?page={{ page.number }}{% elif table.page.number > 1 %}?page={{ table.page.number }}{% endif %}{% endif %}">{% endif %}{% endblock %}
+{% block description %}{% endblock %}
+<link rel="icon" type="image/svg+xml" href="{% static 'reader/icon.svg' %}">
 <link rel="stylesheet" href="{% static 'reader/site.css' %}">
 {% block head %}{% endblock %}
 </head>

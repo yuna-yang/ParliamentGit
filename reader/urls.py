@@ -1,12 +1,14 @@
 from django.urls import path, re_path
 
-from . import checks, discussion, feeds, members, overview, recent, search, sittings, topics, views
+from . import checks, discussion, feeds, findable, members, overview, recent, search, sittings, topics, views
 
 CODE = r"(?P<code>\d{1,3}[A-Z]\d{1,5})"
 
 urlpatterns = [
     path("", views.index, name="index"),
     path("healthz", views.healthz, name="healthz"),
+    path("robots.txt", findable.robots, name="robots"),
+    path("sitemap.xml", findable.sitemap, name="sitemap"),
     path("about/", views.about, name="about"),
     path("members/", members.members, name="members"),
     path("search/", search.search, name="search"),
