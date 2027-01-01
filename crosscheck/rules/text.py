@@ -86,7 +86,7 @@ def other_language(blocks: list[tuple]) -> int:
     Dutch column may quote a French sentence. It is contradicted when it holds at least TOLD of the common words of the
     other language and TOLD_TIMES as many as of its own (a name can hold one: "La Louvière"); the words are ones that the
     two languages do not share. A paragraph printed on both halves and stored in a language of each is a quotation in one of
-    them: a column that also holds TOLD words of its own language is judged without it (56K0913001 p.68)."""
+    them: a column that also holds a word of its own language is judged without it (56K0913001 p.68, 56K1545001 p.30)."""
     middle = (min(b[2] for b in blocks) + max(b[3] for b in blocks)) / 2 if blocks else 0
     columns: dict[tuple, list[str]] = defaultdict(list)
     printed: dict[str, set] = defaultdict(set)
@@ -98,7 +98,7 @@ def other_language(blocks: list[tuple]) -> int:
     for (language, half), texts in columns.items():
         rest = [text for text in texts if not any(other != language and side != half for other, side in printed[_letters(text)])]
         told = _own_words(rest)
-        if told.get(language, 0) < TOLD:
+        if not told.get(language):
             told = _own_words(texts)
         wrong += language in told and max(told.values()) >= max(TOLD, TOLD_TIMES * told[language])
     return wrong
