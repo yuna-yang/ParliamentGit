@@ -132,6 +132,7 @@ HAIR = 0.1  # points: the least width given to a drawn line
 RULE_WIDTH = 2.0  # points: a drawn line or rectangle at most this wide, and taller than wide, is a vertical rule
 # A list mark: "1.", "12)", "3°", "001:", "a)", "b.", "III.", "(ii)", "(a)", or one sign that is no letter or figure (a dash, a bullet,
 # an arrow, the "/" of an unanswered form question). A footnote's bare number is no mark.
+DASHES = tuple("-–—.,:;+*/=()")  # a sign that is no list mark when it stands alone in a cell
 _MARK = re.compile(r"^(?:\(?\d{1,3}[).°:]|\(?(?:[a-zA-Z]{1,2}|[ivxlcIVXLC]{1,6})[).]|\((?:\d{1,3}|[a-zA-Z]{1,4})\)|[^\w\s\ufffd])$")
 # A figure: digits with their signs and separators ("1.208", "-343", "+66.545", "0,00", "12 %"), at least three digits
 # or a decimal separator (a two-digit number alone is as likely a mark or a footnote number).
@@ -533,7 +534,8 @@ def _applies(g: _Gutter, lines, unit: _Unit) -> int:
     near = [line for i, (line, _) in enumerate(shown) if i not in out]
     ruled = bool(near) and _beside_rule(g, near)
     if len(lines) - crossing >= SUPPORT:
-        if crossing > CROSSING * len(lines):
+        # a line of the table's own rows that runs over a drawn gutter does not undo it where more lines show it
+        if crossing > CROSSING * len(lines) and not (ruled and g.lines >= STRONG and crossing < len(shown)):
             return 0
         starts = [min(w["x0"] for w in line if w["x0"] >= g.at) for line, _ in shown]
         ends = [max(w["x1"] for w in line if w["x1"] <= g.at) for line, _ in shown]
@@ -567,9 +569,17 @@ def _applies(g: _Gutter, lines, unit: _Unit) -> int:
     # a gutter that many lines of the page show holds for a paragraph of a line or two, one side of which is indented
     # (56K1822001 p.42), where the space is clearly wider than those beside it: a word of a justified line starts at the
     # edge of a table's column by chance (56K1469001 p.108)
-    if g.lines >= STRONG and all(gap >= max(floor, CLEAR * max(_spaces_beside(line, g.at), default=0.0)) and (g.starts is not None and any(abs(w["x0"] - g.starts) <= t for w in line)
-                                                   or g.ends is not None and any(abs(w["x1"] - g.ends) <= t for w in line)) for line, gap in shown):
-        return len(shown)
+    if g.lines >= STRONG and all(gap >= floor for _, gap in shown):
+        clear = [gap >= CLEAR * max(_spaces_beside(line, g.at), default=0.0) for line, gap in shown]
+        at_start = [g.starts is not None and any(abs(w["x0"] - g.starts) <= t for w in line) for line, _ in shown]
+        at_end = [g.ends is not None and any(abs(w["x1"] - g.ends) <= t for w in line) for line, _ in shown]
+        # or each line leaves the whole strip free, one shows it clearly, and the words after it start at one x on three
+        # lines and on half of them (56K1593001 p.196: a list a little indented)
+        whole = all(not any(w["x0"] < g.right - t and w["x1"] > g.left + t for w in line) for line, _ in shown)
+        starts = [min(w["x0"] for w in line if w["x0"] >= g.at) for line, _ in shown]
+        if any(clear) and all(s and e or c and (s or e) for c, s, e in zip(clear, at_start, at_end)) or (
+                whole and any(clear) and 2 * len(_one_x(starts, t, 3)) >= len(shown)):
+            return len(shown)
     if len(out | right | left | fits) < len(shown):
         return 0
     return len(shown) if out or edge or len(right) >= 2 or len(left) >= 2 or fits else 0
@@ -642,6 +652,17 @@ def _chains(items, key, step: float):
         yield group
 
 
+def _strip(group, side: int, floor: float) -> tuple[float, float]:
+    """The strip that the spaces of a group share. The far edge of up to CROSSING of them may lie within it where the
+    strip is narrower than the floor without that: one label as long as its column is wide (56K0484001 p.15)."""
+    lefts, rights = sorted((g[1] for g in group), reverse=True), sorted(g[2] for g in group)
+    for skip in range(int(CROSSING * len(group)) + 1):
+        left, right = lefts[skip if side == 2 else 0], rights[skip if side == 1 else 0]
+        if right - left >= floor:
+            return left, right
+    return lefts[0], rights[0]
+
+
 def _page_gutters(bands, unit: _Unit, rules=()) -> list[_Gutter]:
     """The gutters of a page (of one reading direction), measured against its own text (rules a, b, d).
 
@@ -661,7 +682,7 @@ def _page_gutters(bands, unit: _Unit, rules=()) -> list[_Gutter]:
               for group in _chains(gaps, lambda g: g[side], t) if len({g[0] for g in group}) >= SUPPORT]
     candidates = []  # (lines that show it, gutter)
     for side, group in sorted(groups, key=lambda sg: -len(sg[1])):
-        left, right = max(g[1] for g in group), min(g[2] for g in group)
+        left, right = _strip(group, side, FLOOR * em)
         if right - left >= FLOOR * em:
             candidates.append((len(group), _Gutter(left, right, (left + right) / 2, ends=left if side == 1 else None,
                                                    starts=right if side == 2 else None)))
@@ -762,6 +783,11 @@ def _own_gutters(lines, unit: _Unit, alone: bool = False) -> list[_Gutter]:
             free = sum(1 for line in lines if not _crosses(line, at))
             if len(shown) >= 2 and free >= SUPPORT:
                 out.append(_Gutter(left, right, at))
+            elif len(shown) == 1 and free == len(lines) and _stands_out(shown[0], at, unit) and not _stretched(shown[0], at) \
+                    and sum(1 for line in lines if abs(line[-1 if line is not shown[0] else _last_before(line, at)]["x1"] - left) <= t) >= SUPPORT:
+                # one short cell beside a justified column, whose lines end at one x: "Opgeheven" in the table of
+                # articles changed (56K1182001 p.169)
+                out.append(_Gutter(left, right, at))
             continue
         if any(_justified(line) for line in shown):
             continue  # the stretched spaces of a justified line, which two lines may put at one x by chance
@@ -779,6 +805,24 @@ def _own_gutters(lines, unit: _Unit, alone: bool = False) -> list[_Gutter]:
     return out
 
 
+def _marks_with_text(leaves) -> list:
+    """The columns of a band, with a list mark alone in its cell moved to the text in the next one (56K1958001 p.79). A
+    dash or a point alone is a cell of a table or the end of another cell's line, and stays."""
+    held = [any(leaf) for leaf in leaves]
+    leaves = [list(leaf) for leaf in leaves]
+    for left, right in zip(leaves, leaves[1:]):
+        for i, (cell, after) in enumerate(zip(left, right)):
+            if after and _is_list_mark(cell) and not _is_mark(after) \
+                    and not _MARK.match(after[0]["text"]) and not _FIGURE.match(after[0]["text"]):
+                left[i], right[i] = [], cell + after
+    return [leaf for leaf, had in zip(leaves, held) if any(leaf) or not had]
+
+
+def _last_before(line, at: float) -> int:
+    """The number of the last word before the cut, on a line that has words on both sides of it."""
+    return max(i for i, w in enumerate(line) if w["x1"] <= at)
+
+
 def _cells(line, gutters):
     """The words of a line in the columns the gutters make: a word goes right of a cut when it starts at or after it."""
     cells = [[] for _ in range(len(gutters) + 1)]
@@ -793,6 +837,12 @@ def _is_mark(cell) -> bool:
     return 1 <= len(cell) <= 2 and bool(_MARK.match("".join(w["text"] for w in cell)))
 
 
+def _is_list_mark(cell) -> bool:
+    """A mark that can only open a text: no dash, point or other sign, and no abbreviation ("(NCIA)")."""
+    text = "".join(w["text"] for w in cell)
+    return _is_mark(cell) and text not in DASHES and not re.fullmatch(r"\([A-Z]{2,}\)", text)
+
+
 def _is_figure(cell) -> bool:
     """One figure in a cell of at most three words ("1 208", "- 343", "12 %"); a line listing codes is no figure."""
     if len(cell) > 3:
@@ -803,13 +853,18 @@ def _is_figure(cell) -> bool:
 
 def _without_marks(gutters, lines, unit: _Unit) -> list[_Gutter]:
     """The gutters, less those whose column on their left holds nothing but list marks ("1.", "a)", "-") on the lines
-    that do not run through it: a mark and its text are one paragraph."""
+    that do not run through it, or under a full-width line ends in one set apart from the text before it ("... doit
+    b. ...", 56K1958001 p.79): a mark and its text are one paragraph."""
+    def marked(cell) -> bool:
+        return _is_list_mark(cell) or (len(cell) > 1 and _is_list_mark(cell[-1:]) and cell[-1]["x0"] - cell[-2]["x1"] >= LONE * unit.em)
     gutters = sorted(gutters, key=lambda g: g.at)
     out = []
     for k, g in enumerate(gutters):
         start = gutters[k - 1].at if k else float("-inf")
         cells = [[w for w in line if start <= w["x0"] < g.at] for line in lines if not _through(line, g.at, unit)]
-        if not all(_is_mark(cell) for cell in cells if cell):
+        # a line with nothing after the cut says nothing of what the cut parts
+        both = [cell for cell, line in zip(cells, (line for line in lines if not _through(line, g.at, unit))) if cell and line[-1]["x0"] >= g.at]
+        if not (all(_is_mark(cell) for cell in cells if cell) or (both and all(marked(cell) for cell in both))):
             out.append(g)
     return out
 
@@ -930,6 +985,7 @@ def _band_cells(lines, page: list[_Gutter], unit: _Unit, given: list[_Gutter] | 
     split = [_cells(line, gutters) for line in lines]
     leaves = [leaf for c in range(len(gutters) + 1)
               for leaf in _sub_columns([parts[c] for parts in split], unit, len(lines) < SUPPORT)]
+    leaves = _marks_with_text(leaves)
     columns, tables = [], []
     for group in _language_groups([[cell for cell in leaf if cell] for leaf in leaves]):
         cols = [[cell for cell in leaves[k] if cell] for k in group]
