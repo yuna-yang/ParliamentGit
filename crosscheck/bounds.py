@@ -365,7 +365,7 @@ def by_requests(blocks) -> Span:
     for language in ("nl", "fr"):
         first = letters = last = closed = None
         number = 0
-        marks = []  # how each request ends
+        listed, above = False, ""  # whether a block of the requests ended as one of a list does; how the last block of this language ends
         for i, block in enumerate(blocks):
             if block.page == 1:
                 continue
@@ -378,16 +378,15 @@ def by_requests(blocks) -> Span:
                 continue
             recital, request = _RECITAL.match(text), _REQUEST.match(text)
             if recital and recital.group(1) == ("A" if letters is None else _next_letter(letters)):
-                letters, number, marks = recital.group(1), 0, []  # the points of a recital may be numbered too
+                letters, number, listed = recital.group(1), 0, False  # the points of a recital may be numbered too
                 first = i if first is None else first
             elif request and letters is not None:
                 if int(request.group(1)) == number + 1 and not request.group(2):
-                    if marks[-2:] == [";", "."]:  # the full stop behind a list of requests closes it: what follows is no request
-                        continue
-                    number, last = number + 1, i
-                    marks.append(text[-1])
+                    if not (listed and above == "."):  # the full stop behind a list of requests closes it: what follows is no request
+                        number, last = number + 1, i
                 elif int(request.group(1)) == number and request.group(2):
                     last = i
+            listed, above = listed or number > 0 and text.endswith(";"), text[-1:] or above
         if first is None or closed is None or closed - last > SECTION_WITHIN or len(letters) == 1 and letters < "C":
             continue
         if any(_SECTION_INSIDE.search(one_line(block.text)) for block in blocks[first:closed]):
