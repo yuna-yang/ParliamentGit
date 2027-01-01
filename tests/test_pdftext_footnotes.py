@@ -208,8 +208,8 @@ class ReaderTests(Stored):
 
 class PrintedAmendmentTests(SimpleTestCase):
     """AMD-5: from the printed page to the amendment, a note is a footnote of its amendment and never an instruction, a proposed
-    wording or a justification. The pages are laid out as 56K0129002 p. 10 and 22, 56K0326002 p. 2, 56K1588004 p. 4,
-    56K0054002 p. 2 (a note under the proposed wording) and 56K0043002 p. 5 (notes with their numbers apart)."""
+    wording or a justification. One note to a column, as 56K0129002 p. 11 and 22, 56K0326002 p. 2, 56K1588004 p. 4 and
+    56K0054002 p. 2; and several, as 56K0043002 p. 5, where the numbers are blocks of their own and some are not kept."""
 
     def page(self, number, make, justified):
         rows = [("Nr. %d van de heer Tester" % number, "N° %d de M. Tester" % number), ("Art. 3", "Art. 3"), ("Het eerste lid vervangen als volgt:", "Remplacer l’alinéa 1er par ce qui suit:"),
@@ -224,6 +224,7 @@ class PrintedAmendmentTests(SimpleTestCase):
             for justified in (False, True):
                 with self.subTest(make=make.__name__, justified=justified):
                     blocks = extract_blocks(pdf([self.page(1, make, justified), self.page(2, make, justified)]))[1]
+                    self.assertEqual(sum(b.role == FOOTNOTE for b in blocks), 4)
                     for n, b in enumerate(blocks):
                         b.anchor = f"p{b.page}-{n + 1}"
                     sheet = read_sheet(blocks)
@@ -235,6 +236,18 @@ class PrintedAmendmentTests(SimpleTestCase):
                             self.assertNotIn(lines[1], other)
                             self.assertNotIn(lines[0], other)
                         self.assertEqual(a.text("nl", "proposed"), f"“De nieuwe tekst van het eerste lid{a.number};”")
+
+    def test_several_notes_with_their_numbers_apart(self):
+        blocks = extract_blocks(pdf([[*self.page(1, apart, True), *apart(48, 724, "2", *DUTCH), *apart(306, 724, "2", *FRENCH)]]))[1]
+        for n, b in enumerate(blocks):
+            b.anchor = f"p{b.page}-{n + 1}"
+        stored = {b.anchor: b.text for b in blocks if b.role == FOOTNOTE}
+        self.assertTrue([text for text in stored.values() if text.isdecimal()])
+        a, = read_sheet(blocks).amendments
+        self.assertEqual({p.role for p in a.parts if p.anchor in stored}, {"footnote"})
+        for language, lines in (("nl", DUTCH), ("fr", FRENCH)):
+            self.assertEqual([a.text(language, "footnote").count(text) for text in lines], [2, 2])
+            self.assertNotIn(lines[0], " ".join(p.text for p in a.parts if p.role != "footnote"))
 
 
 class AmendmentReaderTests(SimpleTestCase):
