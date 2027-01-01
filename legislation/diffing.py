@@ -149,13 +149,14 @@ def renumbered_only(left: str, right: str) -> bool:
 
 
 _OPEN_END = re.compile(r"[^\s.;:!?”\"»)…]$")
+_QUOTED_END = re.compile(r"[^\s.;:!?…]\s*[”\"»)]$")  # "de woorden “x”" / "vervangen door": open when lower case follows
 
 
 # A paragraph that a page cuts before a capital, a figure or a bracket. What opens a paragraph of its own: the mark of a
 # list, a point or a paragraph ("2°", "3.", "b)", "(ii)", "17bis.", "§ 1er.", "F.", a dash), not "5°, pour autant que" or "1.000 euro".
 _S = r"(?:bis|ter|quater|quinquies|sexies|septies|octies|novies|decies)?"
 _MARK = re.compile(rf"(?:\d{{1,3}}(?:\.\d{{1,3}})*{_S}(?:°{_S}(?:/\d+{_S})?[.)]?|(?:/\d+{_S})?[.)])|\d{{1,3}}(?:\.\d{{1,2}})+|[A-Za-z]{{1,2}}(?:[.)]|°)|[IVXLC]+[.)]"
-                   rf"|\(?(?:[ivx]+|\d{{1,3}})\)|\([A-Za-z]\)|\([IVXLC]+\)|§\s*\d+\w*(?:/\d+)?(?:\.|(?=\s+[“\"]?[A-ZÀ-Þ]))|[–—∙*-]|[•●▪])(?=\s|$)|[•●▪∙]")
+                   rf"|\(?(?:[ivx]+|\d{{1,3}})\)|\([A-Za-z]\)|\([IVXLC]+\)|§\s*\d+\w*(?:/\d+{_S})?(?:\.|(?=\s+[“\"]?[A-ZÀ-Þ]))|[–—∙*-]|[•●▪])(?=\s|$)|[•●▪∙]")
 _REFERS = re.compile(rf"\d{{1,3}}°(?:/\d+{_S})?\s+(?:van|du|tot|en|et|à)\b")  # "eerste lid," / "6° van de wet"
 _LISTS = re.compile(r"\b(?:en|of|et|ou)$", re.IGNORECASE)  # "... duurzame vorm; of" / "2° ..."
 _PART = re.compile(r"(?:deel|partie|ondertitel|sous-titre)\s+(?:\d|[IVXLC]+\b)", re.IGNORECASE)
@@ -179,12 +180,12 @@ def _page(anchor: str) -> int | None:
 
 
 def _runs_over(before: str | None, first: str, second: str) -> bool:
-    """Whether the last paragraph of a page goes on in the first of the next one. The first half has no closing punctuation and
-    is running text: no number, caption, row of a table or heading, nor the title under the number of a division
+    """Whether the last paragraph of a page goes on in the first of the next one. The first half has no closing punctuation (a
+    quotation mark or bracket closes nothing when lower case follows) and is running text: no number, caption, row of a table or heading, nor the title under the number of a division
     (`before`, the paragraph above it). The second opens with no mark and no heading, and not as a sentence does. Whether
     the last line is full, as in a paragraph that goes on, is asked by join_continuations."""
     first, second = without_calls(first).strip(), second.strip()
-    if not _OPEN_END.search(first) or not re.search(r"[^\W\d_]", second):
+    if not (_OPEN_END.search(first) or second[:1].islower() and _QUOTED_END.search(first)) or not re.search(r"[^\W\d_]", second):
         return False
     if "\t" in first or not any(char.islower() for char in first) or _CAPTION.match(first.lstrip("“”«»\"' ")):
         return False

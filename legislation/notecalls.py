@@ -24,6 +24,8 @@ _MONTH = re.compile(r"\b(?:januari|februari|maart|april|mei|juni|juli|augustus|s
 # A number glued to one of these is the number of the thing ("artikel5", a space lost in print), or cannot be told from it.
 _NUMBERED_THINGS = frozenset("""artikel artikelen article articles art hoofdstuk chapitre titel titre boek livre afdeling section onderafdeling bijlage bijlagen annexe annexes
     punt punten point points lid alinéa alinéas paragraaf paragraphe deel partie tabel tableau nr no euro""".split())
+_ACT = re.compile(r"(?<![\d/])(?:19|20)\d\d/\d{3,4}$")  # "2016/679", the number of an act of the Union
+_ELIDED = re.compile(r"(?:(?<![^\W\d_])[^\W\d_]|qu|aujourd)$", re.IGNORECASE)  # "d'1 million", "qu’1 an": no closing mark
 _GLUED = re.compile(rf"(?<!\w){_LETTER}+\d{{1,3}}(?!\w)")
 
 
@@ -40,19 +42,40 @@ class _Document:
         self._text = "\n".join(b.text for b in text)
         self._printed = Counter((b.page, b.language, found) for b in text for found in re.findall(r"\d+", b.text))
 
-    def calls(self, b, before: str, number: str) -> bool:
-        """Whether a number behind this text is set as a call is: against a word, a closing mark, a date, or a stop behind a
-        word or such a mark. Not against a unit or formula, a word that is numbered itself ("artikel5"), a word the
-        document prints with this number where no such note stands ("NIS2"), or an abbreviation it never prints without,
-        unless the number stands nowhere else on that page: then the note is called here."""
+    @staticmethod
+    def _closed(before: str) -> bool:
+        """Whether the text ends in a closing mark with something in front of it; French sets a space before "»"."""
+        last, rest = before[-1:], before[:-1]
+        if last in ("’", "'"):
+            return bool(rest[-1:].strip()) and not _ELIDED.search(rest)
+        return last == "»" and bool(rest.strip()) or last in tuple("”\")]") and bool(rest[-1:].strip())
+
+    def calls(self, b, before: str, number: str) -> bool | None:
+        """Whether a number behind this text is set as a call is: against a word, a closing mark, a date, an act the document
+        prints without it ("2016/679"), or a stop behind a word, a date or such a mark. Not against a unit or formula, a word
+        that is numbered itself ("artikel5"), a word the document prints with this number where no such note stands
+        ("NIS2"), or an abbreviation it never prints without, unless the number stands nowhere else on that page: then the
+        note is called here. None where it may be one and nothing tells: five figures in the number of an act."""
         last = before[-1:]
         if last in tuple(";:,!?."):
-            host = _HOST.search(before[:-1])
-            return before[-2:-1] in tuple("”»\"')]") or host is not None and (last != "." or len(host[0]) > 3)
-        if last in tuple("”»\"')]"):
-            return bool(before[-2:-1].strip())
+            rest = before[:-1]
+            host = _HOST.search(rest)
+            if host is None:
+                return self._closed(rest) or bool(_MONTH.search(rest))
+            if rest[:host.start()][-1:].isdigit():  # "1er,2"
+                return False
+            return last != "." or len(host[0]) > 3 and not host[0][-1].isupper()  # not "INSP.3"
+        if self._closed(before):
+            return True
         if last.isdigit():
-            return bool(_MONTH.search(before))
+            if _MONTH.search(before):
+                return True
+            act = _ACT.search(before)
+            if act is None:
+                return False
+            if re.search(rf"(?<![\d/]){act[0]}(?!/?\d)", self._text):
+                return True
+            return None if len(act[0]) == 9 else False
         host = _HOST.search(before)
         if host is None:
             return False
@@ -66,24 +89,29 @@ class _Document:
 def calls_of(blocks) -> dict[str, set[tuple[str, str]]]:
     """{anchor: (what the call touches, its number)}, from the blocks of a whole document (text and footnotes). A number is a
     call when a note on its page has it and the text of one language is set against it in one place; with two such
-    places it cannot be told which is the call, and both are left as they are."""
+    places it cannot be told which is the call, and both are left as they are. A block without a language stands in both."""
     document = _Document(blocks)
     places: dict[tuple, list[tuple]] = {}
     for b in blocks:
         for number in document.notes.get(b.page, ()) if b.role != FOOTNOTE else ():
             for at in re.finditer(r"(?<=\S)" + number + _ENDS, b.text):
-                if document.calls(b, b.text[:at.start()], number):
-                    places.setdefault((b.page, b.language, number), []).append((b.anchor, re.search(r"\S{1,12}$", b.text[:at.start()])[0]))
+                before = b.text[:at.start()]
+                called = document.calls(b, before, number)
+                if called is not False:
+                    places.setdefault((b.page, number), []).append((b.language, called, b.anchor, re.search(r"\S{1,12}$", before)[0]))
     found: dict[str, set[tuple[str, str]]] = {}
-    for (_, _, number), there in places.items():
-        if len(there) == 1:
-            found.setdefault(there[0][0], set()).add((there[0][1], number))
+    for (_, number), there in places.items():
+        for language, called, anchor, touched in there:
+            if called and sum("und" in (language, other) or other == language for other, *_ in there) == 1:
+                found.setdefault(anchor, set()).add((touched, number))
     return found
 
 
 def raise_calls(text: str, calls) -> str:
-    for touched, number in calls:
-        text = re.sub(re.escape(touched + number) + _ENDS, lambda _: touched + _JOINER + number.translate(_RAISED), text)
+    """The text with its calls raised. All are found before any is written: one can stand in what the next one touches (".”8”9")."""
+    found = {at.end(): number for touched, number in calls for at in re.finditer(re.escape(touched) + f"(?={number}{_ENDS})", text)}
+    for at in sorted(found, reverse=True):
+        text = text[:at] + _JOINER + found[at].translate(_RAISED) + text[at + len(found[at]):]
     return text
 
 

@@ -133,7 +133,7 @@ def _line(rows: list[str]) -> str:
 
 
 # A number that calls a note, found letter by letter.
-_CLOSING = "”»\"')]"
+_CLOSING = "”»\"')]"  # and "’", which is an apostrophe as often
 _LENGTHS = ("m", "km", "cm", "dm", "mm", "hm")
 _FORMULAS = ("CO", "NO", "SO", "PM", "CH", "NH", "SF")
 _MONTHS = set("januari februari maart april mei juni juli augustus september oktober november december janvier février mars avril mai juin juillet août septembre "
@@ -149,19 +149,54 @@ def _word_before(text: str, end: int) -> str:
     return text[start:end]
 
 
-def _touches(text: str, at: int, number: str, runs: set[str], named: set[str], alone: bool) -> bool:
-    """Whether a number that starts here is set against what a call stands behind: a word, a date, a closing mark, or a stop
-    after a word or such a mark. runs: the words of the document; named: those it prints with a number that no note has;
-    alone: the number stands nowhere else on this page, so an abbreviation the document never prints bare calls the note."""
+def _closing(text: str, end: int) -> bool:
+    """Whether the character before this place closes something: not an opening mark, nor the apostrophe of "d'1 million"."""
+    if end < 2 or text[end - 1] not in _CLOSING + "’":
+        return False
+    mark, rest = text[end - 1], text[:end - 1]
+    if mark == "»":
+        return rest.strip() != ""
+    if rest[-1].isspace():
+        return False
+    word = _word_before(rest, len(rest)).casefold()
+    return mark not in "’'" or not (len(word) == 1 or word.endswith(("qu", "aujourd")))
+
+
+def _dated(text: str, end: int) -> bool:
+    """Whether a month and its year end here."""
+    *_, month, year = ["", "", *text[max(0, end - 40):end].split()]
+    return year.isdecimal() and len(year) == 4 and year[:2] in ("19", "20") and (_runs(month) or [""])[-1].casefold() in _MONTHS
+
+
+def _acts(text: str) -> list[str]:
+    """What stands in a text in figures and strokes: "2016/679"."""
+    return [found.strip("/") for found in "".join(char if char.isdecimal() or char == "/" else " " for char in text).split()]
+
+
+def _touches(text: str, at: int, number: str, runs: set[str], named: set[str], alone: bool) -> bool | None:
+    """Whether a number that starts here is set against what a call stands behind: a word, a date, a closing mark, the number
+    of an act, or a stop after a word, a date or such a mark; None when that cannot be told but may be. runs: the words and
+    acts of the document; named: the words it prints with a number that no note has; alone: the number stands nowhere else on
+    this page, so an abbreviation the document never prints bare calls the note."""
     before = text[at - 1] if at else " "
     if before in ";:,!?.":
         word = _word_before(text, at - 1)
-        return at > 1 and text[at - 2] in _CLOSING or len(word) >= (4 if before == "." else 1)
-    if before in _CLOSING:
-        return at > 1 and not text[at - 2].isspace()
+        if not word:
+            return _closing(text, at - 1) or _dated(text, at - 1)
+        start = at - 1 - len(word)
+        if start and text[start - 1].isdecimal():
+            return False
+        return before != "." or len(word) >= 4 and not word[-1].isupper()
+    if _closing(text, at):
+        return True
     if before.isdecimal():
-        *_, month, year = ["", "", *text[max(0, at - 40):at].split()]
-        return year.isdecimal() and len(year) == 4 and year[:2] in ("19", "20") and month.strip("(“\"").casefold() in _MONTHS
+        if _dated(text, at):
+            return True
+        act = (_acts(text[max(0, at - 40):at]) or [""])[-1]
+        year, stroke, order = act.partition("/")
+        if not (stroke and len(year) == 4 and year[:2] in ("19", "20") and order.isdecimal() and len(order) in (3, 4)):
+            return False
+        return True if act in runs else None if len(order) == 4 else False
     word = _word_before(text, at)
     if word == "s" and at > 1 and text[at - 2] in "’'":
         return True
@@ -172,13 +207,15 @@ def _touches(text: str, at: int, number: str, runs: set[str], named: set[str], a
     return not word[-1].isupper() or word in runs or alone
 
 
-def _places(text: str, number: str, runs: set[str], named: set[str], alone: bool) -> list[int]:
+def _places(text: str, number: str, runs: set[str], named: set[str], alone: bool) -> list[tuple[int, bool | None]]:
+    """Where the number may call its note, and whether it does (None: cannot be told)."""
     found, at = [], text.find(number)
     while at >= 0:
         after = text[at + len(number):at + len(number) + 2]
         ends = not (after[:1].isalnum() or after[:1] in tuple("_°%") or after[:1] in tuple(".,/:") and after[1:].isdecimal())
-        if ends and _touches(text, at, number, runs, named, alone):
-            found.append(at)
+        calls = ends and _touches(text, at, number, runs, named, alone)
+        if calls is not False:
+            found.append((at, calls))
         at = text.find(number, at + 1)
     return found
 
@@ -197,7 +234,8 @@ def _note_numbers(text: str) -> set[str]:
 def without_notes(own: list[tuple], page_blocks: list[tuple]) -> list[tuple]:
     """A version without its notes: (anchor, page, lines) for its blocks (anchor, page, role, lines). page_blocks: all blocks of the
     document as (anchor, page, role, language, text). The number of a note is taken out where it is set against
-    one word of its page in one language; where against two, nobody can say which calls the note."""
+    one word of its page in one language (a block without one counts in both); where against two, nobody can say which
+    calls the note."""
     numbers: dict[int, set[str]] = {}
     for _, page, role, _, text in page_blocks:
         if role == "footnote":
@@ -208,25 +246,27 @@ def without_notes(own: list[tuple], page_blocks: list[tuple]) -> list[tuple]:
     for _, page, role, language, text in page_blocks if numbers else ():
         for figures in "".join(char if char.isdecimal() else " " for char in text).split() if role == "body" else ():
             printed[page, language, figures] = printed.get((page, language, figures), 0) + 1
+        runs.update(_acts(text) if role == "body" else ())
         for run in _runs(text) if role == "body" else ():
             runs.add(run)
             letters = run.rstrip("0123456789")
             if letters.isalpha() and run[len(letters):] not in numbers.get(page, {""}) and run != letters:
                 named.add(run)
-    holders: dict[tuple, list[str]] = {}
+    holders: dict[tuple, list[tuple]] = {}
     for anchor, page, role, language, text in page_blocks:
         for number in numbers.get(page, ()) if role == "body" else ():
-            holders.setdefault((page, language, number), []).extend(anchor for _ in _places(text, number, runs, named, printed.get((page, language, number)) == 1))
+            holders.setdefault((page, language, number), []).extend((anchor, sure) for _, sure in _places(text, number, runs, named, printed.get((page, language, number)) == 1))
     calls: dict[str, list[tuple]] = {}
     for (page, language, number), anchors in holders.items():
-        if len(anchors) == 1:
-            calls.setdefault(anchors[0], []).append((number, printed.get((page, language, number)) == 1))
+        beside = sum(len(there) for (p, other, n), there in holders.items() if (p, n) == (page, number) and other != language and "und" in (language, other))
+        if len(anchors) == 1 and not beside and anchors[0][1]:
+            calls.setdefault(anchors[0][0], []).append((number, printed.get((page, language, number)) == 1))
     out = []
     for anchor, page, role, lines in own:
         if role == "footnote":
             continue
         for number, alone in calls.get(anchor, ()):
-            for at in reversed(_places(lines, number, runs, named, alone)):
+            for at, _ in reversed(_places(lines, number, runs, named, alone)):
                 lines = lines[:at] + lines[at + len(number):]
         out.append((anchor, page, lines))
     return out
@@ -265,7 +305,10 @@ def _marked(text: str, above: str) -> bool:
         number, *further = (first[1:], *further) if first[1:] else further or [""]
         if not number[:1].isdecimal():
             return False
-        plain = number.rstrip(".").replace("/", "", 1)
+        main, _, part = number.rstrip(".").partition("/")
+        if part and not _number(part).isdecimal():
+            return False
+        plain = main + part
         return plain.isalnum() and (number.endswith(".") and not number.endswith("..") or plain == number.replace("/", "", 1) and bool(further) and further[0].lstrip("“\"")[:1].isupper())
     ended, opened = first[-1] in ".)", first[0] == "("
     core = first[opened:len(first) - ended]
@@ -304,7 +347,8 @@ def _names_part(text: str) -> bool:
 
 def _cut_by_page(above: str, first: str, second: str) -> bool:
     """Whether the first paragraph of a page (second) is the rest of the last one before it (first). above: what stands over that one."""
-    if first[-1] in ".;:!?”\"»)…" or not any(map(str.isalpha, second)) or "\t" in first or not any(map(str.islower, first)):
+    ended = first[-1] in ".;:!?…" or first[-1] in "”\"»)" and (not second[0].islower() or first[:-1].rstrip()[-1:] in ("", *".;:!?…"))
+    if ended or not any(map(str.isalpha, second)) or "\t" in first or not any(map(str.islower, first)):
         return False
     if _bare(above) not in ("", "article") or _bare(first) or (own := heading(first)) and own.name[0] != "article":
         return False

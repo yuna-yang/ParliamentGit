@@ -76,6 +76,32 @@ class CallTests(SimpleTestCase):
             one, two = first_way([block("p3-1", left), note]), first_way([block("p3-1", right), note])
             self.assertNotEqual(one, two)
 
+    def test_where_a_call_stands(self):
+        """Behind a curly quotation mark, a French one with its space, a date with a comma, an act, and two calls side by side."""
+        note = block("p3-9", "1 Noot.\n7 Noot.\n8 Noot.\n9 Noot.", "footnote")
+        for text, plain in (("van de ‘economie’7 en", "van de ‘economie’ en"), ("het elfde lid.’7 En", "het elfde lid.’ En"), ("(wet van 1980)’.7", "(wet van 1980)’."), ("« dispositions légales »7 et", "« dispositions légales » et"),
+                            ("van 12 januari 2007,8 de", "van 12 januari 2007, de"), ("la loi d’avril 20197 est", "la loi d’avril 2019 est"), ("die doelstelling.”8”9", "die doelstelling.””"), ("die lijst;8,9", "die lijst;8,9")):
+            with self.subTest(text=text):
+                self.assertEqual(self.both(block("p3-1", text), note), [plain])
+        act = block("p1-1", "Verordening 2016/679 geldt.")
+        self.assertEqual(self.both(act, block("p3-1", "verordening 2016/6797 en"), note)[1:], ["verordening 2016/679 en"])
+        self.assertEqual(self.both(block("p3-1", "verordening 2016/6797 en"), note), ["verordening 2016/6797 en"])
+
+    def test_the_order_of_the_calls_changes_nothing(self):
+        for calls in ([("stelling.", "8"), ("stelling.8”", "9")], [("stelling.8”", "9"), ("stelling.", "8")]):
+            self.assertEqual(raise_calls("die doelstelling.8”9", calls), "die doelstelling.\u2060⁸”\u2060⁹")
+
+    def test_a_number_beside_a_call_that_cannot_be_told_stays(self):
+        """The call is hidden in "2022/25552": the other number is not the only place, and a change of it has to be seen."""
+        note = block("p3-9", "1 Noot.\n2 Noot.\n3 Noot.", "footnote")
+        for text in ("Richtlijn 2022/25552 (hierna: NIS2) geldt.", "voertuigen van categorie2 volgens 2022/25552 en", "een boete van d'1 million d'euros", "meer dan qu’1 an", "les articles 1er,2 et la loi", "de artikelen INSP.3 en volgende",
+                     "de woorden ”2 jaar”"):
+            with self.subTest(text=text):
+                self.assertEqual(self.both(block("p3-1", text), note), [text])
+        # a block without a language stands in both languages
+        self.assertEqual(self.both(block("p3-1", "De lijst2 geldt."), block("p3-2", "Zone2", language="und"), note), ["De lijst2 geldt.", "Zone2"])
+        self.assertEqual(self.both(block("p3-1", "De lijst geldt."), block("p3-2", "Onderwijs2", language="und"), note), ["De lijst geldt.", "Onderwijs"])
+
     def test_two_places_on_a_page_leave_both(self):
         note = block("p3-9", "2 Een noot.", "footnote")
         self.assertEqual(self.both(block("p3-1", "De lijst2 geldt."), block("p3-2", "Het plan2 loopt."), note), ["De lijst2 geldt.", "Het plan2 loopt."])
@@ -144,7 +170,8 @@ class PageCutTests(SimpleTestCase):
               ("bedoeld in artikel 37,", "§ 3, van de wet."), ("met uitzondering van artikel 2,", "§ 2 tot en met 6, van de wet."), ("sont insérés entre les mots “Le", "Roi peut” et la suite."), ("meer dan het veelvoud van", "1.000 euro."),
               ("Art. 5 In de wet van", "20 mei 2021 wordt een lid ingevoegd."), ("modifiant les règlements 663/2009/", "CE et 715/2009/CE du Conseil."), ("de NACE-codes 86.101, 86.104,", "86.109 en 86.210."),
               ("toezicht door het", "Agentschap (FAGG)."), ("artikel 57/6, § 3, eerste lid,", "6° van de wet van 15 december."), ("in de bepalingen onder", "1° en 2° van het artikel."),
-              ("bedoeld in artikel 2,", "§ 2 tot 6 van de wet."), ("volgens de regels van de", "(EU) Verordening."), ("bedoeld in", "1°/1, van de wet.")]
+              ("bedoeld in artikel 2,", "§ 2 tot 6 van de wet."), ("volgens de regels van de", "(EU) Verordening."), ("bedoeld in", "1°/1, van de wet."),
+              ("worden de woorden “een lidstaat”", "vervangen door de woorden."), ("les mots « un État »", "sont remplacés par les mots."), ("artikel 3 van verordening (EU)", "bedoelde systeem.")]
     APART = [("een duurzame vorm; of", "2° door een verslag."), ("een duurzame vorm; of", "— een verslag."), ("op een markt, of", "(ii) aan de autoriteiten."), ("met de doelstelling", "4. het vraagstuk."),
              ("met de doelstelling", "2.1. een netwerk."), ("met de doelstelling", "F. gelet op de verordening."), ("Art. 7.4.42. Ignorance du mandataire", "Lorsque le mandataire ignore."), ("Titel 6. Kanscontracten", "Spel en weddenschap."),
              ("“XXXVII. Afbraak van woningen", "§ 1. Het tarief geldt."), ("visées à l’article 11", "Art. 14 (ancien art. 15)"), ("est complété par la phrase suivante", "“Le Roi peut déroger."), ("TABEL D", "Brussel telt mee."),
@@ -153,7 +180,9 @@ class PageCutTests(SimpleTestCase):
              *(("zij is afgelopen", f"{word} nieuwe zin") for word in ("Le", "La", "De", "Het", "Een", "Du", "Lorsque", "Als", "Wanneer", "Il", "Op", "Bij", "Dans", "Pour")),
              *((("de lijst omvat het volgende", mark + " Uitgaven van de Staat")) for mark in ("A)", "II)", "1.1)", "123)", "1°)", "(A)", "*", "∙", "III.", "VII.", "17bis.", "1°bis", "1°/1", "§ 2", "DEEL 2", "Partie II", "Ondertitel 2",
                                                                                               "Sous-titre 1er")),
-             ("de lijst omvat het volgende", "•Een punt"), ("“Bijlage 3 bij de wet", "Brussel telt mee."), ("een duurzame vorm of", "6° van de wet")]
+             ("de lijst omvat het volgende", "•Een punt"), ("“Bijlage 3 bij de wet", "Brussel telt mee."), ("een duurzame vorm of", "6° van de wet"),
+             ("de lijst omvat het volgende", "§ 5/1bis. Uitgaven van de Staat"), ("de lijst omvat het volgende", "§ 5/1bis Uitgaven van de Staat"), ("worden de woorden “een lidstaat”", "Brussel telt mee."),
+             ("de zin “De Koning beslist.”", "vervangen door"), ("la phrase « Le Roi décide. »", "remplacée par"), ("worden de woorden “een lidstaat”", "b) vervangen door")]
 
     def cut(self, first, second, pages=("p3-9", "p4-1"), above=()):
         blocks = [block(f"p3-{n}", text) for n, text in enumerate(above)] + [block(pages[0], first), block(pages[1], second)]
@@ -181,6 +210,15 @@ class PageCutTests(SimpleTestCase):
                 found = [p[1] for p in diffing.normalise_paragraphs(blocks)]
                 self.assertEqual(len(found), 2 if one else 3)
                 self.assertEqual(counts.paragraphs([(a, int(a[1]), t) for a, _, t in blocks]), found)
+
+    def test_the_words_and_the_width_are_the_same_in_both_ways(self):
+        """They are part of the definition, written out twice; a word dropped from one alone would only show on a page that has it."""
+        self.assertEqual(set(diffing._BEGINS), set(counts._STARTERS))
+        self.assertEqual(set(diffing._LEAVES_OPEN), set(counts._HANGING))
+        for length, joined in ((66, False), (72, True)):
+            lines = "w" * 99 + ".\n" + "w" * length
+            blocks = [("p3-1", lines.replace("\n", " "), lines), ("p4-1", "Brussel telt mee.", "Brussel telt mee.")]
+            self.assertEqual((len(diffing.normalise_paragraphs(blocks)) == 1, len(counts.paragraphs([(a, int(a[1]), t) for a, _, t in blocks])) == 1), (joined, joined))
 
     def test_only_the_next_page_goes_on(self):
         self.assertEqual(self.cut("de Verenigde", "Naties", ("p3-9", "p5-1")), 0)
