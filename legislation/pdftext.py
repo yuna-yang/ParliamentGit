@@ -119,6 +119,7 @@ SMALLER = 0.85  # a word this much shorter than its line is raised, lowered or s
 TOUCHING = 0.15  # of the taller height: a smaller word this near its neighbour is part of the same word
 BASELINE = 0.3  # type heights: words of one size whose feet differ by more stand on two baselines
 PHRASE = 1.0  # type heights: words of one baseline with less white than this between them are one phrase
+RUNS_ON = 0.6  # type heights: two phrases with less white than this between them run into each other
 PARA = 1.45  # pitches: a distance from one line to the next larger than this is a blank line
 ALIKE = 1.25  # distances within this factor of each other are one pitch
 FREQUENT = 0.2  # share of a column's distances that the pitch must have, and two at least
@@ -282,7 +283,7 @@ def _lines(words) -> list[list[dict]]:
     def mixes(o, w, height) -> bool:
         (a0, a1), (b0, b1) = phrase[id(o)], phrase[id(w)]
         return (height >= SMALLER * _height(o) and abs(o["bottom"] - w["bottom"]) > BASELINE * height
-                and max(a0, b0) - min(a1, b1) < PHRASE * height)
+                and max(a0, b0) - min(a1, b1) < RUNS_ON * height)
 
     founded: list[tuple[float, float, list[dict]]] = []  # top and bottom of the founding word, and the words
     tops: list[tuple[float, int]] = []  # (top, index into founded), sorted
@@ -1972,16 +1973,22 @@ def _word_runs(row) -> list[list[dict]]:
 
     def usual(i):
         """The median white of this pair and those around it that no printed space parts; 0 where there are too few, or where
-        they differ: two lines printed over each other have their letters mixed here, and no spacing of their own."""
-        found = []
+        they differ: two lines printed over each other have their letters mixed here, and no spacing of their own. Where
+        the spacing changes at this pair, the tighter side tells it (56K1379001 p.186)."""
+        sides = []
         for side in (range(i, -1, -1), range(i + 1, len(pairs))):
-            piece = takewhile(lambda pair: pair[0] <= PIECE * pair[2], (pairs[k] for k in side))
+            piece = takewhile(lambda pair: pair[0] <= PIECE * pair[2], (pairs[k] for k in side[:4 * AROUND]))
             near = (white for white, apart, height, figures in piece
                     if not apart and white <= LOOSE * height and not (figures and white > 0))
-            found += islice(near, AROUND)
-        found.sort()
-        even = len(found) >= 2 and found[-1 - len(found) // 4] - found[len(found) // 4] <= EVEN * pairs[i][2]
-        return statistics.median(found) if even else 0.0
+            sides.append(list(islice(near, AROUND)))
+
+        def even(found, least) -> bool:
+            found = sorted(found)
+            return len(found) >= least and found[-1 - len(found) // 4] - found[len(found) // 4] <= EVEN * pairs[i][2]
+
+        if even(sides[0] + sides[1], 2):
+            return statistics.median(sides[0] + sides[1])
+        return min([0.0, *(statistics.median(side) for side in sides if even(side, 3))])
 
     runs = [letters[:1]]
     for i, (c, (white, apart, height, _)) in enumerate(zip(letters[1:], pairs)):
@@ -2014,7 +2021,7 @@ def _words(chars) -> list[dict]:
     found = [w for row in _rows([c for c in chars if c["upright"]])
              for part in _chains(row, lambda c: c["top"], ROW_MOST) for run in _word_runs(part)
              for w in extract_words(run, x_tolerance=float("inf"), y_tolerance=ROW_MOST, return_chars=True)]
-    # a letter that is not upright here is a mirrored one: its rows run up the page, and extract_words finds them
+    # a letter that is not upright here is a mirrored one, whose rows may run up the page: left to extract_words
     found += extract_words([c for c in chars if not c["upright"]], x_tolerance=2, y_tolerance=ROW_MOST, return_chars=True)
     for w in found:
         letters = w.pop("chars")

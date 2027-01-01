@@ -3306,23 +3306,26 @@ taken as two columns, and a form whose rows are equal and have four or more cell
 2027-01-01, cross-check fix item PDF-17 (rows and words told by their own type; `pdftext-0.10`), on branch
 `fix/pdf-baselines` into `pdf-series-2`. No request to any site. Some tables were stored letter by letter ("R a m i n g v
 a n", 56K1736001 p. 23): 786 such lines on 64 of 1,509 pages, none now; in 56K0714003, 56K0714006 and 56K0714009, read
-whole (947 pages), 5,252 lines, none now, and every letter is still there. The cause is not loose setting: these tables
-are printed sideways in type of 4 to 6 points, their rows less than 3 points apart from cell to cell, and letters within 3
-points of each other were taken for one row, so that letters of rows up to 11 points apart were sorted into one. Besides
-the 385 rows mixed so, 229 on 62 pages were mixed without falling into single letters. Now a letter belongs to the row
-whose top or foot it shares, within a share of its type's height; a word ends where the white is wider than that between
-the letters around it, so that letter-spaced words ("begroting van de", 56K1751001 p. 76) and words set tight are read
-whole; and words of one size on two baselines do not mix in one phrase (56K1144001 p. 26). On the 1,509 pages, each read
-from the same letters with the code of PDF-16 and with this one, the wrong word spaces fell from 9,982 on 183 pages to 53
-on 28, the lines PDFium does not have from 559 on 298 to 489 on 269, the lines cut too often from 520 to 506; the letters
-are the same. Pages with nothing counted: 1,095 instead of 1,021, and none that agreed disagrees. On the pages that
-agreed, 24 change in their spaces alone, each nearer to the page, and one in the order of two numbers in a chart. Raised
-and lowered signs keep their place: of the 1,547 small letters beside a taller one that the pages print, 1,488 stand in
-its word (1,479 before). Of the words stored before, 22 on 12 pages are now in two rows; most of them had mixed two
-printed rows ("D1N0E", 56K0659001 p. 32). On ten pages one to three items more differ than before; most were unreadable
-single letters, which the check could not find wrong, and are words now. On the 91 amendment sheets every amendment is
-read or not as before, and one word is mended ("geboor teverlof", 56K1405010 no. 91). Not solved: the raised number of two
-words on slides (56K1787001 pp. 10 and 13), which stands on a line of its own; joined words in a few justified lines where
-the printed space is as narrow as the white between letters ("quesoit", 56K1590001 p. 25), and lines where two printings
-lie over each other (56K0716001 p. 14). Charts and slides are read by the same rules and not named as such; no feature of
-a page that tells them was looked for.
+whole (947 pages), 5,252 lines, none now, and every letter is still there. The cause in most of them is not loose setting:
+41 of the 64 pages hold tables printed sideways in type of 4 to 6 points, their rows less than 3 points apart from cell to
+cell, and letters within 3 points of each other were taken for one row, so that letters of rows up to 11 points apart were
+sorted into one. The other 23 are upright: slides and small tables with the same fault, and some lines set loose or with
+their spaces printed out of place. Besides the 385 rows mixed so, 229 on 62 pages were mixed without falling into single
+letters. Now a letter belongs to the row whose top or foot it shares, within a share of its type's height; a word ends
+where the white is wider than that between the letters around it, so that letter-spaced words ("begroting van de",
+56K1751001 p. 76) and words set tight are read whole; and words of one size on two baselines do not mix in one phrase
+(56K1144001 p. 26). On the 1,509 pages, each read from the same letters with the code of PDF-16 and with this one, the
+wrong word spaces fell from 9,982 on 183 pages to 52 on 27, the lines PDFium does not have from 559 on 298 to 490 on 269,
+the lines cut too often from 520 to 506; the letters are the same. Pages with nothing counted: 1,094 instead of 1,021, and
+none that agreed disagrees. On the pages that agreed, 24 change, in their spaces alone. An independent review found two
+words joined where the spacing changes within a line (56K1379001 p. 186) and a cell torn from its row (56K0530004 p. 40);
+both are mended and have tests. Raised and lowered signs keep their place: of the 1,547 small letters beside a taller one
+that the pages print, 1,488 stand in its word (1,479 before). Of the words stored before, 22 on 12 pages are now in two
+rows; most of them had mixed two printed rows ("D1N0E", 56K0659001 p. 32). On nine pages one item more differs than
+before, and on one page two; most were unreadable single letters, which the check could not find wrong, and are words now.
+On the 91 amendment sheets every amendment is read or not as before, and one word is mended ("geboor teverlof", 56K1405010
+no. 91). Not solved: the raised number of two words on slides (56K1787001 pp. 10 and 13), which stands on a line of its
+own; the labels of a chart stored in one line with the text beside it (the same p. 13); joined words in a few justified
+lines where the printed space is as narrow as the white between letters ("quesoit", 56K1590001 p. 25), and lines where two
+printings lie over each other (56K0716001 p. 14). Charts and slides are read by the same rules and not named as such; no
+feature of a page that tells them was looked for.

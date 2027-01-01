@@ -1,5 +1,6 @@
 """PDF-17 (pdftext-0.10): the letters of a row are measured against its own type and spacing, not against points."""
 import random
+import time
 
 from django.test import SimpleTestCase
 
@@ -113,6 +114,11 @@ class PhraseTests(SimpleTestCase):
         found = self.rows((60, 110, "instrument, d'un", 10), (136, 114, "Eviter une perte", 10))
         self.assertEqual(found, ["instrument, d'un", "Eviter une perte"])
 
+    def test_a_cell_near_the_one_before_may_stand_lower(self):
+        """56K0530004 p.40: a code 2.6 points lower than the cell before it, 5.5 points to its right, in 6.5 pt type."""
+        found = self.rows((60, 100, "Totalen 01.33.8", 6.5), (60 + width("Totalen 01.33.8", 6.5) + 5.5, 102.6, "33 8", 6.5))
+        self.assertEqual(found, ["Totalen 01.33.8 33 8"])
+
     def test_cells_that_stand_apart_may_differ_in_height(self):
         """56K0714009 p.24: an amount stands a little lower than its label."""
         found = self.rows((60, 110, "Dotation au fonds", 10), (250, 114, "1 250", 10))
@@ -171,6 +177,26 @@ class SpacingTests(SimpleTestCase):
         """56K0448001 p.16: one letter a cell, at even distances wider than any letter-spacing."""
         marks = [c for i, mark in enumerate("XXXXX") for c in row(60 + 13 * i, 100, mark, 10)]
         self.assertEqual([w["text"] for w in _words(marks)], ["X"] * 5)
+
+    def test_the_spacing_changes_within_a_line(self):
+        """56K1379001 p.186: normal type, then type whose letters overlap; the space between two words is printed."""
+        letters, x = [], 60
+        for c in "van wet ":
+            letters += row(x, 100, c, 10)
+            x = letters[-1]["x1"]
+        for word in ("om", "goed", "bedrag"):
+            for c in word:
+                letters += row(x, 100, c, 10)
+                x = letters[-1]["x1"] - 3
+            letters += row(x + 1, 100, " ", 10)
+            x += 3 + .3
+        self.assertEqual([w["text"] for w in _words(letters)], ["van", "wet", "om", "goed", "bedrag"])
+
+    def test_a_long_row_of_figures_takes_no_time_of_its_square(self):
+        letters = [{**row(60, 100, "1", 8)[0], "x0": 60 + 7 * i, "x1": 65 + 7 * i} for i in range(20000)]
+        began = time.perf_counter()
+        _words(letters)
+        self.assertLess(time.perf_counter() - began, 10)
 
     def test_a_letter_spaced_date(self):
         """56K1856002 p.30: figures count as letter-spaced where the few letters beside them are."""

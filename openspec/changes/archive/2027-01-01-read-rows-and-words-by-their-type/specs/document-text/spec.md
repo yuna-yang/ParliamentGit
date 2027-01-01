@@ -23,8 +23,9 @@ to them.
 
 ### Requirement: The end of a word from the white around it
 A word SHALL end where the white before the next letter exceeds the usual white between the letters around it, in the same
-column, by more than 0.04 of the type height where a space is printed there, and 0.15 where none is. Where that white is not
-even, the usual white counts as none. Figures set apart do not make a line letter-spaced.
+column, by more than 0.04 of the type height where a space is printed there, and 0.15 where none is; where none is, the white
+itself SHALL exceed 0.15 too. Where the white around is not even, the tighter side tells it, or else it counts as none.
+Figures set apart do not make a line letter-spaced.
 
 #### Scenario: Letter-spaced type
 - **WHEN** "begroting van de" is set with 2.2 points after each letter, beside a column set normally
@@ -40,8 +41,8 @@ even, the usual white counts as none. Figures set apart do not make a line lette
 
 ### Requirement: One baseline in a phrase
 A word SHALL NOT join a line that holds words of its own type size whose feet differ from its own by more than 0.3 of the
-type height, where the phrases they belong to run into each other. Words of one baseline with less white between them than
-one type height are one phrase.
+type height, where the phrases they belong to run into each other: where less white than 0.6 of the type height is between
+them. Words of one baseline with less white between them than one type height are one phrase.
 
 #### Scenario: A text box that begins half a line lower
 - **WHEN** a box of text stands close beside another one, 4 points lower in 10 pt type
