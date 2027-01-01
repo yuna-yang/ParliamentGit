@@ -3300,10 +3300,16 @@ prints a mark of its own there (a closing line, a heading or the end of the docu
   reviewed after the merge.
 Known limits, all on altered copies, no real document found: two dates and a name without a party at the foot of a page
 cut a text whose last article goes on overleaf, and the check agrees. A misread year, or names of several signatories
-joined in one line, leave the dates and names in the text; the row then disagrees or stays without an answer. Read once
-more by an independent reviewer after the merge: in a report, a page number between the last request and a numbered
-paragraph behind it makes finder and check both take that paragraph, and a request in the middle of a list that ends in
-"etc." ends the check's run there (the row disagrees or stays without an answer). The four real reports are right.
+joined in one line, leave the dates and names in the text; the row then disagrees or stays without an answer.
+
+2027-01-01, cross-check fix item BND-9 (the end of a report's requests; `request-run-0.2`). Altered copies of the four
+reports showed forms where finder and check both took a numbered paragraph behind the last request for text: with a page
+number or a note between them, with a closing quotation mark behind the last full stop, and when that paragraph itself
+ends with a semicolon. The check now stops at the last request in each, so the row disagrees. And a request in the
+middle of the list that ends in "etc." no longer ends the run. On a copy of legislature 56 nothing changed: of 1,240 documents
+798 agree, 0 disagree, 442 cannot be compared, and no row changed its verdict or its summary.
+Known limits: when the last request but one ends in "etc.", two of the four altered reports disagree although the text is
+right; several paragraphs behind the requests that each end with a semicolon are still taken for requests.
 
 2027-01-01, the notice of a trial version and the order of a first deployment. `TRIAL_NOTICE=1` prints a notice above
 every page for readers; without it no page has it, and JSON, CSV, XML and feeds never have it. An unknown address now
