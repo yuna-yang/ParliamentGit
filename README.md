@@ -3305,11 +3305,12 @@ more by an independent reviewer after the merge: in a report, a page number betw
 paragraph behind it makes finder and check both take that paragraph, and a request in the middle of a list that ends in
 "etc." ends the check's run there (the row disagrees or stays without an answer). The four real reports are right.
 
-2027-01-01, the notice of a trial version and the order of a first deployment. `TRIAL_NOTICE=1` prints a notice above
-every page for readers; without it no page has it, and JSON, CSV, XML and feeds never have it. An unknown address now
-gets a page of the site with links to the dossiers and the search, instead of the framework's bare text. Looked at in a browser on
-a copy of legislature 56: the start page and a comparison, wide and at 375 pixels, light and dark; nothing is wider than
-the screen. The guide (`docs/DEPLOYMENT.md`) now starts the database only, loads and checks the data, and opens the
+2027-01-01, the About page and the order of a first deployment. `/about/`, linked in the footer, says once that this is a
+trial version, not an official site, with errors in its texts; no other page, file, feed or JSON answer says it. The
+page also tells what the site does, where its data comes from and where to report an error, and names `SITE_CONTACT`
+when it is set. An unknown address gets a page of the site with links to the dossiers and the search, instead of the
+framework's bare text. Looked at in a browser with the launch data, wide and at 375 pixels, light and dark: nothing is wider than the
+screen. The guide (`docs/DEPLOYMENT.md`) now starts the database only, loads and checks the data, and opens the
 site in its last step, after the owner's yes; before, step 4 opened an empty site. GitHub's checks run the closed start
 on the production stack. The move of the data was rehearsed on 1 January 2027 with a copy of the whole database built
 with the code of main at `835043f`: written in 459 s, loaded into a PostgreSQL 16.2 on a laptop in an hour, indexed for

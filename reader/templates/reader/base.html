@@ -9,11 +9,10 @@
 </head>
 <body>
 <header class="site"><a href="{% url 'index' %}">Parliament Git</a> <span class="small">· how a bill changed, with the record behind every statement</span> <nav aria-label="Sections">{% with here=request.resolver_match.url_name %}<a href="{% url 'index' %}"{% if here == "index" %} aria-current="page"{% endif %}>Dossiers</a> <a href="{% url 'members' %}"{% if here == "members" %} aria-current="page"{% endif %}>Members</a> <a href="{% url 'search' %}"{% if here == "search" %} aria-current="page"{% endif %}>Search</a> <a href="{% url 'topics' %}"{% if here == "topics" %} aria-current="page"{% endif %}>Topics</a> <a href="{% url 'changes' %}"{% if here == "changes" or here == "changes-latest" %} aria-current="page"{% endif %}>Recent changes</a>{% endwith %}</nav></header>
-{% if trial_notice %}<aside class="trial" aria-label="Trial version"><p><strong>Trial version.</strong> This is not an official site of the Chamber. Texts and comparisons are read from the Chamber's documents by software and contain errors: columns can be joined, words cut, footnotes mixed in. Check the official PDF before you quote.</p></aside>
-{% endif %}<main id="main">
+<main id="main">
 {% block main %}{% endblock %}
 </main>
-<footer class="site"><a href="{% url 'downloads' %}">Data and downloads</a> · <a href="{% url 'corrections' %}">Corrections</a> · <a href="{% url 'report' %}{% if request.path != '/report/' and request.path != '/report/sent/' %}?page={{ request.get_full_path|urlencode:'' }}{% endif %}">Report an error on this page</a></footer>
+<footer class="site"><a href="{% url 'about' %}">About</a> · <a href="{% url 'downloads' %}">Data and downloads</a> · <a href="{% url 'corrections' %}">Corrections</a> · <a href="{% url 'report' %}{% if request.path != '/report/' and request.path != '/report/sent/' %}?page={{ request.get_full_path|urlencode:'' }}{% endif %}">Report an error on this page</a></footer>
 {% block scripts %}{% endblock %}
 </body>
 </html>

@@ -17,7 +17,6 @@ dl.ms { display: grid; grid-template-columns: max-content 1fr; gap: .15rem 1rem;
 dl.ms dt { color: var(--mute); } dl.ms dd { margin: 0; }
 .note { border-left: 4px solid var(--line); padding: .4rem .8rem; color: var(--mute); margin: 1rem 0; }
 .gap { border-left: 4px solid var(--warn); padding: .4rem .8rem; margin: 1rem 0; }
-aside.trial { background: var(--panel); border-bottom: 1px solid var(--line); border-left: 4px solid var(--warn); padding: .5rem 1rem; } aside.trial p { margin: 0; max-width: 80ch; }
 .tag { display: inline-block; border: 1px solid var(--line); border-radius: .25rem; padding: 0 .35rem; font-size: .8rem; }
 .panel { background: var(--panel); border: 1px solid var(--line); border-radius: .4rem; padding: .75rem 1rem; margin: .75rem 0; }
 blockquote.src { margin: .4rem 0; padding: .3rem .8rem; border-left: 3px solid var(--line); }
