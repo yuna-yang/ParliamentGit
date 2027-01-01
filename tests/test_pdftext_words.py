@@ -1,7 +1,11 @@
-"""PDF-17 (pdftext-0.10): the letters of a row are measured against its own type, not against points."""
+"""PDF-17 (pdftext-0.10): the letters of a row are measured against its own type and spacing, not against points."""
+import random
+
 from django.test import SimpleTestCase
 
-from .pdf_builder import sized, turned, width
+from legislation.pdftext import _words
+
+from .pdf_builder import sized, width
 from .test_pdftext_cells import lines
 
 LEFT = ["Affectations en matière de frais", "Recettes courantes de la dotation", "Dépenses de fonctionnement du fonds"]
@@ -44,3 +48,48 @@ class RowTests(SimpleTestCase):
                     found = lines(sized(60, 100, "De prijs per " + base, size), sized(x, 100 - rise * size, sign, .6 * size),
                                   sized(60, 100 + 1.2 * size, LEFT[0], size), sized(60, 100 - 1.2 * size, LEFT[1], size))
                     self.assertIn("De prijs per " + base + sign, found)
+
+
+def tracked(x, y, text, by, size=10):
+    """One line set with `by` points of extra space after each letter (the operator Tc)."""
+    return b"BT %g Tc /F1 %g Tf 1 0 0 1 %g %g Tm (%s) Tj 0 Tc ET\n" % (by, size, x, 842 - y, text.encode("cp1252"))
+
+
+class SpacingTests(SimpleTestCase):
+    def test_letter_spaced_words(self):
+        """56K1751001 p.76, 56K1119001 p.3: every letter 2 to 4 points from the next."""
+        for by in (2.2, 3, 4.4):
+            with self.subTest(by=by):
+                self.assertEqual(lines(tracked(60, 100, "De algemene belasting op toegevoegde waarde", by)), ["De algemene belasting op toegevoegde waarde"])
+
+    def test_tight_type(self):
+        """56K1379001 p.186, 56K0448001 p.34: the boxes of the letters overlap, and so do those of two words."""
+        self.assertEqual(lines(tracked(60, 100, "De algemene belasting op toegevoegde waarde", -1.5)), ["De algemene belasting op toegevoegde waarde"])
+
+    def test_a_space_printed_on_a_letter_parts_no_word(self):
+        """56K1821001 p.162: spaces printed where the next letter stands too."""
+        for by in (0, -1.5):
+            with self.subTest(by=by):
+                found = lines(tracked(60, 100, "van de algemene belasting", by), *[tracked(x, 100, " ", by) for x in (72, 90, 101, 113, 125, 131)])
+                self.assertEqual(found, ["van de algemene belasting"])
+
+    def test_cells_near_each_other_in_small_type(self):
+        """56K1550001 p.231, 56K0714003 p.23: 1.2 points of white in 5 pt type, no printed space."""
+        x = 60 + width("Substituts") * .5 + 1.2
+        self.assertEqual(lines(sized(60, 100, "Substituts", 5), sized(x, 100, "Greffiers", 5)), ["Substituts Greffiers"])
+
+    def test_figures_in_narrow_columns_are_not_letter_spaced(self):
+        """Cells of one figure each, 3 points apart."""
+        items = [(60 + 9 * i, 100, str(i % 3)) for i in range(8)]
+        self.assertEqual(lines((60, 60, LEFT[0]), *items), [LEFT[0], "0 1 2 0 1 2 0 1"])
+
+    def test_no_letter_is_lost(self):
+        """Letters at any height, of any size, each in one word."""
+        rng = random.Random(17)
+        for _ in range(40):
+            chars = []
+            for i in range(120):
+                x, top, size = rng.uniform(0, 400), rng.uniform(0, 30), rng.choice((4, 5.53, 7, 10.02))
+                chars.append(dict(text=chr(97 + i % 26), x0=x, x1=x + size / 2, top=top, bottom=top + size, doctop=top, upright=True,
+                                  fontname="F", size=size, height=size, width=size / 2))
+            self.assertEqual(sorted("".join(w["text"] for w in _words(chars))), sorted(c["text"] for c in chars))

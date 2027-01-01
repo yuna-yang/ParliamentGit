@@ -94,7 +94,7 @@ import unicodedata
 from bisect import bisect_left, bisect_right, insort
 from collections import Counter
 from dataclasses import dataclass, replace
-from itertools import groupby
+from itertools import groupby, islice
 
 from . import pdfdeclared, pdfglyphs, pdfpaint
 
@@ -123,6 +123,10 @@ TRIPLE = 3.0  # line heights: a distance this large is no leading
 FLUSH = 0.5  # points: line ends this near each other are one margin
 ROW = 0.3  # type heights: letters whose tops, or feet, are this near those of a row are in it ...
 ROW_MOST = 3.0  # points: ... and never farther than this
+SPACED = 0.04  # type heights: a printed space parts two letters that stand this much farther apart than those around them
+OPEN = 0.17  # type heights: so does white this much wider than that of the letters around them, without a printed space
+LOOSE = 0.5  # type heights: letters farther apart than this do not tell how a line is spaced
+AROUND = 5  # pairs of letters looked at on each side
 TOUCH = 0.3  # points: how near a space character stands to the word it separates
 TINY = 1.0  # points: type set smaller (font size times matrix) is not printed text. A Type 3 font has a scale of its own: there
 # the height its glyphs can have counts, and where the font does not tell that, no letter is too small
@@ -1895,6 +1899,42 @@ def _rows(chars) -> list[list[dict]]:
     return [rows[k][1] for _, k in edges[0]]
 
 
+def _word_runs(row) -> list[list[dict]]:
+    """The letters of a row (_rows), cut where a word ends. The white between two letters is measured against the white
+    between the letters around them: in letter-spaced type ("B e l a s t i n g", 56K1751001 p.76) each pair stands 2
+    points apart and no word ends there; in tight type the boxes of two words overlap, and only the line's own measure
+    tells the printed space between them from one printed on top of a letter (56K1821001 p.162). Figures set apart are
+    cells, and do not make a line letter-spaced."""
+    pairs, spaced, letters = [], False, []  # (white, whether a space is printed there, type height, whether both are figures)
+    for c in sorted(row, key=lambda c: c["x0"]):
+        if c["text"].isspace():
+            spaced = True
+            continue
+        if letters:
+            last = letters[-1]
+            pairs.append((c["x0"] - last["x1"], spaced, max(c["bottom"] - c["top"], last["bottom"] - last["top"]),
+                          c["text"].isdigit() and last["text"].isdigit()))
+        letters.append(c)
+        spaced = False
+
+    def usual(i):
+        """The median white of the pairs around this one that no printed space parts; 0 where there are too few."""
+        found = []
+        for side in (range(i - 1, -1, -1), range(i + 1, len(pairs))):
+            near = (white for white, apart, height, figures in (pairs[k] for k in side)
+                    if not apart and white <= LOOSE * height and not (figures and white > 0))
+            found += islice(near, AROUND)
+        return statistics.median(found) if len(found) >= 3 else 0.0
+
+    runs = [letters[:1]]
+    for i, (c, (white, apart, height, _)) in enumerate(zip(letters[1:], pairs)):
+        limit = (SPACED if apart else OPEN) * height
+        if abs(c["top"] - letters[i]["top"]) > ROW_MOST or (apart or white > limit) and white - usual(i) > limit:
+            runs.append([])  # a sign raised or lowered this far is a word until _joined sees what it touches
+        runs[-1].append(c)
+    return [run for run in runs if run]
+
+
 def _words(chars) -> list[dict]:
     """The words of these letters, each with the height of its type and whether a printed space stands before or after
     it."""
@@ -1913,9 +1953,11 @@ def _words(chars) -> list[dict]:
                 return True
         return False
 
+    found = [w for row in _rows([c for c in chars if c["upright"]]) for run in _word_runs(row)
+             for w in extract_words(run, x_tolerance=float("inf"), y_tolerance=ROW_MOST, return_chars=True)]
     # a letter that is not upright here is a mirrored one: its rows run up the page, and extract_words finds them
-    rows = [*_rows([c for c in chars if c["upright"]]), [c for c in chars if not c["upright"]]]
-    for w in (w for row in rows if row for w in extract_words(row, x_tolerance=2, y_tolerance=ROW_MOST, return_chars=True)):
+    found += extract_words([c for c in chars if not c["upright"]], x_tolerance=2, y_tolerance=ROW_MOST, return_chars=True)
+    for w in found:
         letters = w.pop("chars")
         # a mirrored letter (not upright) lies on its side: its box is all there is to measure
         w["type"] = max(c["bottom"] - c["top"] for c in letters) if w["upright"] else w["bottom"] - w["top"]

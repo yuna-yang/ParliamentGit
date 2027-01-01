@@ -105,9 +105,9 @@ class DeclaredTextTests(SimpleTestCase):
 class InvisibleCharacterTests(SimpleTestCase):
     """A space glyph drawn where the next glyph stands, declared as a character that prints nothing."""
 
-    def joined(self, value):
+    def joined(self, value, advance=0.0):
         x = X + width("wets")
-        return stored([(X, Y, "wets"), declared(value, (x, Y, " ")), (x, Y, "voorstel")])
+        return stored([(X, Y, "wets"), declared(value, (x, Y, " ")), (x + advance, Y, "voorstel")])
 
     def test_a_soft_hyphen_or_a_zero_width_character_is_not_stored_and_splits_no_word(self):
         for value in ("\u00ad", "\u200b", "\u200c"):
@@ -118,7 +118,7 @@ class InvisibleCharacterTests(SimpleTestCase):
         # a tab mark of the layout program (U+0008, U+0007): no character to store, and the glyph is a space
         for value in ("\x08", "\x07", "\t"):
             with self.subTest(value=ascii(value)):
-                self.assertEqual(self.joined(value), ["wets voorstel"])
+                self.assertEqual(self.joined(value, width(" ")), ["wets voorstel"])
 
     def test_a_printed_hyphen_declared_soft_or_non_breaking_stays_a_hyphen(self):
         for value in ("\u00ad", "\u2011"):
