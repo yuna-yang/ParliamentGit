@@ -1,0 +1,5 @@
+- [x] 1.1 Tests for rules, lone rows, long labels, lone cells and list marks
+- [x] 1.2 Rules from every thin straight part of a path, seen beside what covers it
+- [x] 1.3 Gutters in short paragraphs, lone cells, list marks, ruled rows
+- [x] 1.4 The regression pages and all 1,508 sample pages
+- [x] 1.5 README, plan
