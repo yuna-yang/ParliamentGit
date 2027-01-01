@@ -1,0 +1,6 @@
+- [x] 1.1 Tests for rows of small type, raised and lowered signs, letter-spaced and tight type, narrow columns, and two baselines
+- [x] 1.2 Rows from the tops and feet of the letters
+- [x] 1.3 The end of a word from the white around it
+- [x] 1.4 One baseline in a phrase
+- [x] 1.5 The regression pages, 1,509 pages of bills and reports, and the amendment sheets
+- [x] 1.6 README, plan, deployment

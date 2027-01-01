@@ -3,10 +3,12 @@
 Chamber documents print French, Dutch and sometimes German side by side, and mix those columns with centred and
 full-width lines. Reading order is rebuilt from word positions (pdfplumber), never from fixed page halves:
 
-1. words -> lines (_lines): a word belongs to the line whose top-to-bottom extent overlaps most of its box, so a
+1. letters -> rows (_rows) by the top or the foot they share, within a share of their type's height, never linked by what
+   stands between two rows; rows -> words (_word_runs), cut where the white is wider than that between the letters around
+   it, so that neither letter-spaced nor tight type is misread; words -> lines (_lines): a word belongs to the line whose top-to-bottom extent overlaps most of its box, so a
    raised or lowered letter (the 2 of CO2, a footnote call) stays in its line, and one that touches a word is part of
    that word; a word on another baseline at the place of a word already in the line is another line (rows printed over
-   each other); top and bottom margins are "running" text (page headers and footers);
+   each other), and so is a phrase on another baseline that runs into one of the line (_phrases); top and bottom margins are "running" text (page headers and footers);
 2. lines -> bands, cut at a blank line: a distance clearly larger than the pitch of the type, with white of half a
    type height or more (_apart);
 3. columns are measured against the page's own text (_page_gutters, _band_cells), in em (the median height of its
@@ -100,7 +102,7 @@ from . import pdfdeclared, pdfglyphs, pdfpaint
 
 logger = logging.getLogger(__name__)
 
-EXTRACTOR_VERSION = "pdftext-0.10-dev6"  # 0.2: control characters are removed from the words; 0.3: only painted letters, once;
+EXTRACTOR_VERSION = "pdftext-0.10-dev7"  # 0.2: control characters are removed from the words; 0.3: only painted letters, once;
 # 0.4: sideways text is read in its own direction; 0.5: columns measured against the page's own text, tables by rows;
 # 0.6: lines and paragraphs from the height of the letters; 0.7: the text the file declares for its glyphs (ActualText);
 # 0.8: a passage whose font gives no letters is a block of role "not-text", never "(cid:N)" (fix item PDF-6);
@@ -115,6 +117,8 @@ OVERLAP = 0.5  # share of a word's box that a line must cover to hold it
 LARGER = 2.5  # a line set this many times as tall as a word is not its line (a tall sign beside three small lines)
 SMALLER = 0.85  # a word this much shorter than its line is raised, lowered or set small
 TOUCHING = 0.15  # of the taller height: a smaller word this near its neighbour is part of the same word
+BASELINE = 0.3  # type heights: words of one size whose feet differ by more stand on two baselines
+PHRASE = 1.0  # type heights: words of one baseline with less white than this between them are one phrase
 PARA = 1.45  # pitches: a distance from one line to the next larger than this is a blank line
 ALIKE = 1.25  # distances within this factor of each other are one pitch
 FREQUENT = 0.2  # share of a column's distances that the pitch must have, and two at least
@@ -270,7 +274,16 @@ def _lines(words) -> list[list[dict]]:
     footnote call stay in their line, and a figure set small stays in its row. Not a line LARGER times as tall as the
     word. And not a line that already holds a word at the same place from left to right, where the word is smaller (two
     small lines beside one tall word stay two) or stands on another baseline than that word (two rows printed over each
-    other stay two)."""
+    other stay two). Nor a line that holds a phrase of the same type size on another baseline that the word's own phrase
+    runs into (_phrases): a text box that begins half a line lower than the one beside it keeps its words
+    (56K1144001 p.26), while cells that stand apart may differ in height."""
+    phrase = _phrases(words)
+
+    def mixes(o, w, height) -> bool:
+        (a0, a1), (b0, b1) = phrase[id(o)], phrase[id(w)]
+        return (height >= SMALLER * _height(o) and abs(o["bottom"] - w["bottom"]) > BASELINE * height
+                and max(a0, b0) - min(a1, b1) < PHRASE * height)
+
     founded: list[tuple[float, float, list[dict]]] = []  # top and bottom of the founding word, and the words
     tops: list[tuple[float, int]] = []  # (top, index into founded), sorted
     tallest = 0.0
@@ -285,6 +298,8 @@ def _lines(words) -> list[list[dict]]:
             if any(2 * (min(o["x1"], w["x1"]) - max(o["x0"], w["x0"])) > w["x1"] - w["x0"]
                    and (small or abs(o["bottom"] - w["bottom"]) > TOUCHING * height) for o in held):
                 continue
+            if any(mixes(o, w, height) for o in held):
+                continue
             best, most = i, covered
         if best is None:
             insort(tops, (w["top"], len(founded)))
@@ -293,6 +308,23 @@ def _lines(words) -> list[list[dict]]:
         else:
             founded[best][2].append(w)
     return [_joined(sorted(founded[i][2], key=lambda w: w["x0"])) for _, i in tops]
+
+
+def _phrases(words) -> dict[int, tuple[float, float]]:
+    """id of a word -> the left and the right end of its phrase: words of one size on one baseline, no white of PHRASE
+    between them."""
+    def place(w):
+        return round(w["bottom"], 1), round(_height(w), 1)
+    ends: dict[int, tuple[float, float]] = {}
+    for _, row in groupby(sorted(words, key=lambda w: (place(w), w["x0"])), key=place):
+        parts: list[list[dict]] = []
+        for w in row:
+            if not parts or w["x0"] - parts[-1][-1]["x1"] >= PHRASE * _height(w):
+                parts.append([])
+            parts[-1].append(w)
+        for part in parts:
+            ends.update(dict.fromkeys(map(id, part), (part[0]["x0"], max(w["x1"] for w in part))))
+    return ends
 
 
 def _joined(line) -> list[dict]:

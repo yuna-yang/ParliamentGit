@@ -34,7 +34,8 @@ stored, the pages and the data say from which page the second starts, and the ch
 text, `text-rules-0.3`; on branch `pdf-series-2`, since fix item PDF-14, `text-rules-0.4`, the check also counts stored lines
 that are cut where the page shows one line, words parted or joined otherwise than on the page, and a column stored under
 the other language; there, since fix item PDF-15, `pdftext-0.10`, columns and cells that were joined into one line are
-read apart, and since PDF-16 the two languages of an amendment sheet), checks a case
+read apart, and since PDF-16 the two languages of an amendment sheet, and since PDF-17 rows and words are told by their own type),
+checks a case
 against expectations declared by an editor, reads each amendment on an amendment sheet into its own record (since fix
 item AMD-1, `amendments-0.4`, all the names printed under an amendment sign it, however many, also where a bracket is
 misprinted, and an amendment whose text would keep a line that reads like a signature is not read; since fix item AMD-2,

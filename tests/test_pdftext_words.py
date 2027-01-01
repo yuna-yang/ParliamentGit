@@ -3,7 +3,7 @@ import random
 
 from django.test import SimpleTestCase
 
-from legislation.pdftext import _words
+from legislation.pdftext import _lines, _words
 
 from .pdf_builder import sized, width
 from .test_pdftext_cells import lines
@@ -59,6 +59,35 @@ class RowTests(SimpleTestCase):
                     found = lines(sized(60, 100, "De prijs per " + base, size), sized(x, 100 - rise * size, sign, .6 * size),
                                   sized(60, 100 + 1.2 * size, LEFT[0], size), sized(60, 100 - 1.2 * size, LEFT[1], size))
                     self.assertIn("De prijs per " + base + sign, found)
+
+
+def row(x, foot, text, size):
+    """The letters of a line of type, as pdfplumber gives them."""
+    out = []
+    for c in text:
+        right = x + width(c, size)
+        out.append({"text": c, "x0": x, "x1": right, "top": foot - size, "bottom": foot, "doctop": foot - size,
+                    "upright": True, "fontname": "Helvetica", "size": size})
+        x = right
+    return out
+
+
+class PhraseTests(SimpleTestCase):
+    """Words of one size on two baselines do not mix in one phrase (fix item PDF-17)."""
+
+    def rows(self, *items):
+        words = _words([c for x, foot, text, size in items for c in row(x, foot, text, size)])
+        return [" ".join(w["text"] for w in line) for line in _lines(words)]
+
+    def test_a_text_box_that_begins_half_a_line_lower(self):
+        """56K1144001 p.26: the box beside runs into the line."""
+        found = self.rows((60, 110, "instrument, d'un", 10), (136, 114, "Eviter une perte", 10))
+        self.assertEqual(found, ["instrument, d'un", "Eviter une perte"])
+
+    def test_cells_that_stand_apart_may_differ_in_height(self):
+        """56K0714009 p.24: an amount stands a little lower than its label."""
+        found = self.rows((60, 110, "Dotation au fonds", 10), (250, 114, "1 250", 10))
+        self.assertEqual(found, ["Dotation au fonds 1 250"])
 
 
 def tracked(x, y, text, by, size=10):
