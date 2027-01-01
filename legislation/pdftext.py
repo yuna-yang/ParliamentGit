@@ -3,10 +3,12 @@
 Chamber documents print French, Dutch and sometimes German side by side, and mix those columns with centred and
 full-width lines. Reading order is rebuilt from word positions (pdfplumber), never from fixed page halves:
 
-1. words -> lines (_lines): a word belongs to the line whose top-to-bottom extent overlaps most of its box, so a
+1. letters -> rows (_rows) by the top or the foot they share, within a share of their type's height, never linked by what
+   stands between two rows; rows -> words (_word_runs), cut where the white is wider than that between the letters around
+   it, so that neither letter-spaced nor tight type is misread; words -> lines (_lines): a word belongs to the line whose top-to-bottom extent overlaps most of its box, so a
    raised or lowered letter (the 2 of CO2, a footnote call) stays in its line, and one that touches a word is part of
    that word; a word on another baseline at the place of a word already in the line is another line (rows printed over
-   each other); top and bottom margins are "running" text (page headers and footers);
+   each other), and so is a phrase on another baseline that runs into one of the line (_phrases); top and bottom margins are "running" text (page headers and footers);
 2. lines -> bands, cut at a blank line: a distance clearly larger than the pitch of the type, with white of half a
    type height or more (_apart);
 3. columns are measured against the page's own text (_page_gutters, _band_cells), in em (the median height of its
@@ -94,13 +96,13 @@ import unicodedata
 from bisect import bisect_left, bisect_right, insort
 from collections import Counter
 from dataclasses import dataclass, replace
-from itertools import groupby
+from itertools import groupby, islice, takewhile
 
 from . import pdfdeclared, pdfglyphs, pdfpaint
 
 logger = logging.getLogger(__name__)
 
-EXTRACTOR_VERSION = "pdftext-0.10-dev6"  # 0.2: control characters are removed from the words; 0.3: only painted letters, once;
+EXTRACTOR_VERSION = "pdftext-0.10-dev7"  # 0.2: control characters are removed from the words; 0.3: only painted letters, once;
 # 0.4: sideways text is read in its own direction; 0.5: columns measured against the page's own text, tables by rows;
 # 0.6: lines and paragraphs from the height of the letters; 0.7: the text the file declares for its glyphs (ActualText);
 # 0.8: a passage whose font gives no letters is a block of role "not-text", never "(cid:N)" (fix item PDF-6);
@@ -115,12 +117,23 @@ OVERLAP = 0.5  # share of a word's box that a line must cover to hold it
 LARGER = 2.5  # a line set this many times as tall as a word is not its line (a tall sign beside three small lines)
 SMALLER = 0.85  # a word this much shorter than its line is raised, lowered or set small
 TOUCHING = 0.15  # of the taller height: a smaller word this near its neighbour is part of the same word
+BASELINE = 0.3  # type heights: words of one size whose feet differ by more stand on two baselines
+PHRASE = 1.0  # type heights: words of one baseline with less white than this between them are one phrase
+RUNS_ON = 0.6  # type heights: two phrases with less white than this between them run into each other
 PARA = 1.45  # pitches: a distance from one line to the next larger than this is a blank line
 ALIKE = 1.25  # distances within this factor of each other are one pitch
 FREQUENT = 0.2  # share of a column's distances that the pitch must have, and two at least
 EMPTY = 2.0  # line heights: a distance this large holds a whole empty line, and is a pitch only in text set double
 TRIPLE = 3.0  # line heights: a distance this large is no leading
 FLUSH = 0.5  # points: line ends this near each other are one margin
+ROW = 0.3  # type heights: letters whose tops, or feet, are this near those of a row are in it ...
+ROW_MOST = 3.0  # points: ... and never farther than this
+SPACED = 0.04  # type heights: a printed space parts two letters that stand this much farther apart than those around them
+OPEN = 0.15  # type heights: so does white this much wider than that of the letters around them, without a printed space
+LOOSE = 0.5  # type heights: letters farther apart than this do not tell how a line is spaced
+EVEN = 0.1  # type heights: the spacing of a line is even where the middle half of its whites differ no more than this
+PIECE = 1.5  # type heights: beyond white this wide stands another column or cell, with a spacing of its own
+AROUND = 5  # pairs of letters looked at on each side
 TOUCH = 0.3  # points: how near a space character stands to the word it separates
 TINY = 1.0  # points: type set smaller (font size times matrix) is not printed text. A Type 3 font has a scale of its own: there
 # the height its glyphs can have counts, and where the font does not tell that, no letter is too small
@@ -262,7 +275,16 @@ def _lines(words) -> list[list[dict]]:
     footnote call stay in their line, and a figure set small stays in its row. Not a line LARGER times as tall as the
     word. And not a line that already holds a word at the same place from left to right, where the word is smaller (two
     small lines beside one tall word stay two) or stands on another baseline than that word (two rows printed over each
-    other stay two)."""
+    other stay two). Nor a line that holds a phrase of the same type size on another baseline that the word's own phrase
+    runs into (_phrases): a text box that begins half a line lower than the one beside it keeps its words
+    (56K1144001 p.26), while cells that stand apart may differ in height."""
+    phrase = _phrases(words)
+
+    def mixes(o, w, height) -> bool:
+        (a0, a1), (b0, b1) = phrase[id(o)], phrase[id(w)]
+        return (height >= SMALLER * _height(o) and abs(o["bottom"] - w["bottom"]) > BASELINE * height
+                and max(a0, b0) - min(a1, b1) < RUNS_ON * height)
+
     founded: list[tuple[float, float, list[dict]]] = []  # top and bottom of the founding word, and the words
     tops: list[tuple[float, int]] = []  # (top, index into founded), sorted
     tallest = 0.0
@@ -277,6 +299,8 @@ def _lines(words) -> list[list[dict]]:
             if any(2 * (min(o["x1"], w["x1"]) - max(o["x0"], w["x0"])) > w["x1"] - w["x0"]
                    and (small or abs(o["bottom"] - w["bottom"]) > TOUCHING * height) for o in held):
                 continue
+            if any(mixes(o, w, height) for o in held):
+                continue
             best, most = i, covered
         if best is None:
             insort(tops, (w["top"], len(founded)))
@@ -285,6 +309,23 @@ def _lines(words) -> list[list[dict]]:
         else:
             founded[best][2].append(w)
     return [_joined(sorted(founded[i][2], key=lambda w: w["x0"])) for _, i in tops]
+
+
+def _phrases(words) -> dict[int, tuple[float, float]]:
+    """id of a word -> the left and the right end of its phrase: words of one size on one baseline, no white of PHRASE
+    between them."""
+    def place(w):
+        return round(w["bottom"], 1), round(_height(w), 1)
+    ends: dict[int, tuple[float, float]] = {}
+    for _, row in groupby(sorted(words, key=lambda w: (place(w), w["x0"])), key=place):
+        parts: list[list[dict]] = []
+        for w in row:
+            if not parts or w["x0"] - parts[-1][-1]["x1"] >= PHRASE * _height(w):
+                parts.append([])
+            parts[-1].append(w)
+        for part in parts:
+            ends.update(dict.fromkeys(map(id, part), (part[0]["x0"], max(w["x1"] for w in part))))
+    return ends
 
 
 def _joined(line) -> list[dict]:
@@ -1864,6 +1905,100 @@ def _unturned(box, turn, page_box):
     raise ValueError(f"not a quarter turn: {turn}")
 
 
+def _rows(chars) -> list[list[dict]]:
+    """The letters by the height they stand at. The height that most letters have makes the first row, and so on; a letter
+    belongs to a row whose top or foot is near its own: a raised sign shares the top, a capital before small capitals the
+    foot. Where two rows are, one of them often in the column beside, letters that stand together at one height go
+    together, to the row with the letter nearest to them (the apostrophe among the small capitals of "l'avant-projet",
+    56K1094001 p.24). Rows are not linked by what stands between them: letters in steps of less than 3 points would make
+    one row of rows a whole line apart, and mix their letters (56K0714003 p.101)."""
+    def place(c):  # top and foot, rounded: what makes the rows also finds them again, so that no letter is lost
+        return round(c["top"], 1), round(c["bottom"], 1)
+    places = Counter(place(c) for c in chars if not c["text"].isspace())
+    rows: list[tuple[float, list[dict]]] = []  # (how far a letter's top or foot may lie from the row's, its letters)
+    edges: list[list[tuple[float, int]]] = [[], []]  # the tops and the feet: (place, index into rows), sorted
+    own: dict[tuple[float, float], int] = {}  # the place that made a row -> its index
+
+    def near(spot) -> set[int]:
+        return {k for side, v in zip(edges, spot)
+                for at, k in side[bisect_left(side, (v - ROW_MOST, 0)):bisect_right(side, (v + ROW_MOST, len(rows)))]
+                if abs(at - v) <= rows[k][0]}
+
+    for spot, _ in sorted(places.items(), key=lambda item: (-item[1], item[0])):
+        if not near(spot):
+            own[spot] = len(rows)
+            for side, v in zip(edges, spot):
+                insort(side, (v, len(rows)))
+            rows.append((ROW * (spot[1] - spot[0]), []))
+    others: list[list[dict]] = []  # letters side by side at one height that made no row
+    for c in sorted(chars, key=lambda c: (place(c), c["x0"])):
+        if (k := own.get(place(c))) is None:
+            last = others[-1][-1] if others else None
+            if last is None or place(c) != place(last) or c["x0"] - last["x1"] > LOOSE * (c["bottom"] - c["top"]):
+                others.append([])
+            others[-1].append(c)
+        else:
+            rows[k][1].append(c)
+    stand = [sorted((c["x0"], c["x1"]) for c in held if not c["text"].isspace()) for _, held in rows]
+
+    def white(c, k):
+        """From this letter to the nearest one that made the row."""
+        i = bisect_left(stand[k], (c["x0"], 0))
+        return min(max(x0 - c["x1"], c["x0"] - x1, 0.0) for x0, x1 in stand[k][max(0, i - 1):i + 1])
+
+    for run in others:
+        fits = near(place(run[0]))
+        if fits:  # a space that stands at no row's height parts no words
+            rows[min(fits, key=lambda k: (min(white(c, k) for c in run), k))][1].extend(run)
+    return [rows[k][1] for _, k in edges[0]]
+
+
+def _word_runs(row) -> list[list[dict]]:
+    """The letters of a row (_rows), cut where a word ends. The white between two letters is measured against the white
+    between the letters around them: in letter-spaced type ("B e l a s t i n g", 56K1751001 p.76) each pair stands 2
+    points apart and no word ends there; in tight type the boxes of two words overlap, and only the line's own measure
+    tells the printed space between them from one printed on top of a letter (56K1821001 p.162). Figures set apart are
+    cells, and do not make a line letter-spaced."""
+    pairs, spaced, letters = [], False, []  # (white, whether a space is printed there, type height, whether both are figures)
+    for c in sorted(row, key=lambda c: c["x0"]):
+        if c["text"].isspace():
+            spaced = True
+            continue
+        if letters:
+            last = letters[-1]
+            pairs.append((c["x0"] - last["x1"], spaced, max(c["bottom"] - c["top"], last["bottom"] - last["top"]),
+                          c["text"].isdigit() and last["text"].isdigit()))
+        letters.append(c)
+        spaced = False
+
+    def usual(i):
+        """The median white of this pair and those around it that no printed space parts; 0 where there are too few, or where
+        they differ: two lines printed over each other have their letters mixed here, and no spacing of their own. Where
+        the spacing changes at this pair, the tighter side tells it (56K1379001 p.186)."""
+        sides = []
+        for side in (range(i, -1, -1), range(i + 1, len(pairs))):
+            piece = takewhile(lambda pair: pair[0] <= PIECE * pair[2], (pairs[k] for k in side[:4 * AROUND]))
+            near = (white for white, apart, height, figures in piece
+                    if not apart and white <= LOOSE * height and not (figures and white > 0))
+            sides.append(list(islice(near, AROUND)))
+
+        def even(found, least) -> bool:
+            found = sorted(found)
+            return len(found) >= least and found[-1 - len(found) // 4] - found[len(found) // 4] <= EVEN * pairs[i][2]
+
+        if even(sides[0] + sides[1], 2):
+            return statistics.median(sides[0] + sides[1])
+        return min([0.0, *(statistics.median(side) for side in sides if even(side, 3))])
+
+    runs = [letters[:1]]
+    for i, (c, (white, apart, height, _)) in enumerate(zip(letters[1:], pairs)):
+        limit = (SPACED if apart else OPEN) * height
+        if (apart or white > limit) and white - usual(i) > limit:
+            runs.append([])
+        runs[-1].append(c)
+    return [run for run in runs if run]
+
+
 def _words(chars) -> list[dict]:
     """The words of these letters, each with the height of its type and whether a printed space stands before or after
     it."""
@@ -1882,10 +2017,19 @@ def _words(chars) -> list[dict]:
                 return True
         return False
 
-    for w in extract_words(chars, x_tolerance=2, y_tolerance=3, return_chars=True):
+    # a sign raised or lowered by more than ROW_MOST is a word of its own, until _joined sees what it touches
+    found = [w for row in _rows([c for c in chars if c["upright"]])
+             for part in _chains(row, lambda c: c["top"], ROW_MOST) for run in _word_runs(part)
+             for w in extract_words(run, x_tolerance=float("inf"), y_tolerance=ROW_MOST, return_chars=True)]
+    # a letter that is not upright here is a mirrored one, whose rows may run up the page: left to extract_words
+    found += extract_words([c for c in chars if not c["upright"]], x_tolerance=2, y_tolerance=ROW_MOST, return_chars=True)
+    for w in found:
         letters = w.pop("chars")
         # a mirrored letter (not upright) lies on its side: its box is all there is to measure
         w["type"] = max(c["bottom"] - c["top"] for c in letters) if w["upright"] else w["bottom"] - w["top"]
+        if w["upright"]:  # a word stands where its large letters stand: the lowered 2 of CO2 does not reach for the next line
+            large = [c for c in letters if c["bottom"] - c["top"] >= SMALLER * w["type"]]
+            w["top"], w["bottom"] = min(c["top"] for c in large), max(c["bottom"] for c in large)
         w["unread"] = tuple((c["x0"], c["top"], c["x1"], c["bottom"], pdfglyphs.font_name(c["fontname"]))
                             for c in letters if c.get("unread"))
         w["text"] = _CONTROL.sub("", w["text"])  # a font may map a glyph to NUL, which PostgreSQL text refuses
