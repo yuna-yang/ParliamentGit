@@ -22,7 +22,7 @@ The page SHALL say what the site does and where its data comes from, and link to
 
 #### Scenario: No contact is set
 - **WHEN** `SITE_CONTACT` is empty
-- **THEN** the page has no line about who is responsible
+- **THEN** the page has no line about who is responsible and says that reporting an error is not open yet
 
 ### Requirement: An unknown address gets a page of the site
 An address that leads to no page SHALL be answered with status 404 and a page of the site that links to the dossiers and the search.

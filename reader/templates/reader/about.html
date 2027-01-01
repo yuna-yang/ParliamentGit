@@ -6,12 +6,12 @@
   <p class="gap"><strong>Trial version.</strong> This is not an official site of the Chamber. It covers only the current term of the federal Chamber, since 2024. Texts and comparisons are read from the Chamber's documents by software and contain errors: columns can be joined, words cut or mixed up, footnotes mixed in. Check the official PDF before you quote.</p>
 
   <h2>What it does</h2>
-  <p>Parliament Git shows how a bill changed in the Belgian Chamber of Representatives, with the record behind every statement: the <a href="{% url 'index' %}">dossiers</a> with their documents and procedure calendar, the versions of a text compared word by word, the amendments and the votes. Two dossiers of the previous term are here as samples.</p>
+  <p>Parliament Git shows how a bill changed in the Belgian Chamber of Representatives, with the record behind every statement: the <a href="{% url 'index' %}">dossiers</a> with their documents and procedure calendar, the versions of a text compared word by word, the amendments and the votes. Beside those of the current term, two dossiers of the previous one are here as samples.</p>
 
   <h2>Where the data comes from</h2>
   <p>From the Chamber's own dossier pages, PDFs, plenary reports and data service, at <a href="https://www.dekamer.be/">dekamer.be</a>. The documents of the Chamber remain the authority. The records can be taken away as files; the terms of reuse stand beside them: <a href="{% url 'downloads' %}">data and downloads</a>.</p>
 
   <h2>Errors</h2>
-  <p>What this site stated wrongly and then changed is listed under <a href="{% url 'corrections' %}">corrections</a>. If something does not match the official record, <a href="{% url 'report' %}">report the error</a>.</p>
+  <p>Published corrections of what this site stated are listed under <a href="{% url 'corrections' %}">corrections</a>. {% if contact %}If something does not match the official record, <a href="{% url 'report' %}">report the error</a>.{% else %}<a href="{% url 'report' %}">Reporting an error</a> through this site is not open yet.{% endif %}</p>
   {% if contact %}<p>Responsible for this site: {{ contact }}.</p>{% endif %}
 {% endblock %}

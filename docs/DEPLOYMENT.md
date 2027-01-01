@@ -184,7 +184,7 @@ Then edit `.env`. Every setting is explained in `.env.example`; a server changes
 | `DJANGO_HSTS_SECONDS` | leave it out at first (one hour); `31536000` once the site has run for some weeks under its final name |
 | `SOURCE_CONTACT` | **the owner's choice, not made yet.** An address the Chamber's operators can write to. While it is empty the site fetches without a contact address, as it does today, and `deploy_check` prints a note |
 | `REFRESH_CHECKIN_URL` | the address the monitor gave for the refresh (step 9); empty until then |
-| `SITE_CONTACT` | name and address of the person who answers for the site; empty keeps the report form closed |
+| `SITE_CONTACT` | name and address of the person who answers for the site, shown to every reader on `/about/` and at the report form; empty keeps the form closed and names nobody |
 | `DATA_LICENCE_NAME`, `DATA_LICENCE_URL` | leave as they are (CC BY 4.0) unless another licence was chosen |
 | `DATABASE_URL` | ignored by the production stack (it builds the address from `POSTGRES_PASSWORD`); leave the line |
 | `REFRESH_MAX_REQUESTS`, `DEPLOY_CHECK_REFRESH_DAYS`, `REPORTS_PER_HOUR`, `REPORT_CONTACT_DAYS`, `REPORT_KEEP_DAYS`, `HTTP_PORT`, `HTTPS_PORT`, `LOG_DRIVER` | leave out: the defaults are the decided values |
@@ -550,6 +550,7 @@ sudo systemctl start parliamentgit-refresh.service parliamentgit-backup.service
 
 Before asking the owner: step 6 prints `Ready:` and its timing of the search is good, the first backup and the restore
 drill of step 8 passed, and both checks at the monitor are green.
+
 **Then the owner says yes, in so many words. Without it, stop here.**
 
 The domain name must already point at the server: the proxy asks Let's Encrypt for a certificate as soon as it

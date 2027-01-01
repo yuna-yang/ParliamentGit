@@ -50,9 +50,13 @@ class AboutTests(TestCase):
 
     def test_the_contact_is_the_one_of_the_settings_or_none(self):
         with override_settings(SITE_CONTACT=""):
-            self.assertNotIn("Responsible", self.body("/about/"))
+            html = self.body("/about/")
+            self.assertNotIn("Responsible", html)
+            self.assertIn('<a href="/report/">Reporting an error</a> through this site is not open yet.', html)
         with override_settings(SITE_CONTACT="Jan <jan@wetten.example>"):
-            self.assertIn("Responsible for this site: Jan &lt;jan@wetten.example&gt;.", self.body("/about/"))
+            html = self.body("/about/")
+            self.assertIn("Responsible for this site: Jan &lt;jan@wetten.example&gt;.", html)
+            self.assertIn('<a href="/report/">report the error</a>', html)
 
     def test_every_page_links_to_it_and_no_other_says_it(self):
         for path, status in [(p, 200) for p in self.PAGES] + [("/this-page-does-not-exist/", 404), ("/d/56K0999/", 404)]:
