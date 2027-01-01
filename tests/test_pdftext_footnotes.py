@@ -116,6 +116,7 @@ class FootnoteTests(SimpleTestCase):
     def test_a_number_above_its_note(self):
         """56K0866001 p.112: the number stands on a line of its own."""
         self.assertEqual(len(notes(*TEXT, rule(48, 688), sized(48, 700, "6", 5.8), sized(48, 709, "Art. 2, 3\\260 van de wet", 8))), 1)
+        self.assertEqual(notes(*TEXT, rule(48, 688), sized(48, 700, "15", 4.3), sized(48, 740, "Net profit", 5.8)), [])  # a slide
 
     def test_what_stands_under_another_line_or_in_other_type_does_not_run_on(self):
         first = [*TEXT, rule(48, 688), *note(48, 700, "3", *DUTCH)]

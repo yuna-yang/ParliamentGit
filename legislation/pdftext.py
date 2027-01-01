@@ -2136,7 +2136,9 @@ def _footnotes(blocks: list[BlockRec], words, chars, drawn, page_box, before: li
                                          and w["bottom"] <= b.bottom + 1 for b in under)]
         if not notes:
             continue
-        opening = [sorted(line, key=lambda w: w["x0"]) for line in _lines(notes)[:2]]  # two: the number may stand above its note
+        opening = [sorted(line, key=lambda w: w["x0"]) for line in _lines(notes)[:2]]
+        if len(opening) > 1 and opening[1][0]["top"] - opening[0][0]["bottom"] > height(opening[1][0]):
+            del opening[1]  # only a note right under its number is opened by it, not the figures of a slide (56K0659001 p.11)
         letters = [c for w in chain(*opening) for c in sorted(chars, key=lambda c: c["x0"]) if _shows(c["text"])
                    and w["x0"] - 1 <= (c["x0"] + c["x1"]) / 2 <= w["x1"] + 1 and w["top"] - 1 <= (c["top"] + c["bottom"]) / 2 <= w["bottom"] + 1]
         size = statistics.median(map(height, notes))
