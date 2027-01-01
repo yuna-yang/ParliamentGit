@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>{% block title %}Parliament Git{% endblock %}</title>
+<title>{% block title %}Belgian Law Diff{% endblock %}</title>
 {% block address %}{% if main_address %}<link rel="canonical" href="{{ main_address }}{% if main_address_pages %}{% if page.number > 1 %}?page={{ page.number }}{% elif table.page.number > 1 %}?page={{ table.page.number }}{% endif %}{% endif %}">{% endif %}{% endblock %}
 {% block description %}{% endblock %}
 <link rel="icon" type="image/svg+xml" href="{% static 'reader/icon.svg' %}">
@@ -11,7 +11,7 @@
 {% block head %}{% endblock %}
 </head>
 <body>
-<header class="site"><a href="{% url 'index' %}">Parliament Git</a> <span class="small">· how a bill changed, with the record behind every statement</span> <nav aria-label="Sections">{% with here=request.resolver_match.url_name %}<a href="{% url 'index' %}"{% if here == "index" %} aria-current="page"{% endif %}>Dossiers</a> <a href="{% url 'members' %}"{% if here == "members" %} aria-current="page"{% endif %}>Members</a> <a href="{% url 'search' %}"{% if here == "search" %} aria-current="page"{% endif %}>Search</a> <a href="{% url 'topics' %}"{% if here == "topics" %} aria-current="page"{% endif %}>Topics</a> <a href="{% url 'changes' %}"{% if here == "changes" or here == "changes-latest" %} aria-current="page"{% endif %}>Recent changes</a>{% endwith %}</nav></header>
+<header class="site"><a href="{% url 'index' %}">Belgian Law Diff</a> <span class="small">· how a bill changed in the federal Chamber, version by version</span> <nav aria-label="Sections">{% with here=request.resolver_match.url_name %}<a href="{% url 'index' %}"{% if here == "index" %} aria-current="page"{% endif %}>Dossiers</a> <a href="{% url 'members' %}"{% if here == "members" %} aria-current="page"{% endif %}>Members</a> <a href="{% url 'search' %}"{% if here == "search" %} aria-current="page"{% endif %}>Search</a> <a href="{% url 'topics' %}"{% if here == "topics" %} aria-current="page"{% endif %}>Topics</a> <a href="{% url 'changes' %}"{% if here == "changes" or here == "changes-latest" %} aria-current="page"{% endif %}>Recent changes</a>{% endwith %}</nav></header>
 <main id="main">
 {% block main %}{% endblock %}
 </main>

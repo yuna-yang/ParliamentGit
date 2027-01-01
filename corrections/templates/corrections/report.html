@@ -1,5 +1,5 @@
 {% extends "reader/base.html" %}
-{% block title %}{% if form.errors or busy or too_large %}Not sent: {% endif %}Report an error · Parliament Git{% endblock %}
+{% block title %}{% if form.errors or busy or too_large %}Not sent: {% endif %}Report an error · Belgian Law Diff{% endblock %}
 {% block main %}
   <h1>Report an error</h1>
   <p>If something on this site does not match the official record, tell the editors. Say what is wrong and, if you can, where the right information is printed. Reports are read by a person; accepted ones lead to an entry in the <a href="{% url 'corrections' %}">corrections log</a>.</p>

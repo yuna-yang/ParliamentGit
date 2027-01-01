@@ -1,4 +1,4 @@
-# Parliament Git — development plan
+# Belgian Law Diff — development plan
 
 Draft 1 · 24 December 2026, section 7 added 25 December 2026 · replaces nothing: the product design stays in `Who-Wrote-the-Law.md` (Belgium, two cases, reader experience, data model). This plan answers three questions that document left open: **which country, what is the real gap, and in what order to build**.
 

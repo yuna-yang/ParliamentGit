@@ -64,7 +64,7 @@ def download_csv(request, name: str):
     except BadQuery as exc:
         return _refused(str(exc))
     response = StreamingHttpResponse(csv_lines(table, **scope), content_type="text/csv; charset=utf-8")
-    response["Content-Disposition"] = f'attachment; filename="parliamentgit-{table.name}{suffix}.csv"'
+    response["Content-Disposition"] = f'attachment; filename="belgianlawdiff-{table.name}{suffix}.csv"'
     response["Cache-Control"] = "no-cache"  # the current state, which may change
     response["Access-Control-Allow-Origin"] = "*"  # public, read-only, no credentials
     return response

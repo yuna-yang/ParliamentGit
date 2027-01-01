@@ -1,5 +1,5 @@
 {% extends "reader/base.html" %}
-{% block title %}Data and downloads · Parliament Git{% endblock %}
+{% block title %}Data and downloads · Belgian Law Diff{% endblock %}
 {% block main %}
   <h1>Data and downloads</h1>
   <p>Everything on this site can be taken away as files. Each file is made from the database at the moment you ask for it, so it shows the current state, which may change; note the day you downloaded it. Every row names the official address and the digest of the stored copy it was read from, and says whether software or an editor recorded it.</p>
@@ -28,7 +28,7 @@
       {% if licence_name %}offered under {% if licence_url %}<a href="{{ licence_url }}" rel="license">{{ licence_name }}</a>{% else %}<strong>{{ licence_name }}</strong>{% endif %}. It covers these files, the JSON interface, the feeds and the data dictionary below; it cannot cover the official documents themselves, which carry no copyright.
       {% else %}<strong>licence not yet chosen by the publisher</strong>. Until a licence is named here, ask the publisher before reusing the compilation as a whole.{% endif %}</li>
     <li><strong>Names.</strong> The files hold names of members of the Chamber only as official documents print them, on author lines and under roll calls. They document those documents; this site gives no score or ranking of a person.</li>
-    <li><strong>Citing.</strong> Cite the official document, and name Parliament Git with the day of the download. A single paragraph, change or vote has a “cite” control on its page.</li>
+    <li><strong>Citing.</strong> Cite the official document, and name Belgian Law Diff with the day of the download. A single paragraph, change or vote has a “cite” control on its page.</li>
   </ul>
 
   <h2>Data dictionary</h2>
