@@ -95,6 +95,12 @@ class SpacingTests(SimpleTestCase):
         found = lines(*[(60, 300 + 12 * i, text) for i, text in enumerate(LEFT)], *items)
         self.assertEqual(found, [*LEFT, "0 1 2 0 1 2 0 1"])
 
+    def test_letter_spaced_type_beside_a_column_that_is_not(self):
+        """56K1751001 p.76: the end of a letter-spaced line, with the tight line of the other column to its right."""
+        sheet = [(x, 300 + 12 * i, text) for i in range(8) for x, text in ((60, LEFT[i % 3]), (320, RIGHT[i % 3]))]
+        found = lines(*sheet[:4], tracked(60, 324, "begroting van de", 2.2), *sheet[5:])
+        self.assertIn("begroting van de", found)
+
     def test_a_letter_spaced_date(self):
         """56K1856002 p.30: figures count as letter-spaced where the few letters beside them are."""
         found = lines(*[(60, 300 + 12 * i, text) for i, text in enumerate(LEFT)], tracked(60, 360, "10 Nov 26", 2.5))

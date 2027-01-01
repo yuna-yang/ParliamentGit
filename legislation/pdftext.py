@@ -94,7 +94,7 @@ import unicodedata
 from bisect import bisect_left, bisect_right, insort
 from collections import Counter
 from dataclasses import dataclass, replace
-from itertools import groupby, islice
+from itertools import groupby, islice, takewhile
 
 from . import pdfdeclared, pdfglyphs, pdfpaint
 
@@ -127,6 +127,7 @@ SPACED = 0.04  # type heights: a printed space parts two letters that stand this
 OPEN = 0.15  # type heights: so does white this much wider than that of the letters around them, without a printed space
 LOOSE = 0.5  # type heights: letters farther apart than this do not tell how a line is spaced
 EVEN = 0.1  # type heights: the spacing of a line is even where the middle half of its whites differ no more than this
+PIECE = 1.5  # type heights: beyond white this wide stands another column or cell, with a spacing of its own
 AROUND = 5  # pairs of letters looked at on each side
 TOUCH = 0.3  # points: how near a space character stands to the word it separates
 TINY = 1.0  # points: type set smaller (font size times matrix) is not printed text. A Type 3 font has a scale of its own: there
@@ -1942,7 +1943,8 @@ def _word_runs(row) -> list[list[dict]]:
         they differ: two lines printed over each other have their letters mixed here, and no spacing of their own."""
         found = []
         for side in (range(i, -1, -1), range(i + 1, len(pairs))):
-            near = (white for white, apart, height, figures in (pairs[k] for k in side)
+            piece = takewhile(lambda pair: pair[0] <= PIECE * pair[2], (pairs[k] for k in side))
+            near = (white for white, apart, height, figures in piece
                     if not apart and white <= LOOSE * height and not (figures and white > 0))
             found += islice(near, AROUND)
         found.sort()
