@@ -20,7 +20,7 @@ In a report that is the main document, the system SHALL take as the version the 
 - **THEN** no version is stored
 
 ### Requirement: Misprinted signatures are signatures
-Right under the date of a members' bill, a block with one name per line SHALL be read as its signatures when every line is a name with at least one bracket and at least one line is a name with its party in brackets. Under a date printed in both languages, a block of names of persons SHALL be read as signatures also without parties or brackets, unless the numbering of the text goes on behind it. A dating line SHALL be read with a full stop or a comma behind the year.
+Right under the date of a members' bill, a block with one name per line SHALL be read as its signatures when every line is a name with at least one bracket and at least one line is a name with its party in brackets. Under a date printed in both languages, a block of names of persons SHALL be read as signatures also without parties or brackets, when nothing but names follows on that page, unless the numbering of the text goes on behind it. A dating line SHALL be read with a full stop or a comma behind the year.
 
 #### Scenario: A missing bracket
 - **WHEN** the names under a bill are "Ann Example (cd&v)" and "Bea Sample (cd&v"

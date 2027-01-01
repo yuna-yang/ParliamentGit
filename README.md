@@ -3282,6 +3282,26 @@ no other document of the dossier ends with the same paragraph, so every method o
 (56K1531004, 56K1531007) every method stops at the same heading of an annex. Another document that only holds the words, and goes
 on behind them, is no confirmation.
 
+2027-01-01, cross-check fix item BND-8 (forms that could give a wrong end without a sign; `stagefinder-0.7`,
+`article-run-0.6`, `alignment-0.8`, `bookmarks-0.3`, `request-run-0.1`, `bounds-rules-0.7`). Altered copies of real
+documents showed where the finder and the check could both take a wrong last paragraph and agree: a report heading in
+small letters, names printed without a party, an annex heading or a dated list inside the text, and a second proposal
+behind the first. The finder now refuses or stops right in these forms, and the check has a method of its own for the
+text a committee report repeats: the run of its recitals and requests. Another document confirms an end only when it
+prints a mark of its own there (a closing line, a heading or the end of the document); the row names that document.
+- All 2,798 documents the finder was run on keep the version they had. On a copy of legislature 56, 1,240 documents
+  compared: 798 agree, 0 disagree, 442 cannot be compared (before: 794, 0, 446). The four new ones are the committee
+  reports 56K0742001, 56K1232001, 56K1315001 and 56K1514001.
+- 132 of the 798 say that no second method confirms the last paragraph (before: 96). The number is higher because two
+  adopted texts that end alike, neither with a mark, no longer confirm each other.
+- Changed paragraphs: 612 of 612 comparisons agree, as before.
+- Two rounds of independent review and a last look; what they found is corrected. Each rule was broken once in a copy of
+  the code to see that a test notices. The last correction (a numbered paragraph behind a request with sub-requests) was
+  checked by its author only.
+Known limits, all on altered copies, no real document found: two dates and a name without a party at the foot of a page
+cut a text whose last article goes on overleaf, and the check agrees. A misread year, or names of several signatories
+joined in one line, leave the dates and names in the text; the row then disagrees or stays without an answer.
+
 Nine versions have another last paragraph, because a date and names were shown as text: 56K0040001, 56K0160001, 56K0162001,
 56K0224001, 56K0599001, 56K1120001, 56K1663001 and 56K1752001 print one name with a bracket missing or a "#" behind it, and 56K1321001 a
 comma behind the date. Their first and last paragraphs were looked at on the printed page in both languages, and are right; so are
