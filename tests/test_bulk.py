@@ -652,6 +652,46 @@ class IndexTests(ImportBase):
         self.assertEqual(kept.context["keep"], "q=a%20b&legislature=56&compared=1")
         self.assertIn('<input type="checkbox" id="compared" name="compared" value="1" checked>', kept.content.decode())
 
+    def test_start_page_opens_with_the_comparison_and_its_examples(self):
+        opening = "<h1>See how a Belgian bill changed</h1>"
+        empty = self.client.get("/").content.decode()  # no comparison stored: the heading alone, no link to an empty list
+        self.assertIn(opening, empty)
+        for absent in ("examples", "changed most", "All bills with a comparison"):
+            self.assertNotIn(absent, empty)
+        import_case(compare_case().manifest(), offline=True)
+        first, *_, last = TextStage.objects.filter(dossier__number="9999").order_by("order").values_list("key", flat=True)
+        one = Dossier.objects.get(number="7")
+        TextStage.objects.create(dossier=one, key="d001", order=0, label="Introduced", document=one.documents.first(), origin="detected")
+        listed = [(55, "9999", first, last, "A compared bill", "One fact."), (55, "9999", first, "d999", "A version not stored", "Not shown."),
+                  (56, "7", "d001", "d002", "One version only", "Not shown."), (56, "9999", first, last, "Not stored", "Not shown.")]
+        with mock.patch("reader.views.EXAMPLES", listed):
+            html = self.client.get("/").content.decode()
+            self.assertEqual(html.count("<h1>"), 1)
+            self.assertLess(html.index(opening), html.index('<h2 id="dossiers">Dossiers</h2>'))
+            self.assertIn(f'<a href="/d/55K9999/compare/?from={first}&amp;to={last}">A compared bill</a>', html)
+            self.assertNotIn("Not shown.", html)
+            self.assertIn('<a href="/?compared=1">All bills with a comparison</a>', html)
+            self.assertNotIn("changed most", html)  # nothing is counted yet, so that list would be empty
+            shown = self.client.get("/d/55K9999/compare/", {"from": first, "to": last})
+            self.assertEqual(shown.status_code, 200)
+            call_command("build_change_summary", 55, stdout=StringIO())
+            self.assertIn('href="/overview/55/?sort=changed#compared"', self.client.get("/").content.decode())
+            self.assertIn("/d/55K9999/", self.client.get("/overview/55/?sort=changed").content.decode())
+            Dossier.objects.filter(number="9999").update(chamber="S")  # the same number in another chamber is another bill
+            self.assertNotIn("A compared bill", self.client.get("/").content.decode())
+            Dossier.objects.filter(number="9999").update(chamber="K")
+            for other in ("/?page=2", "/?q=visserij", "/?compared=1", "/?legislature=55"):
+                with self.subTest(other=other):
+                    answer = self.client.get(other).content.decode()
+                    self.assertIn("<h1>Dossiers</h1>", answer)
+                    self.assertNotIn("A compared bill", answer)
+                    self.assertNotIn(opening, answer)
+
+    def test_smoke_test_looks_for_the_heading_of_the_start_page(self):
+        script = (Path(__file__).parent.parent / "docs/deploy/smoke-test.sh").read_text(encoding="utf-8")
+        wanted = next(line for line in script.splitlines() if line.startswith("page / 200 ")).split('"')[1]
+        self.assertIn(wanted, self.client.get("/").content.decode())
+
     def test_hostile_and_oversized_queries_are_harmless(self):
         html = self.client.get("/", {"q": '"><script>alert(1)</script>'}).content.decode()
         self.assertNotIn("<script>alert", html)
