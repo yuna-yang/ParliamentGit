@@ -1871,23 +1871,25 @@ def _rows(chars) -> list[list[dict]]:
     belongs to the row whose top or foot is nearest its own: a raised sign shares the top, a capital before small capitals
     the foot. Rows are not linked by what stands between them: letters in steps of less than 3 points would make one row
     of rows a whole line apart, and mix their letters (56K0714003 p.101)."""
-    heights = Counter((round(c["top"], 1), round(c["bottom"] - c["top"], 1)) for c in chars if not c["text"].isspace())
+    def place(c):  # top and foot, rounded: what makes the rows also finds them again, so that no letter is lost
+        return round(c["top"], 1), round(c["bottom"], 1)
+    places = Counter(place(c) for c in chars if not c["text"].isspace())
     rows: list[tuple[float, list[dict]]] = []  # (how far a letter's top or foot may lie from the row's, its letters)
     edges: list[list[tuple[float, int]]] = [[], []]  # the tops and the feet: (place, index into rows), sorted
 
-    def nearest(*places):
-        near = [(abs(at - place), k) for side, place in zip(edges, places)
-                for at, k in side[bisect_left(side, (place - ROW_MOST, 0)):bisect_right(side, (place + ROW_MOST, len(rows)))]
-                if abs(at - place) <= rows[k][0]]
+    def nearest(spot):
+        near = [(abs(at - v), k) for side, v in zip(edges, spot)
+                for at, k in side[bisect_left(side, (v - ROW_MOST, 0)):bisect_right(side, (v + ROW_MOST, len(rows)))]
+                if abs(at - v) <= rows[k][0]]
         return min(near)[1] if near else None
 
-    for (top, height), _ in sorted(heights.items(), key=lambda item: (-item[1], item[0])):
-        if nearest(top, top + height) is None:
-            for side, place in zip(edges, (top, top + height)):
-                insort(side, (place, len(rows)))
-            rows.append((min(ROW_MOST, ROW * height), []))
+    for spot, _ in sorted(places.items(), key=lambda item: (-item[1], item[0])):
+        if nearest(spot) is None:
+            for side, v in zip(edges, spot):
+                insort(side, (v, len(rows)))
+            rows.append((min(ROW_MOST, ROW * (spot[1] - spot[0])), []))
     for c in chars:
-        k = nearest(c["top"], c["bottom"])
+        k = nearest(place(c))
         if k is not None:  # a space that stands at no row's height parts no words
             rows[k][1].append(c)
     return [rows[k][1] for _, k in edges[0]]
