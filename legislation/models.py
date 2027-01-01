@@ -3,7 +3,7 @@ from django.db import models
 
 from sources.models import Document, SourceSnapshot
 
-from .pdftext import NOT_TEXT, TEXT_ROLES, UNREAD
+from .pdftext import FOOTNOTE, NOT_TEXT, TEXT_ROLES, UNREAD
 
 
 def with_gaps(blocks: list, last: int) -> int:
@@ -236,10 +236,24 @@ class TextStage(models.Model):
             stage = stage.same_as
         return stage
 
+    def located(self, language: str) -> list[tuple]:
+        """(block, its text on one line, the same with its stored line ends) of this stage in one language, as the finder or
+        the editor marked it out: with the notes at the foot of its pages."""
+        return self._cut(language)[0]
+
     def printed(self, language: str) -> list[tuple[str, str, str]]:
         """(anchor, text on one line, the same text with its stored line ends) of this stage in one language. The
         lines are evidence for the comparison alone (a word broken at a line end, a heading on a line of its own);
-        nothing is displayed from them. flow(lines) is always the text."""
+        nothing is displayed from them. flow(lines) is always the text. The notes at the foot of a page are left out: they
+        are no paragraphs of the text. A number that calls one is written raised, and the comparison passes over it."""
+        from .notecalls import calls_of, raise_calls
+
+        own, blocks = self._cut(language)
+        calls = calls_of(blocks)
+        return [(b.anchor, *(raise_calls(t, calls.get(b.anchor, set())) for t in (text, lines))) for b, text, lines in own if b.role != FOOTNOTE]
+
+    def _cut(self, language: str) -> tuple[list[tuple], list]:
+        """What located() gives, and all blocks of the document."""
         from .pdftext import flow, lines_of
 
         src = self.source()
@@ -250,9 +264,9 @@ class TextStage(models.Model):
             from .stagefinder import own_blocks
 
             own = own_blocks(blocks[start : end + 1], src.document.is_main, language)
-            return [(b.anchor, part, b.text if part == flow(b.text) else lines_of(b.text, part)) for b, part in own]
+            return [(b, part, b.text if part == flow(b.text) else lines_of(b.text, part)) for b, part in own], blocks
         # A block whose language could not be determined (a centred "Art. 3", a number) belongs to every language's text.
-        return [(b.anchor, flow(b.text), b.text) for b in blocks[start : end + 1] if b.language in (language, "und")]
+        return [(b, flow(b.text), b.text) for b in blocks[start : end + 1] if b.language in (language, "und")], blocks
 
     def unread(self, language: str | None = None) -> list[tuple[str, int, str]]:
         """(anchor, page, language) of the passages of this stage that could not be read (blocks of role "not-text"),
@@ -304,7 +318,8 @@ class TextPart(models.Model):
 # 0.3: a paragraph that differs only by a word broken at a line end is unchanged; what was set aside is counted.
 # 0.4: the paragraphs are paired in one alignment of the whole text (diff-0.4).
 # 0.5: moved paragraphs are counted apart; differences only in spaces or capitals are none (diff-0.5).
-SUMMARY_VERSION = "summary-0.5"
+# 0.6: notes at the foot of a page are no paragraphs; a paragraph cut by a page is one (diff-0.6).
+SUMMARY_VERSION = "summary-0.6"
 
 
 def code_versions() -> dict:

@@ -288,7 +288,7 @@ class DossierBlockTests(Base):
                 for limit in ("at least four fifths alike, counts as moved", "one printing stores several paragraphs, a list or a quoted text as one block and the other as several",
                               "a word broken at the end of a printed line is not counted as a change", "divided at a line that holds only the number of an article",
                               "Dutch: 0 words broken at a line end not counted as a change, 0 places where a block was divided at a heading.",
-                              "footnotes printed at the foot of a page are compared",
+                              "a note at the foot of a page that the software did not recognise is counted as text",
                               "Annexes are meant to be left out", "a version ends where the software recognises the heading of an annex",
                               "the heading of an annex is still found after the last article is not counted",
                               "an annex the software does not recognise is counted as text",

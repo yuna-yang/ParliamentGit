@@ -32,7 +32,9 @@ that the counts do not take for a change, and `heading_cuts`, the places where a
 heading printed inside it before counting; both are whole numbers, 0 when nothing was read from the line ends. Since
 `diff-0.5` each entry also has `moved`, the paragraphs that stand elsewhere in the later version, at least 80% alike;
 before, they were counted under `removed` and `added`. `unchanged`, `reworded`, `moved` and `removed` together are the
-paragraphs of the earlier version, and the same with `added` in place of `removed` those of the later one.
+paragraphs of the earlier version, and the same with `added` in place of `removed` those of the later one. Since `diff-0.6`
+the text of a version holds no notes from the foot of a page (they stay in the text of the document), and a number that calls
+such a note is written raised behind a word joiner: `Enabel`, U+2060, `⁸`.
 
 Since the amendment sheets (work item 24) each entry under `amendments` in that answer also has `origin`,
 `not_read`, `sub_amendment_of` and `signed_printed` (explained under "Amendments of a dossier" below), and `parts`
@@ -813,7 +815,7 @@ a script for the trial and rolled back afterwards (no refresh has recorded a cha
 - `row` and `change` number the changes as the comparison software counts them, written as the site writes them:
   digits only, from 0, no sign, space, separator or leading zero. Any other spelling (`+2`, `0_2`, `02`, digits of
   another script) names no change and answers 404; it is never read as the number it resembles.
-- `engine` names the version of the comparison software the numbers belong to (now `diff-0.5`). When the site runs
+- `engine` names the version of the comparison software the numbers belong to (now `diff-0.6`). When the site runs
   another version, the address answers 404 and says so, with or without a selected change, because the numbers may
   point elsewhere. An address copied while the site ran `diff-0.2` therefore answers 404 with that explanation.
 - A dossier with fewer than two versions has no comparison: its plain address `/d/<code>/compare/` is a page that
