@@ -69,6 +69,9 @@ class SectionTests(SimpleTestCase):
         closed = [*self.BODY[:-2], (4, "nl", "3. vraagt maatregel 3."), (4, "fr", "3. demande la mesure 3.")]
         for behind in ("— De voorzitter licht de tekst toe.", "4. Een lid vraagt het woord."):
             self.assertEqual(self.check(*self.HEAD, *closed, (4, "nl", behind), *self.NEXT), [t for _, _, t in closed])
+        # Requests that each end with a full stop are no such list: all of them are read.
+        stops = [(p, lang, text.replace(";", ".")) for p, lang, text in self.BODY]
+        self.assertEqual(self.check(*self.HEAD, *stops, *self.NEXT), [t for _, _, t in stops])
         # The same when the last request ends in a list of its own (56K1315001).
         inner = [*self.BODY, (4, "nl", "3.1. eerst dit;"), (4, "fr", "3.1. d'abord ceci;"), (4, "nl", "3.2. dan dat."), (4, "fr", "3.2. puis cela.")]
         self.assertEqual(self.check(*self.HEAD, *inner, (4, "nl", "4. Een lid vraagt het woord."), (4, "fr", "4. Un membre demande la parole."), *self.NEXT), [t for _, _, t in inner])
