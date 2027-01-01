@@ -14,7 +14,7 @@ from typing import Callable
 from urllib.parse import urlsplit
 
 TIMEOUT = 10  # seconds; the run must not wait on the monitor
-USER_AGENT = "ParliamentGit-refresh-checkin/1"  # fixed: no address of the operator, no version of the data
+USER_AGENT = "BelgianLawDiff-refresh-checkin/1"  # fixed: no address of the operator, no version of the data
 SUFFIXES = ("/start", "", "/fail")  # the convention of such services: started, succeeded, failed
 
 

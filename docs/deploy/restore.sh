@@ -1,5 +1,5 @@
 #!/bin/sh
-# Restore of Parliament Git from the backups backup.sh makes, and the drill that proves a backup can be restored.
+# Restore of Belgian Law Diff from the backups backup.sh makes, and the drill that proves a backup can be restored.
 #
 #   restore.sh drill                     Fetch the newest copies into a new scratch folder, load the dump into a
 #                                        scratch database, verify every archive file and every stored-copy row,

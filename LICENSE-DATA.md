@@ -1,6 +1,6 @@
 # Licence of the data
 
-The publisher of Parliament Git offers the site's **own compilation of the data** under the
+The publisher of Belgian Law Diff offers the site's **own compilation of the data** under the
 [Creative Commons Attribution 4.0 International licence (CC BY 4.0)](https://creativecommons.org/licenses/by/4.0/),
 chosen on 25 December 2026. You may copy, share and adapt it for any purpose, including commercially, if you give
 credit, link the licence and say whether you changed anything. The licence text at that address is what counts;
@@ -17,7 +17,7 @@ on `/downloads/`, the JSON interface under `/api/v1/`, the Atom feeds, the froze
 - the links an editor made between records, with the passages quoted for them;
 - the comparisons and counts computed from the texts.
 
-Credit: name "Parliament Git", give the address of the page or file and the day you took it, and cite the official
+Credit: name "Belgian Law Diff", give the address of the page or file and the day you took it, and cite the official
 document for what it says. A single paragraph, change or vote has a "cite" control on its page.
 
 ## What it does not cover
@@ -55,4 +55,4 @@ document for what it says. A single paragraph, change or vote has a "cite" contr
 
 The licence shown by a running site comes from `DATA_LICENCE_NAME` and `DATA_LICENCE_URL` (see `.env.example`).
 Someone who runs this software for their own collection chooses their own licence there; this file speaks for the
-publisher of Parliament Git only.
+publisher of Belgian Law Diff only.

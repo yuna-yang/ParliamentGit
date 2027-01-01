@@ -1,4 +1,4 @@
-# Nightly backup of Parliament Git to storage outside the server (docs/deploy/backup.sh).
+# Nightly backup of Belgian Law Diff to storage outside the server (docs/deploy/backup.sh).
 #
 # DOCUMENTATION UNTIL A SERVER EXISTS: this unit has never been installed or started. Written from the systemd
 # manual pages (systemd.service, systemd.timer; read 2026-12-25). The script itself was run on the authoring
@@ -10,7 +10,7 @@
 # Read it:  journalctl -u parliamentgit-backup.service -n 100
 
 [Unit]
-Description=Parliament Git: nightly encrypted backup off the server
+Description=Belgian Law Diff: nightly encrypted backup off the server
 # The dump comes out of the database container; the copy goes over the network.
 Requires=docker.service
 After=docker.service network-online.target

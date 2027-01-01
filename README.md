@@ -1,4 +1,7 @@
-# Parliament Git
+# Belgian Law Diff
+
+Called Parliament Git until 1 January 2027. The code keeps the old name where no reader sees a title: the Python package
+and the services (`parliamentgit`), the XML namespace and the release format `parliamentgit-dossier-1`.
 
 Reconstructs how a bill changes through a parliament, with every statement tied to a source you can open.
 First jurisdiction: the Belgian federal Chamber. Original product design: `Who-Wrote-the-Law.md`. Current plan, the

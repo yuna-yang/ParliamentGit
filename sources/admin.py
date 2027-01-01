@@ -3,7 +3,7 @@ from django.contrib import admin
 
 from .models import ChangeEvent, Document, Dossier, ImportRun, RefreshRun, ReviewItem, SourceSnapshot
 
-admin.site.site_header = "Parliament Git · review desk"
+admin.site.site_header = "Belgian Law Diff · review desk"
 admin.site.site_title = "Review desk"
 
 

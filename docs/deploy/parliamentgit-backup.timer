@@ -4,7 +4,7 @@
 # Check after enabling:  systemctl list-timers parliamentgit-backup.timer
 
 [Unit]
-Description=Parliament Git: start the nightly backup
+Description=Belgian Law Diff: start the nightly backup
 
 [Timer]
 # 05:00 in the server's own time zone: after the refresh, which starts between 02:30 and 03:15 and runs for about

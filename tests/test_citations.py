@@ -23,7 +23,7 @@ SOURCE = Source(label="55K9999001", url="https://www.dekamer.be/FLWB/PDF/55/9999
 
 def paragraph(**changes) -> Citation:
     values = dict(
-        key="parliamentgit-55K9999001-p1-2", kind="paragraph", title="Wetsontwerp {tot} wijziging & aanvulling", number="55K9999001",
+        key="belgianlawdiff-55K9999001-p1-2", kind="paragraph", title="Wetsontwerp {tot} wijziging & aanvulling", number="55K9999001",
         genre="WETSONTWERP", issued=date(2024, 3, 1), language="fr", page="1",
         what={"en": "EN what.", "nl": "NL wat.", "fr": "FR quoi."}, sources=(SOURCE,), site_url="https://site.example/d/55K9999/doc/001/#p1-2",
     )
@@ -37,7 +37,7 @@ class FormatTests(SimpleTestCase):
         c = paragraph()
         en, nl, fr = plain(c, "en"), plain(c, "nl"), plain(c, "fr")
         self.assertEqual(en, "EN what. Official source: https://www.dekamer.be/FLWB/PDF/55/9999/55K9999001.pdf (copy retrieved on 2 December 2026; "
-                             "SHA-256 ab12ab12ab12…). Parliament Git: https://site.example/d/55K9999/doc/001/#p1-2. "
+                             "SHA-256 ab12ab12ab12…). Belgian Law Diff: https://site.example/d/55K9999/doc/001/#p1-2. "
                              "Working copy, which may change; no release holds this.")
         self.assertIn("Officiële bron: https://www.dekamer.be/FLWB/PDF/55/9999/55K9999001.pdf (kopie opgehaald op 2 december 2026; SHA-256 ab12ab12ab12…)", nl)
         self.assertIn("Werkversie, die nog kan veranderen; geen release bevat dit.", nl)
@@ -63,7 +63,7 @@ class FormatTests(SimpleTestCase):
     def test_csl_json(self):
         (item,) = json.loads(csl_json(paragraph()))
         self.assertEqual((item["id"], item["type"], item["number"], item["genre"], item["page"], item["language"]),
-                         ("parliamentgit-55K9999001-p1-2", "report", "55K9999001", "WETSONTWERP", "1", "fr"))
+                         ("belgianlawdiff-55K9999001-p1-2", "report", "55K9999001", "WETSONTWERP", "1", "fr"))
         self.assertEqual((item["URL"], item["accessed"], item["issued"]),
                          (SOURCE.url, {"date-parts": [[2026, 12, 2]]}, {"date-parts": [[2024, 3, 1]]}))
         self.assertEqual(item["title"], "Wetsontwerp {tot} wijziging & aanvulling")
@@ -76,7 +76,7 @@ class FormatTests(SimpleTestCase):
 
     def test_bibtex_escapes_and_holds_the_same_facts(self):
         entry = bibtex(paragraph())
-        self.assertTrue(entry.startswith("@misc{parliamentgit-55K9999001-p1-2,\n"))
+        self.assertTrue(entry.startswith("@misc{belgianlawdiff-55K9999001-p1-2,\n"))
         self.assertIn(r"title = {Wetsontwerp \{tot\} wijziging \& aanvulling}", entry)
         self.assertIn("url = {https://www.dekamer.be/FLWB/PDF/55/9999/55K9999001.pdf}", entry)
         self.assertIn("urldate = {2026-12-02}", entry)
@@ -119,12 +119,12 @@ class ParagraphCiteTests(ImportBase):
         self.assertIn("Official source: https://www.dekamer.be/FLWB/PDF/55/9999/55K9999001.pdf (copy supplied by an editor, taken from the official site on 2 December 2026", text)
         self.assertIn(f"SHA-256 {snap.sha256[:12]}…", text)
         self.assertIn(snap.sha256, text)  # the full digest is on the page
-        self.assertIn("Parliament Git: http://testserver/d/55K9999/doc/001/#p1-2.", text)
+        self.assertIn("Belgian Law Diff: http://testserver/d/55K9999/doc/001/#p1-2.", text)
         self.assertIn("Working copy, which may change; no release holds this.", text)
         self.assertIn("Belgische Kamer van volksvertegenwoordigers, document 55K9999001", text)
         self.assertIn("Chambre des représentants de Belgique, document 55K9999001", text)
-        self.assertIn("@misc{parliamentgit-55K9999001-p1-2,", text)
-        self.assertIn('"id": "parliamentgit-55K9999001-p1-2"', text)
+        self.assertIn("@misc{belgianlawdiff-55K9999001-p1-2,", text)
+        self.assertIn('"id": "belgianlawdiff-55K9999001-p1-2"', text)
         self.assertIn(block.flow, text)  # the paragraph cited is shown
         page = response.content.decode()
         self.assertNotIn("<script>", page)
@@ -258,8 +258,8 @@ class VoteCiteTests(ImportBase):
         self.assertIn("Chambre des représentants de Belgique, séance plénière 77 du 2 mai 2024, vote nominatif 1 : 3 oui, 2 non, 1 abstention", text)
         self.assertIn("Official source: https://www.dekamer.be/doc/PCRI/html/55/ip077x.html", text)
         self.assertIn(f"SHA-256 {snap.sha256[:12]}…", text)
-        self.assertIn("Parliament Git: http://testserver/d/55K9999/votes/#s77-p", text)
-        self.assertIn("@misc{parliamentgit-55K-plen-77-vote-1,", text)
+        self.assertIn("Belgian Law Diff: http://testserver/d/55K9999/votes/#s77-p", text)
+        self.assertIn("@misc{belgianlawdiff-55K-plen-77-vote-1,", text)
         self.assertEqual(response.content.decode().count("<summary>Cite this vote</summary>"), 3)  # two roll calls, one of them applied twice
         self.assertNotIn("<script>", response.content.decode())
         self.assertIn('src="/static/reader/cite.js"', response.content.decode())
@@ -295,7 +295,7 @@ class VoteCiteTests(ImportBase):
         names[names.index("Tester Cor")] = "Tester Dirk"
         self.rewrite(other_names)
         page = text_of(self.client.get("/d/55K9999/votes/"))
-        vote_1, vote_2 = (re.search(rf"@misc\{{parliamentgit-55K-plen-77-vote-{n},.*?\n\}}", page, re.S).group(0) for n in (1, 2))
+        vote_1, vote_2 = (re.search(rf"@misc\{{belgianlawdiff-55K-plen-77-vote-{n},.*?\n\}}", page, re.S).group(0) for n in (1, 2))
         self.assertIn("Working copy, which may change; no release holds this.", vote_1)
         self.assertIn("Frozen in release 1", vote_2)
         self.rewrite(payload)

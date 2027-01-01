@@ -48,6 +48,15 @@ class AboutTests(TestCase):
         for link in ('href="/corrections/"', 'href="/report/"', 'href="/downloads/"'):
             self.assertIn(link, main)
 
+    def test_the_site_is_called_by_its_name_and_never_by_the_old_one(self):
+        for path in self.PAGES + ("/about/",) + self.DATA:
+            with self.subTest(path=path):
+                html = self.body(path)
+                self.assertNotIn("Parliament Git", html)
+                if path not in self.DATA:
+                    self.assertIn('<header class="site"><a href="/">Belgian Law Diff</a>', html)
+                    self.assertRegex(html, r"<title>[^<]*Belgian Law Diff</title>")
+
     def test_the_contact_is_the_one_of_the_settings_or_none(self):
         with override_settings(SITE_CONTACT=""):
             html = self.body("/about/")

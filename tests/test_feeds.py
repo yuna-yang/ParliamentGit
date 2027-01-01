@@ -80,9 +80,9 @@ class DocumentTests(FeedBase):
         self.assertEqual(response["Content-Type"], "application/atom+xml; charset=utf-8")
         root = ET.fromstring(response.content)
         self.assertEqual(root.tag, f"{A}feed")
-        self.assertEqual(root.findtext(f"{A}title"), "Parliament Git: recorded changes")
+        self.assertEqual(root.findtext(f"{A}title"), "Belgian Law Diff: recorded changes")
         self.assertEqual(root.findtext(f"{A}id"), f"{SITE}/changes/feed/")
-        self.assertEqual(root.findtext(f"{A}author/{A}name"), "Parliament Git")
+        self.assertEqual(root.findtext(f"{A}author/{A}name"), "Belgian Law Diff")
         self.assertEqual(links(root, "self"), [f"{SITE}/changes/feed/"])
         self.assertEqual(links(root, "alternate"), [f"{SITE}/changes/"])
         self.assertEqual(root.findtext(f"{A}updated"), self.other.detected_at.isoformat())
@@ -256,7 +256,7 @@ class ScopeTests(FeedBase):
         self.assertEqual(links(root, "self"), [f"{SITE}/changes/feed/?kind=status-changed"])
         self.assertEqual(root.findtext(f"{A}id"), f"{SITE}/changes/feed/?kind=status-changed")
         self.assertEqual(links(root, "alternate"), [f"{SITE}/changes/?kind=status-changed"])
-        self.assertEqual(root.findtext(f"{A}title"), "Parliament Git: recorded changes (status changed)")
+        self.assertEqual(root.findtext(f"{A}title"), "Belgian Law Diff: recorded changes (status changed)")
         refused = self.client.get("/changes/feed/?kind=nonsense")
         self.assertEqual(refused.status_code, 400)
         self.assertIn(b"Unknown kind of change", refused.content)
@@ -268,7 +268,7 @@ class ScopeTests(FeedBase):
         root = self.feed("/d/56K2/feed/")
         self.assertEqual({e.findtext(f"{A}id") for e in root.findall(f"{A}entry")},
                          {f"{SITE}/changes/#event-{e.pk}" for e in (self.listed, self.milestone, self.text, self.version)})
-        self.assertEqual(root.findtext(f"{A}title"), "Parliament Git: changes of dossier 56K2")
+        self.assertEqual(root.findtext(f"{A}title"), "Belgian Law Diff: changes of dossier 56K2")
         self.assertIn("Wetsontwerp over dierenwelzijn", root.findtext(f"{A}subtitle"))
         self.assertEqual((links(root, "self"), links(root, "alternate")), ([f"{SITE}/d/56K2/feed/"], [f"{SITE}/d/56K2/"]))
         self.assertEqual(links(self.feed("/d/56K0002/feed/"), "self"), [f"{SITE}/d/56K2/feed/"])  # named by the stored code
@@ -281,7 +281,7 @@ class ScopeTests(FeedBase):
         for needed in ("id", "title", "updated"):
             self.assertTrue(root.findtext(f"{A}{needed}"), needed)
         self.assertEqual(root.findtext(f"{A}updated"), self.night.ended_at.isoformat())
-        self.assertEqual(root.findtext(f"{A}author/{A}name"), "Parliament Git")
+        self.assertEqual(root.findtext(f"{A}author/{A}name"), "Belgian Law Diff")
 
     def test_dossier_the_refresh_does_not_follow_says_that_instead(self):
         self.prepared_by_an_editor(self.k5)
@@ -322,7 +322,7 @@ class ScopeTests(FeedBase):
         subtitle = root.findtext(f"{A}subtitle")
         self.assertIn("3 of the 5 stored dossiers (60%)", subtitle)
         self.assertIn("2 dossiers whose page prints “WELZIJN VAN DIEREN” as Eurovoc main descriptor", subtitle)
-        self.assertEqual(root.findtext(f"{A}title"), "Parliament Git: changes of dossiers under WELZIJN VAN DIEREN")
+        self.assertEqual(root.findtext(f"{A}title"), "Belgian Law Diff: changes of dossiers under WELZIJN VAN DIEREN")
         self.assertEqual((links(root, "self"), links(root, "alternate")), ([f"{SITE}{path}"], [f"{SITE}/topics/WELZIJN%20VAN%20DIEREN/"]))
         self.assertEqual(self.client.get(reverse("topic-feed", args=["BESTAAT NIET"])).status_code, 404)
         self.assertEqual(self.client.get(reverse("topic-feed", args=["welzijn van dieren"])).status_code, 404)  # exactly as printed
@@ -420,7 +420,7 @@ class PageTests(FeedBase):
 
     def test_recent_changes_page_offers_its_feed_and_says_what_a_feed_is(self):
         page = self.client.get("/changes/")
-        self.assertContains(page, self.HEAD.format(title="Parliament Git: recorded changes", href=f"{SITE}/changes/feed/"), html=True)
+        self.assertContains(page, self.HEAD.format(title="Belgian Law Diff: recorded changes", href=f"{SITE}/changes/feed/"), html=True)
         self.assertContains(page, f'<a href="{SITE}/changes/feed/" type="application/atom+xml">Follow these changes (Atom feed)</a>', html=True)
         text = page.content.decode()
         self.assertIn("A feed is an address", text)
@@ -431,17 +431,17 @@ class PageTests(FeedBase):
 
     def test_recent_changes_page_carries_its_filter_to_the_feed(self):
         of_kind = self.client.get("/changes/?kind=status-changed")
-        self.assertContains(of_kind, self.HEAD.format(title="Parliament Git: recorded changes (status changed)", href=f"{SITE}/changes/feed/?kind=status-changed"), html=True)
+        self.assertContains(of_kind, self.HEAD.format(title="Belgian Law Diff: recorded changes (status changed)", href=f"{SITE}/changes/feed/?kind=status-changed"), html=True)
         self.assertContains(of_kind, f'<a href="{SITE}/changes/feed/?kind=status-changed" type="application/atom+xml">Follow these changes (Atom feed)</a>', html=True)
         of_dossier = self.client.get("/changes/?dossier=56K2&kind=text-stored")
         self.assertContains(of_dossier, f'<a href="{SITE}/d/56K2/feed/" type="application/atom+xml">Follow dossier 56K2 (Atom feed, every kind of change)</a>', html=True)
-        self.assertContains(of_dossier, self.HEAD.format(title="Parliament Git: changes of dossier 56K2", href=f"{SITE}/d/56K2/feed/"), html=True)
+        self.assertContains(of_dossier, self.HEAD.format(title="Belgian Law Diff: changes of dossier 56K2", href=f"{SITE}/d/56K2/feed/"), html=True)
         self.assertNotContains(of_dossier, "/changes/feed/")
 
     def test_dossier_overview_offers_its_feed(self):
         for code in ("56K2", "56K5"):  # with and without a recorded change
             page = self.client.get(f"/d/{code}/")
-            self.assertContains(page, self.HEAD.format(title=f"Parliament Git: changes of dossier {code}", href=f"{SITE}/d/{code}/feed/"), html=True)
+            self.assertContains(page, self.HEAD.format(title=f"Belgian Law Diff: changes of dossier {code}", href=f"{SITE}/d/{code}/feed/"), html=True)
             self.assertContains(page, f'<a href="{SITE}/d/{code}/feed/" type="application/atom+xml">Follow this dossier (Atom feed)</a>', html=True)
 
     def test_dossier_an_editor_prepared_is_not_offered_as_a_feed_and_the_page_says_why(self):
@@ -459,10 +459,10 @@ class PageTests(FeedBase):
     def test_topic_page_offers_its_feed(self):
         page = self.client.get(reverse("topic", args=[ANIMALS]))
         href = f"{SITE}/topics/WELZIJN%20VAN%20DIEREN/feed/"
-        self.assertContains(page, self.HEAD.format(title="Parliament Git: changes of dossiers under WELZIJN VAN DIEREN", href=href), html=True)
+        self.assertContains(page, self.HEAD.format(title="Belgian Law Diff: changes of dossiers under WELZIJN VAN DIEREN", href=href), html=True)
         self.assertContains(page, f'<a href="{href}" type="application/atom+xml">Follow this topic (Atom feed)</a>', html=True)
         odd = self.client.get(reverse("topic", args=[ODD]))
-        self.assertContains(odd, 'title="Parliament Git: changes of dossiers under FISCALITEIT &lt;b&gt;&amp;"')
+        self.assertContains(odd, 'title="Belgian Law Diff: changes of dossiers under FISCALITEIT &lt;b&gt;&amp;"')
 
     def test_pages_without_a_feed_have_no_feed_link(self):
         for path in ("/", "/topics/", "/changes/latest/", "/search/"):

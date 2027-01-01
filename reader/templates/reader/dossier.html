@@ -1,8 +1,8 @@
 {% extends "reader/base.html" %}
 {% load titles %}
-{% block title %}{{ dossier.title|short_title }} · {{ dossier.code }} · Parliament Git{% endblock %}
+{% block title %}{{ dossier.title|short_title }} · {{ dossier.code }} · Belgian Law Diff{% endblock %}
 {% block description %}<meta name="description" content="{{ dossier.code }} in the Belgian Chamber: documents, versions compared, amendments and votes. {{ dossier.title|truncatechars:160 }}">{% endblock %}
-{% block head %}{% if feed_url %}<link rel="alternate" type="application/atom+xml" title="Parliament Git: changes of dossier {{ dossier.code }}" href="{{ feed_url }}">{% endif %}{% endblock %}
+{% block head %}{% if feed_url %}<link rel="alternate" type="application/atom+xml" title="Belgian Law Diff: changes of dossier {{ dossier.code }}" href="{{ feed_url }}">{% endif %}{% endblock %}
 {% block main %}
   <p class="code">Belgian Chamber of Representatives · dossier {{ dossier.code }}</p>
   <h1 lang="nl">{{ dossier.title }}</h1>

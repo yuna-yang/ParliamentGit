@@ -1,6 +1,6 @@
 {% extends "reader/base.html" %}
-{% block title %}{{ label }} · Topics · Parliament Git{% endblock %}
-{% block head %}{% if feed_url %}<link rel="alternate" type="application/atom+xml" title="Parliament Git: changes of dossiers under {{ label }}" href="{{ feed_url }}">{% endif %}{% endblock %}
+{% block title %}{{ label }} · Topics · Belgian Law Diff{% endblock %}
+{% block head %}{% if feed_url %}<link rel="alternate" type="application/atom+xml" title="Belgian Law Diff: changes of dossiers under {{ label }}" href="{{ feed_url }}">{% endif %}{% endblock %}
 {% block main %}
 <p class="small"><a href="{% url 'topics' %}">Topics</a></p>
 <h1 lang="nl">{{ label }}</h1>
