@@ -76,7 +76,7 @@ def found(pages, **kw):
 
 class RuleTests(SimpleTestCase):
     def test_version(self):
-        self.assertEqual(EXTRACTOR_VERSION, "pdftext-0.10-dev4")
+        self.assertEqual(EXTRACTOR_VERSION, "pdftext-0.10-dev5")
 
     def test_a_file_that_holds_its_document_twice_is_found_though_a_line_breaks_otherwise(self):
         self.assertEqual(found(DOUBLED), 4)

@@ -94,7 +94,7 @@ from . import pdfdeclared, pdfglyphs, pdfpaint
 
 logger = logging.getLogger(__name__)
 
-EXTRACTOR_VERSION = "pdftext-0.10-dev4"  # 0.2: control characters are removed from the words; 0.3: only painted letters, once;
+EXTRACTOR_VERSION = "pdftext-0.10-dev5"  # 0.2: control characters are removed from the words; 0.3: only painted letters, once;
 # 0.4: sideways text is read in its own direction; 0.5: columns measured against the page's own text, tables by rows;
 # 0.6: lines and paragraphs from the height of the letters; 0.7: the text the file declares for its glyphs (ActualText);
 # 0.8: a passage whose font gives no letters is a block of role "not-text", never "(cid:N)" (fix item PDF-6);
@@ -783,8 +783,8 @@ def _own_gutters(lines, unit: _Unit, alone: bool = False) -> list[_Gutter]:
             free = sum(1 for line in lines if not _crosses(line, at))
             if len(shown) >= 2 and free >= SUPPORT:
                 out.append(_Gutter(left, right, at))
-            elif len(shown) == 1 and free == len(lines) and _stands_out(shown[0], at, unit) and not _stretched(shown[0], at) \
-                    and sum(1 for line in lines if abs(line[-1 if line is not shown[0] else _last_before(line, at)]["x1"] - left) <= t) >= SUPPORT:
+            elif (len(shown) == 1 and free == len(lines) and _stands_out(shown[0], at, unit) and not _stretched(shown[0], at)
+                  and len(_one_x([max(w["x1"] for w in line if w["x1"] <= at) for line in lines if line[0]["x1"] <= at], t, SUPPORT)) >= SUPPORT):
                 # one short cell beside a justified column, whose lines end at one x: "Opgeheven" in the table of
                 # articles changed (56K1182001 p.169)
                 out.append(_Gutter(left, right, at))
@@ -805,22 +805,22 @@ def _own_gutters(lines, unit: _Unit, alone: bool = False) -> list[_Gutter]:
     return out
 
 
-def _marks_with_text(leaves) -> list:
-    """The columns of a band, with a list mark alone in its cell moved to the text in the next one (56K1958001 p.79). A
+def _marks_with_text(leaves, unit: _Unit) -> list:
+    """The columns of a band, with a list mark alone in its cell, or LONE em behind the text in it, moved to the text in
+    the next one ("b." between the answers of two columns whose other lines show no gutter before it, 56K1571001 p.94). A
     dash or a point alone is a cell of a table or the end of another cell's line, and stays."""
     held = [any(leaf) for leaf in leaves]
     leaves = [list(leaf) for leaf in leaves]
     for left, right in zip(leaves, leaves[1:]):
         for i, (cell, after) in enumerate(zip(left, right)):
+            if len(cell) > 1 and cell[-1]["x0"] - cell[-2]["x1"] >= LONE * unit.em:
+                text, cell = cell[:-1], cell[-1:]
+            else:
+                text = []
             if after and _is_list_mark(cell) and not _is_mark(after) \
                     and not _MARK.match(after[0]["text"]) and not _FIGURE.match(after[0]["text"]):
-                left[i], right[i] = [], cell + after
+                left[i], right[i] = text, cell + after
     return [leaf for leaf, had in zip(leaves, held) if any(leaf) or not had]
-
-
-def _last_before(line, at: float) -> int:
-    """The number of the last word before the cut, on a line that has words on both sides of it."""
-    return max(i for i, w in enumerate(line) if w["x1"] <= at)
 
 
 def _cells(line, gutters):
@@ -861,9 +861,10 @@ def _without_marks(gutters, lines, unit: _Unit) -> list[_Gutter]:
     out = []
     for k, g in enumerate(gutters):
         start = gutters[k - 1].at if k else float("-inf")
-        cells = [[w for w in line if start <= w["x0"] < g.at] for line in lines if not _through(line, g.at, unit)]
+        free = [line for line in lines if not _through(line, g.at, unit)]
+        cells = [[w for w in line if start <= w["x0"] < g.at] for line in free]
         # a line with nothing after the cut says nothing of what the cut parts
-        both = [cell for cell, line in zip(cells, (line for line in lines if not _through(line, g.at, unit))) if cell and line[-1]["x0"] >= g.at]
+        both = [cell for cell, line in zip(cells, free) if cell and line[-1]["x0"] >= g.at]
         if not (all(_is_mark(cell) for cell in cells if cell) or (both and all(set_apart(cell) for cell in both))):
             out.append(g)
     return out
@@ -897,7 +898,7 @@ def _ruled(lines) -> list[tuple[int, int, list[_Gutter]]]:
     start, cuts = 0, []
     for i, line in enumerate(lines):
         xs = [x for x in _rule_cuts(line) if not _crosses(line, x)]
-        same = i > start and all(any(abs(x - y) <= RULE_WIDTH for y in xs) for x in cuts) and all(any(abs(x - y) <= RULE_WIDTH for y in cuts) for x in xs)
+        same = i > start and all(any(abs(x - y) <= RULE_WIDTH for y in b) for a, b in ((cuts, xs), (xs, cuts)) for x in a)
         if i > start and not same:
             out.append((start, i, cuts))
             start = i
@@ -1015,7 +1016,7 @@ def _band_cells(lines, page: list[_Gutter], unit: _Unit, given: list[_Gutter] | 
     split = [_cells(line, gutters) for line in lines]
     leaves = [leaf for c in range(len(gutters) + 1)
               for leaf in _sub_columns([parts[c] for parts in split], unit, len(lines) < SUPPORT)]
-    leaves = _marks_with_text(leaves)
+    leaves = _marks_with_text(leaves, unit)
     columns, tables = [], []
     for group in _language_groups([[cell for cell in leaf if cell] for leaf in leaves]):
         cols = [[cell for cell in leaves[k] if cell] for k in group]

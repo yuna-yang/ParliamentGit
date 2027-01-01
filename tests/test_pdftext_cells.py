@@ -6,7 +6,8 @@ from django.test import SimpleTestCase
 
 from legislation.pdftext import drawn_boxes, extract_blocks, painted_page
 
-from .pdf_builder import pdf
+from .pdf_builder import justified, pdf, width
+from .test_pdftext_columns import FR, NL, bilingual
 
 PROSE = ["De minister licht de bepalingen van het ontwerp toe en wijst", "op de gevolgen die zij hebben voor de gemeenten en voor de",
          "diensten die de aanvragen van de burgers moeten behandelen", "binnen de termijn van dertig dagen die de wet hun daarvoor", "oplegt en die niet verlengd kan worden zonder akkoord."]
@@ -68,3 +69,87 @@ class RuledCellTests(SimpleTestCase):
     def test_wrapped_cells_between_rules_are_read_cell_by_cell(self):
         found = blocks(line(228, 188, 230), (60, 200, "Korte beschrijving"), (60, 212, "van het ontwerp"), (235, 200, "Afdeling 4 van"), (235, 212, "het besluit"), *self.prose())
         self.assertEqual(found[:2], [["Korte beschrijving", "van het ontwerp"], ["Afdeling 4 van", "het besluit"]])
+
+    def test_one_path_that_draws_a_whole_grid(self):
+        """56K1911001 p.57: every rule of a table in one filled path."""
+        grid = b"q 0 g 55 600 300 1 re 55 660 300 1 re 200 600 1 61 re f Q\n"
+        with pdfplumber.open(io.BytesIO(pdf([[grid]]))) as doc:
+            page, _ = painted_page(doc, doc.pages[0])
+            self.assertEqual(sum(1 for x0, top, x1, bottom in drawn_boxes(page) if bottom - top > 50 and abs(x0 - 200) < 1), 1)
+
+    def test_the_rows_of_a_table_between_two_columns_of_text(self):
+        """56K0855001 p.12: the text above and under the table has one gutter, the rows have a rule between all cells."""
+        left = ["Activiteit 3 : de uitgaven verbonden aan", "de opdrachten uitgevoerd door het", "Ministerie van Landsverdediging, zoals"]
+        right = ["Activité 3 : les dépenses liées aux", "missions accomplies par le ministère", "de la Défense, telles que décrites"]
+        xs = [55, 130, 175, 220, 265, 310, 355, 400, 520]
+        items = []
+        for top in (100, 260):
+            for i, (a, b) in enumerate(zip(left, right)):
+                items += [*justified(60, 245, top + 12 * i, a), *justified(265, 440, top + 12 * i, b)]
+        items += [line(x, 190, 206) for x in xs]
+        cells = ["(in duizend", "2023", "2024", "2025", "2026", "2027", "2028", "(en milliers"]
+        items += [(x + 8, 200, text) for x, text in zip(xs, cells)]
+        found = lines(*items)
+        self.assertTrue(set(cells) <= set(found), found)
+        self.assertTrue(set(left + right) <= set(found), found)
+
+
+class GutterTests(SimpleTestCase):
+    """Columns with no drawn rule between them."""
+    LEFT = ["Auteur", "Bevoegd regeringslid", "Contactpersoon beleidscel", "Overheidsdienst", "Titel van het ontwerp", "Impactanalyses", "Bronnen", "Toelichting"]
+    RIGHT = ["David Clarinval", "Minister van Landbouw", "Caroline De Praeter", "FOD Volksgezondheid", "Wet houdende bekrachtiging", "Ja", "Geen bronnen", "Zie de memorie"]
+
+    def form(self, long):
+        """A form whose answers start at x 200, and one label `long` that ends 4.2 pt or 5.5 pt before it."""
+        items = [item for i, (a, b) in enumerate(zip(self.LEFT, self.RIGHT)) for item in ((60, 100 + 30 * i, a), (200, 100 + 30 * i, b))]
+        return [*items, (200 - long - width("Contactpersoon overheidsdienst"), 340, "Contactpersoon overheidsdienst"), (200, 340, "Erik Pottie")]
+
+    def test_a_label_as_long_as_its_column_is_wide(self):
+        """56K0484001 p.15: one label ends near the answers, and hides the gutter of the other lines no more."""
+        for long in (5.5, 9):
+            with self.subTest(long):
+                found = lines(*self.form(long))
+                self.assertTrue({"Contactpersoon overheidsdienst", "Erik Pottie", *self.LEFT, *self.RIGHT} <= set(found), found)
+
+    def test_an_indented_list_of_two_lines_beside_its_translation(self):
+        """56K1822001 p.42: the first line of each side is indented, so neither edge is that of the page's gutter on
+        both sides; the page shows the gutter on many lines."""
+        items = bilingual([*NL, *NL[:5], ""], [*FR, *FR[:5], ""], x0=60, split=255, start=264, x1=460, top=300)
+        items += [*justified(64, 255, 200, "1° het uitvoeren van alle testen en van"), *justified(269, 460, 200, "1° procéder à un test écrit et oral et à une"),
+                  (60, 212, "risicotaxatie;"), (264, 212, "évaluation des risques ;")]
+        found = lines(*items)
+        for text in ("1° het uitvoeren van alle testen en van", "1° procéder à un test écrit et oral et à une", "risicotaxatie;", "évaluation des risques ;"):
+            self.assertIn(text, found)
+
+    def test_a_word_of_a_stretched_line_at_the_edge_of_a_column_is_not_cut_off(self):
+        """56K1469001 p.108: a justified line of prose whose last word starts where a table's column does."""
+        rows = [item for i in range(10) for item in ((60, 300 + 14 * i, "Dotatie"), (222, 300 + 14 * i, "%d.%d" % (100 + i, i)))]
+        words, x = "Depuis l'année budgétaire 2016 la dotation".split(), 222
+        line_, at = [(222, 200, words[-1])], 222
+        for word in reversed(words[:-1]):
+            at -= 11 + width(word)
+            line_.append((at, 200, word))
+        self.assertIn(" ".join(words), lines(*sorted(line_), (at, 212, "résiduaire est calculée"), *rows))
+
+    def test_one_short_cell_beside_a_justified_column(self):
+        """56K1182001 p.169: "Opgeheven" beside an article of several lines."""
+        text = ["3° hij die in een van de in artikel 444", "van het Strafwetboek bedoelde gevallen", "aanzet tot haat of geweld jegens een",
+                "groep, een gemeenschap of de leden", "ervan, wegens een van de criteria,"]
+        items = [item for i, t in enumerate(text) for item in justified(60, 236, 200 + 12 * i, t)]
+        found = lines(*items, (249, 200, "Opgeheven"))
+        self.assertEqual(sorted(found), sorted([*text, "Opgeheven"]))
+
+    def test_a_list_mark_goes_with_its_text(self):
+        """56K1571001 p.94: "b." stands alone between two answers."""
+        nl = ["Pour le secteur des dispositifs", "enregistrement des informations", "surveillance du marché dans", "disponible sur le site web"]
+        items = []
+        for k in range(3):
+            y = 100 + 80 * k
+            items += [(60, y, "a."), (80, y, nl[0]), (250, y, "b."), (275, y, "Pas de changement"), (275, y + 12, "pour les médicaments")]
+            items += [(80, y + 12 * i, t) for i, t in enumerate(nl) if i]
+        found = lines(*items)
+        self.assertEqual(found.count("b. Pas de changement"), 3, found)
+
+    def test_a_row_of_asterisks_is_one_line(self):
+        self.assertIn("* * *", lines((220, 200, "*"), (240, 200, "*"), (260, 200, "*"), line(250, 100, 300),
+                                     *[(60, 300 + 12 * i, t) for i, t in enumerate(PROSE)]))
