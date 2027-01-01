@@ -98,7 +98,7 @@ from dataclasses import dataclass, field, replace
 
 from .pdfrows import Page, cuts, spaces, stands, turned
 
-READER = "pdfium-text-0.3-dev3"
+READER = "pdfium-text-0.3"
 MIN_LINE = 8  # letters and digits; a shorter line (a number, a name) can stand anywhere on a page by chance
 LIGHT = 192  # a paint colour whose every channel is at least this is near white: such letters are rendered to decide
 # share of the smaller box two letters of one character overlap by to be one letter drawn twice: the copies measured
