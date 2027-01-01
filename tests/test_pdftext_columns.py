@@ -42,7 +42,7 @@ def bilingual(left, right, x0=68.6, split=289.7, start=295.75, x1=516.8, top=120
 
 class ColumnTests(SimpleTestCase):
     def test_version(self):
-        self.assertEqual(EXTRACTOR_VERSION, "pdftext-0.10-dev5")
+        self.assertEqual(EXTRACTOR_VERSION, "pdftext-0.10-dev6")
 
     def test_a_gutter_narrower_than_the_word_spaces_of_its_lines(self):
         """56K1620001 p.481: justified columns 6 pt apart, with word spaces of 7.9 to 20 pt on the same lines. No width

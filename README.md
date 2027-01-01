@@ -34,7 +34,7 @@ stored, the pages and the data say from which page the second starts, and the ch
 text, `text-rules-0.3`; on branch `pdf-series-2`, since fix item PDF-14, `text-rules-0.4`, the check also counts stored lines
 that are cut where the page shows one line, words parted or joined otherwise than on the page, and a column stored under
 the other language; there, since fix item PDF-15, `pdftext-0.10`, columns and cells that were joined into one line are
-read apart), checks a case
+read apart, and since PDF-16 the two languages of an amendment sheet), checks a case
 against expectations declared by an editor, reads each amendment on an amendment sheet into its own record (since fix
 item AMD-1, `amendments-0.4`, all the names printed under an amendment sign it, however many, also where a bracket is
 misprinted, and an amendment whose text would keep a line that reads like a signature is not read; since fix item AMD-2,
@@ -3274,3 +3274,26 @@ each, and more cut on five, by four at most. Not solved: a table head whose rule
 (56K1243004 p. 441); two columns on a page that shows its gutter on no more than three lines (56K1872001 p. 3); two names
 beside each other in a list of votes (56K0390003 p. 12). An independent review found stretched prose cut where its spaces met
 by chance and signs of a table moved into the next cell; both are mended, and each rule now has a test that fails without it.
+What the 566 lines are, each counted once: 308 join cells of a table or text boxes of a slide or a chart; in 66 a figure and its
+label, or two words, are stored without a space ("1.147de la", 56K1468001 p. 77); in 51 the parts stand an ordinary space apart,
+some of them one printed line whose parts the file draws in another order ("Advies 175/2026 - 2/17", 56K1821001 p. 158), some
+narrow cells (56K1333001 p. 67); 40 are tick boxes of an impact form and the words beside them (56K1076001 p. 40); 23 are stamps
+of an electronic signature (56K1333001 p. 142); 19 are letter-spaced words or figures (56K0444001 p. 14); 15 are two answers,
+"a. ... b.", in one line (56K1550001 p. 78); 11 are two names of a list of votes (56K1002006 p. 34); in 9 the letters differ too;
+6 join the two languages (56K1872001 p. 3); for 18, half of them formulas and slides, the place of the words was not found.
+
+2027-01-01, cross-check fix item PDF-16 (the two languages of an amendment sheet; `pdftext-0.10`), on branch
+`fix/pdf-amendment-columns` into `pdf-series-2`. No request to any site. Where a Dutch and a French heading stand at different
+heights, no line has words in both columns, and both were stored as one block ("VERANTWOORDING / JUSTIFICATION", 56K0674004
+p. 3). Now the gutter between the two languages of a page holds there too, it is never taken for the space after a list mark
+("A." over each half), the same figures on both sides of the rule between the languages are two tables, and a justified sentence
+printed under several headings counts once as evidence for a column. Of 91 amendment sheets, 19 with such a fault and 72 without,
+17 pages are stored otherwise, on 15 sheets. Of the 15 amendments the plan names, one reads that did not: 56K1378029 no. 8. The
+other 14 were read before, since the amendment reader had learned to part the mixed blocks: 56K0913002 no. 15 since
+`amendments-0.4`; 56K0785003 nos. 3 and 5 and 56K1205002 no. 2 since 0.6; 56K0318003 no. 16, 56K0671002 no. 3, 56K0674004 no. 5,
+56K1083002 no. 2, 56K1112002 no. 11, 56K1379005 no. 32, 56K1480006 no. 17, 56K1536002 no. 8, 56K1405009 no. 76 and 56K1405010
+no. 109 since 0.7. None of the 15 stays unread. In the last two the table of years and amounts is now one for each language. No
+amendment of the 91 sheets that was read is lost (689, of which 7 are not read, before 8, for reasons that are not the columns
+of the page). On the 1,508 pages of bills and reports five are stored otherwise, each nearer to the page, and every count
+of the check is the same. A first form of the rule took each gutter between words of two languages and tore the figures of
+bilingual tables from their rows on 139 pages; lines that show a second gutter are now no evidence.

@@ -1,0 +1,5 @@
+- [x] 1.1 Tests for headings and prose at different heights, marks, tables, repeated lines, and for what must stay whole
+- [x] 1.2 The gutter between the two languages of a page and its rule
+- [x] 1.3 Equal stretched lines count once
+- [x] 1.4 The regression sheets, the sheets that must not change, and 1,508 pages of bills and reports
+- [x] 1.5 README, plan, deployment

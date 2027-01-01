@@ -96,13 +96,13 @@ from . import pdfdeclared, pdfglyphs, pdfpaint
 
 logger = logging.getLogger(__name__)
 
-EXTRACTOR_VERSION = "pdftext-0.10-dev5"  # 0.2: control characters are removed from the words; 0.3: only painted letters, once;
+EXTRACTOR_VERSION = "pdftext-0.10-dev6"  # 0.2: control characters are removed from the words; 0.3: only painted letters, once;
 # 0.4: sideways text is read in its own direction; 0.5: columns measured against the page's own text, tables by rows;
 # 0.6: lines and paragraphs from the height of the letters; 0.7: the text the file declares for its glyphs (ActualText);
 # 0.8: a passage whose font gives no letters is a block of role "not-text", never "(cid:N)" (fix item PDF-6);
 # 0.9: of a file that holds its document twice, the second copy is not stored (fix item PDF-8);
 # 0.10: a false depth of a font moves its letters no more (fix item PDF-9), ...,
-# columns and cells joined into one line are read apart (fix item PDF-15)
+# columns and cells joined into one line are read apart (fix item PDF-15), and so are the two languages of a page (PDF-16)
 NOT_TEXT = "not-text"
 UNREAD = "\ufffd"  # in a stored line: glyphs stand here whose font gives no letters (their area: a not-text block)
 NO_LETTERS = "the font of this passage gives no letters (font %s)"
@@ -400,6 +400,8 @@ class _Gutter:
     ends: float | None = None  # where the text before it ends at one x on SUPPORT lines of the page, if it does
     starts: float | None = None  # where the text after it starts at one x on SUPPORT lines of the page, if it does
     lines: int = 0  # how many lines of the page are evidence for it
+    halves: bool = False  # the column beside it on its left is in one language, the one on its right in another (_halved)
+    rule: tuple[float, float] | None = None  # of such a gutter: from the top to the bottom of the rule that parts them
 
 
 def _em(words) -> float:
@@ -679,8 +681,13 @@ def _page_gutters(bands, unit: _Unit, rules=()) -> list[_Gutter]:
     em = unit.em
     gaps = [(i, a["x1"], b["x0"]) for i, line in enumerate(lines) for a, b in zip(line, line[1:]) if b["x0"] - a["x1"] >= FLOOR * em]
     t = ALIGN * em
+
+    def told_by(i: int, left: float, right: float):
+        """A line, or its text where the space is a stretched one: a justified sentence printed four times under four
+        headings has its spaces at the same places and is one piece of evidence (56K1378029 p.31)."""
+        return " ".join(w["text"] for w in lines[i]) if _stretched(lines[i], (left + right) / 2) else i
     groups = [(side, group) for side in (1, 2)  # 1: the text before ends at one x; 2: the text after starts at one x
-              for group in _chains(gaps, lambda g: g[side], t) if len({g[0] for g in group}) >= SUPPORT]
+              for group in _chains(gaps, lambda g: g[side], t) if len({told_by(*g) for g in group}) >= SUPPORT]
     candidates = []  # (lines that show it, gutter)
     for side, group in sorted(groups, key=lambda sg: -len(sg[1])):
         left, right = _strip(group, side, FLOOR * em)
@@ -714,7 +721,62 @@ def _page_gutters(bands, unit: _Unit, rules=()) -> list[_Gutter]:
         found = [_support(g, band, unit) for band in bands]
         return sum(f[0] for f in found) + (sum(f[1] for f in found) if any(f[2] for f in found) else 0)
     placed = [g if g.drawn else _placed(g, lines, t) for g in merged]
-    return sorted((replace(g, lines=n) for g in placed if (n := support(g)) >= SUPPORT or g.drawn), key=lambda g: g.at)
+    found = sorted((replace(g, lines=n) for g in placed if (n := support(g)) >= SUPPORT or g.drawn), key=lambda g: g.at)
+    return _halved(found, lines, unit, rules)
+
+
+def _halved(gutters, lines, unit: _Unit, rules) -> list[_Gutter]:
+    """The gutters of a page, the one between its two languages marked, if there is one: text in one language before it and
+    in another after it, on SUPPORT lines or more where it has a rule, on STRONG without, that show no other gutter. The
+    label, the figures and the translated label of a table's row show two, and its figures belong to the labels. Its rule
+    is the longest one drawn in it."""
+    alone: list[list] = [[] for _ in gutters]
+    for line in lines:
+        shown = [k for k, g in enumerate(gutters) if not _through(line, g.at, unit) and _gap_at(line, g.at) is not None]
+        if len(shown) == 1:
+            alone[shown[0]].append(line)
+    if not gutters:
+        return []
+    k = max(range(len(gutters)), key=lambda k: len(alone[k]))
+    g = gutters[k]
+    if len(alone[k]) < (SUPPORT if g.drawn else STRONG):
+        return gutters
+    before, after = (detect_language(" ".join(w["text"] for line in alone[k] for w in line if (w["x0"] < g.at) == left)) for left in (True, False))
+    if "und" in (before, after) or before == after:
+        return gutters
+    rule = max(((top, bottom) for x, top, bottom in rules if g.left <= x <= g.right), key=lambda r: r[1] - r[0], default=None)
+    return [*gutters[:k], replace(g, halves=True, rule=rule), *gutters[k + 1:]]
+
+
+def _beside(rule, lines) -> bool:
+    """The rule (top, bottom), if there is one, runs from above these lines to below them."""
+    return rule is not None and rule[0] < _top(lines[0]) and _foot(lines[-1]) < rule[1]
+
+
+def _translated(g: _Gutter, lines) -> bool:
+    """The rule between the two languages of a page parts two tables: it runs from above these lines to below them, and
+    most lines with figures have the same ones on both sides (56K1405009 p.6). A table across the page has others, also
+    where the rule runs through it (56K0855001 p.14)."""
+    if not _beside(g.rule, lines):
+        return False
+    sides = [[[w["text"] for w in line if (w["x0"] < g.at) == left and _FIGURE.match(w["text"])] for left in (True, False)] for line in lines]
+    told = [left == right for left, right in sides if left or right]
+    return 2 * sum(told) > len(told)
+
+
+def _staggered(g: _Gutter, lines, unit: _Unit) -> bool:
+    """The gutter between the two languages of a page (_halved) parts a band none of whose lines has words on both
+    sides of it, where whole lines stand on each side at the same height: two headings set a few points apart
+    (56K0674004 p.3), or the drawn rule between the languages beside all of them (56K1379005 p.17). Other text that only
+    follows lower down on the other side is no column."""
+    if not g.halves:
+        return False
+    for through, run in groupby(lines, key=lambda line: _through(line, g.at, unit)):
+        run = [] if through else [line for line in run if any(c.isalnum() for w in line for c in w["text"])]  # no asterisks
+        left, right = [line for line in run if line[0]["x0"] < g.at], [line for line in run if line[0]["x0"] >= g.at]
+        if left and right and (_beside(g.rule, run) or _top(left[0]) < _foot(right[-1]) and _top(right[0]) < _foot(left[-1])):
+            return True
+    return False
 
 
 def _placed(g: _Gutter, lines, t: float) -> _Gutter:
@@ -886,13 +948,14 @@ def _is_figure(cell) -> bool:
 
 def _without_marks(gutters, lines, unit: _Unit) -> list[_Gutter]:
     """The gutters, less those whose column on their left holds nothing but list marks ("1.", "a)", "-") on the lines
-    that do not run through it: a mark and its text are one paragraph."""
+    that do not run through it: a mark and its text are one paragraph. The gutter between the two languages of the page
+    stays: "A." stands over each half (56K0785003 p.4)."""
     gutters = sorted(gutters, key=lambda g: g.at)
     out = []
     for k, g in enumerate(gutters):
         start = gutters[k - 1].at if k else float("-inf")
         cells = [[w for w in line if start <= w["x0"] < g.at] for line in lines if not _through(line, g.at, unit)]
-        if not all(_is_mark(cell) for cell in cells if cell):
+        if not all(_is_mark(cell) for cell in cells if cell) or g.halves and all(cell[0]["text"][0].isalnum() for cell in cells if cell):
             out.append(g)
     return out
 
@@ -1003,6 +1066,8 @@ def _band_cells(lines, page: list[_Gutter], unit: _Unit, given: list[_Gutter] | 
     evidence of its own (the heading of a table, its cells set apart by spaces alike, 56K0014001 p.85)."""
     gutters = given or _without_marks(_distinct([g for g in page if _applies(g, lines, unit)], lines, unit), lines, unit)
     if not gutters:
+        gutters = [g for g in page if _staggered(g, lines, unit)]
+    if not gutters:
         gutters = _without_marks([g for g in _own_gutters(lines, unit, alone=True) if _applies(g, lines, unit)], lines, unit)
     if given is None and (runs := _ruled_rows(lines, gutters, unit)):
         for s, e, cuts in runs:
@@ -1046,11 +1111,15 @@ def _band_cells(lines, page: list[_Gutter], unit: _Unit, given: list[_Gutter] | 
             start = i + 1
         return
     split = [_cells(line, gutters) for line in lines]
-    leaves = [leaf for c in range(len(gutters) + 1)
-              for leaf in _sub_columns([parts[c] for parts in split], unit, len(lines) < SUPPORT)]
-    leaves = _marks_with_text(leaves, unit)
+    parts_of = [_sub_columns([parts[c] for parts in split], unit, len(lines) < SUPPORT) for c in range(len(gutters) + 1)]
+    half = [sum(_translated(g, lines) for g in gutters[:c]) for c, found in enumerate(parts_of) for _ in found]  # of each column
+    leaves = _marks_with_text([leaf for found in parts_of for leaf in found], unit)
     columns, tables = [], []
-    for group in _language_groups([[cell for cell in leaf if cell] for leaf in leaves]):
+    groups = []
+    for _, side in groupby(range(len(leaves)), key=half.__getitem__):  # two tables, one for each language
+        side = list(side)
+        groups += [[side[k] for k in group] for group in _language_groups([[cell for cell in leaves[i] if cell] for i in side])]
+    for group in groups:
         cols = [[cell for cell in leaves[k] if cell] for k in group]
         # a column of figures, or (a row of a table alone between blank lines) two columns that hold nothing else
         if len(cols) > 1 and (
