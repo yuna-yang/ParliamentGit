@@ -25,6 +25,16 @@ class RowTests(SimpleTestCase):
         for text in LEFT[:2]:
             self.assertTrue(any(text in cell for cell in found), found)
 
+    def test_a_capital_before_small_capitals_stays_in_its_word(self):
+        """56K1641001 p.170, 56K0296001 p.4: "DAMES" with a taller D on the same baseline."""
+        for size in (6, 10, 14):
+            with self.subTest(size=size):
+                items, x = [], 60
+                for text, share in (("D", 1), ("AMES EN ", .6), ("H", 1), ("EREN", .6)):
+                    items.append(sized(x, 100, text, size * share))
+                    x += width(text, size * share)
+                self.assertEqual(lines(*items, sized(60, 100 + 1.3 * size, LEFT[0], size)), ["DAMES EN HEREN", LEFT[0]])
+
     def test_a_raised_or_lowered_sign_stays_in_its_word(self):
         """A footnote's number, an exponent, an ordinal, a formula, in small type and in the type of the text."""
         for size in (5, 7, 10):
