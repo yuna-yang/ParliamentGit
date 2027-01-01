@@ -568,7 +568,7 @@ To close the site again at any moment: `docker compose stop proxy`. The data sta
 | Check | Answer |
 |---|---|
 | `docker compose ps` | expected: `db`, `web` and `proxy` with the state `running (healthy)` |
-| the smoke test | seen (on the laptop, through the proxy, with the data of the day): one line `ok   <path>` per check, then `All 24 checks passed at …`; with `/about/`, added since, it is 25, and 21 without the two options, which GitHub's checks pass on the production stack |
+| the smoke test | seen (on the laptop, through the proxy, with the data of the day): one line `ok   <path>` per check, then `All 24 checks passed at …`; with `/about/`, added since, it is 25, and 21 without the two options, which GitHub's checks pass on the production stack. Three more were added for search engines (28 and 24): they fail when the site does not tell them to stay out |
 | `sudo ss -tlnp \| grep -E ':(80\|443\|5432\|8000) '` | expected: lines for ports 80 and 443 only. The database and the application are reachable from inside the stack alone |
 | `curl -sI http://wetten.example/search/ \| head -n 3` | seen (local ports): `308 Permanent Redirect` with `Location: https://…/search/` |
 
@@ -596,9 +596,10 @@ Not earlier, and nobody else decides it.
 
 1. In `.env` set `SEARCH_ENGINES=1`, then `docker compose up -d --wait`.
 2. `curl -sI https://wetten.example/ | grep -i x-robots-tag` must print nothing, and
-   `curl -s https://wetten.example/robots.txt` must name `https://wetten.example/sitemap.xml`.
+   `curl -s https://wetten.example/robots.txt` must name `https://wetten.example/sitemap.xml`. From then on add
+   `--listed` to every call of `smoke-test.sh`, or it reports the open site as a fault.
 
-From then on `robots.txt` names the sitemap and blocks the pages of a single change. Search results, filtered lists, the
+`robots.txt` then names the sitemap and blocks the pages of a single change. Search results, filtered lists, the
 report form and the "cite" pages stay out for good. To close it again set the line back to `0`; pages that were listed
 disappear as they are visited again, which can take weeks.
 

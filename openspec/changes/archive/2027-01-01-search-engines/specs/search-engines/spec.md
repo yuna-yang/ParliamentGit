@@ -1,7 +1,7 @@
 ## ADDED Requirements
 
 ### Requirement: One setting decides whether search engines may list the site
-The setting `SEARCH_ENGINES` SHALL be off unless the deployment sets it to 1. While it is off every answer SHALL carry `X-Robots-Tag: noindex`, `robots.txt` SHALL block nothing and name no sitemap, and `/sitemap.xml` SHALL answer 404. The deployment guide SHALL say who switches it on and when.
+The setting `SEARCH_ENGINES` SHALL be off unless the deployment sets it to 1. While it is off every answer SHALL carry `X-Robots-Tag: noindex`, `robots.txt` SHALL block nothing and name no sitemap, and `/sitemap.xml` SHALL answer 404. The deployment guide SHALL say who switches it on and when, and the smoke test of a deployment SHALL fail when the header is missing while the site is to be kept out.
 
 #### Scenario: Before the owner opens the site to search engines
 - **WHEN** any page, file, feed, data answer, redirect or unknown address is asked for
@@ -26,7 +26,7 @@ With the setting on and `SITE_URL` set, `/sitemap.xml` SHALL name the start page
 - **THEN** the sitemap names its main page
 
 ### Requirement: Each page names one main address
-A page that may be listed SHALL name one canonical address, built from `SITE_URL`: without leading zeros in a dossier's number, without options of the page, with the page number only for a later page of a list, and with the number that is shown. A page of a release SHALL name the page of its dossier. An unknown address SHALL name none.
+A page that may be listed SHALL name one canonical address, built from `SITE_URL`: without leading zeros in a dossier's number, without options of the page, with the page number only for a later page of a list, and with the number that is shown. A page of a release SHALL name the page of its dossier. An unknown address SHALL name none, and neither SHALL a later page of a list that is opened with other options.
 
 #### Scenario: A number past the end of the list
 - **WHEN** `/?page=999` shows the last page

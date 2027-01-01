@@ -82,6 +82,11 @@ class LetInTests(WithDossier):
         for number in range(100, 152):
             make.dossier(number, f"Wetsvoorstel {number}")
         self.assertEqual(self.address("/?page=2"), f"{SITE}/?page=2")
+        # The mark a sharing site adds makes it no other page; a later page of a list with other options is not the first.
+        shared = self.client.get("/?utm_source=x")
+        self.assertNotIn("X-Robots-Tag", shared.headers)
+        self.assertEqual(self.address("/?utm_source=x"), f"{SITE}/")
+        self.assertIsNone(self.address("/overview/56/?sort=changed&page=2"))
         self.assertEqual(self.address("/?page=99"), f"{SITE}/?page=2")
         self.assertIn("<title>Dossiers of the Belgian Chamber, page 2 · Parliament Git</title>", self.client.get("/?page=2").content.decode())
 

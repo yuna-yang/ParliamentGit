@@ -806,6 +806,22 @@ class SmokeTestAgainstTheSiteTests(StaticLiveServerTestCase):
         self.assertEqual(done.returncode, 1)
         self.assertIn("FAIL /d/56K0999/", done.stdout)
 
+    def test_search_engines_are_kept_out_until_the_site_is_opened_to_them(self):
+        make.dossier(7, "Wetsvoorstel zeven")
+        script = DEPLOY / "smoke-test.sh"
+        with self.settings(SEARCH_ENGINES=False):
+            done = run_sh(script, self.live_server_url)
+            self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+            self.assertIn("ok   search engines /downloads/dossiers.csv", done.stdout)
+            self.assertEqual(run_sh(script, self.live_server_url, "--listed").returncode, 1)
+        with self.settings(SEARCH_ENGINES=True, SITE_URL=self.live_server_url):
+            done = run_sh(script, self.live_server_url)
+            self.assertEqual(done.returncode, 1)
+            self.assertIn("FAIL search engines /  not told to stay out", done.stdout)
+            self.assertIn("FAIL /robots.txt", done.stdout)
+            done = run_sh(script, self.live_server_url, "--listed")
+            self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+
     def test_it_asks_for_an_address(self):
         done = run_sh(DEPLOY / "smoke-test.sh")
         self.assertEqual(done.returncode, 2)

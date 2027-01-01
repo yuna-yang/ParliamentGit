@@ -21,6 +21,8 @@ from .site import site_root
 HEADER = "X-Robots-Tag"
 # Never listed, by the name of the route. The change pages are here too: robots.txt blocks them, which saves the visits.
 UNLISTED = {"search", "report", "report-sent", "document-cite", "compare-change", "release-change"}
+# What filters the list on the start page (reader/views.py). Anything else, such as the mark a sharing site adds, does not.
+FILTERS = {"q", "legislature", "compared", "status", "type", "has"}
 CHANGE_PAGES = ("/d/*/compare/change/", "/r/*/d/*/compare/change/")
 # A release repeats its dossier as it was on one day: the dossier's own page is the one to find.
 LIVE = {"release": "dossier", "release-compare": "compare"}
@@ -43,14 +45,17 @@ def unlisted(request) -> bool:
     match = getattr(request, "resolver_match", None)
     if match is None:
         return False
-    return match.url_name in UNLISTED or (match.url_name == "index" and bool(set(request.GET) - {"page"}))
+    return match.url_name in UNLISTED or (match.url_name == "index" and bool(FILTERS & set(request.GET)))
 
 
 def main_address(request) -> dict:
     """Context processor: `main_address`, the one address of this page, and whether it is a page of a list. Empty for a
-    page that is not to be listed, for an unknown address and where the site does not know its own address."""
+    page that is not to be listed, for a later page of a list with other options (it has other lines than the main address),
+    for an unknown address and where the site does not know its own address."""
     match, root = request.resolver_match, site_root(request)
     if match is None or not match.url_name or not root or match.namespace or unlisted(request):
+        return {"main_address": "", "main_address_pages": False}
+    if "page" in request.GET and len(request.GET) > 1:
         return {"main_address": "", "main_address_pages": False}
     kwargs = dict(match.kwargs)
     name = match.url_name
@@ -59,7 +64,7 @@ def main_address(request) -> dict:
         kwargs.pop("number")
     if "code" in kwargs:  # 56K0949 opens the same dossier as 56K949
         kwargs["code"] = re.sub(r"(?<=[A-Z])0+(?=\d)", "", kwargs["code"])
-    return {"main_address": root + reverse(name, kwargs=kwargs), "main_address_pages": set(request.GET) <= {"page"}}
+    return {"main_address": root + reverse(name, kwargs=kwargs), "main_address_pages": "page" in request.GET}
 
 
 def robots(request):
