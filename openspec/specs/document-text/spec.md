@@ -818,8 +818,8 @@ Pages with one language in both columns SHALL say nothing of a column beside the
 
 ### Requirement: Text in the other language follows its column only as a quotation
 Text that tells another language than its column is given SHALL take the column's only where half or more of it also stands
-in the other column, on that page or the next to it, or where a name or words in quotation marks alone tell that
-language: its lower-case words outside them that only one of the two languages has are not more of the other. Other such text SHALL keep its own reading, and text that tells no
+in the other column, on that page or the next to it, or where its running words, in lower case, of two
+letters or more and outside quotation marks, are not more of that language than of the column's. Other such text SHALL keep its own reading, and text that tells no
 language beside it in its band of the page SHALL stay as it is.
 
 #### Scenario: A table in one language across both columns

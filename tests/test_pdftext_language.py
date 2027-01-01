@@ -119,6 +119,13 @@ class NeighbourTests(SimpleTestCase):
         found = self.read(page(1, [NL], [FR]), page(2, [NL, OTHER_NL, instruction], [FR, OTHER_FR]), page(3, [NL], [FR]))
         self.assertEqual(languages(found, 2), (["nl"] * 3, ["fr"] * 2))
 
+    def test_letters_set_apart_make_no_other_language(self):
+        """56K1038001 p.26: a Dutch word whose letters stand apart; 56K1278001 p.164: "d" and "l" alone are French words."""
+        word = "va st l e g g i n g s k r e d i e te n en d"
+        self.assertEqual(detect_language(word), "fr")
+        found = self.read(page(1, [NL], [FR]), page(2, [NL, word], [FR]), page(3, [NL], [FR]))
+        self.assertEqual(languages(found, 2), (["nl", "nl"], ["fr"]))
+
     def test_a_quotation_may_stand_on_the_page_before_in_the_other_column(self):
         found = self.read(page(1, [NL], [FR]), page(2, [NL, OTHER_NL], [FR]), page(3, [NL], [FR, "Art. 3", OTHER_NL]),
                           page(4, [NL], [FR]))

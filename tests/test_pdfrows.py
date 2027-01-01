@@ -165,6 +165,7 @@ class LanguageTests(SimpleTestCase):
         quoted = dutch.replace(" ", "\n", 3)
         blocks = [(dutch, "nl", 50, 290), (quoted, "fr", 300, 540)]
         self.assertEqual(other_language([*blocks, ("Le délégué déclare ce qui suit:", "fr", 300, 540)]), 0)
+        self.assertEqual(other_language([*blocks, ("N° 12 de M. De Maegd, par ce texte", "fr", 300, 540)]), 0)  # one word: "par"
         self.assertEqual(other_language([*blocks, (self.DUTCH * 5 + " “le”", "fr", 300, 540)]), 1)
 
     def test_one_text_on_both_halves_under_two_languages_is_wrong_in_one(self):

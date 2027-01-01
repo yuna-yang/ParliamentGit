@@ -3340,31 +3340,34 @@ p. 55), or one of article numbers, had none, and its article headings count in b
 language that the other column and the nearest told pages give it, at most three pages before and after, where they agree
 and the page's own words bear it out; where only one of the two sides speaks, the column must hold words of that language.
 No side is taken to be Dutch or French, and a text with one language in both columns keeps it. Text in the other language
-takes the column's only where it is a quotation, that is, where it also stands in the other column, or where only a name
-or words in quotation marks tell that language ("N° 6 de M. Van Quickenborne", 56K0369003 p. 6); other such text, as in a
-table of one language that crosses both columns (56K1864001 p. 9), keeps its own reading. Replayed over the stored blocks
-(`pdftext-0.9`, which does not say which text is turned) of all 4,113 documents: 5,813 blocks on 1,577 pages of 421
-documents change; 473 article headings gain a language and 3,890 still have none. Of these 2,313 stand over no running
-text, most of them references in tables that set the articles of a directive beside those of a bill. 1,577 have a next
-block of 60 characters or more in their column: 1,455 on pages with one column, which this rule does not touch, 111 on
-pages with two and 11 on pages with more; in a sample of 30 of them seven were articles, and the rest headings in notes on
-a bill or entries of lists. The language was also hidden in one column of each page that tells both, and asked of the
+takes the column's only where it is a quotation, that is, where it also stands in the other column, or where only a name,
+words in quotation marks or letters set apart tell that language ("N° 6 de M. Van Quickenborne", 56K0369003 p. 6); other
+such text, as in a table of one language that crosses both columns (56K1864001 p. 9), keeps its own reading. Replayed over
+the stored blocks (`pdftext-0.9`, which does not say which text is turned) of all 4,113 documents: 5,813 blocks on 1,577
+pages of 421 documents change; 473 article headings gain a language and 3,890 still have none. Of these 2,313 stand over
+no running text, most of them references in tables that set the articles of a directive beside those of a bill. 1,577 have
+a next block of 60 characters or more in their column: 1,455 on pages with one column, which this rule does not touch, 111
+on pages with two and 11 on pages with more; in a sample of 30 of them seven were articles, and the rest headings in notes
+on a bill or entries of lists. The language was also hidden in one column of each page that tells both, and asked of the
 pages beside it: where both sides spoke 123,632 answers were right and 49 wrong, where one spoke 15,886 and 150; the rule
 asks more of a page than this test does. In 25 of the 49 the pages beside are right: a long quotation had given its
 language to the whole column, so that French paragraphs were stored as Dutch or the reverse (56K0913001 p. 68); they are
 corrected. The other 24 pages keep what their own text tells. The "er" of "1er" no longer counts as a Dutch word: 814
-stored blocks of the text read otherwise by their own words, 685 of them for letters after a figure and the others for
-words joined by an underscore, as in web addresses. An independent review found tables that an earlier form of the rule
-had put under the wrong language, which the check by words did not see (56K1864001, 56K1839001, 56K0225001, 56K1591001,
+stored blocks of the text read otherwise by their own words, nearly all of them for letters after a figure, the rest for
+letters after an underscore, as in web addresses. An independent review found tables that an earlier form of the rule had
+put under the wrong language, which the check by words did not see (56K1864001, 56K1839001, 56K0225001, 56K1591001,
 56K0743008); all are mended and the cases have tests. A second review found no wrong label in 160 changed blocks picked at
-random, but about 28 left in the wrong language by a name or a quotation, which are mended (41 blocks in all), and three
-changed pages that the check by words called wrong although they are right (56K1545001 p. 30, 56K1715001 p. 39, 56K1921005
-p. 12): one sentence of its own over a long quotation was too little for it. The check now leaves out a quotation printed
-in both columns as soon as the column holds one word of its language besides; over all 88,221 stored pages with text those
-three findings go and no other changes, and it contradicts none of the changed pages. Not solved: pages whose two columns
-each hold both languages crosswise (56K1127006 p. 7, 56K1785006 p. 4), two English quotations in a Dutch column, stored as
-French before and as Dutch now (56K0065001 p. 7), headings in one column over text, and columns with no told page within
-three pages (56K0909001 p. 318).
+random, but blocks left in the wrong language by a name or a quotation; 41 such blocks are mended, and three changed pages
+that the check by words called wrong although they are right (56K1545001 p. 30, 56K1715001 p. 39, 56K1921005 p. 12): one
+sentence of its own over a long quotation was too little for it. The check now leaves out a quotation printed in both
+columns as soon as the column holds one word of its language besides; over all 88,221 stored pages with text those three
+findings go and no other changes, and it contradicts none of the changed pages. Not solved: pages whose two columns each
+hold both languages crosswise (56K1127006 p. 7, 56K1785006 p. 4), two English quotations in a Dutch column, stored as
+French before and as Dutch now (56K0065001 p. 7), a few blocks that keep a wrong language (names with a small "van",
+56K1347002 p. 9; a list of stations, 56K0694001 p. 12; lines that mix two languages, 56K1419001 p. 1, 56K1721005 p. 1;
+English, 56K1450001 p. 10), a column stored in the wrong language that holds nothing but text printed in both columns and
+a name such as "La Louvière", which the check by words would pass (none is known), headings in one column over text, and
+columns with no told page within three pages (56K0909001 p. 318).
 
 2026-12-31, cross-check fix item CNT-2 (what is the same paragraph, the same article, and moved; `diff-0.5`, `summary-0.5`),
 on branch `fix/moved-and-noted`. No request to any site. `build_change_summary 56`, `read_discussion 56` and `cross_check 56

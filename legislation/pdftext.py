@@ -2258,15 +2258,14 @@ def _columns_by_neighbours(blocks: list[BlockRec]) -> None:
 
 
 def _foreign(text: str, language: str) -> bool:
-    """Whether a text tells another language than this one, by more than the names and the quotations in it: it also
-    holds more lower-case words of that language alone than of this one alone, outside quotation marks ("N° 6 de M. Van
-    Quickenborne" is French, 56K0369003 p.6)."""
+    """Whether a text tells another language than this one by its running words, not by a name, a quotation or letters
+    set apart: outside quotation marks it holds more words of that language than of this one, as they stand in the lists,
+    in lower case, and of two letters or more ("N° 6 de M. Van Quickenborne" is French, 56K0369003 p.6)."""
     own = detect_language(text)
     if own in ("und", language):
         return False
-    running = _IN_MARKS.sub(" ", text).replace("\u2019", " ").replace("'", " ")
-    words = [w for w in _TOKEN.findall(running) if len(w) > 1 and w.islower()]
-    return sum(w in _STOP[own] - _STOP[language] for w in words) > sum(w in _STOP[language] - _STOP[own] for w in words)
+    words = [w for w in _TOKEN.findall(_IN_MARKS.sub(" ", text).replace("\u2019", " ").replace("'", " ")) if len(w) > 1]
+    return sum(w in _STOP[own] for w in words) > sum(w in _STOP[language] for w in words)
 
 
 def _quoted(text: str, others: list[str]) -> bool:
