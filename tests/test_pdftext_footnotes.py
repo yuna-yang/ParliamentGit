@@ -206,6 +206,37 @@ class ReaderTests(Stored):
         self.assertEqual(found.verdict, AGREE, found)
 
 
+class PrintedAmendmentTests(SimpleTestCase):
+    """AMD-5: from the printed page to the amendment, a note is a footnote of its amendment and never an instruction, a proposed
+    wording or a justification. The pages are laid out as 56K0129002 p. 10 and 22, 56K0326002 p. 2, 56K1588004 p. 4,
+    56K0054002 p. 2 (a note under the proposed wording) and 56K0043002 p. 5 (notes with their numbers apart)."""
+
+    def page(self, number, make, justified):
+        rows = [("Nr. %d van de heer Tester" % number, "N° %d de M. Tester" % number), ("Art. 3", "Art. 3"), ("Het eerste lid vervangen als volgt:", "Remplacer l’alinéa 1er par ce qui suit:"),
+                (f"“De nieuwe tekst van het eerste lid{number};”", f"“Le texte nouveau de l’alinéa premier{number};”")]
+        rows += [("VERANTWOORDING", "JUSTIFICATION"), ("Omdat het beter is voor de wet.", "Parce que c’est mieux pour la loi.")] if justified else []
+        items = [cell for i, (nl, fr) in enumerate(rows) for cell in ((48, 200 + 30 * i, nl), (306, 200 + 30 * i, fr))]
+        items.append((76, 200 + 30 * len(rows), "Jan Tester (N-VA)"))
+        return [*items, rule(48, 688), rule(306, 688), *make(48, 700, str(number), *DUTCH), *make(306, 700, str(number), *FRENCH)]
+
+    def test_from_the_page_to_the_amendment(self):
+        for make in (note, apart):
+            for justified in (False, True):
+                with self.subTest(make=make.__name__, justified=justified):
+                    blocks = extract_blocks(pdf([self.page(1, make, justified), self.page(2, make, justified)]))[1]
+                    for n, b in enumerate(blocks):
+                        b.anchor = f"p{b.page}-{n + 1}"
+                    sheet = read_sheet(blocks)
+                    self.assertEqual([(a.number, a.not_read) for a in sheet.amendments], [(1, ""), (2, "")])
+                    for a in sheet.amendments:
+                        for language, lines in (("nl", DUTCH), ("fr", FRENCH)):
+                            self.assertEqual(" ".join(a.text(language, "footnote").split()), " ".join((str(a.number), *lines)))
+                            other = " ".join(p.text for p in a.parts if p.language == language and p.role != "footnote")
+                            self.assertNotIn(lines[1], other)
+                            self.assertNotIn(lines[0], other)
+                        self.assertEqual(a.text("nl", "proposed"), f"“De nieuwe tekst van het eerste lid{a.number};”")
+
+
 class AmendmentReaderTests(SimpleTestCase):
     """The reader of amendment sheets takes a block of either role as text, in each of its steps."""
 
