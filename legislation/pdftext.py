@@ -732,15 +732,21 @@ def _continued(g: _Gutter, lines, unit: _Unit) -> bool:
     """Whether a band goes on in the two columns of the page before: the last lines of a text in two languages, alone on
     the next page, are too few to show a gutter themselves (56K1620001 p.518). g: a gutter of that page both of whose
     edges it aligns. No line runs through it, every line with words on both sides touches one of its edges or stands out there, and one line
-    fills both columns whose space there stands out, or beside a second line that touches an edge: one line of prose fits
-    the edges by chance, two do not."""
+    fills both columns with a space clearly wider than those beside it, and stands out or has a second line with it that
+    touches an edge: one line of prose fits the edges by chance, two do not."""
     if any(_through(line, g.at, unit) for line in lines):
         return False
     t, shown = ALIGN * unit.em, [line for line in lines if _gap_at(line, g.at) is not None]
     fits = [line for line in shown if _fits(g, line, unit)]
     touch = [line for line in lines if any(abs(w["x0"] - g.starts) <= t or abs(w["x1"] - g.ends) <= t for w in line)]
-    return (bool(fits) and all(any(line is other for other in touch) or _stands_out(line, g.at, unit, CLEAR) for line in shown)
+    return (any(_gap_at(line, g.at) >= CLEAR * max(_spaces_beside(line, g.at), default=0.0) for line in fits)
+            and all(any(line is other for other in touch) or _stands_out(line, g.at, unit, CLEAR) for line in shown)
             and (len(touch) >= 2 or _stands_out(fits[0], g.at, unit, CLEAR)))
+
+
+def _after_text(g: _Gutter, lines) -> bool:
+    """Text stands before the gutter, three words or more on SUPPORT lines: no list marks or numbers of footnotes."""
+    return sum(1 for line in lines if _gap_at(line, g.at) is not None and sum(1 for w in line if w["x1"] <= g.at) >= 3) >= SUPPORT
 
 
 def _free_strips(lines, allowed: int) -> list[tuple[float, float]]:
@@ -1213,8 +1219,8 @@ def _page_blocks(page_no, words, height, band=0, turn=0, page_box=None, rules=()
                                     out.append(_block(page_no, band, c, columns, "body", lines_, turn, page_box, "\t" if table else " "))
                                 _mark(out, readable, band, c, columns, lines_)
     if known is not None:
-        known[turn] = [replace(g, drawn=False, reach=None, lines=0) for g in gutters
-                       if g.lines >= SUPPORT and g.ends is not None and g.starts is not None] if body else []
+        known[turn] = [replace(g, drawn=False, reach=None, lines=0) for g in (gutters if body else ())
+                       if g.ends is not None and g.starts is not None and _after_text(g, body)]
     for line in running:
         band += 1
         if not _unreadable(line):

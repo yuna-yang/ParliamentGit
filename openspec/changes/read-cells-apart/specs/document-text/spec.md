@@ -51,8 +51,8 @@ a sign in brackets, are no such mark.
 - **THEN** the second answer is stored as "b." followed by its text
 
 ### Requirement: The last lines of a text go on in its columns
-Lines at the head of a page that are too few to show a gutter SHALL take one that the page before showed between two columns
-aligned on both its edges, when no line runs through it, each line with words on both sides touches one of its edges or stands
+Lines that are too few to show a gutter SHALL take one that the page before showed between two columns aligned on both its
+edges, with text and not list marks or numbers on its left, when no line runs through it, each line with words on both sides touches one of its edges or stands
 out there, and at least one fills both columns. Two lines that by themselves fill two columns, one of them with a space at
 least twice as wide as those beside it, SHALL be two columns.
 

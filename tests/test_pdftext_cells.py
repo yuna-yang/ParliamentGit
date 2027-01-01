@@ -173,6 +173,12 @@ class ContinuedColumnTests(SimpleTestCase):
                                  *[item for i, text in enumerate(PROSE[:2]) for item in justified(68.6, 516.9, 100 + 12 * i, text)])
         self.assertEqual(found, ["\n".join(PROSE[:2])])
 
+    def test_a_column_of_numbers_is_not_carried_over(self):
+        """56K1416001 p.38: the number of a footnote stays with its note."""
+        notes = [item for i in range(10) for item in ((60, 100 + 14 * i, str(i + 1)), (70, 100 + 14 * i, NL[i % 6]))]
+        self.assertEqual(self.second_page(notes, (60, 100, "7"), (70, 100, "GwH 14 mei 2020, nr. 67/2020, B.33.")),
+                         ["7 GwH 14 mei 2020, nr. 67/2020, B.33."])
+
     def test_two_lines_that_fill_two_columns_by_themselves(self):
         """56K1532001 p.153: the first line is stretched, the second is not; the page has no other columns."""
         a, b = "Art. VI.56. En cas de communication par", "téléphonie vocale, l'identité de l'entreprise et le"
