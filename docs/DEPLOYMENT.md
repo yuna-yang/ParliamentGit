@@ -248,8 +248,8 @@ dossiers, 4,113 texts with 1,797,472 paragraphs), on the same laptop, into a Pos
 | The site on it, in public mode behind TLS | the smoke test passed (24 checks with a dossier and a legislature); `deploy_check` refused for two reasons only, no completed refresh and no check-in address, which steps 7 and 9 provide |
 
 **The server needs an SSD and memory for the search.** A search for a common word reads up to 250 MB of the database. On
-that hard disk, which gave 1 to 9 MB a second, such a search took 30 to 54 seconds when its part was not in memory, and 0.2 to 0.9
-seconds when it was. Not measured on an SSD with this amount of data: step 6 times it on the server before the site opens.
+that hard disk, which gave 1 to 9 MB a second, such a search took 20 to 71 seconds when its part was not in memory, and mostly
+0.2 to 0.9 seconds when it was. Not measured on an SSD with this amount of data: step 6 times it on the server before the site opens.
 
 Known limit: the 10 texts of the two sample dossiers of legislature 55 were read by the first version of the text
 reader (`pdftext-0.1`) and travel as they are; no step here reads them again.
@@ -450,28 +450,38 @@ for word in ("wet", "wet", "belasting", "belasting"):
 
 | Check | Answer |
 |---|---|
-| each line: the word, 200, the seconds | expected on an SSD: the second call of a word under 1 s, the first under about 5 s. Seen on 1 January 2027 with the whole of legislature 56 on a PostgreSQL on a slow external hard disk, just started: `wet` 70.7 s and then 4.4 s, `belasting` 20.4 s and then 0.2 s. Not run in a container |
+| each line: the word, 200, the seconds | expected on an SSD: the second call of a word under 1 s, the first under about 5 s. Seen on 1 January 2027 with the whole of legislature 56 on a PostgreSQL on a slow external hard disk, just started: `wet` 70.7 s and then 4.4 s, `belasting` 20.4 s and then 0.2 s. GitHub's checks run this command and those below in the containers, without data |
 
 If it is slower, do not open the site yet; a slow search holds one of the eight threads that answer readers:
 
 1. **The first call is slow, the second is not**: the database was read from the disk. Run the command again. When only
-   the first run after a start is slow, run it once after every restart of the database, before readers come. When new words
-   stay slow, the disk is too slow or the memory too small for the database (1.7 GB): `free -h` shows under `available`
+   the first run after a start is slow, run it as soon as you can after every restart of the server or the database. It helps
+   these two words most, and readers may come first: after a restart an open site answers again by itself. When other
+   words stay slow, the disk is too slow or the memory too small for the database (1.7 GB): `free -h` shows under `available`
    what is left for it.
 2. **The second call is slow too**: give PostgreSQL more memory of its own. It takes 128 MB unless told otherwise; a
-   quarter of the server's memory is the usual advice, so 2 GB of 8 GB. Before the site is open:
+   quarter of the server's memory is the usual advice. The `2GB` here is for a server with 8 GB: on another one
+   (`free -h`, `total`) write a quarter of its own. Before the site is open:
 
    ```
    docker compose exec db psql -U parliament -d parliament -c "ALTER SYSTEM SET shared_buffers = '2GB'"
-   docker compose restart db
+   docker compose restart db && docker compose up -d --wait db
    docker compose exec db psql -U parliament -d parliament -c "SHOW shared_buffers"
    ```
 
-   The setting stays in the database volume. `ALTER SYSTEM RESET shared_buffers` and a restart take it back. Tried on the
+   The setting stays in the database volume. `ALTER SYSTEM RESET shared_buffers` and a restart take it back. If the
+   database does not start any more, the value was too large; this takes the line out of its settings file and starts it:
+
+   ```
+   docker compose stop db && docker compose run --rm --no-deps --entrypoint sed db -i '/^shared_buffers/d' /var/lib/postgresql/data/postgresql.auto.conf && docker compose up -d --wait db
+   ```
+
+   Tried on the
    database above with 512 MB: `wet` 0.6 s on the second call and `belasting` 0.2 s; by then the system also held
    more of the files in memory, so not all of the gain is the setting's.
-3. **Still slow**: run `docker compose exec db psql -U parliament -d parliament -c "VACUUM (ANALYZE)"`, which renews what
-   PostgreSQL knows about its tables, and time it again. If that does not help, leave the site closed and look at the server:
+3. **Still slow**: run `docker compose exec db psql -U parliament -d parliament -c "VACUUM (ANALYZE, PARALLEL 0)"`,
+   which renews what PostgreSQL knows about its tables (without `PARALLEL 0` it may ask for more shared memory than a
+   container has), and time it again. If that does not help, leave the site closed and look at the server:
    its disk, and what else runs on it.
 
 ### 7. The timers: refresh and the daily clean-up
@@ -541,8 +551,15 @@ sudo systemctl start parliamentgit-refresh.service parliamentgit-backup.service
 
 ### 10. Opening the site, after the owner's yes
 
-Before asking the owner: step 6 prints `Ready:` and its timing of the search is good, the first backup and the restore drill of step 8 passed, and both
-checks at the monitor are green. **Then the owner says yes, in so many words. Without it, stop here.**
+Before asking the owner: step 6 prints `Ready:` and its timing of the search is good, the first backup and the restore
+drill of step 8 passed, and both checks at the monitor are green. For a trial version, see that the notice is switched
+on while the site is still closed; this prints `True`:
+
+```
+docker compose run --rm import shell -c 'from django.conf import settings; print(settings.TRIAL_NOTICE)'
+```
+
+**Then the owner says yes, in so many words. Without it, stop here.**
 
 The domain name must already point at the server: the proxy asks Let's Encrypt for a certificate as soon as it
 starts, and Let's Encrypt checks the name by calling the server on ports 80 and 443.
@@ -974,7 +991,7 @@ nothing else in every place searched; it also answers 400 for "titles only" with
 titles are stored in Dutch only. On the laptop copy a search page took 0.1 to 0.4 s once the server had the index in
 memory, with or without the filters on type and status, and 2 to 6 s for the first searches after a start (25
 December 2026, while other work ran on the laptop; not the production machine). With the whole legislature (1 January
-2027, 1,582,846 paragraphs) it took 0.2 to 0.9 s from memory and up to 54 s from a slow external hard disk; see
+2027, 1,582,846 paragraphs) it mostly took 0.2 to 0.9 s from memory and up to 71 s from a slow external hard disk; see
 "Bringing the data over".
 
 ### Counting the changed paragraphs
@@ -1168,6 +1185,9 @@ docker compose up -d --wait                                                  # o
 sh docs/deploy/smoke-test.sh https://wetten.example --legislature 56
 sudo docs/deploy/restore.sh clean /var/lib/parliamentgit-restore/now
 ```
+
+The backup holds the data, not the memory setting of the database (`shared_buffers`, step 6). If the old server had one,
+set it again on a new server and time the search as in step 6, before the line that opens the site.
 
 A new server has no timers yet: then install and switch on the three of them (refresh, clean-up, backup) with the `cp`,
 `daemon-reload` and `enable` lines of steps 7, 8 and 10. Do not run `restic init` and make no new password: the

@@ -3323,7 +3323,7 @@ on the production stack. The move of the data was rehearsed on 1 January 2027 wi
 with the code of main at `835043f`: written in 459 s, loaded into a PostgreSQL 16.2 on a laptop in an hour, indexed for
 the search in 625 s. All 2,258,082 rows are the same there, apart from times cut to milliseconds; the smoke test passed in
 public mode behind TLS, and `deploy_check` refused only for the missing refresh and the missing check-in address. From
-a slow hard disk a search took up to 54 s, from memory under a second. Known limit: the 10 texts of the two sample
+a slow hard disk a search took up to 71 s, from memory mostly under a second. Known limit: the 10 texts of the two sample
 dossiers of legislature 55 are still those of the first text reader (`pdftext-0.1`). Not run: the steps on a server, and
 loading real data into a container.
 
