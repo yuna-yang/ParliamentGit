@@ -119,6 +119,20 @@ jobs:
           docker compose stop web
           test "$(docker compose ps --services)" = db
           if curl --silent --insecure --output /dev/null https://localhost:8443/; then echo "the site answers before it was opened"; exit 1; fi
+      # The commands are read from the guide, so that what is run here is what an operator types. -T: no terminal here.
+      - name: The guide's commands for the search and the notice work while the site is closed
+        run: |
+          sed -n "/^docker compose run --rm import shell -c '$/,/^'$/p" docs/DEPLOYMENT.md | sed 's/run --rm/run --rm -T/' > timing.sh
+          sh timing.sh | tee timing.txt
+          test "$(grep -cE '^(wet|belasting) 200 [0-9.]+ s' timing.txt)" = 4
+          grep "^docker compose run --rm import shell -c 'from django.conf" docs/DEPLOYMENT.md | sed 's/run --rm/run --rm -T/' > notice.sh
+          sh notice.sh | grep -qx True
+          grep -E '^   docker compose (exec db psql .*shared_buffers|restart db)' docs/DEPLOYMENT.md | sed 's/exec db/exec -T db/' > memory.sh
+          sh -e memory.sh | tee memory.txt
+          grep -qx ' *2GB' memory.txt
+          docker compose exec -T db psql -v ON_ERROR_STOP=1 -U parliament -d parliament -c "VACUUM (ANALYZE, PARALLEL 0)" -c "ALTER SYSTEM RESET shared_buffers"
+          docker compose restart db && docker compose up -d --wait db
+          test "$(docker compose ps --services)" = db
       - name: Start the production stack
         run: docker compose up -d --build --wait
       - name: The production stack passes the smoke test over TLS

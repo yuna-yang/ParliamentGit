@@ -448,7 +448,7 @@ for word in ("wet", "wet", "belasting", "belasting"):
 
 | Check | Answer |
 |---|---|
-| each line: the word, 200, the seconds | expected on an SSD: the second call of a word under 1 s, the first under about 5 s. Seen on 1 January 2027 with the whole of legislature 56 on a PostgreSQL on a slow external hard disk, just started: `wet` 70.7 s and then 4.4 s, `belasting` 20.4 s and then 0.2 s. Not run in a container |
+| each line: the word, 200, the seconds | expected on an SSD: the second call of a word under 1 s, the first under about 5 s. Seen on 1 January 2027 with the whole of legislature 56 on a PostgreSQL on a slow external hard disk, just started: `wet` 70.7 s and then 4.4 s, `belasting` 20.4 s and then 0.2 s. GitHub's checks run this command and those below in the containers, without data |
 
 If it is slower, do not open the site yet; a slow search holds one of the eight threads that answer readers:
 
@@ -461,15 +461,16 @@ If it is slower, do not open the site yet; a slow search holds one of the eight 
 
    ```
    docker compose exec db psql -U parliament -d parliament -c "ALTER SYSTEM SET shared_buffers = '2GB'"
-   docker compose restart db
+   docker compose restart db && docker compose up -d --wait db
    docker compose exec db psql -U parliament -d parliament -c "SHOW shared_buffers"
    ```
 
    The setting stays in the database volume. `ALTER SYSTEM RESET shared_buffers` and a restart take it back. Tried on the
    database above with 512 MB: `wet` 0.6 s on the second call and `belasting` 0.2 s; by then the system also held
    more of the files in memory, so not all of the gain is the setting's.
-3. **Still slow**: run `docker compose exec db psql -U parliament -d parliament -c "VACUUM (ANALYZE)"`, which renews what
-   PostgreSQL knows about its tables, and time it again. If that does not help, leave the site closed and look at the server:
+3. **Still slow**: run `docker compose exec db psql -U parliament -d parliament -c "VACUUM (ANALYZE, PARALLEL 0)"`,
+   which renews what PostgreSQL knows about its tables (without `PARALLEL 0` it may ask for more shared memory than a
+   container has), and time it again. If that does not help, leave the site closed and look at the server:
    its disk, and what else runs on it.
 
 ### 7. The timers: refresh and the daily clean-up
@@ -539,8 +540,15 @@ sudo systemctl start parliamentgit-refresh.service parliamentgit-backup.service
 
 ### 10. Opening the site, after the owner's yes
 
-Before asking the owner: step 6 prints `Ready:` and its timing of the search is good, the first backup and the restore drill of step 8 passed, and both
-checks at the monitor are green. **Then the owner says yes, in so many words. Without it, stop here.**
+Before asking the owner: step 6 prints `Ready:` and its timing of the search is good, the first backup and the restore
+drill of step 8 passed, and both checks at the monitor are green. For a trial version, see that the notice is switched
+on while the site is still closed; this prints `True`:
+
+```
+docker compose run --rm import shell -c 'from django.conf import settings; print(settings.TRIAL_NOTICE)'
+```
+
+**Then the owner says yes, in so many words. Without it, stop here.**
 
 The domain name must already point at the server: the proxy asks Let's Encrypt for a certificate as soon as it
 starts, and Let's Encrypt checks the name by calling the server on ports 80 and 443.
