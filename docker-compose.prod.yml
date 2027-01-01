@@ -3,6 +3,8 @@
 #
 # NOT RUN ON A SERVER YET, and not on the authoring machine (no Docker there). CI validates this file, starts it
 # with Caddy's own local certificate and runs docs/deploy/smoke-test.sh through the proxy.
+# "docker compose up" without the name of a service opens the site to the public. On a first deployment only the
+# database is started until the data is loaded and checked and the owner says yes (steps 4 to 10).
 #
 # Only the proxy publishes ports. The database password and the site address come from .env and nothing starts
 # without them. Container logs go to the server's journal, which docs/deploy/journald-parliamentgit.conf keeps for

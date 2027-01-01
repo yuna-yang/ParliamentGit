@@ -163,3 +163,50 @@ The dossier overview SHALL show, under the counts of changed paragraphs, the sam
 #### Scenario: Dossier kept in a case file
 - **WHEN** the versions of a dossier were declared by an editor
 - **THEN** no line is shown
+
+### Requirement: The About page
+The site SHALL have a page `/about/`, linked in the footer of every page for readers. It SHALL say once that this is a trial version, no official site of the Chamber, limited to the current term, with texts read by software that contain errors, and that the official PDF is to be checked before quoting. No other page, file, feed or data answer SHALL say that this is a trial version.
+
+#### Scenario: The page is opened
+- **WHEN** a reader follows "About" in the footer
+- **THEN** the notice stands there once, with the links to the corrections and the error report
+
+#### Scenario: Any other address
+- **WHEN** another page, a CSV file, a feed, an XML document or a JSON answer is asked for
+- **THEN** nothing the site itself writes there contains the word "trial"
+
+### Requirement: What the About page tells beside the notice
+The page SHALL say what the site does and where its data comes from, and link to the corrections and the error report. It SHALL show `SITE_CONTACT` when that is set and otherwise name nobody.
+
+#### Scenario: No contact is set
+- **WHEN** `SITE_CONTACT` is empty
+- **THEN** the page has no line about who is responsible and says that reporting an error is not open yet
+
+### Requirement: An unknown address gets a page of the site
+An address that leads to no page SHALL be answered with status 404 and a page of the site that links to the dossiers and the search.
+
+#### Scenario: Unknown dossier
+- **WHEN** the address of a dossier the site does not hold is opened
+- **THEN** the answer has status 404 and links to the dossiers and the search
+
+### Requirement: The start page opens with the comparison
+The first page of the unfiltered list SHALL open with a heading and a sentence that say the site shows how a bill changed. It SHALL link to the list of all dossiers with a comparison when one is stored, and to the overview of the newest legislature with counted changes, ordered by changed paragraphs, when there are such counts. The list of dossiers SHALL follow under its own heading. A filtered list and every later page SHALL have no opening.
+
+#### Scenario: First visit
+- **WHEN** a reader opens the start page without a filter
+- **THEN** it opens with the heading about how a bill changed, and the list of dossiers follows
+
+#### Scenario: Filtered list or later page
+- **WHEN** the reader filters the list or opens its second page
+- **THEN** the page is headed “Dossiers” and shows no examples
+
+### Requirement: Example bills on the start page
+The opening of the start page SHALL show up to three example bills of the Chamber, each with one fact and a link to the comparison of the two versions that show it. It SHALL NOT say who made the change or why. An example SHALL be shown only when both versions are stored.
+
+#### Scenario: Example stored with a comparison
+- **WHEN** both versions named by an example are stored
+- **THEN** the example leads to the comparison of those two versions, also after a later version is stored
+
+#### Scenario: Example not stored
+- **WHEN** the dossier of an example is not stored, or one of its two versions is not
+- **THEN** that example is not shown and the page answers normally

@@ -1,0 +1,7 @@
+{% extends "reader/base.html" %}
+{% block title %}Page not found · Parliament Git{% endblock %}
+{% block main %}
+<h1>Page not found</h1>
+<p>This address leads to no page here. The site may not hold that dossier or document, or the address may hold a typing error.</p>
+<p><a href="{% url 'index' %}">All dossiers</a> · <a href="{% url 'search' %}">Search</a></p>
+{% endblock %}

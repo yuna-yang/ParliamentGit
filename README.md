@@ -45,7 +45,8 @@ told by its running text; since fix item AMD-3, `amendments-0.6`, more forms of 
 read, and where the sheet misprints a quotation mark the proposed wording is told from the instruction by both columns
 together, with a note on the amendment, or the amendment is not read; since fix item AMD-4, `amendments-0.7`, a proposal
 annexed to an amendment has its own part, and a table in the justification or a letter behind the names is left out
-with a note), and
+with a note; since fix item AMD-6, `amendments-0.8`, a paragraph has the same role in both languages, and `incomplete`
+says for each amendment whether something printed with it was not read), and
 serves an overview page per dossier, a text page per document, an amendments page and a votes page. From the plenary report it stores each
 roll call with every member's ballot, and each decision with the report's own sentences; an editor links
 decisions to amendments in the manifest.
@@ -180,7 +181,7 @@ a restore that is tried (`docs/deploy/backup.sh`, `docs/deploy/restore.sh`), a s
 (`docs/deploy/smoke-test.sh`), `manage.py deploy_check`, which refuses to call the site ready while something
 required is missing, a numbered runbook (`docs/DEPLOYMENT.md`, "First deployment on a server") and a page for the
 person who runs the site (`docs/OPERATIONS.md`). Each part was run as far as a laptop without Docker allows (see
-"Verified"); nothing ran on a server, and the automatic checks that start the new stack have not run yet. Open,
+"Verified"); nothing ran on a server. The automatic checks on GitHub start the stack, without data. Open,
 and the owner's: the host, the domain name, the storage for the backups, the check-in monitor and the contact
 address sent to the Chamber's site. The reader test planned with this item was skipped by the owner's decision.
 
@@ -3355,3 +3356,136 @@ of the rule had put under the wrong language, which the check by words did not s
 56K1591001, 56K0743008); all are mended and the cases have tests. The check by words leaves out a quotation printed in
 both columns where the column also holds its own language, and contradicts none of the changed pages. Not solved: headings
 in one column over text, and columns with no told page within three pages (56K0909001 p. 318).
+
+2026-12-31, cross-check fix item CNT-2 (what is the same paragraph, the same article, and moved; `diff-0.5`, `summary-0.5`),
+on branch `fix/moved-and-noted`. No request to any site. `build_change_summary 56`, `read_discussion 56` and `cross_check 56
+--check change-counts` on a copy of the work database. Over all dossiers of legislature 56 and both languages: 99 paragraphs
+are now marked as moved; 1,557 are counted as removed (1,949 before) and 4,671 as added (5,158 before). There are fewer
+paragraphs in all, because the number of a division is one paragraph with its title. Of the reworded, moved and removed
+paragraphs 8,654 of 10,233 Dutch and 8,375 of 9,934 French ones have a passage of the documents shown beside them.
+Partners: in the texts without earlier notes, 2,149 paragraphs with a printed former number are compared with the paragraph
+that bore it. 17 are shown as added because the former article was divided ("vroeger art. 3 partim") or named twice and its
+first part has the partner, and one, 56K1537 in Dutch, prints "HOOFDSTUK 5 (VROEGER HOOFDSTUK 5)" for the former chapter 4. An independent review read the 99 moved paragraphs: about five are stock phrases or list items of
+another article, a limit of the rule. It found headings whose note was read but which were not joined to their text, and
+paragraphs that lost their article after a quoted division heading; both are corrected, with tests. The slowest comparison
+takes 2.5 seconds; 1,500 nearly identical paragraphs on each side, which no stored text has, took 37. The check's second count
+still follows its old definitions (364 agree, 214 within tolerance, 10 disagree) until CNT-3.
+
+2026-12-31, cross-check fix item CNT-3 (the check's own count of changed paragraphs; `second-count-0.2`, `counts-rules-0.3`),
+on branch `fix/second-count`. No request to any site. The second count follows the definitions of the comparison and shares
+none of its code: it cuts the stored lines into paragraphs, reads headings and notes, measures and pairs by procedures of its
+own, and there is no tolerance; the paragraphs themselves are compared too. `cross_check 56 --check change-counts` on a copy of the work database, 588 comparisons: all
+agree (364 agreed, 214 were within the tolerance and 10 disagreed with the former second count; 397, 161 and 30 before CNT-1).
+While it was written it found one fault of its own, French notes in the plural ("anciens art. 16 et 17"), and none of the comparison. On 1,500
+random texts the two differ in 3 (an independent review: 8 of 4,500), each time in what has moved, where several pairings are equally good. That review planted 17 faults in a copy of the
+comparison: 15 made the check disagree, in 2 to 510 comparisons; two (division numbers with "bis", moved paragraphs giving way)
+change nothing in the stored texts and are held by tests alone. It also found that the comparison reads the reference "Artikel
+15/10bis van dezelfde wet" as a heading; no paragraph of the stored texts is concerned, and it is left to the next version of
+the comparison (CNT-4). What agreement does not
+show: both start from the stored text. In 15 of the 588 comparisons the plan names an error in that text (footnotes stored
+as paragraphs, paragraphs cut by a page, words or columns read wrongly); these now agree on the same wrong paragraphs, and only
+the items about the stored text (PDF-17, PDF-18, CNT-4) can correct them.
+
+2026-12-31, cross-check fix item AMD-6 (one role in both languages, tables, what was left out; `amendments-0.8`,
+`signatories-0.3`), on branch `fix/roles-tables-notes`. No request to any site. A comparison of 75 amendments with the
+printed page had found 67 right, 2 wrong and 6 doubtful. On all 804 stored sheets before and after: 5,937 amendments
+read and 27 not, as before; the parts of 72 differ. In 17 a passage was proposed wording in one language and instruction
+in the other: the page of each was opened, and both columns now have the same role. One more, 56K1315003 no. 1, prints
+two different changes in the two languages and has a note that says so. In 53 a note at the foot of the page (108
+paragraphs) stood among the justification in one language or both. In 2 the header row and some cells of a table did
+(56K0963028 no. 76, 56K0963031 no. 19). The 25 amendments gained by AMD-4 that nobody had compared were compared with
+all their 138 pages: 24 right; in 56K1508003 no. 12 a footnote was justification, which led to the rule on small
+letters. `incomplete` is true for 60 amendments: the 27 not read and 33 read without a table or an annex. The checks are
+as before: amendment-numbers 802 agree, 2 where the sources differ; sheet-signatories 756 agree, 42 where the sources
+differ, 6 not comparable. Among the 177 persons of the register no two names are within two letters of each other and
+one pair is within four, so the stricter rule for the nearest name takes no hint away today (17 of the 20 names nobody
+has keep theirs). An independent review compared every stored line with the parts: no text is lost or in the wrong
+language. Not settled: 99 instructions still end on quoted words behind a colon in the running line, alike in both
+languages; some are new wording, some words to delete, and telling them apart needs a rule of its own. A centred title
+directly over a table would be left out with it (no case in the stored sheets).
+
+2026-12-31, cross-check fix item BND-6b (versions in other kinds of main document; `stagefinder-0.5`, `article-run-0.4`,
+`alignment-0.6`, `bounds-rules-0.5`), on branch `fix/version-kinds`. No request to any site. Rebuilt on a copy of the work
+database: `find_versions 56`, `build_change_summary 56`, `read_discussion 56` and `cross_check 56`. Of the 1,240 version
+documents 770 agreed, none disagreed and 470 could not be compared before; 793, 0 and 447 after, and no row that agreed has
+changed. Of the 447, 396 only point to another text, 23 have an amended first or last article, 17 point to a document in
+which no version was found, 5 point to another text without naming one, 3 are rewritten resolutions, 2 are reports of
+hearings without a text, and 1 holds some articles and prints none. 1,210 versions are stored (1,170 before), and 612
+comparisons are counted (588 before), all with the same counts in both ways.
+
+Of the 2,798 main and adopted documents 2,560 now hold a located text (2,454 before); none lost one. In 28 documents, the first
+and last paragraph were looked at on the printed page, in both languages, and all were right. Four texts located before got another
+last paragraph: a date and names left out (56K1364001), and a last French paragraph that is printed behind the Dutch date
+taken in (56K1112001, 56K1341001, 56K1577001); 56K1265001, newly located, has the same form. These four last
+paragraphs of the French text were read in the stored text, not on the page. The check first disagreed
+with six of the new versions, and was wrong in five: the methods took the tables of four budgets for text, and the second of two
+proposals in 56K1634001 for the first. In the sixth, 56K0853007, it was wrong about the tables and right that the heading of the
+part above article 1 belongs to the text. The rules were corrected, not the rows: tables are told by the share of figures (0.21 and more
+behind the ten budgets and accounts; 0.12 and less where articles go on, but up to 0.19 behind other annexes: see BND-8), and an explanatory text behind a signed proposal
+introduces another one.
+
+Known limits: "Algemene bepaling" above article 1 of 56K1481001, a title without a number, stays outside the version. A
+declaration to revise the Constitution is not read (13 documents, 8 of them one sentence without an article). The date in one
+language stays inside the stored range where a paragraph of the other follows it; it is left out where the text is read by language.
+A signature with a missing bracket or another mark is not recognised as one (corrected in BND-7). An independent review of the change
+found the lost French paragraph, a table inside an article that would have ended the text, and three tests that proved nothing; each is corrected.
+
+2027-01-01, cross-check fix item BND-7 (where each language ends, and what the agreement on the last paragraph rests on;
+`stagefinder-0.6`, `article-run-0.5`, `alignment-0.7`, `bounds-rules-0.6`), on branch `fix/one-date-inside`. No request to any
+site. Rebuilt on a copy of the work database with the commands of BND-6b. Of the 1,240 version documents 793 agreed, none
+disagreed and 447 could not be compared before; 794, 0 and 446 after. **In 96 of the 794 no second method confirms the last
+paragraph**, and the row, the dossier page, the checks page and the command say so: in 94 the document prints no closing line and
+no other document of the dossier ends with the same paragraph, so every method only takes the last paragraph of the document for the end; in 2
+(56K1531004, 56K1531007) every method stops at the same heading of an annex. Another document that only holds the words, and goes
+on behind them, is no confirmation.
+
+2027-01-01, cross-check fix item BND-8 (forms that could give a wrong end without a sign; `stagefinder-0.7`,
+`article-run-0.6`, `alignment-0.8`, `bookmarks-0.3`, `request-run-0.1`, `bounds-rules-0.7`). Altered copies of real
+documents showed where the finder and the check could both take a wrong last paragraph and agree: a report heading in
+small letters, names printed without a party, an annex heading or a dated list inside the text, and a second proposal
+behind the first. The finder now refuses or stops right in these forms, and the check has a method of its own for the
+text a committee report repeats: the run of its recitals and requests. Another document confirms an end only when it
+prints a mark of its own there (a closing line, a heading or the end of the document); the row names that document.
+- All 2,798 documents the finder was run on keep the version they had. On a copy of legislature 56, 1,240 documents
+  compared: 798 agree, 0 disagree, 442 cannot be compared (before: 794, 0, 446). The four new ones are the committee
+  reports 56K0742001, 56K1232001, 56K1315001 and 56K1514001.
+- 132 of the 798 say that no second method confirms the last paragraph (before: 96). The number is higher because two
+  adopted texts that end alike, neither with a mark, no longer confirm each other.
+- Changed paragraphs: 612 of 612 comparisons agree, as before.
+- Two rounds of independent review and a last look; what they found is corrected. Each rule was broken once in a copy of
+  the code to see that a test notices. The last correction (a numbered paragraph behind a request with sub-requests) was
+  reviewed after the merge.
+Known limits, all on altered copies, no real document found: two dates and a name without a party at the foot of a page
+cut a text whose last article goes on overleaf, and the check agrees. A misread year, or names of several signatories
+joined in one line, leave the dates and names in the text; the row then disagrees or stays without an answer. Read once
+more by an independent reviewer after the merge: in a report, a page number between the last request and a numbered
+paragraph behind it makes finder and check both take that paragraph, and a request in the middle of a list that ends in
+"etc." ends the check's run there (the row disagrees or stays without an answer). The four real reports are right.
+
+2027-01-01, the About page and the order of a first deployment. `/about/`, linked in the footer, says once that this is a
+trial version, not an official site, with errors in its texts; no other page, file, feed or JSON answer says it. The
+page also tells what the site does, where its data comes from and where to report an error, and names `SITE_CONTACT`
+when it is set. An unknown address gets a page of the site with links to the dossiers and the search, instead of the
+framework's bare text. Looked at in a browser with the launch data, wide and at 375 pixels, light and dark: nothing is wider than the
+screen. The guide (`docs/DEPLOYMENT.md`) now starts the database only, loads and checks the data, and opens the
+site in its last step, after the owner's yes; before, step 4 opened an empty site. GitHub's checks run the closed start
+on the production stack. The move of the data was rehearsed on 1 January 2027 with a copy of the whole database built
+with the code of main at `835043f`: written in 459 s, loaded into a PostgreSQL 16.2 on a laptop in an hour, indexed for
+the search in 625 s. All 2,258,082 rows are the same there, apart from times cut to milliseconds; the smoke test passed in
+public mode behind TLS, and `deploy_check` refused only for the missing refresh and the missing check-in address. From
+a slow hard disk a search took up to 71 s, from memory mostly under a second. Known limit: the 10 texts of the two sample
+dossiers of legislature 55 are still those of the first text reader (`pdftext-0.1`). Not run: the steps on a server, and
+loading real data into a container.
+
+Nine versions have another last paragraph, because a date and names were shown as text: 56K0040001, 56K0160001, 56K0162001,
+56K0224001, 56K0599001, 56K1120001, 56K1663001 and 56K1752001 print one name with a bracket missing or a "#" behind it, and 56K1321001 a
+comma behind the date. Their first and last paragraphs were looked at on the printed page in both languages, and are right; so are
+those of 56K0272001, 56K1112001, 56K1265001, 56K1341001 and 56K1577001. In 56K0272001 the stored range holds the Dutch dating
+line, because the Dutch column is stored before the French one; the text, the comparison and the counts leave it out, and the row now names it.
+
+The end is now compared in each language: in 311 rows with a closing line, none differs. For 56K1378037 and 56K1751001 only
+one language has a run of articles closed by a dating line, and the row says so. 56K1536001 prints article 10 behind article 7, a reason of its own. 56K1620001 prints
+"22 juni 206." as its date; read as a dating line, it makes the document comparable, and it agrees.
+
+Known limits: a signature where every name is misprinted, or a single misprinted one, is not recognised. An independent review found
+that the first count (69) was too low, that a rule for the misprinted year never met a real document, and rules no test covered; each is corrected.

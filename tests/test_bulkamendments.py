@@ -135,7 +135,7 @@ class BulkAmendmentTests(BulkAmendmentBase):
         self.assertIn("as in the French column beside it", text)
         self.assertNotIn('id="h-not-read"', text)
         entry = self.client.get("/api/v1/dossiers/56K0007/amendments/").json()["results"][0]
-        self.assertEqual([m["anchor"] for m in entry["reader_notes"]], ["p1-7"])
+        self.assertEqual(([m["anchor"] for m in entry["reader_notes"]], entry["incomplete"]), (["p1-7"], False))
 
     def test_an_annex_is_a_part_and_what_stands_behind_the_names_is_named(self):
         annex = (("Bijlage bij amendement nr. 1", "Annexe à l'amendement n° 1"), ("VOORSTEL", "PROPOSITION"), ("Het artikel vervalt voor de wet.", "L'article est abrogé pour la loi."))
@@ -148,9 +148,21 @@ class BulkAmendmentTests(BulkAmendmentBase):
         self.assertEqual([p.text for p in am.parts.filter(role="annex", language="nl")], [nl for nl, _ in annex])
         text = self.client.get("/d/56K7/amendments/").content.decode()
         self.assertIn("Proposal annexed to the amendment (3 paragraphs)", text)
-        self.assertEqual(text.count("behind the names, the sheet prints an annex"), 2)  # on the amendment, and under "Not read"
+        self.assertEqual(text.count("the sheet prints an annex"), 2)  # on the amendment, and under "Not read"
         entry = self.client.get("/api/v1/dossiers/56K0007/amendments/").json()["results"][0]
         self.assertEqual(([m["anchor"][:2] for m in entry["reader_notes"]], [p["role"] for p in entry["parts"]].count("annex")), (["p2"], 6))
+        self.assertEqual((entry["not_read"], entry["incomplete"]), ("", True))
+        self.assertEqual([a.incomplete for a in Amendment.objects.order_by("document__code_raw", "number")], [True, False])
+        self.assertEqual(text.count("Not complete"), 1)
+
+    def test_annexes_to_all_amendments_leave_none_of_them_complete(self):
+        annexes = (["Bijlagen bij het geheel van de amendementen"], ["Annexes à l'ensemble des amendements"])
+        site = self.site(**{"56K0007002": sheet_pdf(1, 2, behind=annexes)})
+        self.read_pages(site)
+        self.sheets(site)
+        entries = self.client.get("/api/v1/dossiers/56K0007/amendments/").json()["results"]
+        self.assertEqual([(e["number"], e["incomplete"], len(e["reader_notes"])) for e in entries], [(1, True, 1), (2, True, 1), (3, False, 0)])  # 3 is on another sheet
+        self.assertIn("annexes to all its amendments", entries[0]["reader_notes"][0]["message"])
 
     def test_what_cannot_be_read_is_stored_as_not_read_with_the_reason(self):
         site = self.site(**{"56K0007002": sheet_pdf(1, 2, target="Wat de bepaling betreft"),

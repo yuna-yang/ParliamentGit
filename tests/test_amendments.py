@@ -20,7 +20,7 @@ def blk(language, text, n, columns=2, role="body", column=None, x0=None, x1=None
     column = (0 if language == "fr" else 1) if column is None else column
     if x0 is None:
         x0, x1 = (76.0, 228.0) if columns == 1 else ((50.0, 289.0) if column == 0 else (308.0, 547.0))
-    return SimpleNamespace(language=language, text=text, anchor=f"p1-{n}", columns=columns, column=column if columns > 1 else 0, role=role,
+    return SimpleNamespace(language=language, text=text, anchor=f"p1-{n}", columns=columns, column=column if columns > 1 else 0, role=role, top=0.0, bottom=10.0 * (text.count("\n") + 1),
                            page=1, band=n if band is None else band, x0=x0, x1=x1)
 
 

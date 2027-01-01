@@ -17,7 +17,7 @@ from django.views.decorators.http import require_GET
 from crosscheck import sittings as sitting_checks
 from crosscheck.about import ABOUT, NOT_COMPARABLE, SITTING_ABOUT, SOURCES_DIFFER
 from crosscheck.models import AGREE, BROKEN, CONFLICT, DISAGREE, HOLDS, TOLERANCE, UNANSWERED, CrossCheck
-from crosscheck.rules.bounds import FIRST_WAY
+from crosscheck.rules.bounds import FIRST_WAY, RESTS_ON
 from crosscheck.runner import CHECKS, NO_CLASS, UNLISTED, totals
 from sources.hosts import is_safe_link
 from sources.models import Dossier
@@ -83,7 +83,7 @@ def answer_cells(check: CrossCheck) -> list[dict]:
         elif check.kind == "page-rules":  # a rule that could not be tested has no answer: its reason is shown as "not tested"
             text = "holds" if answer["holds"] else f"does not hold: {answer['detail']}"
         elif check.kind == "change-counts":
-            text = ", ".join(f"{name} {answer[name]}" for name in ("unchanged", "reworded", "removed", "added"))
+            text = ", ".join(f"{name} {answer[name]}" for name in ("unchanged", "reworded", "moved", "removed", "added") if name in answer)
         elif check.kind == "amendment-numbers":
             shown = ", ".join(map(str, answer["numbers"][:40])) + (" …" if len(answer["numbers"]) > 40 else "")
             text = f"{answer['count']} amendment{'s' if answer['count'] != 1 else ''}" + (f": {shown}" if shown else "")
@@ -210,6 +210,12 @@ def bounds_line(dossier, stages=None) -> dict | None:
                 text = f"no second program method gives paragraphs; {marked}"
             elif check.verdict == AGREE:
                 text = f"{agreed} of {gave} program methods agree on the first and the last paragraph" + (f"; {marked}" if marked else "")
+                if check.detail.get("annex_counts_once"):
+                    text += "; for the last paragraph two of them count as one, because they stop before the annex by one rule"
+                if rests := RESTS_ON.get(check.detail.get("last_paragraph_rests_on")):
+                    text += f"; no second method confirms the last paragraph: {rests}"
+                elif like := check.detail.get("ends_like"):
+                    text += f"; document {like} ends with the same paragraph"
             else:
                 text = f"{agreed} program methods agree within the tolerance of an earlier form of the check" + (f"; {marked}" if marked else "")  # a row not made again yet
             verdict = check.verdict

@@ -15,7 +15,14 @@ from .. import bounds, outcome
 from ..models import AGREE, DISAGREE, TOLERANCE
 from ..outcome import SHARES_BLOCKS, Outcome, Unit, method, unanswered
 
-RULES = "bounds-rules-0.4"
+RULES = "bounds-rules-0.7"
+# Where the methods agree on the last paragraph and all of them take it from one and the same thing: agreement, and no
+# confirmation by a second method. Counted apart (detail["last_paragraph_rests_on"]).
+RESTS_ON = {
+    "end-of-document": "the document prints no closing line and no annex, no other stored version ends with the same paragraph, and every method takes the last paragraph for the end of the text",
+    "end-of-another-document": "the document prints no closing line and no annex, and the other document that ends with the same paragraph prints none either: both are taken to end with their last paragraph",
+    "annex-heading": "every method stops at the heading of the annex behind the text, and no other stored version ends with the same paragraph at a mark of another kind",
+}
 REASONS = {
     "pointer": "the document only says that its text is that of another document",
     "ambiguous-pointer": "the document says that its text is that of another document, and does not name exactly one document of its dossier",
@@ -23,10 +30,11 @@ REASONS = {
     "target-has-no-text": "the document says that its text is that of another document, of which no version is stored",
     "pointer-not-stored": "the first way reads that the text is that of another document, which has a version, and no version is stored for the document",
     "refused-at-store": "the first way locates a text, but it was refused when the dossier's versions were stored",
-    "no-text-heading": "the document is of a kind (a report, a budget, a proposal to change the Rules) in which the first way knows no heading that opens a text",
+    "no-text-heading": "the document is of a kind (a report of hearings, say) in which the first way knows no heading that opens a text",
     "not-found": "the first way finds no version in the document (the row gives its reason)",
     "version-not-in-blocks": "the stored version names a paragraph that is not among the stored blocks",
     "amended-edge": "the only other way that gives paragraphs is the wording shared with another document, and the words where the text starts or ends are not shared: they were amended, or are not the text",
+    "numbering-jump": "the printed numbers of the articles skip one or more, so the run of articles stops there, and the wording shared with another document leaves the first or the last paragraph open",
     "rewritten-resolution": "a text without numbered articles that shares its wording with no other document of the dossier: it was rewritten, and nothing else marks its edges",
     "only-first-way": "no second way gives a first and last paragraph or the pages of the bill",
 }
@@ -35,11 +43,9 @@ REASONS = {
 # explains a difference. Four blocks are a whole article in two languages.
 MIN_ALIGN_BLOCKS = 8  # an adopted document with fewer blocks behind its front pages only points to another document
 
-# The finder says in words why it finds no version; the beginnings of the sentences that name a class of their own.
-NOT_FOUND = {"says its text is the same as another document's": "ambiguous-pointer", "holds only": "partial-pointer", "main documents of the kind": "no-text-heading"}
-
 FIRST_WAY = "headings and closing lines"
 SHARED_WORDING = "wording shared with another document"
+REQUESTS = "run of recitals and requests"
 
 
 def units(legislature: int, dossier: Dossier | None) -> Iterator[Unit]:
@@ -74,11 +80,13 @@ def units(legislature: int, dossier: Dossier | None) -> Iterator[Unit]:
             return bills[main.pk]
 
         texts = [(doc.code_raw, doc.is_main, doc.text.snapshot.sha256, doc.text.extractor_version) for doc in docs]
+        # Another document confirms an end by its own version, so every version of the dossier is an input of each row.
+        ends = sorted((s.document_id, s.from_anchor, s.to_anchor) for s in stages.values())
         for doc in docs:
             stage = stages.get(doc.pk)
             located = sorted(stages) if stage is None else (stage.from_anchor, stage.to_anchor, pointed_to(stage), stage.finder_version)
-            yield Unit(d, doc, doc.number, [FINDER_VERSION, bounds.ARTICLE_RUN, bounds.ALIGNMENT, bounds.BOOKMARKS, MIN_ALIGN_BLOCKS,
-                                           doc.type_label, texts, located],
+            yield Unit(d, doc, doc.number, [FINDER_VERSION, bounds.ARTICLE_RUN, bounds.REQUEST_RUN, bounds.ALIGNMENT, bounds.BOOKMARKS, MIN_ALIGN_BLOCKS,
+                                           doc.type_label, texts, ends, located],
                        lambda d=d, doc=doc, docs=docs, stage=stage, blocks_of=blocks_of, bill_of=bill_of, stages=stages: verdict(d, doc, docs, stage, blocks_of, bill_of, stages))
 
 
@@ -88,7 +96,7 @@ def pointed_to(stage: TextStage | TextPart) -> str:
 
 
 def verdict(dossier, doc, docs, stage, blocks_of, bill_of, stages) -> Outcome:
-    from legislation.stagefinder import FINDER_VERSION, NotFound, find_in_adopted, find_in_main
+    from legislation.stagefinder import FINDER_VERSION, NotFound, find_in_adopted, find_in_main, own_blocks
 
     blocks = blocks_of(doc)
     index = {b.anchor: i for i, b in enumerate(blocks)}
@@ -112,7 +120,7 @@ def verdict(dossier, doc, docs, stage, blocks_of, bill_of, stages) -> Outcome:
             no_first = "refused-at-store" if not found.same_as else "pointer-not-stored" if target and target.pk in stages else "target-has-no-text"
         except NotFound as exc:
             reason = f"no version found: {exc}"
-            no_first = next((name for said, name in NOT_FOUND.items() if str(exc).startswith(said)), "not-found")
+            no_first = exc.code  # one of legislation.stagefinder.REFUSALS, each a reason above
         methods.append(method(FIRST_WAY, FINDER_VERSION, None, reason))
     elif pointed_to(stage):
         pointer = pointed_to(stage)
@@ -125,24 +133,28 @@ def verdict(dossier, doc, docs, stage, blocks_of, bill_of, stages) -> Outcome:
         methods.append(method(FIRST_WAY, stage.finder_version, shown(spans[FIRST_WAY]), shares=SHARES_BLOCKS + "; the dating line that closes the text"))
     not_run = "not run: the document only says that its text is that of another document" if pointer else ""
     # An annex behind an adopted text, which no line closes: the two next ways read the text before it.
-    annex = None if doc.is_main or pointer else bounds.annex_start(blocks, bill_of(next((o for o in docs if o.is_main), None)))
+    marks = {} if doc.is_main or pointer else bounds.annex_marks(blocks, bill_of(next((o for o in docs if o.is_main), None)))
+    annex = min(marks.values(), default=None)
     text = blocks[:annex]
     before_annex = {} if annex is None else {"annex_from": blocks[annex].anchor}
     shares_annex = "" if annex is None else "; where the annex behind the text starts"
-    no_articles = not_shared = False
-    # 2. the run of numbered articles
-    name = "run of numbered articles"
+    no_articles = not_shared = jump = False
+    # 2. the run of numbered articles; in a report, that of the recitals and requests of the resolution it prints
+    report = doc.is_main and doc.type_label.upper().startswith("VERSLAG")
+    name = REQUESTS if report else "run of numbered articles"
     try:
         if not_run:
             raise bounds.NoAnswer(not_run)
-        spans[name] = bounds.by_article_run(text, needs_closing=doc.is_main)
-        methods.append(method(name, bounds.ARTICLE_RUN, {**shown(spans[name]), **before_annex}, shares=SHARES_BLOCKS + "; the dating line that closes the text" + shares_annex))
+        spans[name] = bounds.by_requests(text) if report else bounds.by_article_run(text, needs_closing=doc.is_main)
+        methods.append(method(name, bounds.REQUEST_RUN if report else bounds.ARTICLE_RUN, {**shown(spans[name]), **before_annex},
+                              shares=SHARES_BLOCKS + ("; the section of the report behind the text" if report else "; the dating line that closes the text" + shares_annex)))
     except bounds.NoAnswer as exc:
-        no_articles = isinstance(exc, bounds.NoArticles)
-        methods.append(method(name, bounds.ARTICLE_RUN, None, str(exc)))
+        no_articles, jump = isinstance(exc, bounds.NoArticles), isinstance(exc, bounds.NumberingJump)
+        methods.append(method(name, bounds.REQUEST_RUN if report else bounds.ARTICLE_RUN, None, str(exc)))
     # 3. the wording of another document of the dossier
     name = SHARED_WORDING
     shared: bounds.Shared | None = None
+    others = []
     try:
         if not_run:
             raise bounds.NoAnswer(not_run)
@@ -243,18 +255,61 @@ def verdict(dossier, doc, docs, stage, blocks_of, bill_of, stages) -> Outcome:
     # What the shared wording leaves open: an edge for which it allows more than one paragraph, the first way's among them.
     # That its run stops at that very paragraph is no confirmation: the words behind it are not shared, whoever wrote them.
     left_open = ""
+    open_edge = False
     unconfirmed = [hi - lo if SHARED_WORDING in spans and lo <= point <= hi else 0
                    for point, (lo, hi) in ((first.start, shared.first), (first.end, shared.last))] if shared else [0, 0]
     if any(unconfirmed):
         detail["paragraph_methods"] = len(spans) - 1
         detail["unconfirmed_blocks"] = unconfirmed
+        open_edge = True
         where = " and ".join(what for what, blocks_open in zip(("starts", "ends"), unconfirmed) if blocks_open)
         edge = " and ".join(what for what, blocks_open in zip(("first", "last"), unconfirmed) if blocks_open)
         left_open = (f" The {SHARED_WORDING} cannot say where the text {where}, because the words there are not shared: it allows the {edge} paragraph "
                      "the first way gives and does not confirm it.")
         if len(spans) == 2 and start == end == 0 and inside:
-            return unanswered(methods, "amended-edge", "No run of articles was read to compare with." + left_open + ("" if pages is None else
+            return unanswered(methods, "numbering-jump" if jump else "amended-edge", (f"{methods[1]['reason'][0].upper()}{methods[1]['reason'][1:]}." if jump else
+                              f"No {methods[1]['name'].replace('numbered ', '')} was read to compare with.") + left_open + ("" if pages is None else
                               f" The PDF's bookmark puts the bill on pages {pages[0]} to {pages[1]}, where the first way's text lies; it gives no paragraph."), detail)
+
+    def ended(other) -> str:
+        """What closes the stored version of another document that ends with the same last paragraph; "" when it ends otherwise or has no text of its own."""
+        version = stages.get(other.pk)
+        if version is None or pointed_to(version):
+            return ""
+        of = blocks_of(other)
+        at = {block.anchor: i for i, block in enumerate(of)}
+        if version.from_anchor not in at or version.to_anchor not in at:
+            return ""
+        return bounds.ends_alike(blocks, first.end, of, (at[version.from_anchor], at[version.to_anchor]))
+
+    def last_paragraph_rests(last: int) -> str:
+        """What the agreement on the last paragraph rests on, where that is not two methods with marks of their own; noted in detail."""
+        at_annex = annex is not None and not any(bounds.words(b.text) and not bounds.is_stray(b.text) for b in blocks[last + 1:annex])
+        given = ["closing line"] if REQUESTS in spans else []  # the run ends with the last request, the first way at the next section
+        if (run := spans.get("run of numbered articles")) is not None:
+            given.append("closing line" if run.ends else "annex" if at_annex else "end of document")
+        if SHARED_WORDING in spans and not unconfirmed[1]:
+            # The words another document holds say where a text ends only with a line that closes it here, or where it ends there too.
+            given.append("annex" if at_annex else "closing line" if bounds.closes(blocks, last) == "line" else "end of document")
+        said = ""
+        # Another version that ends there too confirms it when something else closes that version, also where the shared wording leaves the end open.
+        weak = ""
+        if "closing line" not in given and (alike := {o.number: mark for o in others if (mark := ended(o))}):
+            here = "heading" if at_annex else "end"
+            like = next((number for number, mark in alike.items() if mark != here), "")
+            weak = "" if like else next(iter(alike))
+            detail["ends_like"] = like or weak
+            said = f" Document {like or weak} ends with the same paragraph."
+            given += ["another text"] if like else []
+        if given.count("annex") == 2:
+            detail["annex_counts_once"] = True
+            said += f" The run of articles and the {SHARED_WORDING} stop before the annex by one rule: for the last paragraph they count as one method."
+        if "closing line" in given or "another text" in given or ("annex" in given and any(at == annex for mark, at in marks.items() if mark != "heading")):
+            return said
+        key = "annex-heading" if "annex" in given else "end-of-another-document" if weak else "end-of-document"
+        detail["last_paragraph_rests_on"] = key
+        return said + f" No second method confirms the last paragraph: {RESTS_ON[key]}."
+
     if len(spans) == 1:  # the first way and the bookmark alone: pages were compared, no paragraph was
         detail["pages_only"] = True
         if inside:
@@ -263,8 +318,36 @@ def verdict(dossier, doc, docs, stage, blocks_of, bill_of, stages) -> Outcome:
                            "paragraph.", 0, detail)
         return Outcome(methods, DISAGREE, f"No other method gives paragraphs. The PDF's bookmark puts the bill on pages {pages[0]} to {pages[1]}, and the first way's text "
                        f"(pages {blocks[first.start].page} to {blocks[first.end].page}) does not start on the first of them and end within them.", 1, detail)
+    # Where the text ends in each language: of the stored version, as the site gives it, and of the run of articles.
+    run = spans.get("run of numbered articles")
+    apart_by_language, inner = [], []
+    if start == end == 0 and run is not None and run.ends and not isinstance(stage, TextPart):
+        held = blocks[first.start:first.end + 1]
+        names = {"nl": "Dutch", "fr": "French"}
+        detail["ends_by_language"] = {}
+        if len(run.ends) == 1 and {block.language for block in held} >= {"nl", "fr"}:
+            other = next(name for language, name in names.items() if language != run.ends[0][0])
+            detail["one_language"] = run.ends[0][0]
+            left_open += f" No run of articles closed by a dating line was read in {other}, so the end of the text was not compared in that language."
+        for language, at in run.ends:
+            if blocks[at].language != language:  # no paragraph of its own under the last heading
+                continue
+            own = own_blocks(held, doc.is_main, language)
+            given = {block.anchor for block, _ in own}
+            inner += [block.anchor for block in held if block.language == language and block.anchor not in given and block.text.strip()]
+            last = next((block.anchor for block, _ in reversed(own) if block.language == language), "")
+            detail["ends_by_language"][language] = [last, blocks[at].anchor]
+            if last != blocks[at].anchor:
+                apart_by_language.append(f"in {names[language]} the stored version ends at {last or 'no paragraph'} and the run of articles at {blocks[at].anchor}")
+    if inner:
+        detail["left_out"] = inner
+        left_open += (f" Inside the stored range {', '.join(inner)} {'is' if len(inner) == 1 else 'are'} no text of the bill (a dating line or a formula), and the site leaves "
+                      f"{'it' if len(inner) == 1 else 'them'} out.")
+    if apart_by_language:
+        return Outcome(methods, DISAGREE, f"The methods give the same first and last paragraph, but {'; '.join(apart_by_language)}.{left_open}", 1, detail)
     if start == end == 0 and inside:
-        return Outcome(methods, AGREE, f"{len(spans) - bool(left_open)} methods give the same first and last paragraph.{left_open}" + ("" if pages is None else
+        rests = last_paragraph_rests(first.end)
+        return Outcome(methods, AGREE, f"{len(spans) - open_edge} methods give the same first and last paragraph.{left_open}{rests}" + ("" if pages is None else
                        f" The PDF's bookmark puts the bill on pages {pages[0]} to {pages[1]}: the text starts on the first of them and ends within them (pages, not paragraphs)."),
                        0, detail)
 

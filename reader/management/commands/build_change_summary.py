@@ -14,7 +14,7 @@ from sources.models import Dossier
 
 class Command(BaseCommand):
     help = ("For every dossier of a legislature that has two or more versions of its text: count, per language, the paragraphs "
-            "of the earliest version that are unchanged, reworded or removed in the latest and those added, and store the counts "
+            "of the earliest version that are unchanged, reworded, moved or removed in the latest and those added, and store the counts "
             "for the dossier pages and the overview. Makes no request. A row is written only when none is current, so run it "
             "after find_versions, import_texts or an upgrade; 'not counted' rows hold the reason instead of counts.")
 

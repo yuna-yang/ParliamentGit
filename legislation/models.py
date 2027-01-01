@@ -100,8 +100,13 @@ class SheetReading(models.Model):
 
     def notes_on(self, number: int) -> list:
         """The notes on one amendment that was read: how a misprint was settled (key "wording-<number>-<language>"), and what the
-        sheet prints with it that was not read ("table-<number>", "annex-<number>")."""
-        return [note for note in self.notes if note.get("key", "").startswith(f"wording-{number}-") or note.get("key") in (f"table-{number}", f"annex-{number}")]
+        sheet prints with it that was not read."""
+        return [note for note in self.notes if note.get("key", "").startswith(f"wording-{number}-")] + self.left_out_of(number)
+
+    def left_out_of(self, number: int) -> list:
+        """The notes on what the sheet prints with one amendment and was not read: a table in its justification ("table-<number>"),
+        an annex behind its names ("annex-<number>"), annexes to all the amendments of the sheet ("annex-to-all")."""
+        return [note for note in self.notes if note.get("key") in (f"table-{number}", f"annex-{number}", "annex-to-all")]
 
 
 class BlockSearch(models.Model):
@@ -146,6 +151,13 @@ class Amendment(models.Model):
         quotation mark, and what is printed with it and was not read, as a table in the justification."""
         reading = getattr(self.document, "sheet_reading", None)
         return [{"message": n["message"], "anchor": n["anchor"]} for n in reading.notes_on(self.number)] if reading else []
+
+    @property
+    def incomplete(self) -> bool:
+        """Whether something the sheet prints with this amendment is not in its parts: it was not read at all, or a table or
+        an annex was left out."""
+        reading = getattr(self.document, "sheet_reading", None)
+        return bool(self.not_read or reading and reading.left_out_of(self.number))
 
     def __str__(self) -> str:
         return f"{self.document} amendment {self.number}"
@@ -234,15 +246,13 @@ class TextStage(models.Model):
         blocks = list(src.document.text.blocks.filter(role="body"))
         anchors = [b.anchor for b in blocks]
         start, end = anchors.index(src.from_anchor), anchors.index(src.to_anchor)
-        # A block whose language could not be determined (a centred "Art. 3", a number) belongs to every language's text.
-        out = [(b.anchor, flow(b.text), b.text) for b in blocks[start : end + 1] if b.language in (language, "und")]
-        if src.origin == "detected":  # closing lines and formulas the PDF runs into the first or last article
-            from .stagefinder import FORMULA_BLOCKS, TAIL_BLOCKS, own_text
+        if src.origin == "detected":  # without closing lines, formulas and dates that stand in or between its paragraphs
+            from .stagefinder import own_blocks
 
-            main, last = src.document.is_main, len(out) - TAIL_BLOCKS
-            own = [(anchor, text, own_text(text, main, i < FORMULA_BLOCKS, i >= last), lines) for i, (anchor, text, lines) in enumerate(out)]
-            out = [(anchor, part, lines if part == text else lines_of(lines, part)) for anchor, text, part, lines in own if part]
-        return out
+            own = own_blocks(blocks[start : end + 1], src.document.is_main, language)
+            return [(b.anchor, part, b.text if part == flow(b.text) else lines_of(b.text, part)) for b, part in own]
+        # A block whose language could not be determined (a centred "Art. 3", a number) belongs to every language's text.
+        return [(b.anchor, flow(b.text), b.text) for b in blocks[start : end + 1] if b.language in (language, "und")]
 
     def unread(self, language: str | None = None) -> list[tuple[str, int, str]]:
         """(anchor, page, language) of the passages of this stage that could not be read (blocks of role "not-text"),
@@ -293,7 +303,8 @@ class TextPart(models.Model):
 # 0.2: a version that runs on into an annex is not counted; an opening "Artikel 12 van ..." is wording, not a heading.
 # 0.3: a paragraph that differs only by a word broken at a line end is unchanged; what was set aside is counted.
 # 0.4: the paragraphs are paired in one alignment of the whole text (diff-0.4).
-SUMMARY_VERSION = "summary-0.4"
+# 0.5: moved paragraphs are counted apart; differences only in spaces or capitals are none (diff-0.5).
+SUMMARY_VERSION = "summary-0.5"
 
 
 def code_versions() -> dict:
@@ -315,7 +326,7 @@ class ChangeSummaryQuerySet(models.QuerySet):
 
 
 class ChangeSummary(models.Model):
-    """How many paragraphs of a dossier's earliest version are unchanged, reworded or removed in its latest version,
+    """How many paragraphs of a dossier's earliest version are unchanged, reworded, moved or removed in its latest version,
     and how many were added, in one language. Derived from the comparison of those two versions by
     `build_change_summary`, so that an overview need not compare hundreds of texts per request. The comparison page is
     the authority; this row only repeats its counts."""
@@ -328,6 +339,7 @@ class ChangeSummary(models.Model):
     unchanged = models.PositiveIntegerField(default=0)
     reworded = models.PositiveIntegerField(default=0, help_text="Paired with a paragraph of the later version that is at least half alike")
     renumbered = models.PositiveIntegerField(default=0, help_text="Of the reworded: those that differ only in the article number that opens them")
+    moved = models.PositiveIntegerField(default=0, help_text="Stands elsewhere in the later version, at least 80% alike")
     removed = models.PositiveIntegerField(default=0)
     added = models.PositiveIntegerField(default=0)
     line_ends = models.PositiveIntegerField(default=0, help_text="Words broken at a stored line end that were not taken for a change")
@@ -347,8 +359,8 @@ class ChangeSummary(models.Model):
 
     @property
     def changed(self) -> int:
-        """Paragraphs whose wording changed, was removed or was added; a paragraph that was only renumbered is not one."""
-        return self.reworded - self.renumbered + self.removed + self.added
+        """Paragraphs whose wording changed, that moved, or were removed or added; a paragraph that was only renumbered is not one."""
+        return self.reworded - self.renumbered + self.moved + self.removed + self.added
 
 
 # ---------------------------------------------------------------- discussion of the articles (work item 28)
@@ -453,7 +465,7 @@ class VoteSentence(models.Model):
 
 
 class DiscussedCount(models.Model):
-    """Of the paragraphs of a dossier's earliest version that are reworded or removed in its latest: how many stand
+    """Of the paragraphs of a dossier's earliest version that are reworded, moved or removed in its latest: how many stand
     under an article number for which a passage is shown beside them. Derived by `read_discussion` from the same
     comparison the page shows, so that an overview need not compare hundreds of texts per request."""
 
@@ -461,7 +473,7 @@ class DiscussedCount(models.Model):
     language = models.CharField(max_length=3)
     from_stage = models.ForeignKey(TextStage, on_delete=models.CASCADE, related_name="+")
     to_stage = models.ForeignKey(TextStage, on_delete=models.CASCADE, related_name="+")
-    changed = models.PositiveIntegerField(default=0, help_text="Paragraphs of the earliest version reworded or removed")
+    changed = models.PositiveIntegerField(default=0, help_text="Paragraphs of the earliest version reworded, moved or removed")
     with_passage = models.PositiveIntegerField(default=0, help_text="Of those: with at least one passage shown beside them")
     not_counted = models.TextField(blank=True, default="")
     versions = models.CharField(max_length=200, help_text="Comparison engine and readers of the code that counted")

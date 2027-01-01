@@ -29,7 +29,7 @@ class RestoreTests(ImportBase):
         response = self.client.get(f"/d/55K9999/compare/{Q}&row=0&change=1")
         page = response.content.decode()
         self.assertEqual(response.status_code, 200)
-        self.assertIn("1 paragraph changed, 0 added, 0 removed, 1 unchanged", page)  # the comparison
+        self.assertIn("1 paragraph changed, 0 moved, 0 added, 0 removed, 1 unchanged", page)  # the comparison
         self.assertIn("<del>dertig</del>", page)  # and the detail of the change named in the address
         self.assertIn("How this was changed", page)
         self.assertNotIn("No change selected.", page)
@@ -164,7 +164,7 @@ class PinnedTests(ImportBase):
         self.assertEqual(page.status_code, 200)
         text = page.content.decode()
         for part in ("Compare versions as frozen in release 1", "The texts do not change, so this address can be cited",
-                     "1 paragraph changed, 0 added, 0 removed, 1 unchanged", "zestig", f'action="/r/1/d/55K9999/compare/"',
+                     "1 paragraph changed, 0 moved, 0 added, 0 removed, 1 unchanged", "zestig", f'action="/r/1/d/55K9999/compare/"',
                      f'href="/r/1/d/55K9999/compare/change/{QA}&amp;row=0&amp;change=1"',
                      f'hx-push-url="/r/1/d/55K9999/compare/{QA}&amp;row=0&amp;change=1&amp;engine={ENGINE_VERSION}"', "working comparison"):
             self.assertIn(part, text)

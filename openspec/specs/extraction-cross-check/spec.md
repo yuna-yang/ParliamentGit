@@ -708,7 +708,7 @@ The run of articles and the shared wording SHALL read an adopted text only up to
 - **THEN** it is the text's last article and no annex
 
 ### Requirement: How an annex is recognised
-An annex SHALL start at the first page that opens with the heading of an annex, or from which on the text prints what the main document prints behind the closing line of the bill and not in the bill, for at least a quarter of its words. Where the main document is not stored only the heading SHALL count.
+An annex SHALL start at the first page that opens with the heading of an annex, or from which on the text prints what the main document prints behind the closing line of the bill and not in the bill, for at least a quarter of its words. Where the main document is not stored that wording SHALL not count. Behind the last article, 1,000 words or more of which at least 16% are figures SHALL be tables, and the annex SHALL start at the first page they open.
 
 #### Scenario: Tables behind the articles
 - **WHEN** an adopted text prints, from the top of a page, tables that the main document prints behind the King's signature
@@ -722,12 +722,20 @@ An annex SHALL start at the first page that opens with the heading of an annex, 
 - **WHEN** a page opens with "Bijlage 1 bij dezelfde wet wordt vervangen als volgt:"
 - **THEN** it opens no annex
 
+#### Scenario: Tables of a budget whose bill cannot be read
+- **WHEN** an adopted budget prints pages of amounts behind its last article under a title that no rule knows
+- **THEN** the text ends before the first of those pages
+
 ### Requirement: The King closes the bill
-Of several closed runs of articles in a document, those under the heading of an annex SHALL be left out, and the bill SHALL be the last one closed by the King's line ("Gegeven te", "Donné à"), alone or run into the last article; where he closes none, the last closed one.
+Of several closed runs of articles in a document, those under the heading of an annex SHALL be left out, and the bill SHALL be the last one closed by the King's line ("Gegeven te", "Donné à"), alone or run into the last article; where he closes none, the last closed one before an explanatory text that opens behind a closed run.
 
 #### Scenario: A law that approves a treaty
 - **WHEN** a bill of two articles closed by "Gegeven te Brussel" is followed by a treaty closed by "Gedaan te Brussel, 19 oktober 2018"
 - **THEN** the run is that of the bill
+
+#### Scenario: A regulation annexed with its own explanatory text
+- **WHEN** a signed proposal is followed by "TOELICHTING", a new regulation with articles from 1 on, and signatures
+- **THEN** the run is the articles of the first proposal
 
 ### Requirement: A file with several numbered bills
 Where a file holds several numbered bills behind its cover ("WETSONTWERP (I)", "WETSONTWERP (II)"), the run of articles and the bookmarks SHALL give no answer and say why.
@@ -843,3 +851,121 @@ and stored in a language of each SHALL NOT count in a column that also holds fou
 #### Scenario: A quotation printed in both columns
 - **WHEN** a Dutch judgment stands in the Dutch and in the French column of a page, its lines broken otherwise
 - **THEN** nothing is counted
+
+### Requirement: The counts of changed paragraphs are made again from the stored lines
+The check of the counts SHALL count unchanged, reworded, moved, removed and added paragraphs a second time by the definitions of the comparison and without any of its functions or patterns: the cutting of the stored lines into paragraphs, the reading of headings and their notes, the similarity of two paragraphs and their pairing. Both ways SHALL start from the same two versions, and the page SHALL say so.
+
+#### Scenario: A heading only one way joins to its text
+- **WHEN** the comparison leaves "Art. 17 (anciens art. 16 et 17)" a paragraph of its own and the second count joins it to the text under it
+- **THEN** the row is a disagreement and says that the two ways cut the text differently
+
+#### Scenario: A list printed elsewhere
+- **WHEN** the later version prints one of three identical paragraphs before the two others
+- **THEN** both ways count two unchanged and one moved
+
+### Requirement: The counts of changed paragraphs have no tolerance
+The verdict of the check of the counts SHALL be agreement only when both ways cut both versions into the same paragraphs and all five counts are the same, and disagreement otherwise. The row SHALL name each count that differs and by how much.
+
+#### Scenario: Text lost in both versions
+- **WHEN** one way loses the same paragraph of both versions, so that all counts stay the same
+- **THEN** the verdict is disagreement and the summary says how many paragraphs are cut otherwise
+
+#### Scenario: One paragraph more is unchanged
+- **WHEN** the second count finds one unchanged paragraph more and one reworded paragraph less
+- **THEN** the verdict is disagreement and the summary reads "+1 unchanged, -1 reworded"
+
+### Requirement: No nearest name when two are close
+The nearest name of the register SHALL be shown and used only when the name of no other person is as near or one letter further.
+
+#### Scenario: Two names one letter apart
+- **WHEN** a sheet prints "Ann Tester" and the register has "Ana Tester" and "Anna Testes"
+- **THEN** no nearest name is shown
+
+### Requirement: The reason for a missing version is read from the finder's code
+In the check of version starts and ends, a document in which the first way finds no version SHALL have the finder's refusal code as its reason class, and never a class derived from the words of the sentence. Every refusal code SHALL be a reason class of the check.
+
+#### Scenario: The sentence changes
+- **WHEN** the finder's sentence for a refusal is worded otherwise and its code stays
+- **THEN** the reason class of the row stays
+
+### Requirement: The end of a text is compared in each language
+Where closing lines are read, the run of articles SHALL say at which paragraph the text ends in each language, and the check SHALL compare it with the last paragraph the site gives in that language. A difference in one language SHALL be a disagreement. The row SHALL name the paragraphs inside the stored range that are no text of the bill.
+
+#### Scenario: One language ends elsewhere
+- **WHEN** both methods give the same range and the Dutch text of the site ends with the dating line
+- **THEN** the methods disagree and the row names both Dutch paragraphs
+
+### Requirement: Agreement on one mark is named
+Where the methods agree and every one of them takes the last paragraph from the end of the document, or from the heading of the annex, the row SHALL say that no second method confirms the last paragraph. The command and the page SHALL count such rows beside the rows that agree. Two methods that stop before an annex by one rule SHALL be named as one for the last paragraph.
+
+#### Scenario: No closing line
+- **WHEN** an adopted text prints no closing line and no annex, and no other document shares its last words
+- **THEN** the row agrees, says that no second method confirms the last paragraph, and is counted apart
+
+### Requirement: Another document confirms an end only where it ends
+Words that another document holds SHALL confirm the last paragraph only with a closing line behind it, or when that document ends with the same paragraph.
+
+#### Scenario: Another version goes on
+- **WHEN** another document prints the same paragraph and more articles behind it
+- **THEN** it does not confirm the last paragraph
+
+#### Scenario: Another version ends there too
+- **WHEN** another document ends with the same paragraph
+- **THEN** the row names that document and is not counted apart
+
+### Requirement: A jump in the printed numbering is a reason
+When the article numbers a document prints skip one or more and go on, and the shared wording leaves an edge open, the row SHALL be not comparable with the reason class `numbering-jump` and name both numbers.
+
+#### Scenario: Article 7, then article 10
+- **WHEN** a bill prints articles 1 to 7 and then 10 to 22
+- **THEN** the reason names articles 7 and 10
+
+#### Scenario: An article read in the wrong language
+- **WHEN** the missing number is printed in a block of the other language
+- **THEN** the document is not said to skip it
+
+### Requirement: A date inside the text and a misprinted year
+The date of one language that stands before the last paragraph of the other SHALL be no edge for the shared wording. A line that holds only a place and a date, or only a date beside another one, SHALL be read as a dating line also when its year has a digit too few or too many.
+
+#### Scenario: A year with three digits
+- **WHEN** a bill is closed by "Gegeven te Brussel, 22 juni 206."
+- **THEN** that line is the edge of the text
+
+### Requirement: A report is checked by its recitals and requests
+For a report that prints the text discussed, the check SHALL read the first recitals A, B, C and the requests 1, 2, 3 behind them, in Dutch and in French, by patterns of its own, and end with the last request and its list. A full stop closes a list of requests. Without a numbered section close behind, or when the requests go on behind that section, this method SHALL give no answer.
+
+#### Scenario: The version runs on
+- **WHEN** a stored version of a report goes on behind the last request into the discussion
+- **THEN** the methods disagree
+
+### Requirement: Another document confirms an end by its own version
+Where no closing line is printed, another document SHALL confirm the last paragraph only when its stored version ends with the same paragraph and something else closes it: a closing line, or a heading where this one ends with the document, or the reverse. Otherwise the row SHALL say that no second method confirms the last paragraph, and be counted apart.
+
+#### Scenario: Two documents that only stop there
+- **WHEN** two adopted texts end with the same paragraph and neither prints a closing line or an annex
+- **THEN** both rows are marked as not confirmed
+
+#### Scenario: The other version ends earlier
+- **WHEN** an annex is taken for text here, and the other document holds the same words behind the end of its version
+- **THEN** it confirms nothing
+
+### Requirement: Tables behind a text need two marks
+The check SHALL take what follows the last article's page for tables only when the share of figures is high and, besides, either the heading of a table stands at the top, or no heading of an article follows.
+
+#### Scenario: Articles with many amounts
+- **WHEN** a third of the words behind the page are figures and "Art. 40" stands among them, without the heading of a table
+- **THEN** the text goes on
+
+### Requirement: A second proposal behind signatures is no text of the first
+Behind articles that stand under their own type heading and that members dated and signed, the heading of an annex or of another text that opens a page SHALL end the choice of the article run.
+
+#### Scenario: A signed explanatory text
+- **WHEN** an explanatory text that quotes an act with its date stands before the proposal
+- **THEN** the articles of the proposal are the text
+
+### Requirement: A title is no division
+"Eerste", "premier" and like words in front of another word SHALL number a division only when that word names one.
+
+#### Scenario: The title of a budget
+- **WHEN** "Eerste aanpassing van de Middelenbegroting" stands above article 1
+- **THEN** the text starts below it

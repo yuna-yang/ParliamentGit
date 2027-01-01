@@ -227,18 +227,52 @@ class CountTests(SimpleTestCase):
     A, B, C = ("De Koning bepaalt de nadere regels van het toezicht door de bevoegde dienst.", "Het plafond wordt verhoogd tot duizend euro per jaar.",
                "Deze wet treedt in werking de dag van haar bekendmaking in het Belgisch Staatsblad.")
 
-    def test_a_moved_paragraph_is_unchanged_when_the_order_is_left_out(self):
-        self.assertEqual(counts.count_unordered([self.A, self.B, self.C], [self.C, self.A, self.B]), {"unchanged": 3, "reworded": 0, "removed": 0, "added": 0})
+    def count(self, left, right):
+        return tuple(counts.count(left, right)[key] for key in counts_rules.COUNT_KEYS)
 
-    def test_reworded_removed_and_added(self):
+    def test_moved_reworded_removed_and_added(self):
+        self.assertEqual(self.count([self.A, self.B, self.C], [self.C, self.A, self.B]), (2, 0, 1, 0, 0))
         reworded = self.B.replace("duizend", "negenhonderd")
-        self.assertEqual(counts.count_unordered([self.A, self.B, self.C], [self.A, reworded, "Een geheel nieuw artikel over iets anders dat nergens op lijkt."]),
-                         {"unchanged": 1, "reworded": 1, "removed": 1, "added": 1})
+        self.assertEqual(self.count([self.A, self.B, self.C], [self.A, reworded, "Een geheel nieuw artikel over iets anders dat nergens op lijkt."]), (1, 1, 0, 1, 1))
+        self.assertEqual(self.count(["Een zin.", "Een zin."], ["Een zin."]), (1, 0, 0, 1, 0))  # counted as often as printed
+        self.assertEqual(self.count([], [self.A]), (0, 0, 0, 0, 1))
 
-    def test_a_hyphen_at_a_line_end_and_the_kind_of_quotation_mark_do_not_make_a_change_but_a_word_does(self):
-        self.assertEqual(counts.count_unordered(["de geplande inspannin-gen om het “quotum” te halen"], ["de geplande inspannin\u00ad gen om het \"quotum\" te halen"])["unchanged"], 1)
-        self.assertEqual(counts.count_unordered(["Het bedrag is 100 euro."], ["Het bedrag is 200 euro."]), {"unchanged": 0, "reworded": 1, "removed": 0, "added": 0})
-        self.assertEqual(counts.count_unordered(["Een zin.", "Een zin."], ["Een zin."]), {"unchanged": 1, "reworded": 0, "removed": 1, "added": 0})  # counted as often as printed
+    def test_hyphens_spaces_capitals_and_quotation_marks_make_no_change_but_a_word_does(self):
+        self.assertEqual(self.count(["de geplande inspannin-gen om het “quotum” te halen"], ["De geplande inspannin\u00ad gen om het \"quotum\" te halen"]), (1, 0, 0, 0, 0))
+        self.assertEqual(self.count(["Het bedrag is 100 euro."], ["Het bedrag is 200 euro."]), (0, 1, 0, 0, 0))
+        self.assertEqual(self.count(["artikelen 10-12"], ["artikelen 1012"]), (0, 0, 0, 1, 1))
+
+    def test_note_names_the_partner(self):
+        earlier = ["Art. 2 De minister beslist.", "Art. 3 Het hof doet uitspraak."]
+        self.assertEqual(self.count(earlier, ["Art. 2 (nieuw) De minister beslist.", "Art. 4 (anciens art. 3 et 5) Beroep staat open."]), (0, 1, 0, 1, 1))
+        self.assertEqual(counts.heading("Art. 3 (vroeger\u00a0art. 2) Tekst."), (("article", "3"), ("article", "2"), "Tekst"))
+        self.assertIsNone(counts.heading("Art. 1\u00b9 De"))
+        self.assertEqual(counts.heading("HOOFDSTUK IIbis (VROEGER HOOFDSTUK II) Slot"), (("chapter", "2bis"), ("chapter", "2"), "Slot"))
+        for text in ("Artikel 12 van dezelfde wet", "Titel 3 van het Wetboek", "Hoofdstuk 4, afdeling 2, en", "art. 3 Tekst", "Artikelen 3 en 4"):
+            with self.subTest(text=text):
+                self.assertIsNone(counts.heading(text))
+
+    def test_paragraphs_are_cut_from_the_stored_lines(self):
+        blocks = [("a", "", "HOOFDSTUK 1\nAlgemene bepaling\nArtikel 1\nDeze wet regelt een\nzaak van de"), ("b", "", "overheid."), ("c", "", "Art. 2 (nieuw)"), ("d", "", "Zie, bedoeld in\nArtikel 8,\nvan de wet.")]
+        self.assertEqual(counts.paragraphs(blocks), ["HOOFDSTUK 1 Algemene bepaling", "Artikel 1 Deze wet regelt een zaak van de overheid.", "Art. 2 (nieuw) Zie, bedoeld in Artikel 8, van de wet."])
+
+    def test_the_two_ways_agree_on_random_texts(self):
+        """The two procedures for the longest common sequence of words, for the pairing in order and for what has moved."""
+        import random
+
+        from legislation import diffing
+
+        draw = random.Random(3)
+        for _ in range(1000):
+            one, two = (draw.choices("abcd", k=draw.randint(0, 12)) for _ in range(2))
+            self.assertEqual(counts.common(one, two), diffing.common_words(diffing._masks(tuple(one)), len(one), tuple(two)), (one, two))
+        vocabulary, moved = ("aan", "bij", "cent", "dan", "een"), 0
+        for _ in range(1000):
+            left, right = ([" ".join(draw.choices(vocabulary, k=draw.randint(1, 5))) for _ in range(draw.randint(0, 9))] for _ in range(2))
+            first, second = diffing.compare([("", t) for t in left], [("", t) for t in right]).counts, counts.count(left, right)
+            self.assertEqual((first["equal"], first["changed"]), (second["unchanged"], second["reworded"]), (left, right))
+            moved += first["moved"] != second["moved"]
+        self.assertLessEqual(moved, 5)  # where several pairings in order are equally good, what is left over can differ
 
 
 class FactTests(SimpleTestCase):
@@ -392,7 +426,18 @@ class CommandTests(Base):
         self.assertEqual((row.verdict, row.measure), (AGREE, 0), row.summary)
         self.assertEqual((row.detail["paragraphs_earlier"], row.detail["paragraphs_later"]),
                          (stored.unchanged + stored.reworded + stored.removed, stored.unchanged + stored.reworded + stored.added))
-        self.assertEqual(self.answers(row)["pairing without order"], {k: getattr(stored, k) for k in counts_rules.COUNT_KEYS})
+        self.assertEqual(self.answers(row)[counts_rules.SECOND], {k: getattr(stored, k) for k in counts_rules.COUNT_KEYS})
+
+    def test_text_that_one_way_loses_in_both_versions_is_a_disagreement_though_the_counts_are_the_same(self):
+        from legislation import diffing
+
+        self.load()
+        real = diffing.normalise_paragraphs
+        with mock.patch.object(diffing, "normalise_paragraphs", side_effect=lambda blocks: [(p[0], p[1][:-9]) for p in real(blocks)]):
+            self.check("--check", "change-counts")
+        row = self.row("change-counts", "nl")
+        self.assertEqual((row.verdict, row.detail["apart"]), (DISAGREE, {}))
+        self.assertIn("are cut otherwise by one of the two ways", row.summary)
 
     def test_counts_made_by_another_comparison_version_are_never_kept_as_the_answer(self):
         """Work item 19b brought a new comparison (diff-0.3). An answer stored about the counts of an older comparison
@@ -458,6 +503,20 @@ class CommandTests(Base):
         self.assertEqual(CrossCheck.objects.filter(kind="change-counts").count(), 2)
         self.assertIn("change-counts: 0 computed, 0 already current, 2 row(s) of vanished units removed", self.check("--check", "change-counts"))
         self.assertEqual(CrossCheck.objects.filter(kind="change-counts").count(), 0)
+
+    def test_what_makes_the_row_of_a_version_out_of_date(self):
+        # Another document can confirm an end, so its version is an input; so is each method's version.
+        self.load()
+        self.check()
+        self.assertIn("version-bounds: 0 computed", self.check("--check", "version-bounds"))
+        number = CrossCheck.objects.filter(kind="version-bounds").count()
+        stage = TextStage.objects.get(document__number="005")
+        anchors = list(stage.document.text.blocks.filter(role="body").values_list("anchor", flat=True))
+        TextStage.objects.filter(pk=stage.pk).update(to_anchor=next(a for a in anchors if a not in (stage.from_anchor, stage.to_anchor)))
+        self.assertIn(f"version-bounds: {number} computed", self.check("--check", "version-bounds"))
+        for name in ("ARTICLE_RUN", "REQUEST_RUN", "ALIGNMENT", "BOOKMARKS"):
+            with self.subTest(name), mock.patch(f"crosscheck.bounds.{name}", "another"):
+                self.assertIn(f"version-bounds: {number} computed", self.check("--check", "version-bounds"))
 
     def test_command_refuses_what_it_cannot_run_on(self):
         self.load()
@@ -685,7 +744,7 @@ class PageTests(Base):
         self.assertIn('id="c-56K7-version-bounds-004"', html)
         self.assertNotIn('id="c-56K7-version-bounds-001"', html)
         for needed in ('<a href="/d/56K7/">56K7</a>', '<a href="/d/56K7/compare/">comparison of the versions</a>', '<a href="/d/56K7/doc/004/">text of 56K0007004 on this site</a>',
-                       '<a href="https://www.dekamer.be/FLWB/PDF/56/0007/56K0007004.pdf">official PDF of 56K0007004</a>', "run of numbered articles", "stagefinder-0.4",
+                       '<a href="https://www.dekamer.be/FLWB/PDF/56/0007/56K0007004.pdf">official PDF of 56K0007004</a>', "run of numbered articles", "stagefinder-0.7",
                        bounds.ARTICLE_RUN, "De minister maakt de lijst elk jaar bekend.", "ends 8 blocks later"):
             self.assertIn(needed, html)
         self.assertIn('href="/d/56K7/doc/004/#p3-1">first paragraph, p3-1</a>', html)
@@ -720,7 +779,7 @@ class PageTests(Base):
         totals = one[one.index('id="check-totals"'):one.index('id="rows"')]
         self.assertNotIn("The dossier page against its own rules", totals.split('id="rule-totals"')[0])  # not in the table of agreeing methods
         self.assertIn('<a href="?check=page-rules&amp;verdict=holds#rows">1<span class="vh"> dossier pages that break no rule', totals)
-        self.assertIn("unchanged 6, reworded 0, removed 0, added 0", one)
+        self.assertIn("unchanged 5, reworded 0, moved 0, removed 0, added 0", one)
         self.assertIn('<a href="/d/56K7/compare/?from=d001&amp;to=d005&amp;lang=nl">the comparison counted</a>', one)
         self.assertIn("official dossier page", one)
         for address, status in (("/checks/56/?check=nonsense", 400), ("/checks/56/?verdict=maybe", 400), ("/checks/56/?sort=1", 400), ("/checks/56/?check=pdf-text&check=page-rules", 400), ("/checks/56/?check=page-rules&verdict=agree", 400),
@@ -760,6 +819,30 @@ class PageTests(Base):
         CrossCheck.objects.filter(pk=row.pk).update(detail={**row.detail, "alone": ARTICLE_RUN})
         self.assertIn("document 004: the 3 program methods disagree (only the run of numbered articles differs): see the check",
                       self.client.get("/d/56K7/").content.decode())
+
+    def test_agreement_without_a_second_mark_is_counted_apart_and_said(self):
+        self.check()
+        rows = CrossCheck.objects.filter(kind="version-bounds")
+        agree = rows.filter(verdict=AGREE).count()
+        self.assertEqual(next(row for row in runner.totals(56) if row["kind"] == "version-bounds")["on_one_mark"], 0)
+        self.assertNotContains(self.client.get("/checks/56/"), 'id="one-mark"')
+        rows.exclude(verdict=AGREE).update(detail={"last_paragraph_rests_on": "end-of-document"})  # not among the rows that agree
+        check = rows.get(document__number="001")
+        check.detail = {**check.detail, "last_paragraph_rests_on": "end-of-document", "annex_counts_once": True}
+        check.save()
+        self.assertEqual(next(row for row in runner.totals(56) if row["kind"] == "version-bounds")["on_one_mark"], 1)
+        self.assertContains(self.client.get("/checks/56/"), f"in 1 of the {agree} rows that agree, no second method confirms the last paragraph")
+        line = unescape(self.client.get("/d/56K7/").content.decode())
+        self.assertIn("no second method confirms the last paragraph: the document prints no closing line", line)
+        self.assertIn("for the last paragraph two of them count as one", line)
+        check.detail = {key: value for key, value in check.detail.items() if key != "last_paragraph_rests_on"} | {"ends_like": "004"}
+        check.save()
+        self.assertIn("; document 004 ends with the same paragraph", unescape(self.client.get("/d/56K7/").content.decode()))
+        check.detail = {**check.detail, "last_paragraph_rests_on": "end-of-document"}
+        check.save()
+        out = StringIO()
+        call_command("cross_check", "56", "--check", "change-counts", stdout=out)
+        self.assertIn(f"all methods agree {agree} (of which 1 with no second method for the last paragraph)", out.getvalue())
 
 
 class DataTests(Base):

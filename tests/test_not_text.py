@@ -159,7 +159,7 @@ class VersionTests(TestCase):
                                          from_anchor="p1-1", to_anchor="p1-3", origin="editor")
         url = reverse("compare", args=[self.dossier.code])
         page = self.client.get(url, {"from": stage.key, "to": self.old.key}).content.decode()
-        self.assertIn("In what could be read: 0 paragraphs changed, 0 added, 1 removed", page)
+        self.assertIn("In what could be read: 0 paragraphs changed, 0 moved, 0 added, 1 removed", page)
         self.assertIn("may stand in a passage that could not be read", page)
         # the detail of that change says so too, beside "not in the later version"
         query = {"from": stage.key, "to": self.old.key, "lang": "nl", "row": 1, "change": 0}
