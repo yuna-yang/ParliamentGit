@@ -3251,9 +3251,11 @@ the check does not see it.
 2027-01-01, cross-check fix item PDF-14 (new tests for stored lines; `text-rules-0.4` and `pdfium-text-0.3`), on branch
 `fix/pdf-line-tests` into `pdf-series-2`. No request to any site; the stored text does not change. Before, the check only asked
 whether a stored line stands somewhere in PDFium's text. Now a line that is one printed row stands, also where a program drew
-its words in another order, and three faults are counted that nothing showed before: a line cut at a space no wider than the
-other word spaces of its row, words parted or joined otherwise than on the page, and a column stored under the other language. On the
-same 1,508 pages (491 that agreed and 1,017 that did not) the lines PDFium does not have fell from 1,646 on 621 pages to 817 on
-346, 376 cuts came up on 98 pages and 9,678 spaces on 182. Pages with nothing counted: 988 instead of 856; 163 agree now that did not
-and 31 that agreed no longer do. Most of the spaces are one fault, loosely set words stored letter by letter
-("B e l a s t i n g"); fix item PDF-17 is to end it.
+its words in another order, and three faults are counted that nothing showed before: a line cut at an ordinary word space,
+words parted or joined otherwise than on the page, and a column stored under the other language. On the same 1,508 pages
+(491 that agreed and 1,017 that did not) the lines PDFium does not have fell from 1,646 on 621 pages to 1,158 on 490, 542 cuts
+came up on 132 pages and 9,767 spaces on 182. Pages with nothing counted: 862 instead of 856; 39 agree now that did not and 33
+that agreed no longer do. Most of the spaces are one fault, loosely set words stored letter by letter ("B e l a s t i n g");
+fix item PDF-17 is to end it. Not seen by the check: two columns stored as one line where the file itself draws them row by row,
+so that PDFium gives them as one line too. An independent review found a page that made the first form of the check run
+forever (type of 1.5 points) and joined columns that it let pass; both have tests.

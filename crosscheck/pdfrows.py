@@ -11,8 +11,9 @@ two things go wrong with it alone:
   that line and nothing on the page shows a column there.
 
 A column begins at a gap (`Page.column`) where a drawn rule stands in it, or where a strip of it stays free through
-ROWS printed rows whose words on its right side begin at one place (figures: end at one place) and are not all the same. The width of a gap decides nothing: the spaces of justified text
-in a narrow cell are as wide as the gaps between columns.
+ROWS printed rows whose words on its right side begin at one place (figures: end at one place) and are not all the same.
+The width of a gap does not show a column: the spaces of justified text in a narrow cell are as wide as the gaps between
+columns. But where PDFium's order breaks off, a gap wider than the word spaces of its own line joins nothing.
 """
 from __future__ import annotations
 
@@ -27,6 +28,7 @@ REACH = 40.0  # points: how far the next of those rows may lie from the one befo
 PAIR = 7  # letters of two words that say which place of the stored text they are
 SCRAP = 2  # letters: words this short, half of a line or more, are pieces of words
 LIKE = 1.35  # a gap up to this many times the median word space of its line is a word space
+PLAIN = 0.6  # of the height of the higher word: a gap up to this is a word space on a line that has no other space to compare it with
 WORD = 0.3  # of the height of a word: a narrower space may be the setting of two letters
 SAME_ROW = 0.5  # of the lower of two words' heights that they must share to stand in one row
 MARK = 7  # letters: numbers and signs of one or two letters, together at most this long, keep the label beside them (a line of a
@@ -77,6 +79,14 @@ class Page:
                 found.append(m)
         return sorted(found, key=lambda m: self.boxes[4 * m])
 
+    def rows(self, words: list[int] | None) -> list[tuple]:
+        """The printed rows of these words, each once: (the words, their letters). None: of all words, made once."""
+        if words is None:
+            if not hasattr(self, "_rows"):
+                self._rows = self.rows(list(range(len(self.keys))))
+            return self._rows
+        return [(row, "".join(self.keys[m] for m in row)) for row in dict.fromkeys(tuple(self.row(n)) for n in words)]
+
     def ruled(self, x0: float, x1: float, top: float, bottom: float) -> bool:
         """Whether a drawn rule stands between x0 and x1 beside a word of this height."""
         middle, r = (top + bottom) / 2, self.rules
@@ -117,21 +127,23 @@ class Page:
         """The next printed row below (or above) `edge`: (the part of the strip it leaves free, its far edge, the word
         (its number) that opens its right side when it has words on both sides); None where there is none near enough."""
         near = self.near(edge, edge + REACH) if down else self.near(edge - REACH, edge)
-        near = [n for n in near if (self.box(n)[1] >= edge - 1 if down else self.box(n)[3] <= edge + 1)]
+        # each step ends beyond the edge, or a word no higher than the play of a point would be met again and again
+        near = [n for n in near for _, top, _, bottom in [self.box(n)]
+                if (top >= edge - 1 and bottom > edge if down else bottom <= edge + 1 and top < edge)]
         if not near:
             return None
         first = min(near, key=lambda n: self.box(n)[1]) if down else max(near, key=lambda n: self.box(n)[3])
         row = self.row(first)
+        _, top, _, bottom = self.box(first)
         middle, left, right = (low + high) / 2, None, None
         for n in row:
             x0, _, x1, _ = self.box(n)
             if x0 < middle < x1:
-                return low, low, edge, None
+                return low, low, bottom if down else top, None
             if x1 <= middle:
                 low, left = max(low, x1), n
             elif right is None:
                 high, right = min(high, x0), n
-        _, top, _, bottom = self.box(first)
         return low, high, bottom if down else top, right if left is not None and right is not None else None
 
 
@@ -150,16 +162,8 @@ def stands(pages: dict[int, Page], key: str, box) -> bool:
 
 
 def _stands(page: Page, key: str, box) -> bool:
-    tried = set()
-    for n in page.near(box[1], box[3]) if box else range(len(page.keys)):
-        x0, _, x1, _ = page.box(n)
-        if box and (x1 < box[0] - 1 or x0 > box[2] + 1):
-            continue
-        row = page.row(n)
-        if tuple(row) in tried:
-            continue
-        tried.add(tuple(row))
-        text = "".join(page.keys[m] for m in row)
+    here = [n for n in page.near(box[1], box[3]) if page.box(n)[2] >= box[0] - 1 and page.box(n)[0] <= box[2] + 1] if box else None
+    for row, text in page.rows(here):
         at = text.find(key)
         while at >= 0:
             if _joined(page, row, at, at + len(key)):
@@ -175,14 +179,21 @@ def _joined(page, row, start, end) -> bool:
         if at < end and at + len(page.keys[m]) > start:
             inside.append(m)
         at += len(page.keys[m])
+    own = [page.box(b)[0] - page.box(a)[2] for a, b in zip(inside, inside[1:]) if b == a + 1 and page.lines[a] == page.lines[b]]
     before, code = 0, True
     for a, b in zip(inside, inside[1:]):
         before += len(page.keys[a])
         code = code and (page.keys[a].isdigit() or len(page.keys[a]) <= 2)
         mark = code and before <= MARK and not page.ruled(page.box(a)[2], page.box(b)[0], page.box(a)[1], page.box(a)[3])
-        if (b != a + 1 or page.lines[a] != page.lines[b]) and not mark and page.column(a, b):
+        if (b != a + 1 or page.lines[a] != page.lines[b]) and not mark and (not _word_space(page, a, b, own) or page.column(a, b)):
             return False
     return True
+
+
+def _word_space(page, a, b, own) -> bool:
+    """Whether the gap between two words of a row is like its word spaces (own), or an ordinary one where it has none."""
+    one, two = page.box(a), page.box(b)
+    return two[0] - one[2] <= (LIKE * statistics.median(own) if own else PLAIN * max(one[3] - one[1], two[3] - two[1]))
 
 
 def cuts(pages: dict[int, Page], cells: list[str], others: list[str] = ()) -> list[tuple[str, str]]:
@@ -212,7 +223,7 @@ def _cut_at(page, first, last, whole, cells) -> list[int]:
     if "".join(keys) in whole:
         return []
     sides = [("".join(keys[:i]), "".join(keys[i:])) for i in range(1, len(keys))]
-    kept = [left[-CONTEXT:] + right[:CONTEXT] in whole or one + two in whole for (left, right), one, two in zip(sides, keys, keys[1:])]
+    kept = [left[-CONTEXT:] + right[:CONTEXT] in whole or _together(keys, i, whole) for i, (left, right) in enumerate(sides)]
     # the spaces that the stored text keeps within a line: those between the cells of a table are as wide as each other
     # (two figures of a digit or three beside each other stand together somewhere by chance)
     others = [gap for i, keeps in enumerate(kept) if keeps and len(keys[i] + keys[i + 1]) >= PAIR and (gap := _gap(page, first + i)) is not None and gap > 0]
@@ -224,10 +235,22 @@ def _cut_at(page, first, last, whole, cells) -> list[int]:
             continue
         a = first + i
         gap = _gap(page, a)
-        if gap is None or not others or gap > LIKE * statistics.median(others) or page.column(a, a + 1):
+        if gap is None or not _word_space(page, a, a + 1, others) or page.column(a, a + 1):
             continue
         out.append(a)
     return out
+
+
+def _together(keys, i, whole) -> bool:
+    """Whether the stored text holds the word i and the next together, with as many words before or after them as it takes
+    to tell the place ("de wet" stands everywhere)."""
+    first, last = i, i + 2
+    while first and len("".join(keys[first:last])) < PAIR:
+        first -= 1
+    before = "".join(keys[first:last])
+    while last < len(keys) and len("".join(keys[i:last])) < PAIR:
+        last += 1
+    return any(len(text) >= PAIR and text in whole for text in (before, "".join(keys[i:last])))
 
 
 def _ends(cell: str, left: str) -> bool:
