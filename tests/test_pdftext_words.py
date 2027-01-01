@@ -40,6 +40,35 @@ class RowTests(SimpleTestCase):
         items += [sized(at, 130 + 12 * i, text, 9) for i in range(6) for at, text in ((60, LEFT[i % 3]), (320, RIGHT[i % 3]))]
         self.assertIn("Port\u00e9e de l'avant-projet", lines(*items))
 
+    def test_a_sign_printed_into_its_neighbours(self):
+        """56K0597001 p.38: the apostrophe stands over the edge of the letters beside it, and its top is that of the line in
+        the other column; read there, the word became "lavant' "."""
+        foot, small, x = 100, 6.3, 320
+        left = row(60, foot, "Strekking van het voorontwerp", 9)
+        letters = row(x, foot - .6, "Examen de l", small)
+        x = letters[-1]["x1"]
+        sign = row(x - .9, foot, "'", 9)
+        letters += [*sign, *row(x + .3, foot - .6, "avant", small)]
+        self.assertIn("l'avant", [w["text"] for w in _words([*left, *letters])])
+
+    def test_letters_side_by_side_go_to_one_row(self):
+        """56K1156001 p.26: text beside small capitals, with a footnote's number close to the end of a word."""
+        capitals = row(60, 99.4, "Strekking van het voorontwerp van wet", 6.3)
+        text = row(capitals[-1]["x1"] + 6, 100, "2018/958", 9)
+        number = row(text[-1]["x1"] + .9, 96, "2", 5.8)
+        self.assertIn("2018/9582", [w["text"] for w in _words([*capitals, *text, *number])])
+
+    def test_small_rows_whose_words_stand_over_each_other(self):
+        """56K1469001 p.98: two rows of 5 pt type 2.4 pt apart."""
+        words = _words([*row(60, 100, "Kredieten april", 5), *row(70, 102.4, "basis voor juni", 5)])
+        self.assertEqual(sorted(w["text"] for w in words), ["Kredieten", "april", "basis", "juni", "voor"])
+
+    def test_a_lowered_sign_does_not_reach_for_the_next_line(self):
+        """56K1225001 p.35: "CO2" in 5 pt type, a line of 7 pt type close under it in the column beside."""
+        formula = [*row(60, 100, "CO", 5), *row(60 + width("CO", 5), 100.7, "2", 3.4)]
+        words = _words([*formula, *row(80, 100, "per jaar", 5), *row(200, 105, "Electric Arc", 7.2)])
+        self.assertEqual([[w["text"] for w in line] for line in _lines(words)], [["CO2", "per", "jaar"], ["Electric", "Arc"]])
+
     def test_a_capital_before_small_capitals_stays_in_its_word(self):
         """56K1641001 p.170, 56K0296001 p.4: "DAMES" with a taller D on the same baseline."""
         for size in (6, 10, 14):
@@ -129,6 +158,19 @@ class SpacingTests(SimpleTestCase):
         sheet = [(x, 300 + 12 * i, text) for i in range(8) for x, text in ((60, LEFT[i % 3]), (320, RIGHT[i % 3]))]
         found = lines(*sheet[:4], tracked(60, 324, "begroting van de", 2.2), *sheet[5:])
         self.assertIn("begroting van de", found)
+
+    def test_letters_that_touch_are_one_word_in_type_set_very_tight(self):
+        """56K0448001 p.31: every letter overlaps the next by 2 points, but for one pair that just touches."""
+        letters, x = [], 60
+        for i, c in enumerate("DOCUMENTATION"):
+            letters += row(x, 100, c, 10)
+            x = letters[-1]["x1"] - (0 if i == 5 else 2)
+        self.assertEqual([w["text"] for w in _words(letters)], ["DOCUMENTATION"])
+
+    def test_marks_in_narrow_columns_are_no_word(self):
+        """56K0448001 p.16: one letter a cell, at even distances wider than any letter-spacing."""
+        marks = [c for i, mark in enumerate("XXXXX") for c in row(60 + 13 * i, 100, mark, 10)]
+        self.assertEqual([w["text"] for w in _words(marks)], ["X"] * 5)
 
     def test_a_letter_spaced_date(self):
         """56K1856002 p.30: figures count as letter-spaced where the few letters beside them are."""

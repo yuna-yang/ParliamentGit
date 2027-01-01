@@ -1928,7 +1928,7 @@ def _rows(chars) -> list[list[dict]]:
             own[spot] = len(rows)
             for side, v in zip(edges, spot):
                 insort(side, (v, len(rows)))
-            rows.append((min(ROW_MOST, ROW * (spot[1] - spot[0])), []))
+            rows.append((ROW * (spot[1] - spot[0]), []))
     others: list[list[dict]] = []  # letters side by side at one height that made no row
     for c in sorted(chars, key=lambda c: (place(c), c["x0"])):
         if (k := own.get(place(c))) is None:
