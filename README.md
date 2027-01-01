@@ -31,7 +31,9 @@ text reads the file a second time with PDFium by the same principle and its own 
 letters PDFium shows to be painted, each once, glyphs without a letter left out, and no share of letters or lines
 tolerated; since fix item PDF-8, `pdftext-0.9`, of a PDF that holds its whole document twice only the first copy is
 stored, the pages and the data say from which page the second starts, and the check confirms it with PDFium's own
-text, `text-rules-0.3`), checks a case
+text, `text-rules-0.3`; on branch `pdf-series-2`, since fix item PDF-14, `text-rules-0.4`, the check also counts stored lines
+that are cut where the page shows one line, words parted or joined otherwise than on the page, and a column stored under
+the other language), checks a case
 against expectations declared by an editor, reads each amendment on an amendment sheet into its own record (since fix
 item AMD-1, `amendments-0.4`, all the names printed under an amendment sign it, however many, also where a bracket is
 misprinted, and an amendment whose text would keep a line that reads like a signature is not read; since fix item AMD-2,
@@ -3236,3 +3238,22 @@ other than black, a dashed or slanted line, a layer that may be switched off.
 `fix/pdf-tiny-type` into `pdf-series-2`. No request to any site. Both readers leave out a letter in type below 1 point: a mark
 nobody can read. On its three pages (56K1244001 p. 106, 56K0597001 p. 37, 56K0963029 p. 218) the letters that only one reading
 has fell from 13 to 0.
+
+2027-01-01, cross-check fix item PDF-13 (single letters the check missed; `pdfium-text-0.3`), on branch `fix/pdf-repeats` into
+`pdf-series-2`. No request to any site; the stored text does not change. The second reader now reads a sign whose glyph has no
+shape from the text the file declares for it, where the sign lies in its line ("CO₂", "145²⁶"); where nothing is declared, only
+a raised or lowered stored letter whose neighbours agree may answer for it, never an ordinary letter or a space. It takes a letter for a
+repeat only when a letter beside it repeats too. On the same 1,508 pages the letters that only one reading has fell from 327
+to 275 (68 only stored, 207 only PDFium), on 54 pages instead of 68; no page that agreed stopped agreeing. On 56K1775001 p. 12 one letter more is
+reported. Known limit: where two texts cross and share two letters next to each other, both readings leave out one pair, and
+the check does not see it.
+
+2027-01-01, cross-check fix item PDF-14 (new tests for stored lines; `text-rules-0.4` and `pdfium-text-0.3`), on branch
+`fix/pdf-line-tests` into `pdf-series-2`. No request to any site; the stored text does not change. Before, the check only asked
+whether a stored line stands somewhere in PDFium's text. Now a line that is one printed row stands, also where a program drew
+its words in another order, and three faults are counted that nothing showed before: a line cut at a space no wider than the
+other word spaces of its row, words parted or joined otherwise than on the page, and a column stored under the other language. On the
+same 1,508 pages (491 that agreed and 1,017 that did not) the lines PDFium does not have fell from 1,646 on 621 pages to 817 on
+346, 376 cuts came up on 98 pages and 9,678 spaces on 182. Pages with nothing counted: 988 instead of 856; 163 agree now that did not
+and 31 that agreed no longer do. Most of the spaces are one fault, loosely set words stored letter by letter
+("B e l a s t i n g"); fix item PDF-17 is to end it.

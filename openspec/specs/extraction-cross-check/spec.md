@@ -756,3 +756,79 @@ The second reading of a PDF SHALL leave out a letter whose type, by the matrix P
 #### Scenario: A digit in half-point type
 - **WHEN** a page prints a digit in type of half a point
 - **THEN** the second reading does not hold it and counts one letter as tiny
+
+### Requirement: A sign without a shape keeps its place in the second reading
+A sign that a PDF draws with a glyph of no size, and that the second reader's library leaves out of its text, SHALL stand in the second text as the text the file declares for it. Where no text is declared, the second text SHALL hold a mark for an unknown sign. A sign that is drawn away from the line of the text drawn before it SHALL leave no mark, and a declared text SHALL be read once.
+
+#### Scenario: A declared superscript
+- **WHEN** a glyph without a shape is declared as "⁷" after "artikel 145²"
+- **THEN** the second text reads "artikel 145²⁷"
+
+### Requirement: A stored letter answers for an unknown sign only at its place
+Only a raised or lowered stored letter or digit SHALL answer for that mark, since a space is drawn without a shape too, and only when a stored line holds the same letters on both sides of it, at least 8 in all, with no more letters between them than there are marks. One stored place SHALL answer for one mark, and only a letter that the second text lacks. A letter that lacks without such a mark SHALL still count as a difference.
+
+#### Scenario: A space beside a wrong letter
+- **WHEN** the stored line reads "uitstoot van CO7 in de lucht" and the page prints "uitstoot van CO", a space drawn by itself and "in de lucht"
+- **THEN** the "7" counts as a difference
+
+#### Scenario: A subscript without a shape
+- **WHEN** the stored line reads "uitstoot van CO₂ in de lucht" and PDFium gives "uitstoot van CO", a sign without a shape and "in de lucht"
+- **THEN** the line stands and no letter counts as a difference
+
+#### Scenario: A letter that is simply missing
+- **WHEN** the stored line reads "uitstoot van CO₂ in de lucht" and PDFium gives "uitstoot van CO in de lucht" and no sign
+- **THEN** one letter counts as only in the stored text
+
+### Requirement: A repeat in the second reading is a run
+The second reading SHALL leave out a letter as drawn again only when a letter kept before it is the same, as large, and overlaps it by at least 80 % or lies within a tenth of the type size, and when a letter beside it in its text object is drawn again too or it stands there alone.
+
+#### Scenario: A narrow letter drawn twice for weight
+- **WHEN** "III" is drawn twice, 0.6 points apart, in type of 10 points
+- **THEN** it is read once
+
+#### Scenario: Two texts that cross
+- **WHEN** "HAH" and "NAN" are printed over each other, so that their middle letters nearly coincide
+- **THEN** both middle letters are read
+
+### Requirement: A stored line may stand as one printed row
+The check "pdf-text" SHALL let a stored line stand when its words follow each other on one printed row at the place of its
+block, read from PDFium's own boxes, also when the file draws them in another order or sideways. A row SHALL NOT go on
+over the start of a column: a rule drawn in the gap, or a strip that stays free through four printed rows whose words
+right of it begin at one place. Numbers and signs of one or two letters keep the label beside them.
+
+#### Scenario: Words drawn out of order
+- **WHEN** a file draws the last words of a line before its first words
+- **THEN** the stored line that joins them stands
+
+#### Scenario: Two columns
+- **WHEN** a stored line joins the words of two columns with a rule or a free strip between them
+- **THEN** it does not stand
+
+### Requirement: Lines cut too often are counted
+Two stored lines that are neighbours on one printed row SHALL count as one cut when the space between them is at most
+1.35 times the median space that the stored text keeps in that row and no column begins there. Page headers and footers SHALL NOT count.
+
+#### Scenario: A stretched line
+- **WHEN** a justified line with wide word spaces is stored as two lines
+- **THEN** the row disagrees and its detail counts one cut on that page
+
+#### Scenario: A space wider than the others
+- **WHEN** two texts stand on one row with a space between them that is wider than every word space of that row
+- **THEN** no cut is counted
+
+### Requirement: Word spaces are compared
+Where the letters of a stored line of 8 letters or more stand once on the page, the check SHALL count each place where the
+stored line runs two printed words together, or cuts one. A space narrower than 0.3 of the height of the word SHALL NOT
+count as one between two words, nor one before a raised or lowered sign.
+
+#### Scenario: A figure run together with its label
+- **WHEN** a page prints a figure and a label beside each other and the stored line holds them as one word
+- **THEN** the row disagrees and its detail counts that place
+
+### Requirement: The language of a column is tested against its words
+The body blocks of one language on one half of a page SHALL count as one contradiction when together they hold at least
+four common words of the other language and none of their own.
+
+#### Scenario: A quotation
+- **WHEN** a Dutch column quotes a French sentence
+- **THEN** nothing is counted
