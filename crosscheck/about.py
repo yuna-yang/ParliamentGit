@@ -31,6 +31,8 @@ ABOUT = {
              "It starts at the headings of the first division above article 1 (\"BOEK 1\", \"HOOFDSTUK I\", \"TITRE PREMIER\" and their titles), read by their number. A code that numbers its articles by book (\"Art. 1.12\") is read too. "
              "Of several closed runs the bill is the one the King closes (\"Gegeven te\"); a treaty behind it is closed by its parties. "
              "An adopted text prints no dating line: there this way ends with the document, or before the annex behind the text."),
+            ("run of recitals and requests", "Only for a committee report that prints the resolution it discussed, in place of the run of articles: the first recitals A, B, C and "
+             "the requests 1, 2, 3 behind them, in Dutch and in French, up to the next numbered section of the report."),
             ("wording shared with another document", "The run of paragraphs whose wording another document of the same dossier also prints (for the main "
              "document: every adopted text). It never crosses what is printed around a text: the address of a resolution, a heading such as WETSVOORSTEL, the "
              "dating line, the order to publish the law, the signatures. Where several parts of a file hold the articles (the draft, the bill, the coordinated text), it takes the part of whose words "
@@ -42,7 +44,7 @@ ABOUT = {
              "It is therefore not counted among the methods that give the same paragraphs, and a text cut short inside the bill's pages would pass it."),
         ],
         "shares": "The first three read the same stored blocks, made by one PDF reader: a block cut wrongly misleads all three. All three stop at the "
-                  "printed dating line, each recognising it by patterns of its own. The run of articles and the shared wording take the annex behind an adopted text off by the same rule (what the main document prints behind "
+                  "printed dating line (in a report, the first two at its next section), each recognising it by patterns of its own. The run of articles and the shared wording take the annex behind an adopted text off by the same rule (what the main document prints behind "
                   "the bill, or a page behind the last article that opens with the heading of an annex, which the first way reads too). The bookmarks come from the file itself and share nothing with the others but the file. " + SECOND_COPY_PAGE,
         "agreement": f"Agree: at least two methods give paragraphs, all of them the same first and the same last paragraph, and with a bookmark the text starts on the "
                      f"first page of the bill's part and ends inside it. There is no tolerance: 4 blocks are "

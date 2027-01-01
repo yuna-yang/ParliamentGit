@@ -150,19 +150,24 @@ class NumberedBillsTests(SimpleTestCase):
         self.assertEqual(bounds.numbered_bills(blocks((1, "nl", "WETSONTWERP (I)"), (1, "nl", "WETSONTWERP (II)"), *TITLE)), set())
 
 
-class ReasonTests(SimpleTestCase):
-    def verdict(self, text, *others, stages=None, stage=None, label="", main=False, bill=None):
+class RowCase(SimpleTestCase):
+    """ends: {number of another document: (index of the first, of the last block of its stored version)}."""
+    def verdict(self, text, *others, stages=None, stage=None, label="", main=False, bill=None, ends=None):
         held = {0: blocks(*text)}
         doc = SimpleNamespace(pk=0, is_main=main, number="001" if main else "004", type_label=label, code_raw="56K0007004", text=SimpleNamespace(snapshot=SimpleNamespace(sha256=""), second_copy_page=None))
         docs = [doc]
         for pk, (number, rows) in enumerate(others, start=1):
             held[pk] = blocks(*rows)
             docs.append(SimpleNamespace(pk=pk, is_main=number == "001", number=number, type_label=""))
+        stored = {doc.pk: SimpleNamespace(same_as_id=None, from_anchor=held[doc.pk][ends[doc.number][0]].anchor, to_anchor=held[doc.pk][ends[doc.number][1]].anchor)
+                  for doc in docs if doc.number in (ends or {})}
         if stage is not None:
             stage = SimpleNamespace(same_as_id=None, from_anchor=held[0][stage[0]].anchor, to_anchor=held[0][stage[1]].anchor, finder_version="test")
         with mock.patch.object(rules.outcome, "load_copy"), mock.patch.object(bounds, "read_bookmarks", return_value=([], 9)):
-            return rules.verdict(SimpleNamespace(legislature=56, number=7, title=""), doc, docs, stage, lambda d: held[d.pk], lambda main: bill, stages or {})
+            return rules.verdict(SimpleNamespace(legislature=56, number=7, title=""), doc, docs, stage, lambda d: held[d.pk], lambda main: bill, stages or stored)
 
+
+class ReasonTests(RowCase):
     def reason(self, *args, **options):
         row = self.verdict(*args, **options)
         self.assertEqual(row.verdict, UNANSWERED)
@@ -212,21 +217,28 @@ class ReasonTests(SimpleTestCase):
         self.assertEqual((row.verdict, row.detail["last_paragraph_rests_on"]), (AGREE, "end-of-document"), row.summary)
         self.assertIn("No second method confirms the last paragraph", row.summary)
         # Another version that ends with the same paragraph confirms it: at a closing line, or at the end of its document.
-        for number, other in (("001", MAIN), ("003", text)):
-            row = self.verdict(text, (number, other), stage=(3, len(text) - 1))
-            self.assertNotIn("last_paragraph_rests_on", row.detail, row.summary)
-            self.assertEqual(row.detail["ends_like"], number)
-            self.assertIn(f"Document {number} ends with the same paragraph", row.summary)
+        last = len(text) - 1
+        row = self.verdict(text, ("001", MAIN), stage=(3, last), ends={"001": (5, 16)})
+        self.assertNotIn("last_paragraph_rests_on", row.detail, row.summary)
+        self.assertEqual(row.detail["ends_like"], "001")
+        self.assertIn("Document 001 ends with the same paragraph", row.summary)
+        # Two documents that both only stop there do not confirm each other (56K0416005, 56K0416008).
+        row = self.verdict(text, ("003", text), stage=(3, last), ends={"003": (3, last)})
+        self.assertEqual((row.detail["last_paragraph_rests_on"], row.detail["ends_like"]), ("end-of-another-document", "003"), row.summary)
+        # Nor does a document whose version ends elsewhere, or that has none (56K1531004 beside 56K1531007).
+        for ends in ({"001": (5, 12)}, {}):
+            row = self.verdict(text, ("001", MAIN), stage=(3, last), ends=ends)
+            self.assertEqual((row.detail["last_paragraph_rests_on"], row.detail.get("ends_like")), ("end-of-document", None), row.summary)
         # One that prints the paragraph and goes on does not (56K1066004).
-        row = self.verdict(text, ("001", [*COVER, *TITLE, *articles(5, (100, 200, 300, 400)), *CLOSING]), stage=(3, len(text) - 1))
+        row = self.verdict(text, ("001", [*COVER, *TITLE, *articles(5, (100, 200, 300, 400)), *CLOSING]), stage=(3, last), ends={"001": (5, 20)})
         self.assertEqual((row.verdict, row.detail.get("last_paragraph_rests_on")), (AGREE, "end-of-document"), row.summary)
         # Only the heading of the annex, which every method reads.
         annexed = [*text, (7, "nl", "BIJLAGE"), *article(7, 1, 90)]
-        row = self.verdict(annexed, ("003", text), stage=(3, len(text) - 1))
+        row = self.verdict(annexed, ("003", text), stage=(3, last), ends={"003": (3, last)})
         self.assertNotIn("last_paragraph_rests_on", row.detail, row.summary)  # 003 ends there without an annex (56K1399003)
         self.assertTrue(row.detail["annex_counts_once"])
         self.assertIn("they count as one method", row.summary)
-        row = self.verdict(annexed, ("003", annexed), stage=(3, len(text) - 1))  # both stop at the same heading
+        row = self.verdict(annexed, ("003", annexed), stage=(3, last), ends={"003": (3, last)})  # both stop at the same heading
         self.assertEqual((row.verdict, row.detail["last_paragraph_rests_on"]), (AGREE, "annex-heading"), row.summary)
         # A closing line.
         row = self.verdict(MAIN, stage=(5, 16), main=True)
@@ -250,6 +262,62 @@ class ReasonTests(SimpleTestCase):
         self.assertEqual(row.verdict, DISAGREE)
         self.assertIn("in Dutch the stored version ends at", row.summary)
 
+    RECITALS = [row for letter in ("A", "B", "C") for row in ((3, "nl", f"{letter}. gelet op {letter};"), (3, "fr", f"{letter}. vu {letter};"))]
+    REQUESTS = [(3, "nl", "verzoekt de regering:"), (3, "fr", "demande au gouvernement:"), (3, "nl", "1. iets te doen;"), (3, "fr", "1. de faire;"), (3, "nl", "2. twee dingen te doen:"),
+                (3, "fr", "2. de faire deux choses:"), (3, "nl", "2.1. eerst dit;"), (3, "fr", "2.1. d'abord ceci;"), (3, "nl", "2.2. dan dat."), (3, "fr", "2.2. puis cela.")]
+    REPORT = [(1, "nl", "VERSLAG"), (3, "nl", "I. — PROCEDURE"), (3, "fr", "I. — PROCÉDURE"), (3, "nl", "Basistekst voor de bespreking"), (3, "nl", "De Kamer van volksvertegenwoordigers,"),
+              (3, "fr", "La Chambre des représentants,")]
+    DISCUSSION = [(4, "nl", "II. — ALGEMENE BESPREKING"), (4, "fr", "II. — DISCUSSION GÉNÉRALE"), (4, "nl", "Een lid spreekt."), (5, "nl", "III. — STEMMINGEN")]
+
+    def test_a_report_is_read_by_its_recitals_and_requests(self):  # 56K0742001, 56K1232001, 56K1315001, 56K1514001
+        rows = [*self.REPORT, *self.RECITALS, *self.REQUESTS, *self.DISCUSSION]
+        end = len(rows) - len(self.DISCUSSION) - 1
+        row = self.verdict(rows, stage=(6, end), main=True, label="VERSLAG - KAMER")
+        self.assertEqual((row.verdict, row.methods[1]["name"], row.methods[1]["answer"]["to_index"]), (AGREE, rules.REQUESTS, end), row.summary)
+        self.assertNotIn("last_paragraph_rests_on", row.detail)
+        # A version that runs on to the end of the report is seen now.
+        self.assertEqual(self.verdict(rows, stage=(6, len(rows) - 1), main=True, label="VERSLAG - KAMER").verdict, DISAGREE)
+
+    def test_the_run_of_recitals_and_requests(self):
+        text = [*self.RECITALS, *self.REQUESTS]
+        small = [(4, "nl", "II. — Algemene bespreking"), *self.DISCUSSION[2:]]
+        numbered = [*self.RECITALS[:2], (3, "nl", "1. een punt;"), (3, "nl", "2. nog een;"), (3, "nl", "3. en nog een;"), *self.RECITALS[2:], *self.REQUESTS]  # the points of recital A
+        for name, rows, behind in (("capitals", text, self.DISCUSSION), ("small letters", text, small), ("points in a recital", numbered, self.DISCUSSION)):
+            with self.subTest(name):
+                found = bounds.by_requests(blocks(*self.REPORT, *rows, *behind))
+                self.assertEqual((found.start, found.end), (6, 5 + len(rows)))
+        long = [(4, "nl", f"Een lid zegt {n}.") for n in range(bounds.SECTION_WITHIN + 1)]
+        for name, rows in (("no section", text), ("no requests", [*self.RECITALS, *self.DISCUSSION]), ("a later section", [*text, *long, self.DISCUSSION[-1]])):
+            with self.subTest(name), self.assertRaises(NoAnswer):
+                bounds.by_requests(blocks(*self.REPORT, *rows))
+        self.assertEqual([bounds._next_letter(x) for x in ("A", "Y", "Z", "AA", "ZZ")], ["B", "Z", "AA", "BB", "AAA"])
+
+    def test_tables_need_a_second_mark(self):
+        text = [*COVER, *articles(5)]
+        def tables(heading, rows, extra=()):
+            return bounds.annex_marks(blocks(*text, (7, "nl", heading), *[(7, "und", f"post {n} 100 200 300") for n in range(rows)], *extra), None).get("figures")
+        article = (8, "nl", "Art. 4")
+        self.assertEqual(tables("Overzicht", 300), len(text))
+        self.assertIsNone(tables("Overzicht", 300, [article]))  # articles go on behind the figures
+        self.assertIsNone(tables("Overzicht", 30))
+        self.assertEqual(tables("TABEL 1", 30), len(text))  # a small set below the heading of a table
+        self.assertIsNone(tables("TABEL 1", 5))
+
+    def test_the_title_of_a_budget_is_no_division(self):
+        for title, first in (("Eerste aanpassing van de Middelenbegroting", False), ("eerste aanpassing", False), ("Premier ajustement du budget", False), ("EERSTE DEEL", True), ("PREMIÈRE PARTIE", True),
+                             ("HOOFDSTUK 1", True), ("TITRE PREMIER", True), ("CHAPITRE UN", True), ("Eerste boek", True)):
+            with self.subTest(title):
+                self.assertEqual(bounds._FIRST.match(title) is not None, first)
+
+    def test_a_second_text_behind_the_names(self):  # 56K1634001 without the heading of its explanatory text
+        first = [*COVER, *TITLE, *articles(5), (6, "nl", "8 juni 2026"), (6, "fr", "8 juin 2026")]
+        second = [(8, "nl", "VOORSTEL"), (8, "fr", "PROPOSITION"), *articles(8), (9, "nl", "8 juni 2026"), (9, "fr", "8 juin 2026"), (9, "und", "Ann Example (PS)")]
+        found = bounds.by_article_run(blocks(*first, (6, "und", "Ann Example (PS)"), *second))
+        self.assertEqual((found.start, found.end), (5, len(first) - 3))
+        # No names under the date: a memorandum quotes an act, and the text comes behind it (56K0272001).
+        found = bounds.by_article_run(blocks(*first, *second))
+        self.assertGreater(found.start, len(first))
+
     def test_one_language_without_a_closed_run(self):  # 56K1378037, 56K1751001
         rows = [*COVER, *TITLE, *articles(5), (6, "nl", "Gegeven te Brussel, 18 mei 2026"), (6, "nl", "FILIP")]
         row = self.verdict(rows, stage=(5, len(rows) - 3), main=True)
@@ -261,10 +329,12 @@ class ReasonTests(SimpleTestCase):
         here = blocks((3, "nl", "Een zin."), (3, "nl", long))
         front = [(1, "nl", "WETSONTWERP"), (2, "nl", "Afkortingen bij de nummering van de publicaties")]
         half = long.index("maand")
-        for rows, ends in (([(3, "nl", long)], True), ([(3, "nl", long), (3, "nl", "Er volgt meer tekst.")], False), ([(3, "nl", long), (3, "fr", "Une phrase."), (3, "und", "18 mei 2026"), (3, "und", "18 mai 2026")], True),
-                           ([(3, "nl", long[:half]), (3, "fr", "Une phrase."), (3, "nl", long[half:])], True), ([(3, "nl", f"{long} {'En nog veel andere woorden die hier niet staan. ' * 4}")], False)):
+        for rows, ends, closed in (([(3, "nl", long)], 1, "end"), ([(3, "nl", long), (3, "nl", "Er volgt meer tekst.")], 1, "heading"), ([(3, "nl", long), (3, "und", "12")], 1, "end"), ([(3, "nl", long), (3, "fr", "Une phrase."), (3, "und", "18 mei 2026"), (3, "und", "18 mai 2026")], 2, "line"),
+                           ([(3, "nl", long[:half]), (3, "fr", "Une phrase."), (3, "nl", long[half:])], 3, "end"), ([(3, "nl", f"{long} {'En nog veel andere woorden die hier niet staan. ' * 4}")], 1, ""),
+                                   ([(3, "nl", f"{'Heel andere woorden die hier niet staan. ' * 4} {long[-40:]}")], 1, ""), ([(3, "fr", long)], 1, "")):
             with self.subTest(rows):
-                self.assertEqual(bounds.closes_another(here, 1, blocks(*front, *rows)), ends)
+                self.assertEqual(bounds.ends_alike(here, 1, blocks(*front, *rows), (2, 1 + ends)), closed)
+        self.assertEqual(bounds.ends_alike(here, 1, blocks(*front, (3, "nl", long), (3, "nl", "Nog een lange zin die tot de tekst hoort.")), (2, 3)), "")
 
     def test_a_jump_in_the_printed_numbering(self):  # 56K1536001
         prose = [(5, language, f"{word} {n} " + " ".join(f"{word}{n}x{k}" for k in range(9)) + ".") for n in range(31) for language, word in (("nl", "lid"), ("fr", "alinéa"))]

@@ -33,8 +33,9 @@ import unicodedata
 from dataclasses import dataclass, field
 from statistics import median
 
-ARTICLE_RUN = "article-run-0.5"  # 0.5: where the text ends in each language; a jump in the numbering is named; 0.4: a line that opens in lower case is no heading of a first division; a second proposal behind a signed one is not read; tables behind an adopted text by their figures
-ALIGNMENT = "alignment-0.7"  # 0.7: a date before the last paragraph of the other language is no edge, one with a misprinted year is; 0.6: the tables behind an adopted text are told by their figures
+ARTICLE_RUN = "article-run-0.6"  # 0.6: "Eerste aanpassing" is no division, an annex behind the first closed run is not the text, tables need a second mark; 0.5: where the text ends in each language; a jump in the numbering is named; 0.4: a line that opens in lower case is no heading of a first division; a second proposal behind a signed one is not read; tables behind an adopted text by their figures
+REQUEST_RUN = "request-run-0.1"
+ALIGNMENT = "alignment-0.8"  # 0.8: the annex, as in article-run-0.6; 0.7: a date before the last paragraph of the other language is no edge, one with a misprinted year is; 0.6: the tables behind an adopted text are told by their figures
 BOOKMARKS = "bookmarks-0.3"  # 0.2: the bookmarks of a second copy of the document are left out (PDF-8); 0.3: no answer for a file with several numbered bills
 
 
@@ -272,7 +273,8 @@ SHORT = 25  # words; a heading, a title or the first line of an article, not a p
 # "HOOFDSTUK 1", "CHAPITRE IER", "TITEL I", "EERSTE BOEK", "CHAPITRE UN": a first division says its number with its first word or
 # right behind it. "Wetsontwerp betreffende de rechtbanken van eerste aanleg" is a title, "Loi du 1er mai" holds a date.
 # A heading opens with a capital or a number: "houdende eerste aanpassing van de Middelenbegroting" is the title of a budget.
-_FIRST = re.compile(rf"^(?![a-zà-ÿ])(?:[^\W\d][\w-]*\s+)?(?:(?:1|I|(?i:1er|1re|1ère|1ste|Ier|eerste|premi(?:er|ère)))(?!\w|[.,/-]\w|\s+(?i:{_MONTH})\b)|(?i:een|une?)$)")
+# "Eerste aanpassing van de Middelenbegroting" is one too: a number in front of a word counts only for the word of a division.
+_FIRST = re.compile(rf"^(?![a-zà-ÿ])(?!(?i:eerste|premi(?:er|ère)|1er|1re|1ère|1ste)\s+(?!(?i:deel|boek|titel|hoofdstuk|afdeling|onderafdeling|partie|livre|titre|chapitre|section|sous-section)\b))(?:[^\W\d][\w-]*\s+)?(?:(?:1|I|(?i:1er|1re|1ère|1ste|Ier|eerste|premi(?:er|ère)))(?!\w|[.,/-]\w|\s+(?i:{_MONTH})\b)|(?i:een|une?)$)")
 _LONGEST_TITLE = 60  # words; a longer block, or one over SHORT that ends as a sentence does, is no title
 
 
@@ -312,16 +314,97 @@ def _in_annex(blocks, run: Run) -> bool:
     return False
 
 
+TITLE_WITHIN = 12  # blocks from the type heading of a text to its article 1: titles of a division stand between
+SIGNED_WITHIN = 3  # blocks from the dating line to the names: the other language's date may stand between
 _EXPLANATORY = re.compile(r"^(?:toelichting|développements)$", re.IGNORECASE)
 
 
 def _before_second_proposal(blocks, closed: list[Run]) -> list[Run]:
     """An explanatory text introduces the proposal behind it. One that opens behind a run the members closed introduces
-    another proposal: a new regulation, behind the proposal that annexes it to the Rules (56K1634001)."""
+    another proposal: a new regulation, behind the proposal that annexes it to the Rules (56K1634001). So does the heading
+    of an annex, or of another text, that opens a page behind a run that has its own type heading above it and names under its date; a memorandum
+    that quotes an act with its date has neither (56K0272001)."""
     if not closed:
         return closed
-    again = next((i for i in range(closed[0].closed_at, len(blocks)) if _EXPLANATORY.match(one_line(blocks[i].text))), len(blocks))
+    def says_its_kind(i: int) -> bool:
+        said = words(one_line(blocks[i].text))
+        return blocks[i].page not in front and bool(said) and said[0] in _KINDS and _KIND_WORDS.issuperset(said)
+
+    front = _front(blocks)
+    signed = next((run.closed_at for run in closed if any(map(says_its_kind, range(max(0, run.first - TITLE_WITHIN), run.first))) and any(_NAMES.match(text) or _SEVERAL_NAMES.match(text) for text in (
+        one_line(block.text) for block in blocks[run.closed_at + 1:run.closed_at + 1 + SIGNED_WITHIN]))), len(blocks))
+
+    def opens_another(i: int) -> bool:
+        text = one_line(blocks[i].text)
+        return _EXPLANATORY.match(text) is not None or i > signed and _opens_page(blocks, i) and (_annex_heading(text) or says_its_kind(i))
+
+    again = next((i for i in range(closed[0].closed_at, len(blocks)) if opens_another(i)), len(blocks))
     return [run for run in closed if run.first < again]
+
+
+# ---------------------------------------------------------------- run of recitals and requests
+
+_RECITAL = re.compile(r"^([A-Z]{1,3})\s*\.\s*(?=\w)")
+_REQUEST = re.compile(r"^(\d{1,3})((?:\.\d{1,2})*)\s*\.?\s+(?=\D)")
+_SECTION = re.compile(r"^[IVX]+\s*[.)]?\s*[—–-]\s*\w")  # "II. — ALGEMENE BESPREKING", in capitals or not
+_SECTION_INSIDE = re.compile(r"\s[IVX]+\s*\.\s*[—–-]\s*[A-ZÀ-Ý]")  # the same, run on from the paragraph above it
+_LIST_ITEM = re.compile(r"^(?:[—–•-]|[a-zà-ÿ])")
+SECTION_WITHIN = 24  # blocks from the last request to the section behind it: its paragraphs and its list, in two languages
+
+
+def _next_letter(letters: str) -> str:
+    """A, B, ... Z, AA, BB, ... ZZ, AAA: how the Chamber numbers recitals."""
+    return "A" * (len(letters) + 1) if letters[0] == "Z" else chr(ord(letters[0]) + 1) * len(letters)
+
+
+def by_requests(blocks) -> Span:
+    """The text of a resolution printed inside a report: the first run of recitals A, B, C ... with the requests 1, 2, 3 ...
+    behind it, in Dutch and in French. It starts at recital A and ends with the last request and its list, which must stand
+    close before a numbered section of the report; what is printed between the two is not taken for text."""
+    runs = []
+    for language in ("nl", "fr"):
+        first = letters = last = closed = None
+        number = 0
+        listed, above = False, ""  # whether a block of the requests ended as one of a list does; how the last block of this language ends
+        for i, block in enumerate(blocks):
+            if block.page == 1:
+                continue
+            text = one_line(block.text)
+            # The section's heading closes both languages: one of the two may not have been read.
+            if first is not None and number and _SECTION.match(text) and not text.endswith((";", ":", ".", ",")):
+                closed = i
+                break
+            if block.language not in (language, "und"):
+                continue
+            recital, request = _RECITAL.match(text), _REQUEST.match(text)
+            if recital and recital.group(1) == ("A" if letters is None else _next_letter(letters)):
+                letters, number, listed = recital.group(1), 0, False  # the points of a recital may be numbered too
+                first = i if first is None else first
+            elif request and letters is not None:
+                if int(request.group(1)) == number + 1 and not request.group(2):
+                    if not (listed and above == "."):  # the full stop behind a list of requests closes it: what follows is no request
+                        number, last = number + 1, i
+                elif int(request.group(1)) == number and request.group(2):
+                    last = i
+            listed, above = listed or number > 0 and text.endswith(";"), text[-1:] or above
+        if first is None or closed is None or closed - last > SECTION_WITHIN or len(letters) == 1 and letters < "C":
+            continue
+        if any(_SECTION_INSIDE.search(one_line(block.text)) for block in blocks[first:closed]):
+            raise NoAnswer("the heading of a section of the report runs on from a paragraph of the text")
+        again = next((int(m.group(1)) for block in blocks[closed:] if block.language in (language, "und") and (m := _REQUEST.match(one_line(block.text)))), None)
+        if again == number + 1:
+            raise NoAnswer(f"the requests go on with {again} behind the heading of a section")
+        runs.append((first, last, closed))
+    if not runs:
+        raise NoAnswer("no run of recitals A, B, C and requests 1, 2, 3 stands before a numbered section of the report")
+    end, closed = max(last for _, last, _ in runs), min(closed for _, _, closed in runs)
+    # The list under the last request, or the rest of it on the next page: not behind the full stop that closes it in that language.
+    while end + 1 < closed and _LIST_ITEM.match(one_line(blocks[end + 1].text)):
+        above = next((b for b in reversed(blocks[:end + 1]) if b.language == blocks[end + 1].language), blocks[end])
+        if one_line(above.text).endswith("."):
+            break
+        end += 1
+    return Span(min(first for first, _, _ in runs), end)
 
 
 _NUMBERED_BILL = re.compile(r"^(?:wetsontwerp|wetsvoorstel|projet de loi|proposition de loi)\s*\(([IVX]+|\d+)\)$", re.IGNORECASE)
@@ -608,10 +691,11 @@ def closes(blocks, last: int) -> str:
     return "end"
 
 
-def closes_another(blocks, last: int, *others) -> bool:
-    """Whether another document prints this paragraph as the last one of a text: at least half the same words, the same last
-    ones, and nothing but a closing line or the end of the document behind them. A paragraph may be stored in two blocks in either document. That the
-    other document only holds the words somewhere says nothing about where the text ends (56K1066004)."""
+def ends_alike(blocks, last: int, other, span: tuple[int, int]) -> str:
+    """What closes the version of another document (its blocks, and the first and last of them in the version) when that version ends with
+    this paragraph: "line" for a closing line, "heading" where the document prints more behind it (an annex, the next section of a report), "end" for the
+    end of the document; "" when it ends otherwise. The same paragraph: at least half the same words and the same last ones. It may be stored in two blocks in
+    either document. That the other document holds the words somewhere says nothing about where the text ends (56K1066004)."""
     def windows(of, at: int):
         """The words of the paragraph that ends at this block, alone and with the block before it in its language."""
         mine = words(of[at].text)
@@ -626,15 +710,12 @@ def closes_another(blocks, last: int, *others) -> bool:
         a, b = _runs_of_words(a), _runs_of_words(b)
         return len(a & b) >= ALIKE * max(len(a), len(b))
 
-    here = list(windows(blocks, last))
-    for other in others:
-        pages = own_pages(other)
-        for at, block in enumerate(pages):
-            if block.language not in (blocks[last].language, "und") or not words(block.text):
-                continue
-            if any(alike(a, b) for b in windows(pages, at) for a in here) and closes(pages, at):
-                return True
-    return False
+    at = next((i for i in range(span[1], span[0] - 1, -1) if other[i].language in (blocks[last].language, "und") and words(other[i].text) and not is_stray(other[i].text)), None)
+    if at is None or not any(alike(a, b) for b in windows(other, at) for a in windows(blocks, last)):
+        return ""
+    marks = edges(other)
+    behind = (i for i in range(span[1] + 1, len(other)) if i in marks or words(other[i].text) and not is_stray(other[i].text))
+    return "end" if (after := next(behind, None)) is None else "line" if after in marks else "heading"
 
 
 def _runs_of_words(tokens: list[str]) -> set[tuple]:
@@ -646,8 +727,13 @@ def _runs_of_words(tokens: list[str]) -> set[tuple]:
 ANNEX_SHARE = 0.25  # of the words from the annex on, those printed behind the bill and not in it. Legislature 56, at the start of a page: 0.37 and more in annexes, 0.02 and less elsewhere
 
 
-FIGURES_SHARE = 0.16  # of the words behind the last article's page, those that are figures. Legislature 56: 0.21 and more behind the ten texts with budget or accounts tables, 0.11 and less where articles or prose go on
-FIGURES_WORDS = 1000  # fewer words are the end of an article, which can hold a few amounts
+# Tables behind the text: the share of the words behind the last article's page that are figures, and a second mark. Legislature 56:
+# 0.21 and more behind the ten texts with budget or accounts tables; 0.09 to 0.19 behind headed annexes; 0.12 and less where articles go on.
+FIGURES_SHARE = 0.16
+FIGURES_WORDS = 1000  # without the heading of a table: fewer words are the end of an article, which can hold a few amounts
+TABLE_WORDS = 50  # below the heading of a table
+_TABLE = re.compile(r"^(?:tabel(?:len)?|tableau(?:x)?|staat|état)\b", re.IGNORECASE)
+TABLE_WITHIN = 4  # blocks from the top of the page: "EERSTE DEEL", "PREMIÈRE PARTIE", "TABEL GEVOEGD BIJ DE WET"
 
 
 class Bill:
@@ -681,7 +767,12 @@ def _figures_behind(blocks, last: int) -> int | None:
     start = next((i for i in range(last + 1, len(blocks)) if _opens_page(blocks, i)), len(blocks))
     printed = [word for block in blocks[start:] for word in block.text.split()]
     figures = sum(any(c.isdigit() for c in word) and not any(c.isalpha() for c in word) for word in printed)
-    return start if len(printed) >= FIGURES_WORDS and figures >= FIGURES_SHARE * len(printed) else None
+    if figures < FIGURES_SHARE * len(printed):
+        return None
+    if any(_TABLE.match(one_line(block.text)) for block in blocks[start:start + TABLE_WITHIN]):
+        return start if len(printed) >= TABLE_WORDS else None
+    goes_on = any(article_number(line.strip()) is not None for block in blocks[start:] for line in block.text.split("\n"))
+    return start if len(printed) >= FIGURES_WORDS and not goes_on else None
 
 
 def _opens_page(blocks, i: int) -> bool:

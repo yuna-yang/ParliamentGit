@@ -15,12 +15,13 @@ from .. import bounds, outcome
 from ..models import AGREE, DISAGREE, TOLERANCE
 from ..outcome import SHARES_BLOCKS, Outcome, Unit, method, unanswered
 
-RULES = "bounds-rules-0.6"
+RULES = "bounds-rules-0.7"
 # Where the methods agree on the last paragraph and all of them take it from one and the same thing: agreement, and no
 # confirmation by a second method. Counted apart (detail["last_paragraph_rests_on"]).
 RESTS_ON = {
-    "end-of-document": "the document prints no closing line and no annex, no other document ends with the same paragraph, and every method takes the last paragraph for the end of the text",
-    "annex-heading": "every method stops at the heading of the annex behind the text, and no other document ends with the same paragraph",
+    "end-of-document": "the document prints no closing line and no annex, no other stored version ends with the same paragraph, and every method takes the last paragraph for the end of the text",
+    "end-of-another-document": "the document prints no closing line and no annex, and the other document that ends with the same paragraph prints none either: both are taken to end with their last paragraph",
+    "annex-heading": "every method stops at the heading of the annex behind the text, and no other stored version ends with the same paragraph at a mark of another kind",
 }
 REASONS = {
     "pointer": "the document only says that its text is that of another document",
@@ -44,6 +45,7 @@ MIN_ALIGN_BLOCKS = 8  # an adopted document with fewer blocks behind its front p
 
 FIRST_WAY = "headings and closing lines"
 SHARED_WORDING = "wording shared with another document"
+REQUESTS = "run of recitals and requests"
 
 
 def units(legislature: int, dossier: Dossier | None) -> Iterator[Unit]:
@@ -78,11 +80,13 @@ def units(legislature: int, dossier: Dossier | None) -> Iterator[Unit]:
             return bills[main.pk]
 
         texts = [(doc.code_raw, doc.is_main, doc.text.snapshot.sha256, doc.text.extractor_version) for doc in docs]
+        # Another document confirms an end by its own version, so every version of the dossier is an input of each row.
+        ends = sorted((s.document_id, s.from_anchor, s.to_anchor) for s in stages.values())
         for doc in docs:
             stage = stages.get(doc.pk)
             located = sorted(stages) if stage is None else (stage.from_anchor, stage.to_anchor, pointed_to(stage), stage.finder_version)
-            yield Unit(d, doc, doc.number, [FINDER_VERSION, bounds.ARTICLE_RUN, bounds.ALIGNMENT, bounds.BOOKMARKS, MIN_ALIGN_BLOCKS,
-                                           doc.type_label, texts, located],
+            yield Unit(d, doc, doc.number, [FINDER_VERSION, bounds.ARTICLE_RUN, bounds.REQUEST_RUN, bounds.ALIGNMENT, bounds.BOOKMARKS, MIN_ALIGN_BLOCKS,
+                                           doc.type_label, texts, ends, located],
                        lambda d=d, doc=doc, docs=docs, stage=stage, blocks_of=blocks_of, bill_of=bill_of, stages=stages: verdict(d, doc, docs, stage, blocks_of, bill_of, stages))
 
 
@@ -135,16 +139,18 @@ def verdict(dossier, doc, docs, stage, blocks_of, bill_of, stages) -> Outcome:
     before_annex = {} if annex is None else {"annex_from": blocks[annex].anchor}
     shares_annex = "" if annex is None else "; where the annex behind the text starts"
     no_articles = not_shared = jump = False
-    # 2. the run of numbered articles
-    name = "run of numbered articles"
+    # 2. the run of numbered articles; in a report, that of the recitals and requests of the resolution it prints
+    report = doc.is_main and doc.type_label.upper().startswith("VERSLAG")
+    name = REQUESTS if report else "run of numbered articles"
     try:
         if not_run:
             raise bounds.NoAnswer(not_run)
-        spans[name] = bounds.by_article_run(text, needs_closing=doc.is_main)
-        methods.append(method(name, bounds.ARTICLE_RUN, {**shown(spans[name]), **before_annex}, shares=SHARES_BLOCKS + "; the dating line that closes the text" + shares_annex))
+        spans[name] = bounds.by_requests(text) if report else bounds.by_article_run(text, needs_closing=doc.is_main)
+        methods.append(method(name, bounds.REQUEST_RUN if report else bounds.ARTICLE_RUN, {**shown(spans[name]), **before_annex},
+                              shares=SHARES_BLOCKS + ("; the section of the report behind the text" if report else "; the dating line that closes the text" + shares_annex)))
     except bounds.NoAnswer as exc:
         no_articles, jump = isinstance(exc, bounds.NoArticles), isinstance(exc, bounds.NumberingJump)
-        methods.append(method(name, bounds.ARTICLE_RUN, None, str(exc)))
+        methods.append(method(name, bounds.REQUEST_RUN if report else bounds.ARTICLE_RUN, None, str(exc)))
     # 3. the wording of another document of the dossier
     name = SHARED_WORDING
     shared: bounds.Shared | None = None
@@ -262,30 +268,45 @@ def verdict(dossier, doc, docs, stage, blocks_of, bill_of, stages) -> Outcome:
                      "the first way gives and does not confirm it.")
         if len(spans) == 2 and start == end == 0 and inside:
             return unanswered(methods, "numbering-jump" if jump else "amended-edge", (f"{methods[1]['reason'][0].upper()}{methods[1]['reason'][1:]}." if jump else
-                              "No run of articles was read to compare with.") + left_open + ("" if pages is None else
+                              f"No {methods[1]['name'].replace('numbered ', '')} was read to compare with.") + left_open + ("" if pages is None else
                               f" The PDF's bookmark puts the bill on pages {pages[0]} to {pages[1]}, where the first way's text lies; it gives no paragraph."), detail)
+
+    def ended(other) -> str:
+        """What closes the stored version of another document that ends with the same last paragraph; "" when it ends otherwise or has no text of its own."""
+        version = stages.get(other.pk)
+        if version is None or pointed_to(version):
+            return ""
+        of = blocks_of(other)
+        at = {block.anchor: i for i, block in enumerate(of)}
+        if version.from_anchor not in at or version.to_anchor not in at:
+            return ""
+        return bounds.ends_alike(blocks, first.end, of, (at[version.from_anchor], at[version.to_anchor]))
 
     def last_paragraph_rests(last: int) -> str:
         """What the agreement on the last paragraph rests on, where that is not two methods with marks of their own; noted in detail."""
         at_annex = annex is not None and not any(bounds.words(b.text) and not bounds.is_stray(b.text) for b in blocks[last + 1:annex])
-        given = []
+        given = ["closing line"] if REQUESTS in spans else []  # the run ends with the last request, the first way at the next section
         if (run := spans.get("run of numbered articles")) is not None:
             given.append("closing line" if run.ends else "annex" if at_annex else "end of document")
         if SHARED_WORDING in spans and not unconfirmed[1]:
             # The words another document holds say where a text ends only with a line that closes it here, or where it ends there too.
             given.append("annex" if at_annex else "closing line" if bounds.closes(blocks, last) == "line" else "end of document")
         said = ""
-        # Another version that ends there too is a mark of its own, also where the shared wording leaves the end open.
-        if "closing line" not in given and (like := next((o.number for o in others if bounds.closes_another(blocks, last, blocks_of(o))), "")):
-            detail["ends_like"] = like
-            said = f" Document {like} ends with the same paragraph."
-            given.append("another text")
+        # Another version that ends there too confirms it when something else closes that version, also where the shared wording leaves the end open.
+        weak = ""
+        if "closing line" not in given and (alike := {o.number: mark for o in others if (mark := ended(o))}):
+            here = "heading" if at_annex else "end"
+            like = next((number for number, mark in alike.items() if mark != here), "")
+            weak = "" if like else next(iter(alike))
+            detail["ends_like"] = like or weak
+            said = f" Document {like or weak} ends with the same paragraph."
+            given += ["another text"] if like else []
         if given.count("annex") == 2:
             detail["annex_counts_once"] = True
             said += f" The run of articles and the {SHARED_WORDING} stop before the annex by one rule: for the last paragraph they count as one method."
         if "closing line" in given or "another text" in given or ("annex" in given and any(at == annex for mark, at in marks.items() if mark != "heading")):
             return said
-        key = "annex-heading" if "annex" in given else "end-of-document"
+        key = "annex-heading" if "annex" in given else "end-of-another-document" if weak else "end-of-document"
         detail["last_paragraph_rests_on"] = key
         return said + f" No second method confirms the last paragraph: {RESTS_ON[key]}."
 
