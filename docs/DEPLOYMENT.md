@@ -249,7 +249,7 @@ dossiers, 4,113 texts with 1,797,472 paragraphs), on the same laptop, into a Pos
 
 **The server needs an SSD and memory for the search.** A search for a common word reads up to 250 MB of the database. On
 that hard disk, which gave 1 to 9 MB a second, such a search took 30 to 54 seconds when its part was not in memory, and 0.2 to 0.9
-seconds when it was. Not measured on an SSD with this amount of data.
+seconds when it was. Not measured on an SSD with this amount of data: step 6 times it on the server before the site opens.
 
 Known limit: the 10 texts of the two sample dossiers of legislature 55 were read by the first version of the text
 reader (`pdftext-0.1`) and travel as they are; no step here reads them again.
@@ -434,6 +434,44 @@ articles, and `read_register` with `match_names` for the person lookup.
 | with an archive folder that was not copied | seen (an empty folder in its place): `readiness.E005`, `3240 of 3240 stored copies have no file in the archive in …; the first is 9f77…` |
 | on a database without any table | seen (an empty SQLite file): `readiness.E003`, `35 migration(s) are not applied: …`, with the command to run, and no other line about the data |
 
+Then time the search, which reads more than any other page. This asks the search page inside the tool container, for two
+common words, each twice; the site stays closed:
+
+```
+docker compose run --rm import shell -c '
+import time; from urllib.parse import urlsplit; from django.conf import settings; from django.test import Client
+c = Client(SERVER_NAME=urlsplit(settings.SITE_URL).hostname)
+for word in ("wet", "wet", "belasting", "belasting"):
+    start = time.time(); answer = c.get("/search/", {"q": word}, secure=True); print(word, answer.status_code, round(time.time() - start, 1), "s")
+'
+```
+
+| Check | Answer |
+|---|---|
+| each line: the word, 200, the seconds | expected on an SSD: the second call of a word under 1 s, the first under about 5 s. Seen on 1 January 2027 with the whole of legislature 56 on a PostgreSQL on a slow external hard disk, just started: `wet` 70.7 s and then 4.4 s, `belasting` 20.4 s and then 0.2 s. Not run in a container |
+
+If it is slower, do not open the site yet; a slow search holds one of the eight threads that answer readers:
+
+1. **The first call is slow, the second is not**: the database was read from the disk. Run the command again. When only
+   the first run after a start is slow, run it once after every restart of the database, before readers come. When new words
+   stay slow, the disk is too slow or the memory too small for the database (1.7 GB): `free -h` shows under `available`
+   what is left for it.
+2. **The second call is slow too**: give PostgreSQL more memory of its own. It takes 128 MB unless told otherwise; a
+   quarter of the server's memory is the usual advice, so 2 GB of 8 GB. Before the site is open:
+
+   ```
+   docker compose exec db psql -U parliament -d parliament -c "ALTER SYSTEM SET shared_buffers = '2GB'"
+   docker compose restart db
+   docker compose exec db psql -U parliament -d parliament -c "SHOW shared_buffers"
+   ```
+
+   The setting stays in the database volume. `ALTER SYSTEM RESET shared_buffers` and a restart take it back. Tried on the
+   database above with 512 MB: `wet` 0.6 s on the second call and `belasting` 0.2 s; by then the system also held
+   more of the files in memory, so not all of the gain is the setting's.
+3. **Still slow**: run `docker compose exec db psql -U parliament -d parliament -c "VACUUM (ANALYZE)"`, which renews what
+   PostgreSQL knows about its tables, and time it again. If that does not help, leave the site closed and look at the server:
+   its disk, and what else runs on it.
+
 ### 7. The timers: refresh and the daily clean-up
 
 Install the refresh as "Installing the timer" under "Nightly refresh" describes, running it once by hand first, and
@@ -501,7 +539,7 @@ sudo systemctl start parliamentgit-refresh.service parliamentgit-backup.service
 
 ### 10. Opening the site, after the owner's yes
 
-Before asking the owner: step 6 prints `Ready:`, the first backup and the restore drill of step 8 passed, and both
+Before asking the owner: step 6 prints `Ready:` and its timing of the search is good, the first backup and the restore drill of step 8 passed, and both
 checks at the monitor are green. **Then the owner says yes, in so many words. Without it, stop here.**
 
 The domain name must already point at the server: the proxy asks Let's Encrypt for a certificate as soon as it
