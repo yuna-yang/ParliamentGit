@@ -534,8 +534,7 @@ def _applies(g: _Gutter, lines, unit: _Unit) -> int:
     near = [line for i, (line, _) in enumerate(shown) if i not in out]
     ruled = bool(near) and _beside_rule(g, near)
     if len(lines) - crossing >= SUPPORT:
-        # a line of the table's own rows that runs over a drawn gutter does not undo it where more lines show it
-        if crossing > CROSSING * len(lines) and not (ruled and g.lines >= STRONG and crossing < len(shown)):
+        if crossing > CROSSING * len(lines):
             return 0
         starts = [min(w["x0"] for w in line if w["x0"] >= g.at) for line, _ in shown]
         ends = [max(w["x1"] for w in line if w["x1"] <= g.at) for line, _ in shown]
@@ -573,15 +572,10 @@ def _applies(g: _Gutter, lines, unit: _Unit) -> int:
         clear = [gap >= CLEAR * max(_spaces_beside(line, g.at), default=0.0) for line, gap in shown]
         at_start = [g.starts is not None and any(abs(w["x0"] - g.starts) <= t for w in line) for line, _ in shown]
         at_end = [g.ends is not None and any(abs(w["x1"] - g.ends) <= t for w in line) for line, _ in shown]
-        # or each line leaves the whole strip free, one shows it clearly, and the words after it start at one x on three
-        # lines and on half of them (56K1593001 p.196: a list a little indented)
         both = sum(s and e for s, e in zip(at_start, at_end))
-        whole = all(not any(w["x0"] < g.right - t and w["x1"] > g.left + t for w in line) for line, _ in shown)
-        starts = [min(w["x0"] for w in line if w["x0"] >= g.at) for line, _ in shown]
         # two lines that fill both columns tell it too, where the first is stretched (56K1822001 p.44)
         if any(clear) and all(s and e or c and (s or e) for c, s, e in zip(clear, at_start, at_end)) or (
-                both >= 2 and all(s or e for s, e in zip(at_start, at_end))) or (
-                whole and any(clear) and 2 * len(_one_x(starts, t, 3)) >= len(shown)):
+                both >= 2 and all(s or e for s, e in zip(at_start, at_end))):
             return len(shown)
     if len(out | right | left | fits) < len(shown):
         return 0
@@ -889,19 +883,13 @@ def _is_figure(cell) -> bool:
 
 def _without_marks(gutters, lines, unit: _Unit) -> list[_Gutter]:
     """The gutters, less those whose column on their left holds nothing but list marks ("1.", "a)", "-") on the lines
-    that do not run through it, or under a full-width line ends in one set apart from the text before it ("... doit
-    b. ...", 56K1958001 p.79): a mark and its text are one paragraph."""
-    def set_apart(cell) -> bool:
-        return len(cell) > 1 and _is_list_mark(cell[-1:]) and cell[-1]["x0"] - cell[-2]["x1"] >= LONE * unit.em
+    that do not run through it: a mark and its text are one paragraph."""
     gutters = sorted(gutters, key=lambda g: g.at)
     out = []
     for k, g in enumerate(gutters):
         start = gutters[k - 1].at if k else float("-inf")
-        free = [line for line in lines if not _through(line, g.at, unit)]
-        cells = [[w for w in line if start <= w["x0"] < g.at] for line in free]
-        # a line with nothing after the cut says nothing of what the cut parts
-        both = [cell for cell, line in zip(cells, free) if cell and line[-1]["x0"] >= g.at]
-        if not (all(_is_mark(cell) for cell in cells if cell) or (both and all(set_apart(cell) for cell in both))):
+        cells = [[w for w in line if start <= w["x0"] < g.at] for line in lines if not _through(line, g.at, unit)]
+        if not all(_is_mark(cell) for cell in cells if cell):
             out.append(g)
     return out
 

@@ -6,7 +6,7 @@ from django.test import SimpleTestCase
 
 from legislation.pdftext import drawn_boxes, extract_blocks, painted_page
 
-from .pdf_builder import justified, pdf, width
+from .pdf_builder import justified, pdf, turned, width, words_at
 from .test_pdftext_columns import FR, NL, bilingual
 
 PROSE = ["De minister licht de bepalingen van het ontwerp toe en wijst", "op de gevolgen die zij hebben voor de gemeenten en voor de",
@@ -62,6 +62,11 @@ class RuledCellTests(SimpleTestCase):
             (_, top, _, bottom), = drawn_boxes(page)
         self.assertEqual((round(top), round(bottom)), (130, 160))
 
+    def test_a_rule_half_under_the_ground_of_a_cell_is_seen(self):
+        with pdfplumber.open(io.BytesIO(pdf([[line(200, 100, 160, width=1), b"q .9 g 199.9 660 100 100 re f Q\n"]]))) as doc:
+            page, _ = painted_page(doc, doc.pages[0])
+            self.assertEqual(len([b for b in drawn_boxes(page) if b[2] - b[0] <= 2]), 1)
+
     def test_a_short_upright_sign_parts_no_line(self):
         """The "|" of a form, drawn as a line."""
         self.assertEqual(lines((60, 200, "Positieve impact"), line(140, 192, 201), (146, 200, "Geen impact"), *self.prose())[0], "Positieve impact Geen impact")
@@ -81,14 +86,14 @@ class RuledCellTests(SimpleTestCase):
         """56K0855001 p.12: the text above and under the table has one gutter, the rows have a rule between all cells."""
         left = ["Activiteit 3 : de uitgaven verbonden aan", "de opdrachten uitgevoerd door het", "Ministerie van Landsverdediging, zoals"]
         right = ["Activité 3 : les dépenses liées aux", "missions accomplies par le ministère", "de la Défense, telles que décrites"]
-        xs = [55, 130, 175, 220, 265, 310, 355, 400, 520]
+        cells, xs = ["(in duizend", "2023", "2024", "2025", "2026", "2027", "2028", "(en milliers"], [55]
         items = []
-        for top in (100, 260):
+        for top in (100, 148):
             for i, (a, b) in enumerate(zip(left, right)):
                 items += [*justified(60, 245, top + 12 * i, a), *justified(265, 440, top + 12 * i, b)]
-        items += [line(x, 190, 206) for x in xs]
-        cells = ["(in duizend", "2023", "2024", "2025", "2026", "2027", "2028", "(en milliers"]
-        items += [(x + 8, 200, text) for x, text in zip(xs, cells)]
+        xs[1:] = [55 + sum(width(text) + 5 for text in cells[:n + 1]) for n in range(len(cells))]
+        items += [line(x, 126, 140) for x in xs]
+        items += [(x - 2 - width(text), 136, text) for x, text in zip(xs[1:], cells)]  # each up to its rule, 2 pt from it
         found = lines(*items)
         self.assertTrue(set(cells) <= set(found), found)
         self.assertTrue(set(left + right) <= set(found), found)
@@ -111,6 +116,43 @@ class GutterTests(SimpleTestCase):
                 found = lines(*self.form(long))
                 self.assertTrue({"Contactpersoon overheidsdienst", "Erik Pottie", *self.LEFT, *self.RIGHT} <= set(found), found)
 
+    def test_two_labels_that_together_leave_too_narrow_a_strip(self):
+        """One label ends near the answers and another answer starts a little before them."""
+        items = [item for i, (a, b) in enumerate(zip([*self.LEFT, *self.LEFT], [*self.RIGHT, *self.RIGHT]))
+                 for item in ((60, 100 + 30 * i, a), (199 if i == 3 else 200, 100 + 30 * i, b))]
+        found = lines(*items, (194.6 - width("Contactpersoon overheidsdienst"), 700, "Contactpersoon overheidsdienst"), (200, 700, "Erik Pottie"))
+        self.assertTrue({"Contactpersoon overheidsdienst", "Erik Pottie", *self.LEFT, *self.RIGHT} <= set(found), found)
+
+    def test_loosely_set_prose_is_not_cut(self):
+        """Four lines whose stretched spaces meet at one place by chance, but for one line."""
+        prose = ["aanvraag in overheid b koning regering op commissie termijn de", "aanvraag zij 12 en dat koning voorstel bepaling besluit voor regering b te",
+                 "in c de commissie volksgezondheid van in dat en termijn van het", "besluit te in op die en lid a dossier in artikel aanvraag bepaling artikel b"]
+        self.assertEqual(lines(*[item for i, text in enumerate(prose) for item in justified(60, 410, 460 + 12 * i, text)]), prose)
+
+    def test_signs_in_a_ruled_table_stay_in_their_cells(self):
+        middle = ["%", "€", "Geen", "a)", "§", "II."]
+        items = [line(x, 90, 90 + 20 * len(middle)) for x in (55, 190, 270, 400)]
+        for i, sign in enumerate(middle):
+            items += [(60, 104 + 20 * i, "Gemeente %s" % "ABCDEF"[i]), (195, 104 + 20 * i, sign), (275, 104 + 20 * i, "Goedgekeurd %s" % "ABCDEF"[i])]
+        found = lines(*items)
+        self.assertTrue({*middle, *("Goedgekeurd %s" % c for c in "ABCDEF")} <= set(found), found)
+
+    def test_signs_and_letters_of_a_table_without_rules_stay_in_their_cells(self):
+        for middle in (["%", "Geen"] * 3, ["€", "Geen"] * 3, ["Geen", "a)", "b)", "Geen", "II.", "c)"]):
+            with self.subTest(middle):
+                items = []
+                for i, sign in enumerate(middle):
+                    items += [(60, 104 + 20 * i, "Gemeente %s" % "ABCDEF"[i]), (195, 104 + 20 * i, sign), (275, 104 + 20 * i, "Goedgekeurd %s" % "ABCDEF"[i])]
+                found = lines(*items)
+                self.assertEqual(sum(text in middle for text in found), 6, found)
+
+    def test_a_drawn_rule_keeps_a_mark_from_the_next_cell(self):
+        items = [line(x, 90, 210) for x in (55, 190, 270, 400)]
+        for i, sign in enumerate("abcdef"):
+            items += [(60, 104 + 20 * i, "Gemeente"), (195, 104 + 20 * i, sign + ")"), (275, 104 + 20 * i, "Goedgekeurd")]
+        found = lines(*items)
+        self.assertEqual(found.count("Goedgekeurd"), 6, found)
+
     def test_an_indented_list_of_two_lines_beside_its_translation(self):
         """56K1822001 p.42: the first line of each side is indented, so neither edge is that of the page's gutter on
         both sides; the page shows the gutter on many lines."""
@@ -118,6 +160,9 @@ class GutterTests(SimpleTestCase):
         items += [*justified(64, 255, 200, "1° het uitvoeren van alle testen en van"), *justified(269, 460, 200, "1° procéder à un test écrit et oral et à une"),
                   (60, 212, "risicotaxatie;"), (264, 212, "évaluation des risques ;")]
         found = lines(*items)
+        stretched = [*justified(65, 255, 240, "3° uitvoeren van testen"), *justified(269, 460, 240, "3° mener des recherches scientifiques, y"),
+                     *justified(60, 255, 252, NL[0]), *justified(264, 460, 252, FR[0]), *justified(60, 255, 264, NL[1]), *justified(264, 460, 264, FR[1])]
+        self.assertIn("3° uitvoeren van testen", lines(*items[:-2], *stretched))  # 56K1822001 p.44
         for text in ("1° het uitvoeren van alle testen en van", "1° procéder à un test écrit et oral et à une", "risicotaxatie;", "évaluation des risques ;"):
             self.assertIn(text, found)
 
@@ -175,9 +220,31 @@ class ContinuedColumnTests(SimpleTestCase):
 
     def test_a_column_of_numbers_is_not_carried_over(self):
         """56K1416001 p.38: the number of a footnote stays with its note."""
-        notes = [item for i in range(10) for item in ((60, 100 + 14 * i, str(i + 1)), (70, 100 + 14 * i, NL[i % 6]))]
-        self.assertEqual(self.second_page(notes, (60, 100, "7"), (70, 100, "GwH 14 mei 2020, nr. 67/2020, B.33.")),
-                         ["7 GwH 14 mei 2020, nr. 67/2020, B.33."])
+        notes = [item for i in range(10) for item in ((60, 100 + 14 * i, str(i % 9 + 1)), (74, 100 + 14 * i, NL[i % 6]))]
+        self.assertEqual(self.second_page(notes, (60, 100, "1"), (74, 100, "GwH 14 mei 2020, nr. 67/2020,"), (74, 112, "overweging B.33.")),
+                         ["1 GwH 14 mei 2020, nr. 67/2020,\noverweging B.33."])
+
+    def test_one_line_of_prose_that_fits_the_columns_by_chance(self):
+        """Its space at the gutter is as wide as its others."""
+        left, right = "op verzoek van de ministers en onder leiding van", "het Kenniscentrum dat de aanvraag onderzoekt en"
+        x0 = 289.7 - width(left) - 6.1 * left.count(" ")
+        items = [*justified(x0, 289.7, 100, left), *justified(295.8, 295.8 + width(right) + 6.1 * right.count(" "), 100, right)]
+        self.assertEqual(self.second_page(bilingual([*NL, *NL], [*FR, *FR], **self.EDGES), *items), [left + " " + right])
+
+    def test_two_cells_that_do_not_fill_the_columns_stay_as_they_are(self):
+        """The line has words on both sides of the gutter of the page before, and touches none of its edges."""
+        text = "Volksgezondheid en van de minister die de Economische Zaken"
+        found = self.second_page(bilingual([*NL, *NL], [*FR, *FR], **self.EDGES), *words_at(60, 100, text.split()))
+        self.assertEqual(found, [text])
+
+    def test_columns_of_turned_text_are_not_carried_over_a_page_without_any(self):
+        text = "3° op verzoek van de ministers, onder leiding van"
+        columns = [turned(90, x, y, word) for x, y, word in bilingual([*NL, *NL], [*FR, *FR], **self.EDGES)]
+        rest = [turned(90, x, y, word) for x, y, word in (*justified(68.6, 289.7, 100, text), (68.6, 112, "Kenniscentrum."),
+                                                          *justified(295.8, 516.9, 100, text), (295.8, 112, "Kenniscentrum."))]
+        last = [[b.text for b in extract_blocks(pdf([columns, *between, rest]))[1] if b.page == 2 + len(between)] for between in ([], [[(60, 100, PROSE[0])]])]
+        self.assertEqual(last[0], [text + "\nKenniscentrum."] * 2)
+        self.assertNotEqual(last[1], last[0])
 
     def test_two_lines_that_fill_two_columns_by_themselves(self):
         """56K1532001 p.153: the first line is stretched, the second is not; the page has no other columns."""
