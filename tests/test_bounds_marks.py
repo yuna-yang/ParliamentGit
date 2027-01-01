@@ -69,6 +69,15 @@ class SectionTests(SimpleTestCase):
         closed = [*self.BODY[:-2], (4, "nl", "3. vraagt maatregel 3."), (4, "fr", "3. demande la mesure 3.")]
         for behind in ("— De voorzitter licht de tekst toe.", "4. Een lid vraagt het woord."):
             self.assertEqual(self.check(*self.HEAD, *closed, (4, "nl", behind), *self.NEXT), [t for _, _, t in closed])
+        # A page number in between says nothing about the full stop above it.
+        self.assertEqual(self.check(*self.HEAD, *closed, (4, "und", "12"), (4, "nl", "4. Een lid vraagt het woord."), *self.NEXT), [t for _, _, t in closed])
+        # A request in the middle of the list that ends in "etc." does not close it, when one behind it still ends as in a list.
+        listed = [(3, "nl", "A. overwegende;"), (3, "fr", "A. considérant;")]
+        for letter in "BC":
+            listed += [(3, "nl", f"{letter}. overwegende dat;"), (3, "fr", f"{letter}. considérant que;")]
+        for n, mark in ((1, ";"), (2, ", etc."), (3, ";"), (4, ".")):
+            listed += [(4, "nl", f"{n}. vraagt maatregel {n}{mark}"), (4, "fr", f"{n}. demande la mesure {n}{mark}")]
+        self.assertEqual(self.check(*self.HEAD, *listed, *self.NEXT), [t for _, _, t in listed])
         # Requests that each end with a full stop are no such list: all of them are read.
         stops = [(p, lang, text.replace(";", ".")) for p, lang, text in self.BODY]
         self.assertEqual(self.check(*self.HEAD, *stops, *self.NEXT), [t for _, _, t in stops])
