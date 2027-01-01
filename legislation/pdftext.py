@@ -125,6 +125,7 @@ RUNS_ON = 0.6  # type heights: two phrases with less white than this between the
 PARA = 1.45  # pitches: a distance from one line to the next larger than this is a blank line
 TOLD_LETTERS = 40  # letters whose language is read with confidence, that a column needs to tell its own
 TOLD_SHARE = 0.8  # of them, at least this share in one language
+QUOTED = 0.5  # share of a text's runs of three words that stand in the other column too, where it is a quotation
 NEIGHBOURS = 3  # pages before and after in which a page that tells the languages of its two columns is looked for
 ALIKE = 1.25  # distances within this factor of each other are one pitch
 FREQUENT = 0.2  # share of a column's distances that the pitch must have, and two at least
@@ -178,7 +179,7 @@ _STOP = {
     "nl": set("de het een en van is zijn dat die in voor door op aan met te niet wordt worden om tot bij als ook of naar hun dit deze er uit over heeft hebben".split()),
     "de": set("der die das und ist sind den dem des ein eine einer eines mit für von zu nicht auf wird werden durch bei als auch oder nach ihrer ihre im zur zum".split()),
 }
-_TOKEN = re.compile(r"[^\W\d_]+", re.UNICODE)
+_TOKEN = re.compile(r"(?<!\w)[^\W\d_]+", re.UNICODE)  # not the "er" of "1er", a Dutch word (56K0743008 p.117)
 _GAPS = re.compile("\ufffd(?: ?\ufffd)+")  # glyphs without letters and the spaces between them: one gap in the line
 _CONTROL = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\ufffe\uffff]")  # the characters XML 1.0 cannot hold
 
@@ -2116,16 +2117,30 @@ def page_text(page_no, chars, page_box, drawn=(), known=None) -> list[BlockRec]:
     return blocks
 
 
+def _word_triples(text: str) -> set[tuple[str, ...]]:
+    """The runs of three words of a text; of a shorter one, all its words. A word broken at a line end is one word."""
+    words = re.findall(r"\w+", flow(text).replace("-", "").casefold())
+    return {tuple(words[n:n + 3]) for n in range(max(1, len(words) - 2))} if words else set()
+
+
 def _columns_by_neighbours(blocks: list[BlockRec]) -> None:
     """Gives a column of a two-column page its language where its own text does not tell it: a column of article numbers
     or figures, or one that quotes the other language at length. The nearest page before and after, at most NEIGHBOURS
     pages away, whose two columns are both told by their own text say which languages the two columns hold; where the
-    two pages differ, nothing is decided. The page itself must bear the answer out: its other column is told and agrees;
-    where neither is told, more of its words fit the answer than speak against it (the abbreviations on page 2 of a
-    document stand the other way round), or it has no words that tell and both columns of the pages beside it are in one
-    language; where only one page beside it speaks, the column holds words of that language; and pages with
-    one language in both columns say nothing of a column with words of another. So a text with one language in both columns keeps it, and no side is taken to be of one language. Every
-    answer rests on text that was read, never on another answer of this step.
+    two pages differ, nothing is decided. The page itself must bear the answer out:
+    - its other column is told and agrees, and where only one page beside it speaks, the column holds words of the
+      language;
+    - where neither is told, pages on both sides speak, and more of its words fit the answer than not (the abbreviations
+      on page 2 of a document stand the other way round), TOLD_SHARE of them with quotations left out, or it has no words that tell and the pages
+      beside it hold one language in both columns;
+    - pages with one language in both columns say nothing of a column with words of another: one quotation may fill both
+      (56K1846001 p.84).
+    So a text with one language in both columns keeps it, and no side is taken to be of one language. Every answer rests
+    on text that was read, never on another answer of this step.
+
+    Text that tells the other language takes the column's only where it is a quotation: where it also stands in the other
+    column, on this page or the next to it. Other such text keeps its own reading, and what tells nothing beside it in its
+    band stays undetermined: a table in one language may cross both columns (56K1864001 p.9).
 
     A column told in the language of a long quotation is corrected where it also holds TOLD_LETTERS of the language that
     the pages on both sides give it (56K0913001 p.68)."""
@@ -2141,26 +2156,39 @@ def _columns_by_neighbours(blocks: list[BlockRec]) -> None:
         beside = [next((told[turn, p] for p in pages if None not in told.get((turn, p), (None,))), None)
                   for pages in (range(page - 1, page - 1 - NEIGHBOURS, -1), range(page + 1, page + 1 + NEIGHBOURS))]
         answers = {answer for answer in beside if answer}
-        if len(answers) != 1:
+        if len(answers) != 1 or own in answers:
             continue
         sides, answer = len(beside) - beside.count(None), answers.pop()
-        weight = weights[turn, page]
-        fits = [weight[c].get(answer[c], 0) for c in (0, 1)]
-        against = [sum(weight[c].values()) - fits[c] for c in (0, 1)]
         alike = answer[0] == answer[1]
+        fits = [weights[turn, page][c].get(answer[c], 0) for c in (0, 1)]
+        foreign = [[b for b in columns[c] if b.role == "body" and detect_language(b.text) not in ("und", answer[c])]
+                   for c in (0, 1)]
+        others = [[b for b in foreign[c] if not _quoted(b.text, [x.text for p in (page - 1, page, page + 1)
+                                                                 for x in places.get((turn, p), ((), ()))[1 - c]])]
+                  for c in (0, 1)]
+        foreigners, against = (sum(len(b.text) for column in kind for b in column) for kind in (foreign, others))
         for c in (0, 1):
             agrees = own[1 - c] == answer[1 - c]
-            if alike and against[c]:
-                given = False  # one quotation may fill both columns of the pages beside it (56K1846001 p.84)
+            if alike and foreign[c]:
+                given = False
             elif own[c] is not None:
                 given = own[c] != answer[c] and agrees and sides == 2 and fits[c] >= TOLD_LETTERS
             elif own[1 - c] is None:
-                given = sides == 2 and (sum(fits) > sum(against) or alike and not any(fits + against))
+                fit = sum(fits) > foreigners and sum(fits) >= TOLD_SHARE * (sum(fits) + against)
+                given = sides == 2 and (fit or alike and not any(fits + foreign))
             else:
                 given = agrees and (sides == 2 or fits[c] > 0)
             if given:
+                kept, bands = {id(b) for b in others[c]}, {b.band for b in others[c]}
                 for b in columns[c]:
-                    b.language = answer[c]
+                    if id(b) not in kept and not (b.band in bands and detect_language(b.text) == "und"):
+                        b.language = answer[c]
+
+
+def _quoted(text: str, others: list[str]) -> bool:
+    """Whether a text also stands among the others, however their lines and paragraphs break."""
+    triples = _word_triples(text)
+    return bool(triples) and len(triples & set().union(*map(_word_triples, others))) >= QUOTED * len(triples)
 
 
 # A file that holds its document twice (fix item PDF-8): shares of words, page against page.

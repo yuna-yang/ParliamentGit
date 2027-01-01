@@ -798,7 +798,8 @@ agrees. Where only one page speaks, the column SHALL hold words of that language
 
 ### Requirement: A page neither of whose columns tells its language
 Where neither column is told, the nearest told pages on both sides SHALL speak and agree, and more of the page's words SHALL
-fit them than speak against them, or none tell and both columns of those pages hold one language.
+fit them than speak against them, 80 % of them with quotations left out, or none tell and both columns of those pages hold
+one language.
 
 #### Scenario: Article numbers alone in a coordinated text
 - **WHEN** a page of such a text holds only an article number in each column
@@ -814,6 +815,22 @@ Pages with one language in both columns SHALL say nothing of a column beside the
 #### Scenario: A quotation that fills both columns of the pages beside it
 - **WHEN** the pages before and after hold one French quotation in both columns, and the page between has a Dutch column
 - **THEN** that column stays Dutch
+
+### Requirement: Text in the other language follows its column only as a quotation
+Text that tells another language than its column is given SHALL take the column's only where half or more of it also stands
+in the other column, on that page or the next to it. Other such text SHALL keep its own reading, and text that tells no
+language beside it in its band of the page SHALL stay as it is.
+
+#### Scenario: A table in one language across both columns
+- **WHEN** a Dutch table stands across both halves of a page with two languages
+- **THEN** its right half stays Dutch, and its figures without words stay undetermined
+
+### Requirement: Ordinals are no words
+Letters that follow a figure without a space, as in "1er", SHALL NOT count as a word of any language.
+
+#### Scenario: A French table of article numbers
+- **WHEN** a column holds "1649bis, § 1er" and other such references only
+- **THEN** it is not told Dutch by "er"
 
 ### Requirement: A column filled by a quotation
 A column told in one language SHALL take the other where it holds at least 40 letters of confidently read text in that

@@ -1,10 +1,16 @@
 """The language of a column whose own text does not tell it (fix item PDF-18): legislation.pdftext._columns_by_neighbours."""
+from dataclasses import replace
+
 from django.test import SimpleTestCase
 
-from legislation.pdftext import BlockRec, _columns_by_neighbours, detect_language
+from legislation.pdftext import BlockRec, _columns_by_neighbours, detect_language, extract_blocks
+
+from .pdf_builder import pdf
 
 NL = "De bepalingen van deze wet zijn van toepassing op de aanvragen die na de inwerkingtreding worden ingediend."
 FR = "Les dispositions de la présente loi sont applicables aux demandes qui sont introduites après l'entrée en vigueur."
+OTHER_NL = "Het verslag van het Hof stelt vast dat de dienstverlener de kosten niet op tijd aan de politie heeft gemeld."
+OTHER_FR = "Le rapport de la Cour constate que le prestataire n'a pas communiqué les coûts à la police dans les délais."
 
 
 def page(number, left, right, role="body", turn=0):
@@ -12,6 +18,11 @@ def page(number, left, right, role="body", turn=0):
     return [BlockRec(page=number, band=1, column=c, columns=2, role=role, text=text, language=detect_language(text),
                      x0=60 + 260 * c, top=100 + 40 * n, x1=290 + 260 * c, bottom=130 + 40 * n, rotation=turn)
             for c, texts in enumerate((left, right)) for n, text in enumerate(texts)]
+
+
+def lower(blocks):
+    """These blocks as the second band of their page."""
+    return [replace(b, band=2) for b in blocks]
 
 
 def languages(blocks, number):
@@ -76,6 +87,38 @@ class NeighbourTests(SimpleTestCase):
         for left in ([NL] * 9 + [FR], [NL, NL, FR]):
             found = self.read(page(1, [FR], [FR]), page(2, left, [FR]), page(3, [FR], [FR]))
             self.assertEqual(languages(found, 2)[0][0], "nl")
+        found = self.read(page(1, [FR], [FR]), page(2, [NL, NL, FR], [FR]), lower(page(2, ["Art. 3"], [])), page(3, [FR], [FR]))
+        self.assertEqual(languages(found, 2)[0][-1], "und")
+
+    def test_a_table_in_one_language_across_both_columns_keeps_its_language(self):
+        """56K1864001 p.9: a Dutch table over the whole width of a page with two languages above it."""
+        table = lower(page(2, [NL], [OTHER_NL, "23 %"]))
+        found = self.read(page(1, [NL], [FR]), page(2, [NL], [FR, "Art. 3"]), table, page(3, [NL], [FR]))
+        self.assertEqual(languages(found, 2), (["nl", "nl"], ["fr", "fr", "nl", "und"]))
+
+    def test_cells_that_hold_both_languages_keep_them(self):
+        """56K0225001 p.4: each cell of a table gives its text in Dutch and then in French."""
+        cells = [NL, OTHER_FR], [OTHER_NL, FR, FR[:70]]
+        before = languages(page(2, *cells), 2)
+        found = self.read(page(1, [NL], [FR]), page(2, *cells), lower(page(2, ["23 %"], [])), page(3, [NL], [FR]))
+        self.assertEqual(languages(found, 2), (before[0] + ["und"], before[1]))
+
+    def test_a_quotation_may_stand_on_the_page_before_in_the_other_column(self):
+        found = self.read(page(1, [NL], [FR]), page(2, [NL, OTHER_NL], [FR]), page(3, [NL], [FR, "Art. 3", OTHER_NL]),
+                          page(4, [NL], [FR]))
+        self.assertEqual(languages(found, 3)[1], ["fr"] * 3)
+
+    def test_first_is_no_dutch_word(self):
+        """56K0743008 p.117: a French table of article numbers was told Dutch by the "er" of "1er"."""
+        self.assertEqual(detect_language("1649bis, § 1er, 1°\n1649ter, § 1er, 2°\n1649ter, § 1er, 3°"), "und")
+
+    def test_the_step_is_part_of_reading_a_file(self):
+        def lines(x, text):
+            words = text.split()
+            return [(x, 120 + 12 * n, " ".join(words[4 * n:4 * n + 4])) for n in range((len(words) + 3) // 4)]
+        full = lines(60, NL) + lines(320, FR)
+        _, blocks = extract_blocks(pdf([full, lines(60, NL) + [(320, 120 + 12 * n, f"Art. {n}, 1 et 2") for n in range(5)], full]))
+        self.assertEqual({b.language for b in blocks if b.page == 2 and "Art." in b.text}, {"fr"})
 
     def test_one_page_beside_it_needs_words_of_the_language_in_the_column(self):
         found = self.read(page(1, [NL], [FR]), page(2, [NL], ["Art. 3"]), page(3, [NL], ["Art. 4", NL, FR]))

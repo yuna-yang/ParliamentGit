@@ -85,23 +85,33 @@ def other_language(blocks: list[tuple]) -> int:
     of its body blocks. A column is the blocks of one language on one half of what is printed: judged as a whole, since a
     Dutch column may quote a French sentence. It is contradicted when it holds at least TOLD of the common words of the
     other language and TOLD_TIMES as many as of its own (a name can hold one: "La Louvière"); the words are ones that the
-    two languages do not share. A paragraph printed on both halves and stored in a language of each is a quotation in one of them:
-    it says nothing about either (56K0913001 p.68)."""
+    two languages do not share. A paragraph printed on both halves and stored in a language of each is a quotation in one of
+    them: a column that also holds TOLD words of its own language is judged without it (56K0913001 p.68)."""
     middle = (min(b[2] for b in blocks) + max(b[3] for b in blocks)) / 2 if blocks else 0
     columns: dict[tuple, list[str]] = defaultdict(list)
     printed: dict[str, set] = defaultdict(set)
     for block, language, x0, x1 in blocks:
-        printed["".join(re.findall(r"[^\W_]", block))].add((language, (x0 + x1) / 2 > middle))
-    for block, language, x0, x1 in blocks:
-        places = printed["".join(re.findall(r"[^\W_]", block))]
-        if len({half for _, half in places}) == 1 or len({name for name, _ in places}) == 1:
-            columns[language, (x0 + x1) / 2 > middle].append(block)
+        half = (x0 + x1) / 2 > middle
+        columns[language, half].append(block)
+        printed[_letters(block)].add((language, half))
     wrong = 0
-    for (language, _), texts in columns.items():
-        words = Counter(re.findall(r"[^\W\d_]+", "\n".join(texts).casefold()))
-        told = {name: sum(words[word] for word in own) for name, own in OWN_WORDS.items()}
+    for (language, half), texts in columns.items():
+        rest = [text for text in texts if not any(other != language and side != half for other, side in printed[_letters(text)])]
+        told = _own_words(rest)
+        if told.get(language, 0) < TOLD:
+            told = _own_words(texts)
         wrong += language in told and max(told.values()) >= max(TOLD, TOLD_TIMES * told[language])
     return wrong
+
+
+def _letters(text: str) -> str:
+    return "".join(re.findall(r"[^\W_]", text))
+
+
+def _own_words(texts: list[str]) -> dict[str, int]:
+    """How many of the common words of each language these texts hold."""
+    words = Counter(re.findall(r"[^\W\d_]+", "\n".join(texts).casefold()))
+    return {name: sum(words[word] for word in own) for name, own in OWN_WORDS.items()}
 
 
 def second_copy_share(first: list[str], second: list[str]) -> tuple[float, float]:

@@ -155,9 +155,14 @@ class LanguageTests(SimpleTestCase):
         """56K0913001 p.68: one Dutch judgment in the Dutch and in the French column, its lines broken otherwise."""
         dutch = self.DUTCH + " " + self.DUTCH
         quoted = dutch.replace(" ", "\n", 3)
-        self.assertEqual(other_language([(dutch, "nl", 50, 290), (quoted, "fr", 300, 540)]), 0)
+        self.assertEqual(other_language([(dutch * 5, "nl", 50, 290), (quoted * 5, "fr", 300, 540),
+                                         ("Le mot est remplacé par la loi.", "fr", 300, 540)]), 0)
         self.assertEqual(other_language([(dutch, "fr", 50, 290), (quoted, "fr", 300, 540)]), 2)
-        self.assertEqual(other_language([(dutch, "nl", 50, 290), (dutch + " " + dutch, "fr", 300, 540)]), 1)
+
+    def test_one_text_on_both_halves_under_two_languages_is_wrong_in_one(self):
+        """Nothing in the second column tells the language it is stored in: no column of its own that quotes."""
+        dutch = self.DUTCH + " " + self.DUTCH
+        self.assertEqual(other_language([(dutch, "nl", 50, 290), (dutch, "fr", 300, 540)]), 1)
 
     def test_a_column_that_quotes_the_other_language_is_not_contradicted(self):
         self.assertEqual(other_language([(self.DUTCH, "nl", 50, 290), (self.FRENCH, "nl", 50, 290)]), 0)
