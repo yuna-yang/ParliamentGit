@@ -56,6 +56,7 @@ COVER_PAGES = 2
 OWN_WORDS = {"fr": ("le", "la", "les", "des", "du", "et", "une", "dans", "pour", "que", "qui", "par", "sur", "est", "aux", "au"),
              "nl": ("het", "een", "van", "voor", "dat", "op", "zijn", "aan", "wordt", "niet", "bij", "door", "deze")}
 TOLD = 4  # of these words that a column must hold to tell its language
+TOLD_TIMES = 10  # how many times more words of the other language it must hold than of its own
 NAMED_PAGES = 20  # pages a summary names; the detail lists every page with a font that gives no letters
 TWICE_SHARE = 0.95  # of the words of the longer copy, as PDFium reads them, the share the other copy holds in order
 TWICE_PAGE = 0.5  # the least share of one page
@@ -83,7 +84,7 @@ def other_language(blocks: list[tuple]) -> int:
     """How many columns of a page are stored in a language that their own words contradict. blocks: (text, language, x0, x1)
     of its body blocks. A column is the blocks of one language on one half of what is printed: judged as a whole, since a
     Dutch column may quote a French sentence. It is contradicted when it holds at least TOLD of the common words of the
-    other language and none of its own; the words are ones that the two languages do not share."""
+    other language and TOLD_TIMES as many as of its own (a name can hold one: "La Louvière"); the words are ones that the two languages do not share."""
     middle = (min(b[2] for b in blocks) + max(b[3] for b in blocks)) / 2 if blocks else 0
     columns: dict[tuple, list[str]] = defaultdict(list)
     for block, language, x0, x1 in blocks:
@@ -92,7 +93,7 @@ def other_language(blocks: list[tuple]) -> int:
     for (language, _), texts in columns.items():
         words = Counter(re.findall(r"[^\W\d_]+", "\n".join(texts).casefold()))
         told = {name: sum(words[word] for word in own) for name, own in OWN_WORDS.items()}
-        wrong += language in told and told[language] == 0 and max(told.values()) >= TOLD
+        wrong += language in told and max(told.values()) >= max(TOLD, TOLD_TIMES * told[language])
     return wrong
 
 

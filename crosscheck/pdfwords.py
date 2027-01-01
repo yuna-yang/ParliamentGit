@@ -265,7 +265,8 @@ class _Objects:
                     if not fill.value and not stroke.value:
                         continue
                     filled = self._colour(obj, not fill.value)
-                    if filled[3] and min(filled[:3]) < PAPER:
+                    edges = self._colour(obj, True) if stroke.value else filled  # a white cell with a black outline
+                    if any(c[3] and min(c[:3]) < PAPER for c in (filled, edges)):
                         self.rules += self._ruled(obj, matrix)
                 shapes.append((order, box, filled, obj if kind == raw.FPDF_PAGEOBJ_IMAGE else None))
         self._judge(shapes, texts)

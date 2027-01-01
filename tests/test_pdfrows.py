@@ -5,7 +5,7 @@ from crosscheck import pdfwords
 from crosscheck.pdfrows import cuts, spaces, stands
 from crosscheck.rules.text import other_language
 
-from .pdf_builder import pdf, turned, width, words_at
+from .pdf_builder import pdf, sized, turned, width, words_at
 
 PLACE = (0, 0, 595, 842)
 RULE = b"0 G .5 w %d %d m %d %d l S\n"  # x, y, x, y from the bottom
@@ -50,6 +50,25 @@ class StandsTests(SimpleTestCase):
         page = rows(turned(90, 200 + width("De Kamer "), 300, "heeft aangenomen"), turned(90, 200, 300, "De Kamer"))
         self.assertTrue(stands(page, "dekamerheeftaangenomen", PLACE))
 
+    def test_a_gap_wider_than_a_word_space_joins_nothing_where_the_order_breaks_off(self):
+        """Too few rows, or rows that all begin with the same word, show no column; the gap itself is no word space."""
+        for right in (("artikel", "bijlage"), ("Art. 1", "Art. 2", "Art. 3", "Art. 4", "Art. 5")):
+            with self.subTest(right):
+                left = ("Eerste zin", "Tweede zin", "Derde zin", "Vierde zin", "Vijfde zin")[:len(right)]
+                page = rows(*[(50, 100 + 12 * n, text) for n, text in enumerate(left)], *[(150, 100 + 12 * n, text) for n, text in enumerate(right)])
+                self.assertFalse(stands(page, "tweedezin" + right[1].replace(". ", "").lower(), (50, 110, 300, 122)))
+
+    def test_a_cell_painted_white_with_a_black_outline_has_rules(self):
+        x = 60 + width("De Kamer")
+        page = rows(b"q 1 g 0 G .5 w 40 700 %d 80 re B Q\n" % (x - 44), (50, 100, "De Kamer"), (50, 112, "Tweede regel"), (x, 100, "heeft aangenomen"))
+        self.assertTrue(page[0].ruled(x - 10, x, 92, 100))
+
+    def test_very_small_type_near_a_gap_ends_the_search(self):
+        """A word no higher than a point was met again at each step."""
+        page = rows(sized(150, 90, "noot", 1.5), *words_at(50, 100, ("Wijzigingen", "van", "Richtlijn")))
+        self.assertEqual(cuts(page, ["wijzigingenvan", "richtlijn"]), [("van", "richtlijn")])
+        page[0].column(1, 2)
+
     def test_a_line_elsewhere_on_the_page_does_not_answer(self):
         page = rows((50, 100, "De Kamer"), (50, 112, "Tweede regel"), (50 + width("De Kamer "), 100, "heeft aangenomen"))
         self.assertFalse(stands(page, "dekamerheeftaangenomen", (50, 400, 300, 410)))
@@ -63,6 +82,14 @@ class CutTests(SimpleTestCase):
         page = rows(*cell(50, 100, self.WORDS, (14, 14)))
         self.assertEqual(cuts(page, ["wijzigingenvan", "richtlijn"]), [("van", "richtlijn")])
         self.assertEqual(cuts(page, ["wijzigingenvanrichtlijn"]), [])
+
+    def test_two_short_words_that_stand_together_elsewhere_hide_no_cut(self):
+        page = rows(*words_at(50, 100, ("Gelet", "op", "de", "wet", "betreffende")), (50, 112, "De wet wordt opgeheven"))
+        self.assertEqual(cuts(page, ["geletopde", "wetbetreffende", "dewetwordtopgeheven"]), [("de", "wet")])
+
+    def test_a_line_cut_at_every_space_counts(self):
+        page = rows(*words_at(50, 100, ("Volksgezondheid", "en", "Leefmilieu")))
+        self.assertEqual(len(cuts(page, ["volksgezondheid", "en", "leefmilieu"])), 2)
 
     def test_a_cut_at_a_drawn_rule_is_right(self):
         x = 50 + width("Wijzigingen") + 14 + width("van") + 7
@@ -126,6 +153,10 @@ class LanguageTests(SimpleTestCase):
 
     def test_a_column_that_quotes_the_other_language_is_not_contradicted(self):
         self.assertEqual(other_language([(self.DUTCH, "nl", 50, 290), (self.FRENCH, "nl", 50, 290)]), 0)
+
+    def test_one_name_in_the_language_stored_does_not_hide_a_column(self):
+        text = "Het woord wordt vervangen door het woord van de wet en niet door een ander. " * 5 + "De gemeente La Louvière."
+        self.assertEqual(other_language([(text, "fr", 50, 290)]), 1)
 
     def test_each_half_of_the_page_is_judged_by_itself(self):
         self.assertEqual(other_language([(self.DUTCH, "nl", 50, 290), (self.FRENCH, "nl", 300, 540)]), 1)

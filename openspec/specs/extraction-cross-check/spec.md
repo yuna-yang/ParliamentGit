@@ -794,19 +794,25 @@ The second reading SHALL leave out a letter as drawn again only when a letter ke
 The check "pdf-text" SHALL let a stored line stand when its words follow each other on one printed row at the place of its
 block, read from PDFium's own boxes, also when the file draws them in another order or sideways. A row SHALL NOT go on
 over the start of a column: a rule drawn in the gap, or a strip that stays free through four printed rows whose words
-right of it begin at one place. Numbers and signs of one or two letters keep the label beside them.
+right of it begin at one place. Where PDFium's own order breaks off between two words, a gap wider than the word spaces of
+that line SHALL NOT be joined either. Numbers and signs of one or two letters keep the label beside them.
 
 #### Scenario: Words drawn out of order
 - **WHEN** a file draws the last words of a line before its first words
 - **THEN** the stored line that joins them stands
 
-#### Scenario: Two columns
-- **WHEN** a stored line joins the words of two columns with a rule or a free strip between them
+#### Scenario: Two columns drawn one after the other
+- **WHEN** a stored line joins the words of two columns that the file draws one after the other
 - **THEN** it does not stand
 
+#### Scenario: A file that draws row by row
+- **WHEN** PDFium itself gives the words of two columns as one line
+- **THEN** the stored line that joins them still stands: this check does not see that fault
+
 ### Requirement: Lines cut too often are counted
-Two stored lines that are neighbours on one printed row SHALL count as one cut when the space between them is at most
-1.35 times the median space that the stored text keeps in that row and no column begins there. Page headers and footers SHALL NOT count.
+Two stored lines whose words follow each other on one line of PDFium's text SHALL count as one cut when the space between
+them is at most 1.35 times the median space that the stored text keeps in that line, or 0.6 of the height of the higher word
+where it keeps none, and no column begins there. Page headers and footers SHALL NOT count.
 
 #### Scenario: A stretched line
 - **WHEN** a justified line with wide word spaces is stored as two lines
@@ -827,7 +833,7 @@ count as one between two words, nor one before a raised or lowered sign.
 
 ### Requirement: The language of a column is tested against its words
 The body blocks of one language on one half of a page SHALL count as one contradiction when together they hold at least
-four common words of the other language and none of their own.
+four common words of the other language and ten times as many as of their own.
 
 #### Scenario: A quotation
 - **WHEN** a Dutch column quotes a French sentence
