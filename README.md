@@ -3309,7 +3309,9 @@ ends with a semicolon. The check now stops at the last request in each, so the r
 middle of the list that ends in "etc." no longer ends the run. On a copy of legislature 56 nothing changed: of 1,240 documents
 798 agree, 0 disagree, 442 cannot be compared, and no row changed its verdict or its summary.
 Known limits: when the last request but one ends in "etc.", two of the four altered reports disagree although the text is
-right; several paragraphs behind the requests that each end with a semicolon are still taken for requests.
+right. Finder and check still both take a paragraph with the next number for text, without a sign, in three forms: several
+such paragraphs that each end with a semicolon, a line ending in a colon before it, and requests that all end in a
+full stop.
 
 2027-01-01, the notice of a trial version and the order of a first deployment. `TRIAL_NOTICE=1` prints a notice above
 every page for readers; without it no page has it, and JSON, CSV, XML and feeds never have it. An unknown address now
