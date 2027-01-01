@@ -117,6 +117,8 @@ FREQUENT = 0.2  # share of a column's distances that the pitch must have, and tw
 EMPTY = 2.0  # line heights: a distance this large holds a whole empty line, and is a pitch only in text set double
 TRIPLE = 3.0  # line heights: a distance this large is no leading
 FLUSH = 0.5  # points: line ends this near each other are one margin
+ROW = 0.3  # type heights: letters whose tops are this near the top of a row are in it ...
+ROW_MOST = 3.0  # points: ... and never farther than this
 TOUCH = 0.3  # points: how near a space character stands to the word it separates
 TINY = 1.0  # points: type set smaller (font size times matrix) is not printed text. A Type 3 font has a scale of its own: there
 # the height its glyphs can have counts, and where the font does not tell that, no letter is too small
@@ -1854,6 +1856,30 @@ def _unturned(box, turn, page_box):
     raise ValueError(f"not a quarter turn: {turn}")
 
 
+def _rows(chars) -> list[tuple[list[dict], float]]:
+    """The letters by the height they stand at: (letters, how far their tops lie from the row's at most). The height that
+    most letters have makes the first row, and so on. Rows are not linked by what stands between them: letters in steps of
+    less than 3 points would make one row of rows a whole line apart, and mix their letters (56K0714003 p.101)."""
+    heights = Counter((round(c["top"], 1), round(c["bottom"] - c["top"], 1)) for c in chars if not c["text"].isspace())
+    rows: list[tuple[float, float, list[dict]]] = []
+    order: list[tuple[float, int]] = []  # (top, index into rows), sorted
+
+    def nearest(top):
+        i = bisect_left(order, (top, 0))
+        near = [(abs(rows[k][0] - top), k) for _, k in order[max(0, i - 2):i + 2] if abs(rows[k][0] - top) <= rows[k][1]]
+        return min(near)[1] if near else None
+
+    for (top, height), _ in sorted(heights.items(), key=lambda item: (-item[1], item[0])):
+        if nearest(top) is None:
+            insort(order, (top, len(rows)))
+            rows.append((top, min(ROW_MOST, ROW * height), []))
+    for c in chars:
+        k = nearest(round(c["top"], 1))
+        if k is not None:  # a space that stands at no row's height parts no words
+            rows[k][2].append(c)
+    return [(rows[k][2], rows[k][1]) for _, k in order]
+
+
 def _words(chars) -> list[dict]:
     """The words of these letters, each with the height of its type and whether a printed space stands before or after
     it."""
@@ -1872,7 +1898,9 @@ def _words(chars) -> list[dict]:
                 return True
         return False
 
-    for w in extract_words(chars, x_tolerance=2, y_tolerance=3, return_chars=True):
+    # a letter that is not upright here is a mirrored one: its rows run up the page, and extract_words finds them
+    rows = [*_rows([c for c in chars if c["upright"]]), ([c for c in chars if not c["upright"]], ROW_MOST)]
+    for w in (w for row, far in rows if row for w in extract_words(row, x_tolerance=2, y_tolerance=far, return_chars=True)):
         letters = w.pop("chars")
         # a mirrored letter (not upright) lies on its side: its box is all there is to measure
         w["type"] = max(c["bottom"] - c["top"] for c in letters) if w["upright"] else w["bottom"] - w["top"]
