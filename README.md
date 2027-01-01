@@ -3529,6 +3529,22 @@ smaller, and its XML names them. Not solved: a sign in the type of the text abov
 on the forms of a treaty (56K1685001 p. 116), a number in the type of its note (56K1401005 p. 129), and notes of turned
 pages, which were not looked for.
 
+2027-01-01, cross-check fix item AMD-5 (notes at the foot of a page in amendments), on branch `fix/amendment-footnotes` into
+`pdf-series-2`. No request to any site, no change of the program: on the sheets read, the reader of amendments (`amendments-0.8`)
+already takes every note that the PDF reader stores as one (PDF-19) for a footnote, by rules of its own. Read again with `pdftext-0.10`: 515 of the 804 stored
+sheets, picked because their older stored text holds small type low on a page or a number in front of it. On them stand 3,712
+amendments, 17 of them not read, and 56 sheets have such notes. The amendments hold 223 blocks of notes, all as footnotes and
+none as an instruction, a proposed wording or a justification. 222 more blocks hold only the numbers of notes, and 146 stand on
+pages without text of an amendment, such as an advice, or of an amendment that was not read. A rule that takes the stored role alone was written and compared: it
+changed no text, role or signature, only the place of the notes among the parts of 40 amendments, so it was dropped. The plan's
+seven cases were opened on the printed page; their notes stand as footnotes in both languages: 56K0129002 nos. 10 and 21, 56K0326002 no. 1,
+56K1588004 no. 16, 56K0043002 no. 2, 56K0054002 nos. 1 and 2. A test reads such pages from the PDF to the amendment. Not solved:
+where notes print their numbers in a column of their own, 189 of the 222 numbers, on 19 sheets, are in no amendment and nothing says so,
+and several notes can stand as one (56K0043002 no. 2: three in French on p. 5); the words of the notes are all kept. Also,
+the reader tells a note by its number in the text above it; where a sheet prints none, the note can still stand in the running text (14 of the
+223 blocks when the numbers are taken out of the stored text for trial). The number itself stays in the wording ("EU2"). The
+other 289 sheets were not read again.
+
 2027-01-01, what search engines are told. `SEARCH_ENGINES` is off by default: every answer, files and unknown addresses included,
 carries `X-Robots-Tag: noindex`, and `robots.txt` blocks nothing so that the header is read. The owner switches it on when the
 trial ends (`docs/DEPLOYMENT.md`, "Letting search engines in"); `deploy_check` prints a note until then. With it on there are a
