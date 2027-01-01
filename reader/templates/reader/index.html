@@ -1,4 +1,6 @@
 {% extends "reader/base.html" %}
+{% block title %}{% if opening %}See how a Belgian bill changed{% else %}Dossiers of the Belgian Chamber{% if page.number > 1 %}, page {{ page.number }}{% endif %}{% endif %} · Parliament Git{% endblock %}
+{% block description %}<meta name="description" content="Bills of the Belgian Chamber of Representatives, version by version: added and removed words marked, with amendments, votes and links to the official documents.">{% endblock %}
 {% block main %}
 {% if opening %}<h1>See how a Belgian bill changed</h1>
 <p>For the bills with a comparison, the earliest version found in the Chamber's documents is set beside the latest one found, with the added and removed words marked and links to the official documents.</p>

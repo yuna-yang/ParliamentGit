@@ -118,7 +118,7 @@ The archive and the database only grow (see "Disk"): when they are what fills th
 | E006, E007 | texts are not in the search index, or counts are waiting: run the command the line names; it makes no request |
 | E008 | no refresh completed in the last two days: see the refresh alarm above |
 | E009 | no check-in address is set: a failure would tell nobody |
-| I001, I002 | notes, not errors: no contact address is sent to the Chamber; the report form is closed |
+| I001, I002, I003 | notes, not errors: no contact address is sent to the Chamber; the report form is closed; search engines are kept out |
 | `security.W…` and other codes that do not start with `readiness` | a warning of Django's own deployment checks about a setting in `.env`; it refuses too, and its line says which setting |
 
 ## Stopping the refresh

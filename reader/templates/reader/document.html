@@ -1,5 +1,6 @@
 {% extends "reader/base.html" %}
-{% block title %}{{ doc.code_raw }} · Parliament Git{% endblock %}
+{% load titles %}
+{% block title %}{{ dossier.title|short_title }} · {{ doc.code_raw }} · Parliament Git{% endblock %}
 {% block main %}
   <p class="code"><a href="{% url 'dossier' dossier.code %}">Dossier {{ dossier.code }}</a> · document {{ doc.number }}</p>
   <h1>{{ doc.code_raw }} <span class="small" lang="nl">{{ doc.type_label }}</span></h1>
