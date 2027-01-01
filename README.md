@@ -33,7 +33,8 @@ tolerated; since fix item PDF-8, `pdftext-0.9`, of a PDF that holds its whole do
 stored, the pages and the data say from which page the second starts, and the check confirms it with PDFium's own
 text, `text-rules-0.3`; on branch `pdf-series-2`, since fix item PDF-14, `text-rules-0.4`, the check also counts stored lines
 that are cut where the page shows one line, words parted or joined otherwise than on the page, and a column stored under
-the other language), checks a case
+the other language; there, since fix item PDF-15, `pdftext-0.10`, columns and cells that were joined into one line are
+read apart), checks a case
 against expectations declared by an editor, reads each amendment on an amendment sheet into its own record (since fix
 item AMD-1, `amendments-0.4`, all the names printed under an amendment sign it, however many, also where a bracket is
 misprinted, and an amendment whose text would keep a line that reads like a signature is not read; since fix item AMD-2,
@@ -3259,3 +3260,17 @@ that agreed no longer do. Most of the spaces are one fault, loosely set words st
 fix item PDF-17 is to end it. Not seen by the check: two columns stored as one line where the file itself draws them row by row,
 so that PDFium gives them as one line too. An independent review found a page that made the first form of the check run
 forever (type of 1.5 points) and joined columns that it let pass; both have tests.
+
+2027-01-01, cross-check fix item PDF-15 (columns and cells joined into one line; `pdftext-0.10`), on branch `fix/pdf-columns`
+into `pdf-series-2`. No request to any site. Cells of a table, a short cell beside an article and the last lines of a text in
+two columns were stored joined, two cells in one line. Now a drawn rule that is seen in print parts the words on its two sides,
+a gutter that many lines of the page show holds in a short paragraph and past a long label, and the last lines of a text go on
+in the columns of the page before. On the same 1,508 pages, of which 450 are stored otherwise than before, the lines PDFium
+does not have fell from 1,158 on 490 pages to 566 on 303, and the lines cut too often from 542 on 132 to 519 on 129; the
+letters are the same. Pages with nothing counted: 1,019 instead of 862; 159 agree now that did not and two no longer do
+(56K1225001 p. 34, one line; 56K0003001 p. 6, the language of a column). Wrong spaces rose from 9,767 to 9,977, all but a few
+of them in the letter-spaced words that fix item PDF-17 is to read. More lines joined than before on six pages, by one or two
+each, and more cut on five, by four at most. Not solved: a table head whose rules are black on black, so that nobody sees them
+(56K1243004 p. 441); two columns on a page that shows its gutter on no more than three lines (56K1872001 p. 3); two names
+beside each other in a list of votes (56K0390003 p. 12). An independent review found stretched prose cut where its spaces met
+by chance and signs of a table moved into the next cell; both are mended, and each rule now has a test that fails without it.

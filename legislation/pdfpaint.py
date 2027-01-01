@@ -19,6 +19,10 @@ WHITE = (1.0, 1.0, 1.0)
 BLACK = (0.0, 0.0, 0.0)
 MOST_POINTS = 2000  # of an outline that is judged: each letter near it is compared with all of them
 MOST_CELLS = 100  # a shape that reaches over more is kept in one list
+PIECE = 6.0  # points: a drawn line is looked at in pieces of about this length
+THIN = 2.0  # points: what is at most so thick is a line; one line over another hides no line
+MOST_LINES = 5000  # of a page, looked at: one with more is a drawing
+MOST_DRAWN = 50000  # of a page, kept
 EVERYWHERE = (-math.inf, -math.inf, math.inf, math.inf)
 _CURVE_STEPS = 8
 _COMPONENTS = {"DeviceGray": 1, "CalGray": 1, "DeviceRGB": 3, "CalRGB": 3, "DeviceCMYK": 4, "ICCBased": None}
@@ -154,8 +158,10 @@ class Shape:
 class Painted:
     """The things painted on one page, in drawing order."""
     shapes: list[Shape] = field(default_factory=list)
+    lines: list[tuple[int, tuple]] = field(default_factory=list)  # (number of its shape, box) of each thin straight thing
     _cells: dict = field(default_factory=dict)
     _large: list = field(default_factory=list)  # numbers of the shapes that reach over many cells
+    _broad: dict = field(default_factory=dict)  # as _cells, without the thin lines: what a line can lie on or under
 
     def add(self, shape: Shape, clip=None) -> None:
         if not all(map(math.isfinite, shape.box)):  # a number beyond what a page can hold: where it is, is not known
@@ -163,6 +169,7 @@ class Painted:
         if clip is not None:
             a, b = shape.box, clip
             shape.box = max(a[0], b[0]), max(a[1], b[1]), min(a[2], b[2]), min(a[3], b[3])
+        lines = _lines(shape)
         if shape.outlines is not None and sum(map(len, shape.outlines)) > MOST_POINTS:
             shape = Shape(shape.box, UNKNOWN, False)
         x0, y0, x1, y1 = shape.box
@@ -170,12 +177,15 @@ class Painted:
             return
         number = len(self.shapes)
         self.shapes.append(shape)
+        self.lines += [(number, line) for line in lines if len(self.lines) <= MOST_DRAWN]
         if not ((x1 - x0) / CELL + 1) * ((y1 - y0) / CELL + 1) <= MOST_CELLS:
             self._large.append(number)
             return
         for cx in range(int(x0 // CELL), int(x1 // CELL) + 1):
             for cy in range(int(y0 // CELL), int(y1 // CELL) + 1):
                 self._cells.setdefault((cx, cy), []).append(number)
+                if not _is_thin(shape.box):
+                    self._broad.setdefault((cx, cy), []).append(number)
 
     def _at(self, x, y) -> list[int]:
         return sorted(self._cells.get((int(x // CELL), int(y // CELL)), []) + self._large)
@@ -199,6 +209,72 @@ class Painted:
         and not its corners, and the letter is seen."""
         return all(any(number >= since and self.shapes[number].opaque and self.shapes[number].holds(x, y) for number in self._at(x, y))
                    for x, y in _points(box))
+
+
+    def seen_lines(self) -> list[tuple[float, float, float, float]]:
+        """The drawn lines as a reader sees them: the pieces of about PIECE points of each that nothing opaque covers and
+        that do not stand on their own colour. The boxes of what is seen. On a page with more than MOST_LINES lines those
+        shorter than a piece are left out (the ticks of a chart), and all of them where as many are left: a drawing."""
+        lines = self.lines
+        if len(lines) > MOST_LINES:
+            lines = [(n, line) for n, line in lines if max(line[2] - line[0], line[3] - line[1]) >= PIECE]
+        if len(lines) > MOST_LINES or len(self.lines) > MOST_DRAWN:
+            return []
+        out = []
+        for number, line in lines:
+            shape = self.shapes[number]
+            x0, y0, x1, y1 = line
+            k = 0 if x1 - x0 > y1 - y0 else 1  # the side it runs along
+            start, end = line[k], line[k + 2]
+            pieces = max(1, min(int((end - start) / PIECE), MOST_LINES))
+            for i in range(pieces):
+                a, b = (start + (end - start) * j / pieces for j in (i, i + 1))
+                box = (a, y0, b, y1) if k == 0 else (x0, a, x1, b)
+                if self._line_seen(number, shape, box):
+                    if i and out and out[-1][k + 2] == a and out[-1][1 - k] == box[1 - k]:
+                        box = (*out[-1][:2], *box[2:])
+                        out.pop()
+                    out.append(box)
+        return out
+
+    def _line_seen(self, number: int, shape: Shape, box) -> bool:
+        """Looked at across its thickness: the ground of the cell beside a rule often covers half of it."""
+        x0, y0, x1, y1 = box
+        middle = (x0 + x1) / 2, (y0 + y1) / 2
+        if x1 - x0 <= y1 - y0:
+            points = [(x0 + part * (x1 - x0), middle[1]) for part in (0.1, 0.5, 0.9)]
+        else:
+            points = [(middle[0], y0 + part * (y1 - y0)) for part in (0.1, 0.5, 0.9)]
+        return any(self._seen_at(number, shape, x, y) for x, y in points)
+
+    def _seen_at(self, number: int, shape: Shape, x, y) -> bool:
+        """Lines are left out of what may cover a line or be its ground: where two meet, both are seen."""
+        ground = WHITE
+        for n in sorted(self._broad.get((int(x // CELL), int(y // CELL)), []) + self._large):
+            if n == number or not (n < number or self.shapes[n].opaque) or not self.shapes[n].holds(x, y):
+                continue
+            if n > number:
+                return False
+            ground = self.shapes[n].colour if self.shapes[n].opaque else UNKNOWN
+        return shape.colour is UNKNOWN or ground is UNKNOWN or not same(shape.colour, ground)
+
+
+def _is_thin(box) -> bool:
+    return 0 < min(box[2] - box[0], box[3] - box[1]) <= THIN
+
+
+def _lines(shape: Shape) -> list[tuple]:
+    """The thin straight parts of a shape, within its box: one path often draws every rule of a table."""
+    if _is_thin(shape.box):
+        return [shape.box]
+    x0, y0, x1, y1 = shape.box
+    out = []
+    for points in shape.outlines or ():
+        xs, ys = [x for x, _ in points], [y for _, y in points]
+        box = max(min(xs), x0), max(min(ys), y0), min(max(xs), x1), min(max(ys), y1)
+        if _is_thin(box) and box[0] < box[2] and box[1] < box[3] and upright([points]):
+            out.append(box)
+    return out
 
 
 def _points(box) -> list[tuple[float, float]]:
