@@ -132,39 +132,52 @@ def _line(rows: list[str]) -> str:
     return text
 
 
-# A number that calls a note, found letter by letter: no unit or formula, no number with a fraction or a degree sign behind it.
-_NO_CALL = ("km", "cm", "dm", "mm", "hm", "CO", "NO", "SO", "PM", "CH")
+# A number that calls a note, found letter by letter.
 _CLOSING = "”»\"')]"
+_LENGTHS = ("m", "km", "cm", "dm", "mm", "hm")
+_FORMULAS = ("CO", "NO", "SO", "PM", "CH", "NH", "SF")
+_MONTHS = set("januari februari maart april mei juni juli augustus september oktober november december janvier février mars avril mai juin juillet août septembre "
+              "octobre novembre décembre".split())
+_HAVE_NUMBERS = set("art artikel artikelen article articles boek livre titel titre hoofdstuk chapitre afdeling section onderafdeling deel partie bijlage bijlagen annexe annexes "
+                    "tabel tableau punt punten point points paragraaf paragraphe lid alinéa alinéas nr no euro".split())
 
 
-def _touches(text: str, at: int) -> bool:
-    """Whether a number that starts here touches what a call stands behind: a word, a year, a closing mark, or a stop after a word or such a mark."""
-    before = text[at - 1] if at else " "
-    stop = before in ";:,!?."
-    end = at - 1 if stop else at
-    if end < 1 or stop and text[end - 1] in _CLOSING:
-        return end > 0
-    if before in _CLOSING:
-        return end > 1 and not text[end - 2].isspace()
-    if before.isdecimal():
-        return text[max(0, at - 4):at].isdecimal() and text[max(0, at - 4):at - 2] in ("19", "20") and not text[max(0, at - 5):at - 4].isalnum()
+def _word_before(text: str, end: int) -> str:
     start = end
     while start and text[start - 1].isalpha():
         start -= 1
-    long = end - start
-    if stop:
-        return long >= (4 if before == "." else 1)
-    if long == 1 and text[start:end] == "s" and start and text[start - 1] in "’'":
+    return text[start:end]
+
+
+def _touches(text: str, at: int, number: str, runs: set[str], named: set[str], alone: bool) -> bool:
+    """Whether a number that starts here is set against what a call stands behind: a word, a date, a closing mark, or a stop
+    after a word or such a mark. runs: the words of the document; named: those it prints with a number that no note has;
+    alone: the number stands nowhere else on this page, so an abbreviation the document never prints bare calls the note."""
+    before = text[at - 1] if at else " "
+    if before in ";:,!?.":
+        word = _word_before(text, at - 1)
+        return at > 1 and text[at - 2] in _CLOSING or len(word) >= (4 if before == "." else 1)
+    if before in _CLOSING:
+        return at > 1 and not text[at - 2].isspace()
+    if before.isdecimal():
+        *_, month, year = ["", "", *text[max(0, at - 40):at].split()]
+        return year.isdecimal() and len(year) == 4 and year[:2] in ("19", "20") and month.strip("(“\"").casefold() in _MONTHS
+    word = _word_before(text, at)
+    if word == "s" and at > 1 and text[at - 2] in "’'":
         return True
-    return long >= 2 and text[start:end] not in _NO_CALL
+    if len(word) < 2 or word in _LENGTHS or word.casefold() in _HAVE_NUMBERS or word + number in named:
+        return False
+    if word[-2:] in _FORMULAS and not word[-3:-2].isupper():
+        return False
+    return not word[-1].isupper() or word in runs or alone
 
 
-def _places(text: str, number: str) -> list[int]:
+def _places(text: str, number: str, runs: set[str], named: set[str], alone: bool) -> list[int]:
     found, at = [], text.find(number)
     while at >= 0:
         after = text[at + len(number):at + len(number) + 2]
         ends = not (after[:1].isalnum() or after[:1] in tuple("_°%") or after[:1] in tuple(".,/:") and after[1:].isdecimal())
-        if ends and _touches(text, at):
+        if ends and _touches(text, at, number, runs, named, alone):
             found.append(at)
         at = text.find(number, at + 1)
     return found
@@ -183,26 +196,37 @@ def _note_numbers(text: str) -> set[str]:
 
 def without_notes(own: list[tuple], page_blocks: list[tuple]) -> list[tuple]:
     """A version without its notes: (anchor, page, lines) for its blocks (anchor, page, role, lines). page_blocks: all blocks of the
-    document as (anchor, page, role, language, text). The number of a note is taken out where one word of its page, in one
-    language, is touched by it; where two are, nobody can say which calls the note."""
+    document as (anchor, page, role, language, text). The number of a note is taken out where it is set against
+    one word of its page in one language; where against two, nobody can say which calls the note."""
     numbers: dict[int, set[str]] = {}
     for _, page, role, _, text in page_blocks:
         if role == "footnote":
             numbers[page] = numbers.get(page, set()) | _note_numbers(text)
+    runs: set[str] = set()
+    named: set[str] = set()
+    printed: dict[tuple, int] = {}
+    for _, page, role, language, text in page_blocks if numbers else ():
+        for figures in "".join(char if char.isdecimal() else " " for char in text).split() if role == "body" else ():
+            printed[page, language, figures] = printed.get((page, language, figures), 0) + 1
+        for run in _runs(text) if role == "body" else ():
+            runs.add(run)
+            letters = run.rstrip("0123456789")
+            if letters.isalpha() and run[len(letters):] not in numbers.get(page, {""}) and run != letters:
+                named.add(run)
     holders: dict[tuple, list[str]] = {}
     for anchor, page, role, language, text in page_blocks:
         for number in numbers.get(page, ()) if role == "body" else ():
-            holders.setdefault((page, language, number), []).extend(anchor for _ in _places(text, number))
-    calls: dict[str, list[str]] = {}
-    for (_, _, number), anchors in holders.items():
+            holders.setdefault((page, language, number), []).extend(anchor for _ in _places(text, number, runs, named, printed.get((page, language, number)) == 1))
+    calls: dict[str, list[tuple]] = {}
+    for (page, language, number), anchors in holders.items():
         if len(anchors) == 1:
-            calls.setdefault(anchors[0], []).append(number)
+            calls.setdefault(anchors[0], []).append((number, printed.get((page, language, number)) == 1))
     out = []
     for anchor, page, role, lines in own:
         if role == "footnote":
             continue
-        for number in calls.get(anchor, ()):
-            for at in reversed(_places(lines, number)):
+        for number, alone in calls.get(anchor, ()):
+            for at in reversed(_places(lines, number, runs, named, alone)):
                 lines = lines[:at] + lines[at + len(number):]
         out.append((anchor, page, lines))
     return out
@@ -214,6 +238,10 @@ _STARTERS = set("le la les l un une des du de d ce cet cette ces il elle ils ell
                 "ieder onder onverminderd na tot te ten ter door zodra er om aan uit over alle geen ingeval behoudens".split())
 _HANGING = set("le la les l un une des du de d au aux à par sur sans dans pour entre mot mots phrase et ou het een van in op bij voor met tot te door aan "
                "tussen woord woorden zin en of".split())
+_FULL_LINE = 0.7  # of the longest line of the page: a shorter last line ends its paragraph
+_REFERRING = ("van", "du", "tot", "en", "et", "à")
+_DIVISIONS = ("deel", "partie", "ondertitel", "sous-titre")
+_ORDINALS = ("bis", "ter", "quater", "quinquies", "sexies", "septies", "octies", "novies", "decies")
 _TITLED = ("tabel", "tableau", "bijlage", "bijlagen", "annexe", "annexes", "figuur", "figure")
 
 
@@ -222,21 +250,56 @@ def _runs(text: str) -> list[str]:
     return "".join(char if char.isalnum() else " " for char in text).split()
 
 
-def _marked(text: str) -> bool:
-    """Whether the text opens with the mark of a list, a point or a numbered paragraph."""
-    first = text.split()[0]
-    if first[0] in "–—•●▪-":
-        return len(first) == 1
+def _number(text: str) -> str:
+    """A number without "bis" and the like behind it."""
+    return next((text[:-len(end)] for end in sorted(_ORDINALS, key=len, reverse=True) if text.endswith(end)), text)
+
+
+def _marked(text: str, above: str) -> bool:
+    """Whether the text opens with the mark of a list, a point or a numbered paragraph. "6° van de wet" is a reference, unless
+    the text over it ends in the "or" or "and" of a list."""
+    first, *further = text.split()
+    if first[0] in "•●▪∙" or first in ("–", "—", "-", "*"):
+        return True
     if first[0] == "§":
-        number = first[1:] or (text.split() + [""])[1]
-        return number[:1].isdecimal() and number.endswith(".")
-    core = first.strip("()").rstrip(".°").split("°/")[0]
-    if first.endswith(")"):
-        return core.isdecimal() and len(core) < 3 or len(core) == 1 and core.isascii() and core.islower() or bool(core) and set(core) <= set("ivx")
-    figures = core.split(".")
-    if all(part.isdecimal() and len(part) < 4 for part in figures):
-        return "°" in first or first.endswith(".") or len(figures) > 1 and all(len(part) < 3 for part in figures[1:])
-    return first[-1] in ".°" and len(core) < 3 and core.isascii() and core.isalpha()
+        number, *further = (first[1:], *further) if first[1:] else further or [""]
+        if not number[:1].isdecimal():
+            return False
+        plain = number.rstrip(".").replace("/", "", 1)
+        return plain.isalnum() and (number.endswith(".") and not number.endswith("..") or plain == number.replace("/", "", 1) and bool(further) and further[0].lstrip("“\"")[:1].isupper())
+    ended, opened = first[-1] in ".)", first[0] == "("
+    core = first[opened:len(first) - ended]
+    if opened and first[-1] != ")":
+        return False
+    if core and set(core) <= set("IVXLC") and ended or first[-1] == ")" and core and set(core) <= set("ivx"):
+        return True
+    if core.isascii() and core.isalpha():
+        return ended and len(core) <= (1 if opened else 2)
+    if not ended and len(core) in (2, 3) and core[-1] == "°" and core[:-1].isascii() and core[:-1].isalpha():
+        return True
+    if opened:
+        return core.isdecimal() and len(core) < 4
+    main, slash, rest = core.partition("/")
+    if slash and not _number(rest).isdecimal():
+        return False
+    degree = "°" in main
+    digits, _, suffix = main.partition("°")
+    if degree and _number(suffix):
+        return False
+    parts = (_number(digits)).split(".")
+    if not all(part.isdecimal() and len(part) < 4 for part in parts):
+        return False
+    if degree:
+        refers = not ended and not suffix and digits.isdecimal() and bool(further) and "".join(char if char.isalnum() else " " for char in further[0]).split()[:1] in [[word] for word in _REFERRING]
+        return not refers or _runs(above)[-1].casefold() in ("en", "of", "et", "ou")
+    return ended or not slash and digits[-1].isdecimal() and len(parts) > 1 and all(len(part) < 3 for part in parts[1:])
+
+
+def _names_part(text: str) -> bool:
+    """Whether the text opens with the number of a part or a subtitle, which heading() does not read."""
+    kind, *further = text.split()[:2]
+    number = (_runs(further[0]) or [""])[0] if further and further[0][0].isalnum() else ""
+    return kind[0].isupper() and kind.casefold() in _DIVISIONS and (number[:1].isdecimal() or number != "" and set(number.upper()) <= set("IVXLC"))
 
 
 def _cut_by_page(above: str, first: str, second: str) -> bool:
@@ -246,9 +309,9 @@ def _cut_by_page(above: str, first: str, second: str) -> bool:
     if _bare(above) not in ("", "article") or _bare(first) or (own := heading(first)) and own.name[0] != "article":
         return False
     second = second.lstrip("“”«»\"' ")
-    if _runs(first)[0].casefold() in _TITLED or _runs(second)[0].casefold() in _TITLED:
+    if _runs(first.lstrip("“”«»\"' "))[0].casefold() in _TITLED and first.lstrip("“”«»\"' ")[0].isalnum() or second[0].isalnum() and _runs(second)[0].casefold() in _TITLED:
         return False
-    if _marked(second) or heading(second) or second.casefold().startswith(("enig artikel", "article unique")):
+    if _marked(second, first) or _names_part(second) or heading(second) or second.casefold().startswith(("enig artikel", "article unique")):
         return False
     opens = _runs(second)[0] if second[0].isalnum() else ""
     starts = opens.casefold() in _STARTERS and opens[0].isupper() and not opens[1:].isupper()
@@ -261,7 +324,10 @@ def paragraphs(blocks: list[tuple]) -> list[str]:
     unless the line before ends in a comma or a hyphen or the line after goes on in lower case. A paragraph that goes on
     in lower case after one without closing punctuation is one with it; so are the halves a page cuts, and a number with
     what it heads."""
-    pieces: list[tuple[int, str]] = []
+    pieces: list[tuple[int, str, int]] = []  # page, text, length of its last line
+    widest: dict[int, int] = {}
+    for _, page, lines in blocks:
+        widest[page] = max([widest.get(page, 0), *(len(row.strip()) for row in lines.split("\n"))])
     for _, page, lines in blocks:
         rows = [row.strip() for row in lines.split("\n") if row.strip()]
         piece: list[str] = []
@@ -270,18 +336,18 @@ def paragraphs(blocks: list[tuple]) -> list[str]:
             if kind and (n and rows[n - 1][-1] in ",-\u00ad\u2010\u2011" or n + 1 < len(rows) and rows[n + 1][0].islower()):
                 kind = ""
             if kind and piece:
-                pieces.append((page, _line(piece)))
+                pieces.append((page, _line(piece), len(piece[-1])))
                 piece = []
             piece.append(row)
             if kind and kind != "article":
-                pieces.append((page, row))
+                pieces.append((page, row, len(row)))
                 piece = []
         if piece:
-            pieces.append((page, _line(piece)))
+            pieces.append((page, _line(piece), len(piece[-1])))
     whole: list[str] = []
-    for n, (page, piece) in enumerate(pieces):
+    for n, (page, piece, _) in enumerate(pieces):
         if whole and (piece[0].islower() and whole[-1][-1] not in ".;:!?”\"»)…"
-                      or page > pieces[n - 1][0] and _cut_by_page(whole[-2] if len(whole) > 1 else "", whole[-1], piece)):
+                      or page == pieces[n - 1][0] + 1 and pieces[n - 1][2] >= _FULL_LINE * widest[page - 1] and _cut_by_page(whole[-2] if len(whole) > 1 else "", whole[-1], piece)):
             whole[-1] = _line([whole[-1], piece])
         else:
             whole.append(piece)

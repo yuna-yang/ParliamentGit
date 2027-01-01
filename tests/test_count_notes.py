@@ -13,6 +13,8 @@ from legislation import diffing, matching
 from legislation.models import ChangeSummary, TextBlock, TextStage
 from legislation.notecalls import calls_of, raise_calls, without_calls
 
+from reader.changes import annex_heading
+
 from .test_crosscheck import Base
 
 
@@ -23,7 +25,7 @@ def block(anchor, text, role="body", language="nl"):
 def first_way(blocks):
     """The paragraphs of these blocks without notes and calls, as the comparison cuts them."""
     calls = calls_of(blocks)
-    own = [(b.anchor, *[raise_calls(b.text, calls.get(b.anchor, set()))] * 2) for b in blocks if b.role == "body"]
+    own = [(b.anchor, *[raise_calls(b.text, calls.get(b.anchor, ()))] * 2) for b in blocks if b.role == "body"]
     return [without_calls(p[1]) for p in diffing.normalise_paragraphs(own)]
 
 
@@ -43,7 +45,7 @@ class CallTests(SimpleTestCase):
                 ("Stelt vast dat Enabel8 actief is.", "8", "Stelt vast dat Enabel actief is."), ("waarin zij dit lanceerden;5", "5", "waarin zij dit lanceerden;"),
                 ("hoogrisicogebieden (2016)2;", "2", "hoogrisicogebieden (2016);"), ("for the first year”10;", "10", "for the first year”;"),
                 ("inzake UAV’s5 in het land.", "5", "inzake UAV’s in het land."), ("de wet van 26 april 20244 en", "4", "de wet van 26 april 2024 en"),
-                ("bedreigingen (UAS3/drones).", "3", "bedreigingen (UAS/drones)."), ("Zij beslist binnen de maand.7", "7", "Zij beslist binnen de maand.")):
+                ("bedreigingen (Uas3/drones).", "3", "bedreigingen (Uas/drones)."), ("Zij beslist binnen de maand.7", "7", "Zij beslist binnen de maand.")):
             with self.subTest(text=text):
                 self.assertEqual(self.both(block("p3-1", text), block("p3-2", number, "footnote", "und"), block("p3-3", "Een noot.", "footnote")), [plain])
                 self.assertEqual(self.both(block("p3-1", text), block("p3-2", f"{number} Een noot.", "footnote")), [plain])
@@ -57,13 +59,31 @@ class CallTests(SimpleTestCase):
             with self.subTest(text=text):
                 self.assertEqual(self.both(block("p3-1", text), note), [text])
 
+    def test_a_number_that_belongs_to_its_word_stays(self):
+        """A number taken for a call is a change nobody sees: in doubt it is left in the text."""
+        note = block("p3-9", "2 Een noot.\n6 Een noot.\n9 Een noot.", "footnote")
+        for text in ("In artikel 20112 van hetzelfde Wetboek.", "L’article 20139 du Code.", "De norm Euro6 geldt.", "de uitstoot van NH3, SF6, tCO2 en kgCO2.", "van artikel6 en chapitre9.", "Artikel6 geldt.",
+                     "per m²2 en 10km2.", "de waarden PM2 en CH9.", "De NIS2 richtlijn, punt 2.", "een bedrag van 20112 euro."):
+            with self.subTest(text=text):
+                self.assertEqual(self.both(block("p3-1", text), note), [text])
+        # printed with its number where no such note stands: a name, here too
+        self.assertEqual(self.both(block("p3-1", "Het Plan2 loopt."), note, block("p7-1", "Volgens Plan2 is het zo.")), ["Het Plan2 loopt.", "Volgens Plan2 is het zo."])
+        # an abbreviation is not printed without the number, but the number stands nowhere else: the note is called here
+        self.assertEqual(self.both(block("p3-1", "inmenging (FIMI2) en"), note), ["inmenging (FIMI) en"])
+        # an abbreviation the document prints without the number too
+        self.assertEqual(self.both(block("p3-1", "Een UAS2 is een drone, punt 2."), note, block("p7-1", "Elke UAS telt.")), ["Een UAS is een drone, punt 2.", "Elke UAS telt."])
+        for left, right in (("artikel 20112 van", "artikel 20116 van"), ("punt 2 van NIS2 en 6", "punt 2 van NIS6 en 6"), ("zie artikel2 van", "zie artikel6 van")):
+            one, two = first_way([block("p3-1", left), note]), first_way([block("p3-1", right), note])
+            self.assertNotEqual(one, two)
+
     def test_two_places_on_a_page_leave_both(self):
         note = block("p3-9", "2 Een noot.", "footnote")
-        self.assertEqual(self.both(block("p3-1", "De NIS2 richtlijn."), block("p3-2", "Het plan2 loopt."), note), ["De NIS2 richtlijn.", "Het plan2 loopt."])
+        self.assertEqual(self.both(block("p3-1", "De lijst2 geldt."), block("p3-2", "Het plan2 loopt."), note), ["De lijst2 geldt.", "Het plan2 loopt."])
+        self.assertEqual(self.both(block("p3-1", "De NIS2 richtlijn."), block("p3-2", "Het plan2 loopt."), note), ["De NIS2 richtlijn.", "Het plan loopt."])
         self.assertEqual(self.both(block("p3-1", "Het plan2 loopt."), block("p3-2", "Le plan2 court.", language="fr"), note), ["Het plan loopt.", "Le plan court."])
 
     def test_the_call_is_shown_and_not_compared(self):
-        left, right = raise_calls("dat Enabel8 actief is;9 en", {"8", "9"}), raise_calls("dat Enabel actief is;1 en", {"1"})
+        left, right = raise_calls("dat Enabel8 actief is;9 en", {("Enabel", "8"), ("is;", "9")}), raise_calls("dat Enabel actief is;1 en", {("is;", "1")})
         self.assertEqual(left, "dat Enabel\u2060⁸ actief is;\u2060⁹ en")
         row = diffing.compare([("p1-1", left)], [("p2-1", right)]).rows[0]
         self.assertEqual((row.kind, row.right_text), ("equal", right))
@@ -75,12 +95,12 @@ class CallTests(SimpleTestCase):
 
     def test_a_call_behind_a_heading_leaves_it_a_heading(self):
         note = block("p3-9", "8 Een noot.", "footnote")
-        for heading, under, one in (("HOOFDSTUK II8", "Definities", "HOOFDSTUK II\nDefinities"), ("Bijlage bij de wet8", "De tekst.", None)):
+        for heading, under, one in (("HOOFDSTUK II. OPDRACHTEN8", "De tekst.", None), ("Bijlage bij de wet8", "De tekst.", None)):
             with self.subTest(heading=heading):
-                found = first_way([block("p3-1", heading), block("p3-2", under), note])
+                found = first_way([block("p3-1", heading), block("p3-2", under), note, block("p9-1", "OPDRACHTEN.")])[:2]
                 self.assertEqual(found, [one] if one else [heading[:-1], under])
-                own = [block("p3-1", heading), block("p3-2", under), note]
-                self.assertEqual([counts.same(t) for t in second_way(own)], [counts.same(t) for t in found])
+                own = [block("p3-1", heading), block("p3-2", under), note, block("p9-1", "OPDRACHTEN.")]
+                self.assertEqual([counts.same(t) for t in second_way(own)][:2], [counts.same(t) for t in found])
         call = "\u2060⁸"
         for text in ("Art. 3" + call, "Art. 4 (nieuw)" + call):
             self.assertTrue(diffing.article_alone(text))
@@ -89,6 +109,20 @@ class CallTests(SimpleTestCase):
 
     def test_a_note_with_a_call_at_its_end_does_not_leave_the_paragraph_open(self):
         self.assertEqual(self.both(block("p3-1", "waarin zij dit lanceerden;5"), block("p3-2", "5 Noot.", "footnote"), block("p4-1", "en later")), ["waarin zij dit lanceerden;", "en later"])
+
+    def test_a_sentence_about_an_annex_is_none_with_a_call_behind_it(self):
+        self.assertEqual(annex_heading(["Art. 3 De wet.", "Bijlage II bij de wet wordt vervangen.\u2060⁵"]), "")
+        self.assertEqual(annex_heading(["Art. 3 De wet.", "Bijlage II bij de wet\u2060⁵"]), "Bijlage II bij de wet")
+
+    def test_likeness_is_measured_without_calls(self):
+        self.assertEqual(diffing.words("Enabel\u2060⁸ is\u2060⁹"), ("enabel", "is"))
+
+    def test_a_word_cut_by_the_page_is_whole(self):
+        self.assertEqual(self.both(block("p3-1", "de samen-"), block("p4-1", "werking geldt.")), ["de samen-werking geldt."])
+
+    def test_notes_in_brackets(self):
+        for note in ("(5) Een noot.", "[5] Een noot."):
+            self.assertEqual(self.both(block("p3-1", "de lijst5 geldt."), block("p3-2", note, "footnote")), ["de lijst geldt."])
 
     def test_the_halves_of_a_paragraph_with_a_note_between_them(self):
         self.assertEqual(self.both(block("p3-1", "op voorwaarde dat het schaap"), block("p3-2", "5", "footnote", "und"), block("p4-1", "werd gevaccineerd.")),
@@ -109,12 +143,17 @@ class PageCutTests(SimpleTestCase):
               ("criteria voor segmentatie", "(demografische kenmerken) vast te stellen."), ("visés à l’article 10, § 1er, alinéa 1er,", "5°, pour autant que les liens existent."),
               ("bedoeld in artikel 37,", "§ 3, van de wet."), ("met uitzondering van artikel 2,", "§ 2 tot en met 6, van de wet."), ("sont insérés entre les mots “Le", "Roi peut” et la suite."), ("meer dan het veelvoud van", "1.000 euro."),
               ("Art. 5 In de wet van", "20 mei 2021 wordt een lid ingevoegd."), ("modifiant les règlements 663/2009/", "CE et 715/2009/CE du Conseil."), ("de NACE-codes 86.101, 86.104,", "86.109 en 86.210."),
-              ("toezicht door het", "Agentschap (FAGG).")]
+              ("toezicht door het", "Agentschap (FAGG)."), ("artikel 57/6, § 3, eerste lid,", "6° van de wet van 15 december."), ("in de bepalingen onder", "1° en 2° van het artikel."),
+              ("bedoeld in artikel 2,", "§ 2 tot 6 van de wet."), ("volgens de regels van de", "(EU) Verordening."), ("bedoeld in", "1°/1, van de wet.")]
     APART = [("een duurzame vorm; of", "2° door een verslag."), ("een duurzame vorm; of", "— een verslag."), ("op een markt, of", "(ii) aan de autoriteiten."), ("met de doelstelling", "4. het vraagstuk."),
              ("met de doelstelling", "2.1. een netwerk."), ("met de doelstelling", "F. gelet op de verordening."), ("Art. 7.4.42. Ignorance du mandataire", "Lorsque le mandataire ignore."), ("Titel 6. Kanscontracten", "Spel en weddenschap."),
              ("“XXXVII. Afbraak van woningen", "§ 1. Het tarief geldt."), ("visées à l’article 11", "Art. 14 (ancien art. 15)"), ("est complété par la phrase suivante", "“Le Roi peut déroger."), ("TABEL D", "Brussel telt mee."),
              ("Tabel 3 met de tarieven", "Brussel telt mee."), ("6", "Brussel telt mee."), ("1970\t10 jaar", "1972\t12 jaar"), ("EN_65052", "EN_65065 telt"), ("zij is afgelopen", "Bijlage bij de wet"),
-             ("zij is afgelopen", "HOOFDSTUK 2"), ("zij is afgelopen.", "Brussel telt mee."), ("zij is afgelopen", "927.209")]
+             ("zij is afgelopen", "HOOFDSTUK 2"), ("zij is afgelopen.", "Brussel telt mee."), ("zij is afgelopen", "927.209"), ("zij is afgelopen", "Enig artikel geldt"), ("zij is afgelopen", "Article unique telt"),
+             *(("zij is afgelopen", f"{word} nieuwe zin") for word in ("Le", "La", "De", "Het", "Een", "Du", "Lorsque", "Als", "Wanneer", "Il", "Op", "Bij", "Dans", "Pour")),
+             *((("de lijst omvat het volgende", mark + " Uitgaven van de Staat")) for mark in ("A)", "II)", "1.1)", "123)", "1°)", "(A)", "*", "∙", "III.", "VII.", "17bis.", "1°bis", "1°/1", "§ 2", "DEEL 2", "Partie II", "Ondertitel 2",
+                                                                                              "Sous-titre 1er")),
+             ("de lijst omvat het volgende", "•Een punt"), ("“Bijlage 3 bij de wet", "Brussel telt mee."), ("een duurzame vorm of", "6° van de wet")]
 
     def cut(self, first, second, pages=("p3-9", "p4-1"), above=()):
         blocks = [block(f"p3-{n}", text) for n, text in enumerate(above)] + [block(pages[0], first), block(pages[1], second)]
@@ -132,6 +171,35 @@ class PageCutTests(SimpleTestCase):
         for first, second in self.APART:
             with self.subTest(first=first, second=second):
                 self.assertEqual(self.cut(first, second), 0)
+
+    def test_a_short_last_line_ends_its_paragraph(self):
+        full, short = "van de wet die geldt voor de instellingen", "minder dan 100 mm Hg"
+        for lines, second, one in ((f"{full}\n{full[:36]}", "Uitgesloten is hij.", True), (f"{full}\n{short}", "Uitgesloten zolang het duurt.", False), (short, "Uitgesloten zolang het duurt.", False),
+                                   (f"{short}\n{full}", "Brussel telt mee.", True)):
+            with self.subTest(lines=lines):
+                blocks = [("p3-1", full + " zelf.", full + " zelf."), ("p3-2", lines.replace("\n", " "), lines), ("p4-1", second, second)]
+                found = [p[1] for p in diffing.normalise_paragraphs(blocks)]
+                self.assertEqual(len(found), 2 if one else 3)
+                self.assertEqual(counts.paragraphs([(a, int(a[1]), t) for a, _, t in blocks]), found)
+
+    def test_only_the_next_page_goes_on(self):
+        self.assertEqual(self.cut("de Verenigde", "Naties", ("p3-9", "p5-1")), 0)
+        self.assertEqual(self.cut("de Verenigde", "Naties", ("p3-9", "p2-1")), 0)
+
+    def test_both_ways_know_the_same_marks(self):
+        """Every mark that can be put together from these pieces, before words that go on and words that do not."""
+        wrong = []
+        for opened in ("", "("):
+            for core in ("1", "12", "123", "1234", "a", "bb", "ccc", "A", "EU", "BTW", "i", "iv", "II", "XIV", "1.1", "1.10", "1.100", "17bis", "1bis", "x1"):
+                for degree in ("", "°", "°bis", "°/1", "°/2bis", "/1", "/1ter"):
+                    for end in ("", ".", ")", ",", ".)", ".."):
+                        for after in ("Uitgaven tellen", "van de wet", "en zo", "de wet"):
+                            for above in ("volgens de Staat", "een vorm of"):
+                                text = f"{opened}{core}{degree}{end} {after}"
+                                one = diffing._runs_over(None, above, text)
+                                if one != counts._cut_by_page("", above, text):
+                                    wrong.append((above, text, one))
+        self.assertEqual(wrong[:12], [])
 
     def test_the_title_under_a_number_is_whole(self):
         self.assertEqual(self.cut("Hotelbewaargeving", "Brusselse hotels tellen mee.", above=["HOOFDSTUK 3"]), 1)  # the number and its title, no more
@@ -155,6 +223,19 @@ class StoredTests(Base):
         self.load()
         self.bill = TextStage.objects.get(document__number="001")
         self.blocks = TextBlock.objects.filter(doc_text__document=self.bill.document)
+
+    def test_calls_are_told_from_the_whole_document_and_lines_are_kept(self):
+        before = self.bill.printed("nl")
+        anchor, text, lines = before[1]
+        page = int(anchor[1:].split("-")[0])
+        self.assertGreater(len([p for p in before if "\n" in p[2]]), 0)
+        self.blocks.filter(anchor=anchor).update(text=lines + "\nHet Plan2 loopt")
+        TextBlock.objects.create(doc_text=self.bill.document.text, order=9999, anchor=f"p{page}-99", page=page, band=99, column=0, columns=1, language="nl", role="footnote", text="2 Een noot.",
+                                 x0=0, top=0, x1=1, bottom=1)
+        self.assertIn("Plan\u2060² loopt", self.bill.printed("nl")[1][2])  # the note stands behind the version
+        TextBlock.objects.create(doc_text=self.bill.document.text, order=10000, anchor="p99-1", page=99, band=1, column=0, columns=1, language="nl", role="body", text="Volgens Plan2 is het zo.",
+                                 x0=0, top=0, x1=1, bottom=1)
+        self.assertIn("Plan2 loopt", self.bill.printed("nl")[1][2])
 
     def test_a_note_is_no_paragraph_of_a_version(self):
         before = self.bill.printed("nl")

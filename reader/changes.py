@@ -17,6 +17,7 @@ from django.utils import timezone
 from legislation.bulktexts import adopted_text_q
 from legislation.diffing import opens_with_article
 from legislation.models import ChangeSummary, TextStage, code_versions
+from legislation.notecalls import without_calls
 from sources.models import Document, Dossier
 
 LANGUAGES = (("nl", "Dutch"), ("fr", "French"))
@@ -58,7 +59,7 @@ def annex_heading(paragraphs: list[str]) -> str:
     with articles of its own (an agreement, a code): those are still compared as text, and the pages say so."""
     last_article = max((i for i, text in enumerate(paragraphs) if opens_with_article(text)), default=-1)
     for text in paragraphs[last_article + 1:]:
-        text = text.strip()
+        text = without_calls(text).strip()
         if _ANNEX_WORD.match(text) and len(text) <= ANNEX_HEADING_MAX and text[-1] not in ".;:,!?":
             return text
     return ""
