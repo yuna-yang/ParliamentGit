@@ -3506,11 +3506,14 @@ independent review found what these pages do not show: notes that run on (56K096
 word ("3Article 6", 56K0597001 p. 84) or stands in brackets or above its note, and a phrase underlined at the edge of the
 column that took the notes from their own line (56K1754001 p. 286). Each is mended; on the 775 pages of 425 documents that
 were read for the review 74 more pages have their notes and none lost any. Of 400 further pages with such a line, picked
-at random from 343 documents, 181 are marked, all of them notes, and none of the other 219 holds a note that was missed. A
-plain number in the type of its note is not taken for a mark: 46 covers set their date ("25 juillet 2024") under such a
-line. In 90 documents picked at random (1,934 pages) no note stood without the line; the small numbers without one were
-all figures of charts. The plan's second way, smaller type without a line, was therefore not built. Every reader of the
-stored text takes a note as it did before, the amendments and the versions too: CMPTEXT A later item decides what the
-counts do with notes. The page of a document prints notes smaller, and its XML names them. Not solved: a sign in the type
-of the text above, as "* Strike out what does not apply." on the forms of a treaty (56K1685001 p. 116), a number in the
-type of its note (56K1401005 p. 129), and notes of turned pages, which were not looked for.
+at random from 343 documents, 181 are marked, and what each opens with is a note; on the other 219 no number or sign of a
+note stands under the line. A plain number in the type of its note is not taken for a mark: 46 covers set their date ("25
+juillet 2024") under such a line. In 90 documents picked at random (1,934 pages) no note stood without the line; the small
+numbers without one were all figures of charts. The plan's second way, smaller type without a line, was therefore not
+built. Every reader of the stored text takes a note as it did before, the amendments and the versions too: 117 whole
+documents (1,896 pages, 1,851 blocks of notes) were read by the code before this item and by this one, and the 436
+amendments on 52 sheets and the versions of 5 adopted and 60 main documents are the same in every one; in 10 of them the
+version itself holds notes. A later item decides what the counts do with notes. The page of a document prints notes
+smaller, and its XML names them. Not solved: a sign in the type of the text above, as "* Strike out what does not apply."
+on the forms of a treaty (56K1685001 p. 116), a number in the type of its note (56K1401005 p. 129), and notes of turned
+pages, which were not looked for.
