@@ -38,7 +38,9 @@ full-width lines. Reading order is rebuilt from word positions (pdfplumber), nev
    set single on a double-spaced page). A line that ends at a margin of justified text and is followed closer than two
    type heights by a line of its type size runs on into it, whatever the pitch;
 5. the language of a block comes from function words; where one column position of a page is clearly one language,
-   every block at that position takes it; a block that still cannot be told stays "und".
+   every block at that position takes it; a column that does not tell, or that a quotation fills, takes the language that
+   the other column and the pages beside it give it (_columns_by_neighbours); a block that still cannot be told stays
+   "und".
 
 Before step 1 only the letters a reader of the printed page sees are kept, each once, with the text the file declares
 for them (painted_page):
@@ -102,7 +104,7 @@ from . import pdfdeclared, pdfglyphs, pdfpaint
 
 logger = logging.getLogger(__name__)
 
-EXTRACTOR_VERSION = "pdftext-0.10-dev7"  # 0.2: control characters are removed from the words; 0.3: only painted letters, once;
+EXTRACTOR_VERSION = "pdftext-0.10-dev8"  # 0.2: control characters are removed from the words; 0.3: only painted letters, once;
 # 0.4: sideways text is read in its own direction; 0.5: columns measured against the page's own text, tables by rows;
 # 0.6: lines and paragraphs from the height of the letters; 0.7: the text the file declares for its glyphs (ActualText);
 # 0.8: a passage whose font gives no letters is a block of role "not-text", never "(cid:N)" (fix item PDF-6);
@@ -121,6 +123,9 @@ BASELINE = 0.3  # type heights: words of one size whose feet differ by more stan
 PHRASE = 1.0  # type heights: words of one baseline with less white than this between them are one phrase
 RUNS_ON = 0.6  # type heights: two phrases with less white than this between them run into each other
 PARA = 1.45  # pitches: a distance from one line to the next larger than this is a blank line
+TOLD_LETTERS = 40  # letters whose language is read with confidence, that a column needs to tell its own
+TOLD_SHARE = 0.8  # of them, at least this share in one language
+NEIGHBOURS = 3  # pages before and after in which a page that tells the languages of its two columns is looked for
 ALIKE = 1.25  # distances within this factor of each other are one pitch
 FREQUENT = 0.2  # share of a column's distances that the pitch must have, and two at least
 EMPTY = 2.0  # line heights: a distance this large holds a whole empty line, and is a pitch only in text set double
@@ -206,6 +211,26 @@ def detect_language(text: str) -> str:
     ranked = sorted(scores.items(), key=lambda kv: -kv[1])
     (best, n1), (_, n2) = ranked[0], ranked[1]
     return best if n1 >= 2 and n1 >= 1.5 * n2 and n1 > n2 else "und"
+
+
+def _weights(blocks) -> dict[str, int]:
+    """The letters of these blocks by the language their own words tell; blocks that tell none are left out."""
+    weight: dict[str, int] = {}
+    for b in blocks:
+        language = detect_language(b.text)
+        if language != "und":
+            weight[language] = weight.get(language, 0) + len(b.text)
+    return weight
+
+
+def _told(weight: dict[str, int]) -> str | None:
+    """The language a column's own text tells: at least TOLD_LETTERS confidently read, TOLD_SHARE of them in one
+    language. Otherwise None."""
+    total = sum(weight.values())
+    if total < TOLD_LETTERS:
+        return None
+    language, most = max(weight.items(), key=lambda kv: kv[1])
+    return language if most >= TOLD_SHARE * total else None
 
 
 def flow(text: str) -> str:
@@ -1350,8 +1375,9 @@ def _page_blocks(page_no, words, height, band=0, turn=0, page_box=None, rules=()
             out.append(_block(page_no, band, 0, 1, "running", [line], turn, page_box))
         _mark(out, readable, band, 0, 1, [line], margin=True)
     # Language. A single short block is easy to misread ("N° 1 de M. Van Quickenborne" scores as Dutch), so the
-    # column decides: when the confidently read text of one column position is at least 80 % one language, every
-    # block at that position takes it. Otherwise each block keeps its own reading, or "und".
+    # column decides: when the confidently read text of one column position is one language (_told), every block at that
+    # position takes it. Otherwise each block keeps its own reading, or "und", until the pages around it are read
+    # (_columns_by_neighbours).
     body_blocks = [b for b in out if isinstance(b, BlockRec) and b.role == "body"]
     column_languages: dict[tuple[int, int], str] = {}
     for b in body_blocks:
@@ -1361,17 +1387,11 @@ def _page_blocks(page_no, words, height, band=0, turn=0, page_box=None, rules=()
         if b.columns > 1:
             groups.setdefault((b.columns, b.column), []).append(b)
     for place, members in groups.items():
-        weight: dict[str, int] = {}
-        for b in members:
-            if b.language != "und":
-                weight[b.language] = weight.get(b.language, 0) + len(b.text)
-        total = sum(weight.values())
-        if total >= 40:
-            lang, top = max(weight.items(), key=lambda kv: kv[1])
-            if top >= 0.8 * total:
-                column_languages[place] = lang
-                for b in members:
-                    b.language = lang
+        language = _told(_weights(members))
+        if language:
+            column_languages[place] = language
+            for b in members:
+                b.language = language
     return [_not_text(page_no, item, column_languages, turn, page_box) if isinstance(item, _Area) else item for item in out]
 
 
@@ -2096,6 +2116,47 @@ def page_text(page_no, chars, page_box, drawn=(), known=None) -> list[BlockRec]:
     return blocks
 
 
+def _columns_by_neighbours(blocks: list[BlockRec]) -> None:
+    """Gives a column of a two-column page its language where its own text does not tell it: a column of article numbers
+    or figures, or one that quotes the other language at length. The nearest page before and after, at most NEIGHBOURS
+    pages away, whose two columns are both told by their own text say which languages the two columns hold; where the
+    two pages differ, nothing is decided. The page itself must bear the answer out: its other column is told and agrees;
+    where neither is told, its words fit the answer better than the same answer turned about (the abbreviations on page 2
+    of a document stand the other way round); where only one page beside it speaks, the column holds words of that
+    language. So a text with one language in both columns keeps it, and no side is taken to be of one language. Every
+    answer rests on text that was read, never on another answer of this step.
+
+    A column told in the language of a long quotation is corrected where it also holds TOLD_LETTERS of the language that
+    the pages on both sides give it (56K0913001 p.68)."""
+    places: dict[tuple[int, int], tuple[list[BlockRec], list[BlockRec]]] = {}
+    for b in blocks:
+        if b.columns == 2 and b.role in ("body", "not-text"):
+            places.setdefault((b.rotation, b.page), ([], []))[b.column].append(b)
+    weights = {place: [_weights([b for b in column if b.role == "body"]) for column in columns]
+               for place, columns in places.items()}
+    told = {place: tuple(map(_told, weight)) for place, weight in weights.items()}
+    for (turn, page), columns in places.items():
+        own = told[turn, page]
+        beside = [next((told[turn, p] for p in pages if None not in told.get((turn, p), (None,))), None)
+                  for pages in (range(page - 1, page - 1 - NEIGHBOURS, -1), range(page + 1, page + 1 + NEIGHBOURS))]
+        answers = {answer for answer in beside if answer}
+        if len(answers) != 1:
+            continue
+        sides, answer = len(beside) - beside.count(None), answers.pop()
+        weight = weights[turn, page]
+        fits, turned = (sum(weight[c].get(answer[side], 0) for c, side in enumerate(order)) for order in ((0, 1), (1, 0)))
+        for c in (0, 1):
+            agrees = own[1 - c] == answer[1 - c]
+            holds = weight[c].get(answer[c], 0)
+            if own[c] is None:
+                given = agrees and (sides == 2 or holds > 0) or own[1 - c] is None and sides == 2 and fits > turned
+            else:
+                given = own[c] != answer[c] and agrees and sides == 2 and holds >= TOLD_LETTERS
+            if given:
+                for b in columns[c]:
+                    b.language = answer[c]
+
+
 # A file that holds its document twice (fix item PDF-8): shares of words, page against page.
 TWICE_SHARE = 0.95  # of the words of the longer half, at least this share stands on the same page of the other half
 TWICE_PAGE = 0.5  # and every page holds at least this share of the words of its counterpart
@@ -2163,6 +2224,7 @@ def extract_blocks(raw: bytes) -> tuple[int, list[BlockRec]]:
                 blocks.extend(page_text(i, seen.chars, tuple(float(v) for v in page.bbox), drawn_boxes(seen), known))
                 page.flush_cache()
             count = len(pages)
+            _columns_by_neighbours(blocks)
     except PdfTextError:
         raise
     except Exception as exc:  # pdfminer raises many unrelated types on damaged files
