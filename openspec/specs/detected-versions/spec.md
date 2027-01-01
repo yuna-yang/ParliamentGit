@@ -42,6 +42,10 @@ A members' bill or resolution SHALL end before the date and signatures that clos
 - **WHEN** the last block reads "Art. 4 Deze wet treedt in werking op 1 september 2025. 28 mei 2025 Ann Example (cd&v)"
 - **THEN** the version's last paragraph ends with "1 september 2025."
 
+#### Scenario: The French paragraph behind the Dutch date
+- **WHEN** a members' bill prints its last Dutch paragraph, the Dutch date, the last French paragraph, the French date and the signatures
+- **THEN** the version ends with the French paragraph
+
 ### Requirement: Annexes are left out
 The version found in an adopted text SHALL end where its annexes start, as the version found in a bill ends before the King's signature and the annexes after it. An annex starts at one of these headings:
 - "Bijlage" or "Annexe" in any letter case, alone, numbered or followed by "bij" or "au", and "Gezien om gevoegd te worden";
@@ -74,8 +78,8 @@ The name of an agreement directly under the number of a division is the title of
 The system SHALL store no version for a document when a mark is not found, the kind of main document is not handled, most of the located blocks have no determinable language, or the text exceeds the block limit and more than a tenth of its blocks have none. The reason SHALL be given, with the document, in the text step's log line for that document and in the output and log of the command that rebuilds versions.
 
 #### Scenario: Budget
-- **WHEN** the adopted text of a budget consists mostly of tables
-- **THEN** no version is stored for it and the reason says so
+- **WHEN** the text located in an adopted budget consists mostly of tables, without a heading that would make them an annex
+- **THEN** no version is stored for the document and the reason says so
 
 #### Scenario: Heading only on the cover
 - **WHEN** the heading appears only on the first page
@@ -185,3 +189,88 @@ An adopted text SHALL end where a paragraph that the main document prints behind
 #### Scenario: An article added in committee
 - **WHEN** a new article follows the bill's last article
 - **THEN** the version holds the new article
+
+### Requirement: Other kinds of main document have a text too
+The system SHALL locate the text of a proposal to change the Rules of the Chamber, to set up a committee of inquiry or to revise the Constitution by the rule of members' bills, under the heading that kind prints ("VOORSTEL", "VOORSTEL VAN VERKLARING", "VOORSTEL TOT HERZIENING"); of a budget by the rule of government bills; and of a bill sent by the Senate by the rule of adopted texts.
+
+#### Scenario: A proposal to change the Rules
+- **WHEN** the document prints an explanatory text, then "VOORSTEL", "Artikel 1", two articles, a date and signatures
+- **THEN** the version runs from "Artikel 1" to the last article's text
+
+#### Scenario: A bill sent by the Senate
+- **WHEN** the document prints no heading behind its cover, two articles and "Brussel, 20 juni 2025"
+- **THEN** the version holds the two articles and is named "Text sent by the Senate"
+
+#### Scenario: A second text behind the signatures
+- **WHEN** the heading "VOORSTEL" is printed again behind the date and signatures that close the proposal
+- **THEN** the version is the text before those signatures
+
+### Requirement: A report that opens a dossier can hold the text discussed
+In a report that is the main document, the system SHALL take as the version the text under "Basistekst voor de bespreking", from behind the address to the Chamber to the heading of the section numbered right after the one that prints the text, in capitals or not, and name it the base text of the discussion. When another section or none follows, the heading is not printed, or the requests go on behind it, no version SHALL be stored and the reason SHALL say so.
+
+#### Scenario: Heading, title and address in one block
+- **WHEN** one block prints the heading, the title and "De Kamer van volksvertegenwoordigers,"
+- **THEN** the version starts at the next paragraph
+
+#### Scenario: A report of hearings
+- **WHEN** the report prints no such heading
+- **THEN** no version is stored and the reason says so
+
+#### Scenario: The next section in small letters
+- **WHEN** the text stands in section I and "II. — Algemene bespreking" follows it
+- **THEN** the version ends before that heading
+
+#### Scenario: The next section is not read
+- **WHEN** the text stands in section I and the first section heading behind it is "III. — STEMMINGEN"
+- **THEN** no version is stored
+
+### Requirement: The tables of a budget are an annex
+A heading that opens with TABEL or TABLEAU in capitals SHALL start an annex, unless the next article of the bill follows it. The heading of a part directly above it, with nothing between, SHALL belong to the annex.
+
+#### Scenario: Tables under the heading of a part
+- **WHEN** an adopted budget prints "EERSTE DEEL" and "TABEL GEVOEGD BIJ DE WET" behind its last article
+- **THEN** the version ends with the last article
+
+#### Scenario: A table put into another act
+- **WHEN** article 3 replaces a table and prints the new one under "TABEL 1", and article 4 follows
+- **THEN** the table and article 4 belong to the text
+
+#### Scenario: A table named in a sentence
+- **WHEN** a paragraph reads "Tabel 1 van dezelfde wet wordt vervangen."
+- **THEN** it belongs to the text
+
+### Requirement: Every refusal has a code
+When no version is found, the system SHALL give beside the sentence for the reader one code out of a fixed list, and SHALL refuse a code outside that list.
+
+#### Scenario: A pointer that names no document
+- **WHEN** a document says its text is another's without naming exactly one of its dossier
+- **THEN** the code is `ambiguous-pointer`
+
+### Requirement: Misprinted signatures are signatures
+Right under the date of a members' bill, a block with one name per line SHALL be read as its signatures when every line is a name with at least one bracket and at least one line is a name with its party in brackets. Under a date printed in both languages, a block of names of persons SHALL be read as signatures also without parties or brackets, when nothing but names follows on that page, unless the numbering of the text goes on behind it. A dating line SHALL be read with a full stop or a comma behind the year.
+
+#### Scenario: A missing bracket
+- **WHEN** the names under a bill are "Ann Example (cd&v)" and "Bea Sample (cd&v"
+- **THEN** the version ends before the date above them
+
+#### Scenario: No party
+- **WHEN** "8 juni 2026" and "8 juin 2026" stand above "Ann Example", and a table follows
+- **THEN** the version ends before the dates
+
+### Requirement: A dating line inside the stored range is no text
+Where the date of one language is stored before the last paragraph of the other, the version's text in each language SHALL leave that line out, in every page, comparison, count and download that gives the text.
+
+#### Scenario: Columns stored one behind the other
+- **WHEN** the last page is stored as the Dutch article, "2 september 2024", the French article and "2 septembre 2024"
+- **THEN** the Dutch text ends with the Dutch article and the French text with the French one
+
+### Requirement: A second text ends the first
+Behind a members' text that opens under its own heading, the heading of another text or of an annex that opens a later page SHALL end the text, also when its signatures were not read. It SHALL NOT end the text when the numbering of its articles, recitals or requests goes on behind it, nor when an annex without a text of its own stands before the signatures.
+
+#### Scenario: A regulation annexed to a proposal
+- **WHEN** a proposal to change the Rules is followed on a new page by "VOORSTEL" and the regulation it annexes
+- **THEN** the version is the first proposal
+
+#### Scenario: An annex inside the text
+- **WHEN** "BIJLAGE 1" opens a page behind article 2 and article 3 follows it
+- **THEN** the annex and article 3 belong to the version

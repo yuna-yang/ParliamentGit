@@ -29,7 +29,10 @@ language, empty until `build_change_summary` has run. Everything else in that an
 in no release, no paged list and no CSV file. Since `diff-0.3` (work item 19b) each entry also has
 `line_ends_set_aside`, the words broken at the end of a printed line in one version and printed whole in the other
 that the counts do not take for a change, and `heading_cuts`, the places where a stored block was divided at a
-heading printed inside it before counting; both are whole numbers, 0 when nothing was read from the line ends.
+heading printed inside it before counting; both are whole numbers, 0 when nothing was read from the line ends. Since
+`diff-0.5` each entry also has `moved`, the paragraphs that stand elsewhere in the later version, at least 80% alike;
+before, they were counted under `removed` and `added`. `unchanged`, `reworded`, `moved` and `removed` together are the
+paragraphs of the earlier version, and the same with `added` in place of `removed` those of the later one.
 
 Since the amendment sheets (work item 24) each entry under `amendments` in that answer also has `origin`,
 `not_read`, `sub_amendment_of` and `signed_printed` (explained under "Amendments of a dossier" below), and `parts`
@@ -239,7 +242,11 @@ addition, `document_code`, `page` (the amendment on the site) and `source` (the 
   misprint: one that left the division clear is not in it. `amendments.csv` has the same in the column
   `reader_notes`, after `not_read`. Since `amendments-0.7` it also
   names what is printed with the amendment and was not read: a table in the justification, or a letter or opinion
-  behind the names. The answer below was made before the field was added.
+  behind the names; since `amendments-0.8` with its first words, and also annexes to all amendments of the sheet.
+- `incomplete` (since reader `amendments-0.8`) is `true` when something the sheet prints with the amendment is not in
+  `parts`: the amendment was not read (`not_read`), or a table or an annex was left out (`reader_notes`). An empty
+  `not_read` alone does not mean that everything is there. `amendments.csv` has `yes` or `no` in the column `incomplete`.
+  A translation in a third column (German, one sheet) is outside this service and does not count as missing. The answer below was made before the field was added.
 
 `GET /api/v1/dossiers/56K1957/amendments/` on 2026-12-25 (the envelope said `"count": 1`; of the 24 parts the
 heading, target, instruction and proposed wording in Dutch are shown, and long texts are cut with "…"):
@@ -806,7 +813,7 @@ a script for the trial and rolled back afterwards (no refresh has recorded a cha
 - `row` and `change` number the changes as the comparison software counts them, written as the site writes them:
   digits only, from 0, no sign, space, separator or leading zero. Any other spelling (`+2`, `0_2`, `02`, digits of
   another script) names no change and answers 404; it is never read as the number it resembles.
-- `engine` names the version of the comparison software the numbers belong to (now `diff-0.4`). When the site runs
+- `engine` names the version of the comparison software the numbers belong to (now `diff-0.5`). When the site runs
   another version, the address answers 404 and says so, with or without a selected change, because the numbers may
   point elsewhere. An address copied while the site ran `diff-0.2` therefore answers 404 with that explanation.
 - A dossier with fewer than two versions has no comparison: its plain address `/d/<code>/compare/` is a page that

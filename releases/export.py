@@ -124,7 +124,7 @@ def amendment_entry(am) -> dict:
                      for s in am.sponsors.all()],
         "parts": [{"language": p.language, "role": p.role, "anchor": p.anchor, "text": p.text} for p in am.parts.all()],
         "parser": am.parser_version,
-        "origin": am.origin, "not_read": am.not_read, "sub_amendment_of": am.parent_number, "signed_printed": am.signatures, "reader_notes": am.reader_notes,
+        "origin": am.origin, "not_read": am.not_read, "incomplete": am.incomplete, "sub_amendment_of": am.parent_number, "signed_printed": am.signatures, "reader_notes": am.reader_notes,
     }
 
 
@@ -163,7 +163,7 @@ def change_summary(dossier: Dossier) -> list[dict]:
     return [{
         "language": c.language, "from": c.from_stage.key, "to": c.to_stage.key, "unchanged": c.unchanged, "reworded": c.reworded,
         "renumbered_only": c.renumbered,  # of the reworded: only the article number that opens the paragraph differs
-        "removed": c.removed, "added": c.added,
+        "moved": c.moved, "removed": c.removed, "added": c.added,
         # read from the stored line ends and set aside: words broken at a line end, headings that stood inside a block
         "line_ends_set_aside": c.line_ends, "heading_cuts": c.headings_cut,
         "same_by_statement": c.same_by_statement, "not_counted": c.not_counted,

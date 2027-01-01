@@ -276,6 +276,6 @@ class WordingTests(SimpleTestCase):
         self.assertIn("announces wording and none was found after it", am.not_read)
         self.check("tii", ("Dit verzoek wijzigen als volgt:", "Modifier cette demande:"), ("a) het woord “een” weglaten.", "a) supprimer le mot “un”."))  # 56K0492005
 
-    def test_the_same_wording_inside_the_line_and_on_a_line_of_its_own(self):  # 56K1065003: not a difference
+    def test_the_same_wording_inside_the_line_and_on_a_line_of_its_own(self):  # 56K1065003: one instruction in both (AMD-6)
         am = read(("Aanvullen met de volgende woorden:\n“voor 2025”.", "Compléter par les mots “pour 2025”."))
-        self.assertEqual((am.not_read, roles(am, "nl"), roles(am, "fr")), ("", "tip", "ti"))
+        self.assertEqual((am.not_read, roles(am, "nl"), roles(am, "fr")), ("", "ti", "ti"))

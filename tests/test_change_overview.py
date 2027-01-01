@@ -77,7 +77,7 @@ class RenumberingTests(Base):
 
     def test_new_article_is_one_added_paragraph_and_a_renumbered_one_is_not_reworded(self):
         result = compare(normalise_paragraphs(self.OLD), normalise_paragraphs(self.NEW))
-        self.assertEqual(result.counts, {"equal": 1, "changed": 1, "inserted": 1, "deleted": 0})
+        self.assertEqual(result.counts, {"equal": 1, "changed": 1, "moved": 0, "inserted": 1, "deleted": 0})
         changed = next(r for r in result.rows if r.kind == "changed")
         self.assertTrue(renumbered_only(changed.left_text, changed.right_text))
 
@@ -168,8 +168,8 @@ class StoredCountTests(Base):
         blocks.filter(text="Art. 2").update(text="HOOFDSTUK 2\nSlotbepaling\nArt. 2")
         self.build()
         nl = ChangeSummary.objects.get(language="nl")
-        # the two headings are paragraphs of the earliest version that the latest does not have; the article is still paired
-        self.assertEqual((nl.unchanged, nl.reworded, nl.removed, nl.added, nl.line_ends, nl.headings_cut), (1, 1, 2, 0, 0, 2))
+        # the division number with its title is one paragraph of the earliest version that the latest does not have; the article is still paired
+        self.assertEqual((nl.unchanged, nl.reworded, nl.removed, nl.added, nl.line_ends, nl.headings_cut), (1, 1, 1, 0, 0, 2))
         self.assertIn("Dutch: 0 words broken at a line end not counted as a change, 2 places where a block was divided at a heading.", block(self.client.get("/d/56K7/")))
 
     def test_command_makes_no_request_and_writes_a_log(self):
@@ -202,7 +202,7 @@ class StoredCountTests(Base):
         self.assertEqual((fr.unchanged, fr.reworded, fr.removed, fr.added), (0, 0, 0, 0))
         self.assertIn("2 row(s) written, 0 already current, 1 not counted", out)
         self.assertIn("56K7 fr: The two versions have no text in that language.", out)
-        self.assertIn('<th scope="row">French</th><td colspan="5">Not counted: The two versions have no text in that language.</td>', block(self.client.get("/d/56K7/")))
+        self.assertIn('<th scope="row">French</th><td colspan="6">Not counted: The two versions have no text in that language.</td>', block(self.client.get("/d/56K7/")))
         self.assertIn("0 row(s) written, 2 already current, 1 not counted", self.build())  # the reason is current too: nothing is tried again
 
     def test_counts_are_made_again_after_the_code_or_the_versions_changed(self):
@@ -262,7 +262,7 @@ class StoredCountTests(Base):
         self.assertIn("an editor", text)
         self.assertNotIn("found by software", text)
         self.assertNotIn("annexes", text)  # which blocks belong to a version was the editor's choice
-        self.assertIn("counts as one removed and one added", text)
+        self.assertIn("at least four fifths alike, counts as moved", text)
 
     def test_query_for_adopted_texts_agrees_with_the_rule_of_the_text_step(self):
         self.three_dossiers()
@@ -282,10 +282,10 @@ class DossierBlockTests(Base):
                 self.assertIn("Text changed in the Chamber", text)
                 self.assertIn("Text as introduced (document 001)", text)
                 self.assertIn("Articles adopted at first reading (document 005)", text)  # named by the kind of document: its cover says no more
-                for lang, language, counts in (("nl", "Dutch", (1, 1, 0, 0)), ("fr", "French", (2, 0, 0, 0))):
-                    for n, what in zip(counts, ("unchanged", "reworded", "removed", "added"), strict=True):
+                for lang, language, counts in (("nl", "Dutch", (1, 1, 0, 0, 0)), ("fr", "French", (2, 0, 0, 0, 0))):
+                    for n, what in zip(counts, ("unchanged", "reworded", "moved", "removed", "added"), strict=True):
                         self.assertIn(count_link("56K7", "d001", "d005", lang, n, what, language), text)
-                for limit in ("counts as one removed and one added", "one printing stores several paragraphs, a list or a quoted text as one block and the other as several",
+                for limit in ("at least four fifths alike, counts as moved", "one printing stores several paragraphs, a list or a quoted text as one block and the other as several",
                               "a word broken at the end of a printed line is not counted as a change", "divided at a line that holds only the number of an article",
                               "Dutch: 0 words broken at a line end not counted as a change, 0 places where a block was divided at a heading.",
                               "footnotes printed at the foot of a page are compared",
@@ -372,7 +372,7 @@ class AnnexTests(Base):
         self.assertIn("2 row(s) written, 0 already current, 2 not counted", out)
         self.assertIn("56K7 nl: The latest version runs on into an annex", out)
         text = block(self.client.get("/d/56K7/"))
-        self.assertIn('<th scope="row">Dutch</th><td colspan="5">Not counted: The latest version runs on into an annex', text)
+        self.assertIn('<th scope="row">Dutch</th><td colspan="6">Not counted: The latest version runs on into an annex', text)
         self.assertNotIn(">3<span", text)  # no count of "added" paragraphs that are the annex
         self.assertIn("0 row(s) written, 2 already current, 2 not counted", self.build())
 
@@ -676,7 +676,7 @@ class SampleTests(BulkTextBase):
         text = self.out.read_text(encoding="utf8")
         first = draw_sample(56, 20, "2026")[0]
         self.assertIn(f"http://localhost:8000/d/{first['code']}/compare/?from=d001&to=d002&lang=nl", text)
-        self.assertIn(f"{first['nl'].unchanged} unchanged, 2 reworded (of which 0 only renumbered), 1 removed, 3 added", text)
+        self.assertIn(f"{first['nl'].unchanged} unchanged, 2 reworded (of which 0 only renumbered), 0 moved, 1 removed, 3 added", text)
         self.assertEqual(text.count("\n## "), 20)
         self.assertIn("20 of 40", out)
         self.assertIn(str(self.out), out)

@@ -113,7 +113,7 @@ The archive and the database only grow (see "Disk"): when they are what fills th
 | Code | It means |
 |---|---|
 | E001, E010 | public mode is off, or the site's name is not among the allowed hosts: `.env` was changed |
-| E002, E003 | the database is not PostgreSQL, or a migration is not applied: run `docker compose up -d --wait`, then the check again. While E003 shows, the data, the search index, the counts and the refresh were not looked at |
+| E002, E003 | the database is not PostgreSQL, or a migration is not applied: run `docker compose run --rm import migrate`, then the check again. While E003 shows, the data, the search index, the counts and the refresh were not looked at |
 | E004, E005 | no dossier is stored, or a stored copy has no file in the archive (the line says how many), or one of the ten files whose content the check reads (the five oldest and the five newest) was altered: the data is damaged, see "Getting the data back". A file altered elsewhere in the archive is not noticed by this check: `sudo docs/deploy/restore.sh verify-archive` reads them all |
 | E006, E007 | texts are not in the search index, or counts are waiting: run the command the line names; it makes no request |
 | E008 | no refresh completed in the last two days: see the refresh alarm above |
@@ -200,9 +200,8 @@ sh docs/deploy/smoke-test.sh https://wetten.example --legislature 56
   <folder> --replace-live-database` (see "Restoring for real"), then start the stack again.
 - Afterwards return to the main line when the fault is repaired: `git checkout main`.
 
-Not tried on a server: no update has been made anywhere. That the tool container follows the update is checked
-by the automatic checks on GitHub (they add a file, update, and ask the tool container for it), written on 26
-December 2026 and not run yet.
+Not tried on a server. The automatic checks on GitHub make one update on every change: they add a file, update, and
+ask the tool container for it.
 
 Do not update while the refresh runs (between 02:30 and about 04:15).
 
@@ -214,7 +213,7 @@ dossiers, 5,304 documents listed, 1,270 texts):
 | What | Size |
 |---|---|
 | Archive | 5,582 files, 1.21 GiB (1,301 MB) on 26 December; 5,434 files and 1.19 GiB the evening before: the folder was being filled while this was measured. The copy of the database used here names 3,240 of the files: 1,275 PDFs of 651 MB together (510 kB each on average), 1,963 dossier pages of 23 MB (12 kB each) and 2 plenary reports of 2.6 MB |
-| Database in PostgreSQL 16 | 567 MB after loading, 841 MB with the search index (820 MB after a restore from its dump). The same data as a SQLite file on the laptop: 941 MB |
+| Database in PostgreSQL 16 | 567 MB after loading, 841 MB with the search index (820 MB after a restore from its dump). The same data as a SQLite file on the laptop: 941 MB. On 1 January 2027, with all main documents, adopted texts, amendment sheets and reports of legislature 56 (4,113 texts): 1,171 MB after loading, 1,733 MB with the search index; the archive then held 6,277 files of 1.70 GB |
 | Backup repository | 1,130 MB after the first backup; 1,205 MB after a second one the next day (148 new archive files, and a database that had been restored in between) |
 | A restore drill, while it runs | about 3.2 GB (a copy of the archive, the dump of 980 MiB and one more database), given back when it ends |
 | Logs in the journal | at most 500 MB (the limit in `docs/deploy/journald-parliamentgit.conf`) |

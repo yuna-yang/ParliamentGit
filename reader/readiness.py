@@ -88,8 +88,8 @@ def check_migrations(app_configs, databases=None, **kwargs):
     if waiting:
         more = f" and {len(waiting) - 5} more" if len(waiting) > 5 else ""
         return [Error(f"{len(waiting)} migration(s) are not applied: {', '.join(waiting[:5])}{more}.",
-                      hint="Run: docker compose run --rm import migrate (docker compose up -d --wait runs it too). The data, the "
-                           "search index, the paragraph counts and the refresh were not looked at: those checks read tables "
+                      hint="Run: docker compose run --rm import migrate. The data, the search index, the "
+                           "paragraph counts and the refresh were not looked at: those checks read tables "
                            "and columns that a migration may still have to make. Run this command again afterwards.",
                       id="readiness.E003")]
     return []

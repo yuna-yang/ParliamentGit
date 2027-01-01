@@ -17,6 +17,7 @@
     {% if card.named %}<p class="small">Names in the heading: {% for n in card.named %}{{ n.printed }} {% include "reader/_name_match.html" with m=n.match %}{% if not forloop.last %}; {% endif %}{% endfor %}</p>{% endif %}
     {% if card.withdrawn %}<p><span class="tag">Marked on the sheet: {{ card.withdrawn }}</span> Withdrawn by its sponsor; it was not put to a vote.</p>{% endif %}
     {% if card.am.parent_number %}<p><span class="tag">Sub-amendment</span> The sheet prints that it is about amendment {{ card.am.parent_number }}.</p>{% endif %}
+    {% if card.am.incomplete %}<p><span class="tag">Not complete</span> The sheet prints more with this amendment than is shown here.</p>{% endif %}
     {% for note in card.am.reader_notes %}<p class="gap">Note of the reader, {{ note.message }}. <a class="anchor" href="{% url 'document' dossier.code card.doc.number %}#{{ note.anchor }}">{{ note.anchor }}</a></p>{% endfor %}
     <div class="cols">
       {% for lang, lang_name, side in card.sides %}

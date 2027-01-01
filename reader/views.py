@@ -38,6 +38,11 @@ def healthz(request):
     return HttpResponse("ok", content_type="text/plain")
 
 
+def about(request):
+    """What this site is, where its data comes from and who answers for it. The one page that says it is a trial."""
+    return render(request, "reader/about.html", {"contact": settings.SITE_CONTACT})
+
+
 PER_PAGE = 50
 QUERY_MAX = 100
 
@@ -68,6 +73,31 @@ UNLABELLED_SUBMISSION_NOTE = "printed without a label on the dossier page; it eq
 MILESTONES = (("submitted", "submitted_on", "a submission date"), ("chamber_vote", "chamber_vote_on", "a Chamber vote date"),
               ("law", "law_dated_on", "a law date"), ("gazette", "gazette_published_on", "a Gazette publication date"))
 STATUS_LABELS_MAX = 5  # the Chamber prints one status per house; more labels than this is not a link this site wrote
+
+# The bills the start page opens with: legislature and number in the Chamber, the keys of the two versions compared, name,
+# and one fact that comparison shows. Each was looked up in the official PDFs of both versions, in Dutch and French, on
+# 1 January 2027. The link names the two versions, so that a version stored later cannot make the fact untrue.
+# A fact never says who made a change, or why.
+EXAMPLES = [
+    (56, "1333", "d001", "d008", "Voluntary overtime", "The part that changes the Social Criminal Code starts on 1 June 2026 instead of 1 April 2026."),
+    (56, "1591", "d001", "d013", "Police entry into a home to remove a foreign national", "The investigating judge has seven working days to decide instead of five."),
+    (56, "949", "d001", "d011", "The Ministry of Defence's letter to young people", "A new paragraph has the list of recipients destroyed once the letter is sent."),
+]
+
+
+def start_opening() -> dict:
+    """What the start page opens with: the examples of which both versions are stored, and the newest legislature whose
+    changed paragraphs are counted in Dutch, the language its overview opens in."""
+    from legislation.models import ChangeSummary, TextStage
+
+    stored = set(TextStage.objects.filter(dossier__jurisdiction="BE", dossier__chamber="K", dossier__number__in={e[1] for e in EXAMPLES})
+                 .values_list("dossier__legislature", "dossier__number", "key"))
+    return {
+        "examples": [{"code": f"{leg}K{number}", "from": first, "to": last, "name": name, "fact": fact}
+                     for leg, number, first, last, name, fact in EXAMPLES if {(leg, number, first), (leg, number, last)} <= stored],
+        "counted": ChangeSummary.objects.counted().filter(language="nl").order_by("-dossier__legislature")
+                   .values_list("dossier__legislature", flat=True).first(),
+    }
 
 
 def index(request):
@@ -132,9 +162,11 @@ def index(request):
     keep = "&".join(f"{k}={v}" for k, v in (("q", quote(query)), ("legislature", legislature or ""), ("compared", "1" if compared_only else "")) if v)
     printed = [("status", value) for value in status] + ([("type", kind)] if kind else []) + [("has", key) for key in has]
     keep = "&".join(part for part in (keep, urlencode(printed)) if part)
+    filtered = bool(query or legislature is not None or compared_only or applied)
     return render(request, "reader/index.html", {
+        "opening": start_opening() if not filtered and page.number == 1 else None,
         "page": page, "found": paginator.count, "total": total, "query": query, "legislatures": legislatures, "legislature": legislature,
-        "compared_only": compared_only, "keep": keep, "filtered": bool(query or legislature is not None or compared_only or applied),
+        "compared_only": compared_only, "keep": keep, "filtered": filtered,
         "applied": applied, "printed": printed,
         "compared_total": TextStage.objects.filter(order__gte=1).values("dossier").distinct().count(), "people": people,
     })
@@ -499,7 +531,7 @@ def compare_context(dossier, params: dict, *, stages=None, urls: dict | None = N
     `urls` are the addresses of the comparison and of one change, which differ for a release. `proposed`: "rows" also looks,
     for every changed paragraph, for the amendments read for the dossier that propose its wording; "index" only
     prepares that wording, for the one change the inspector asks about (never for a release, whose page says so; not
-    for the counts of reader.changes, which do not use it). `discussed`: every reworded or removed paragraph also gets
+    for the counts of reader.changes, which do not use it). `discussed`: every reworded, moved or removed paragraph also gets
     the passages the dossier's documents print under its article number (reader.discussion; never for a release)."""
     from django.urls import reverse
 
@@ -560,7 +592,7 @@ def compare_context(dossier, params: dict, *, stages=None, urls: dict | None = N
         matched = 0
         if index and proposed == "rows":
             for row in result.rows:
-                added = [part["added"] for part in row.parts if part["change"] is not None and part["added"]] if row.kind in ("changed", "inserted") else []
+                added = [part["added"] for part in row.parts if part["change"] is not None and part["added"]] if row.kind in ("changed", "moved", "inserted") else []
                 row.proposed = index.for_paragraph(added, row.right_text) if added else []
                 matched += bool(row.proposed)
         ctx.update(proposed_index=index, matched_rows=matched, matcher=MATCHER_VERSION)
