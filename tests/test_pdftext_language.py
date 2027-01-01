@@ -109,6 +109,23 @@ class NeighbourTests(SimpleTestCase):
         found = self.read(page(1, [NL], [FR]), page(2, *cells), lower(page(2, ["23 %"], [])), page(3, [NL], [FR]))
         self.assertEqual(languages(found, 2), (before[0] + ["und"], before[1]))
 
+    def test_a_name_or_words_in_quotation_marks_make_no_other_language(self):
+        """56K0369003 p.6: a French heading with a Dutch name; 56K0459003 p.4: a Dutch instruction that quotes French."""
+        heading = "N° 6 de M. Van Quickenborne et Mme Van Hoof"
+        found = self.read(page(1, [NL], [FR]), page(2, [NL], [FR, heading]), page(3, [NL], [FR]))
+        self.assertEqual(languages(found, 2), (["nl"], ["fr", "fr"]))
+        instruction = "De woorden “dans le cas où la demande est introduite par les parents” vervangen."
+        self.assertEqual(detect_language(instruction), "fr")
+        found = self.read(page(1, [NL], [FR]), page(2, [NL, OTHER_NL, instruction], [FR, OTHER_FR]), page(3, [NL], [FR]))
+        self.assertEqual(languages(found, 2), (["nl"] * 3, ["fr"] * 2))
+
+    def test_letters_set_apart_make_no_other_language(self):
+        """56K1038001 p.26: a Dutch word whose letters stand apart; 56K1278001 p.164: "d" and "l" alone are French words."""
+        word = "va st l e g g i n g s k r e d i e te n en d"
+        self.assertEqual(detect_language(word), "fr")
+        found = self.read(page(1, [NL], [FR]), page(2, [NL, word], [FR]), page(3, [NL], [FR]))
+        self.assertEqual(languages(found, 2), (["nl", "nl"], ["fr"]))
+
     def test_a_quotation_may_stand_on_the_page_before_in_the_other_column(self):
         found = self.read(page(1, [NL], [FR]), page(2, [NL, OTHER_NL], [FR]), page(3, [NL], [FR, "Art. 3", OTHER_NL]),
                           page(4, [NL], [FR]))

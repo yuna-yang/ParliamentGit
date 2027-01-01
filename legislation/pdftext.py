@@ -104,13 +104,15 @@ from . import pdfdeclared, pdfglyphs, pdfpaint
 
 logger = logging.getLogger(__name__)
 
-EXTRACTOR_VERSION = "pdftext-0.10-dev9"  # 0.2: control characters are removed from the words; 0.3: only painted letters, once;
+EXTRACTOR_VERSION = "pdftext-0.10"  # 0.2: control characters are removed from the words; 0.3: only painted letters, once;
 # 0.4: sideways text is read in its own direction; 0.5: columns measured against the page's own text, tables by rows;
 # 0.6: lines and paragraphs from the height of the letters; 0.7: the text the file declares for its glyphs (ActualText);
 # 0.8: a passage whose font gives no letters is a block of role "not-text", never "(cid:N)" (fix item PDF-6);
 # 0.9: of a file that holds its document twice, the second copy is not stored (fix item PDF-8);
-# 0.10: a false depth of a font moves its letters no more (fix item PDF-9), ...,
+# 0.10: a false depth of a font moves its letters no more (fix item PDF-9), no letter that cannot be known is stored
+# (PDF-10), nor one a reader of the page does not see (PDF-11) or that is too small to read (PDF-12),
 # columns and cells joined into one line are read apart (fix item PDF-15), and so are the two languages of a page (PDF-16);
+# rows and words are told by their own type (PDF-17);
 # a column takes its language from the pages beside it where its own text does not tell it (PDF-18); a note at the foot
 # of a column is a block of role "footnote" (PDF-19)
 NOT_TEXT = "not-text"
@@ -190,6 +192,7 @@ _STOP = {
     "de": set("der die das und ist sind den dem des ein eine einer eines mit für von zu nicht auf wird werden durch bei als auch oder nach ihrer ihre im zur zum".split()),
 }
 _TOKEN = re.compile(r"(?<!\w)[^\W\d_]+", re.UNICODE)  # not the "er" of "1er", a Dutch word (56K0743008 p.117)
+_IN_MARKS = re.compile("“[^“”]*”|«[^«»]*»")  # words in quotation marks
 _GAPS = re.compile("\ufffd(?: ?\ufffd)+")  # glyphs without letters and the spaces between them: one gap in the line
 _CONTROL = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\ufffe\uffff]")  # the characters XML 1.0 cannot hold
 
@@ -2207,9 +2210,10 @@ def _columns_by_neighbours(blocks: list[BlockRec]) -> None:
     So a text with one language in both columns keeps it, and no side is taken to be of one language. Every answer rests
     on text that was read, never on another answer of this step.
 
-    Text that tells the other language takes the column's only where it is a quotation: where it also stands in the other
-    column, on this page or the next to it. Other such text keeps its own reading, and what tells nothing beside it in its
-    band stays undetermined: a table in one language may cross both columns (56K1864001 p.9).
+    Text that tells the other language takes the column's only where it is a quotation: where it also stands in the
+    other column, on this page or the next to it, or where only a name or words in quotation marks tell it (_foreign).
+    Other such text keeps its own reading, and what tells nothing beside it in its band stays undetermined: a table in
+    one language may cross both columns (56K1864001 p.9).
 
     A column told in the language of a long quotation is corrected where it also holds TOLD_LETTERS of the language that
     the pages on both sides give it (56K0913001 p.68)."""
@@ -2248,10 +2252,22 @@ def _columns_by_neighbours(blocks: list[BlockRec]) -> None:
             else:
                 given = agrees and (sides == 2 or fits[c] > 0)
             if given:
-                kept, bands = {id(b) for b in others[c]}, {b.band for b in others[c]}
+                own_reading = [b for b in others[c] if _foreign(b.text, answer[c])]
+                kept, bands = {id(b) for b in own_reading}, {b.band for b in own_reading}
                 for b in columns[c]:
                     if id(b) not in kept and not (b.band in bands and detect_language(b.text) == "und"):
                         b.language = answer[c]
+
+
+def _foreign(text: str, language: str) -> bool:
+    """Whether a text tells another language than this one by its running words, not by a name, a quotation or letters
+    set apart: outside quotation marks it holds more words of that language than of this one, as they stand in the lists,
+    in lower case, and of two letters or more ("N° 6 de M. Van Quickenborne" is French, 56K0369003 p.6)."""
+    own = detect_language(text)
+    if own in ("und", language):
+        return False
+    words = [w for w in _TOKEN.findall(_IN_MARKS.sub(" ", text).replace("\u2019", " ").replace("'", " ")) if len(w) > 1]
+    return sum(w in _STOP[own] for w in words) > sum(w in _STOP[language] for w in words)
 
 
 def _quoted(text: str, others: list[str]) -> bool:

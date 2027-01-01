@@ -159,6 +159,15 @@ class LanguageTests(SimpleTestCase):
                                          ("Le mot est remplacé par la loi.", "fr", 300, 540)]), 0)
         self.assertEqual(other_language([(dutch, "fr", 50, 290), (quoted, "fr", 300, 540)]), 2)
 
+    def test_a_column_with_one_sentence_of_its_own_beside_the_quotation(self):
+        """56K1545001 p.30: "Le délégué déclare à cet égard ce qui suit:" over an answer printed in Dutch in both columns."""
+        dutch = (self.DUTCH + " ") * 10
+        quoted = dutch.replace(" ", "\n", 3)
+        blocks = [(dutch, "nl", 50, 290), (quoted, "fr", 300, 540)]
+        self.assertEqual(other_language([*blocks, ("Le délégué déclare ce qui suit:", "fr", 300, 540)]), 0)
+        self.assertEqual(other_language([*blocks, ("N° 12 de M. De Maegd, par ce texte", "fr", 300, 540)]), 0)  # one word: "par"
+        self.assertEqual(other_language([*blocks, (self.DUTCH * 5 + " “le”", "fr", 300, 540)]), 1)
+
     def test_one_text_on_both_halves_under_two_languages_is_wrong_in_one(self):
         """Nothing in the second column tells the language it is stored in: no column of its own that quotes."""
         dutch = self.DUTCH + " " + self.DUTCH
