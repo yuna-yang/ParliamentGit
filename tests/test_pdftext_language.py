@@ -41,6 +41,12 @@ class NeighbourTests(SimpleTestCase):
         found = self.read(page(1, [NL], [FR]), page(2, [NL], [FR, "Art. 3", NL]), page(3, [NL], [FR]))
         self.assertEqual(languages(found, 2), (["nl"], ["fr", "fr", "fr"]))
 
+    def test_footnotes_speak_as_the_text_does(self):
+        """A note tells the language of its column and takes it, as before it had a role of its own (PDF-19)."""
+        note = {"role": "footnote"}
+        found = self.read(page(1, [NL], [FR], **note), page(2, [NL], ["Art. 3"], **note), page(3, [NL], [FR], **note))
+        self.assertEqual(languages(found, 2), (["nl"], ["fr"]))
+
     def test_no_side_is_dutch_by_itself(self):
         found = self.read(page(1, [FR], [NL]), page(2, [FR, "Art. 3", NL], [NL]), page(3, [FR], [NL]))
         self.assertEqual(languages(found, 2), (["fr", "fr", "fr"], ["nl"]))

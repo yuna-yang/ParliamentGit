@@ -28,7 +28,7 @@ from legislation.bulktexts import adopted_text_q
 from legislation.discussion import is_report, report_q
 from legislation.handlers import amendment_sheet_q, is_amendment_sheet
 from legislation.models import DocumentText, TextBlock, TextStage
-from legislation.pdftext import flow
+from legislation.pdftext import TEXT_ROLES, flow
 from legislation.searchindex import CONFIGS, backend, not_indexed, search_text
 from sources.models import Document, Dossier
 
@@ -322,7 +322,7 @@ def title_hits(query: Query, filters: Filters, limit: int, reading: Reading | No
 def block_hits(query: Query, filters: Filters, limit: int, reading: Reading | None = None) -> list[int]:
     if filters.place == "title" or limit <= 0:
         return []
-    blocks = TextBlock.objects.filter(role="body")
+    blocks = TextBlock.objects.filter(role__in=TEXT_ROLES)
     if filters.language:
         blocks = blocks.filter(language=filters.language)
     within = dossiers_within(filters)

@@ -317,9 +317,11 @@ version-bounds and document-parts row out of date once more. Only a text that le
 is compared otherwise than before: PDFium's words of its two halves are compared first, which took 0.7 s on 56K1538001
 (328 pages; reading the file with PDFium, 21 s, is what the check did before too).
 
-Fix items PDF-9 to PDF-18 (`pdftext-0.10`, `pdfium-text-0.3`, `text-rules-0.4`; on `pdf-series-2` until the whole series
-merges) make every stored PDF text and every pdf-text row out of date once: run `import_texts 56` and `import_reports 56`, then
-`cross_check 56 --check pdf-text`.
+Fix items PDF-9 to PDF-19 (`pdftext-0.10`, `pdfium-text-0.3`, `text-rules-0.4`; on `pdf-series-2` until the whole series
+merges) make every stored PDF text and every pdf-text row out of date once: run `import_texts 56` and `import_reports
+56`, then `cross_check 56 --check pdf-text`. PDF-19 comes with a migration (`legislation` 0017, the role of a footnote;
+it changes no row), and the XML of a document names its footnotes from version `document-4` on; the two imports above
+build it again.
 
 Fix item HDG-1 (heading counter `heading-count-0.3`, rules `sheets-rules-0.2`) makes every amendment-numbers row out of
 date once: run `cross_check 56 --check amendment-numbers` after `import_amendments 56`. It reads the 804 PDFs again.

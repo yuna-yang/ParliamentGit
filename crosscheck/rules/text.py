@@ -30,9 +30,9 @@ from sources.models import Dossier
 
 from .. import outcome, pdfwords
 from ..models import AGREE, DISAGREE, TOLERANCE
-from ..outcome import Outcome, Unit, method, unanswered, unit_key
+from ..outcome import TEXT_ROLES, Outcome, Unit, method, unanswered, unit_key
 
-RULES = "text-rules-0.4-dev2"  # 0.4: printed rows, lines cut too often, word spaces and the language of a block (PDF-14); 0.3: a second copy of the document is confirmed with PDFium and left out of the comparison
+RULES = "text-rules-0.4-dev3"  # 0.4: printed rows, lines cut too often, word spaces and the language of a block (PDF-14); 0.3: a second copy of the document is confirmed with PDFium and left out of the comparison
 REASONS = {
     "second-reader-failed": "the second reader (PDFium) cannot read the file or one of its pages",
     "coded-font": "the text is in a font that gives no letters: neither reader can read it, and nothing else is left to compare",
@@ -169,7 +169,7 @@ def verdict(text) -> Outcome:
             margin_areas += margin
             continue
         held[page].append((block, tuple(box)))
-        if role == "body" and page > COVER_PAGES:
+        if role in TEXT_ROLES and page > COVER_PAGES:
             printed = block.split("\n")
             spoken[page].append((block, language, box[0], box[2]))
             body[page].extend(printed)

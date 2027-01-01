@@ -7,7 +7,7 @@ from unittest import mock
 from django.core.management import call_command
 from django.test import SimpleTestCase
 
-from legislation.models import TextStage
+from legislation.models import TextBlock, TextStage
 from legislation.stagefinder import MAX_BLOCKS, NotFound, find_in_adopted, find_in_main, own_text, rebuild_detected
 from sources.bulk import holds_editor_records
 from sources.importer import import_case
@@ -514,6 +514,20 @@ class DetectedVersionTests(BulkTextBase):
         made, problems = rebuild_detected(dossier)
         self.assertEqual((made, [st.key for st in TextStage.objects.all()]), (1, ["d001"]))
         self.assertEqual(problems, [("56K0007005", "says its text is the same as document 004, in which no version was found")])
+
+    def test_a_version_is_found_and_read_through_its_notes(self):
+        """Notes at the foot of a column are text of the version, as before they had a role of their own (PDF-19)."""
+        s = site()
+        self.read_pages(s)
+        self.texts(s)
+        dossier = Dossier.objects.get()
+
+        def found():
+            return [(st.key, st.from_anchor, st.to_anchor, [st.paragraphs(language) for language in ("nl", "fr")]) for st in TextStage.objects.order_by("order")]
+        before = rebuild_detected(dossier), found()
+        TextBlock.objects.filter(role="body").update(role="footnote")
+        self.assertEqual((rebuild_detected(dossier), found()), before)
+        self.assertTrue(before[1][0][3][0])
 
     def test_editor_versions_are_never_replaced_by_detected_ones(self):
         import_case(compare_case().manifest(), offline=True)

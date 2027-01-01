@@ -31,7 +31,7 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass, field
 
-from .pdftext import NOT_TEXT
+from .pdftext import NOT_TEXT, TEXT_ROLES
 
 # 0.2: line-by-line state machine per column; bracket lines, sub-amendments, more target forms; not-read reasons.
 # 0.3: nothing unknown is taken into a justification (capitals, a second target or justification heading); a minister's
@@ -276,7 +276,7 @@ def _apart(b, languages: list[str], labels: frozenset) -> list:
     names). They are told apart only when the two halves are the same words ("Art. 3" twice), or when the words of
     one prove Dutch, those of the other French, and no line of either says otherwise, as it does where one column has
     more lines. [b] when they do not."""
-    if b.role != "body" or b.columns != 1 or not all(languages) or _side(b) != "wide":
+    if b.role not in TEXT_ROLES or b.columns != 1 or not all(languages) or _side(b) != "wide":
         return [b]
     lines = [line.strip() for line in b.text.split("\n") if line.strip()]
     lines, names = lines[:(tail := _tail(lines, labels))], lines[tail:]
@@ -366,7 +366,7 @@ def _languages(blocks) -> list[str]:
     does not tell two languages apart. On the 804 sheets of legislature 56 the left one is Dutch, the right one French."""
     letters: list[dict] = [{}, {}]
     for b in blocks:
-        if b.role == "body" and b.columns == 2 and b.language in LANGUAGE_NAMES:
+        if b.role in TEXT_ROLES and b.columns == 2 and b.language in LANGUAGE_NAMES:
             letters[b.column][b.language] = letters[b.column].get(b.language, 0) + len(b.text)
     found = [max(side, key=side.get, default="") for side in letters]
     return found if all(found) and found[0] != found[1] else ["", ""]
@@ -398,7 +398,7 @@ def _name_line(line: str) -> bool:
 
 def _labels(blocks) -> frozenset:
     """The labels the sheet prints in brackets behind a name, in lines printed as they should be."""
-    return frozenset(_label(line[line.rindex("("):]) for b in blocks if b.role == "body"
+    return frozenset(_label(line[line.rindex("("):]) for b in blocks if b.role in TEXT_ROLES
                      for line in map(str.strip, b.text.split("\n")) if _name_line(line))
 
 
@@ -478,7 +478,7 @@ def _placed(blocks) -> dict:
     columns within one language is a table, which is not rebuilt."""
     bands: dict = {}
     for b in blocks:
-        if b.role == "body" and b.columns >= 3:
+        if b.role in TEXT_ROLES and b.columns >= 3:
             bands.setdefault((b.page, b.band), []).append(b)
     out = {}
     three: dict = {}  # page -> [(left, right) of its Dutch, French and German column]
@@ -487,7 +487,7 @@ def _placed(blocks) -> dict:
             before = three.get(page, [(b.x0, b.x1) for b in members])
             three[page] = [(min(x0, b.x0), max(x1, b.x1)) for (x0, x1), b in zip(before, members)]
     for b in blocks:  # every paragraph of such a page goes by the column it stands in, whatever stands beside it
-        if b.role != "body" or not three:
+        if b.role not in TEXT_ROLES or not three:
             continue
         if b.page not in three:
             if b.language == "de":  # German where the three columns are not known: it is not told what stands beside it
@@ -542,7 +542,7 @@ def _last_changes(blocks) -> frozenset:
     1° belongs to the proposal."""
     runs: list[dict] = [{}, {}]  # per column: (page of the heading, numbers of the orders over it) -> their anchors
     for side in (0, 1):
-        column = [b for b in blocks if b.role == "body" and b.columns == 2 and b.column == side]
+        column = [b for b in blocks if b.role in TEXT_ROLES and b.columns == 2 and b.column == side]
         for i, heading in enumerate(column):
             if not _why(heading.text.strip()):
                 continue
@@ -582,7 +582,7 @@ def _table_rows(blocks, placed: dict) -> set:
 
     pages: dict = {}
     for b in blocks:
-        if b.role == "body" and (b.columns >= 2 or placed.get(b.anchor) in ("table", "wide")):
+        if b.role in TEXT_ROLES and (b.columns >= 2 or placed.get(b.anchor) in ("table", "wide")):
             pages.setdefault(b.page, {}).setdefault(b.band, []).append(b)
     languages, out = _languages(blocks), set()
     for bands in pages.values():
@@ -1066,7 +1066,7 @@ def read_sheet(blocks) -> SheetRec:
     placed |= {anchor: "table" for anchor in _table_rows(blocks, placed)}
     blocks = [piece for b in blocks for piece in _apart(b, languages, labels)]
     places = {b.anchor: (b.page, b.band) for b in blocks}
-    small = {b.anchor for b in blocks if b.role == "body" and _small_letters(b)}
+    small = {b.anchor for b in blocks if b.role in TEXT_ROLES and _small_letters(b)}
     headings: dict[tuple, dict] = {}  # (page, band) -> {side: [(number, language)]}
     foreign: dict[tuple, dict] = {}  # (number, language) of a heading in the other language -> {language: letters under it}
     doubles: list[tuple] = []  # headings met twice: (page and band, amendment, language, anchor, line, what the column was in, its language)
@@ -1131,7 +1131,7 @@ def read_sheet(blocks) -> SheetRec:
     sides: dict[int, set] = {}  # page -> the columns its text stands in, up to its first heading
     headed: set[int] = set()
     for b in blocks:
-        if b.role == "body" and b.page not in headed:
+        if b.role in TEXT_ROLES and b.page not in headed:
             if _heading(b.text.strip().split("\n")[0].strip()):
                 headed.add(b.page)
             else:
@@ -1151,7 +1151,7 @@ def read_sheet(blocks) -> SheetRec:
                 if col.am is not None and col.phase != "lost":
                     fail(col.am, "unread", f"a passage at {b.anchor} could not be read ({b.text}): part of this amendment may be in it", b.anchor)
             continue
-        if b.role != "body":
+        if b.role not in TEXT_ROLES:
             continue
         where = placed[b.anchor] if b.anchor in placed else _side(b)
         if where == "german" and not any(n.key == "german" for n in sheet.notes):

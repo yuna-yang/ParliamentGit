@@ -13,7 +13,7 @@ from sources.models import Dossier
 
 from .. import bounds, outcome
 from ..models import AGREE, DISAGREE, TOLERANCE
-from ..outcome import SHARES_BLOCKS, Outcome, Unit, method, unanswered
+from ..outcome import SHARES_BLOCKS, TEXT_ROLES, Outcome, Unit, method, unanswered
 
 RULES = "bounds-rules-0.7"
 # Where the methods agree on the last paragraph and all of them take it from one and the same thing: agreement, and no
@@ -65,7 +65,7 @@ def units(legislature: int, dossier: Dossier | None) -> Iterator[Unit]:
 
         def blocks_of(doc, held=held):
             if doc.pk not in held:
-                held[doc.pk] = list(TextBlock.objects.filter(doc_text=doc.text, role="body").only("anchor", "page", "language", "text"))
+                held[doc.pk] = list(TextBlock.objects.filter(doc_text=doc.text, role__in=TEXT_ROLES).only("anchor", "page", "language", "text"))
             return held[doc.pk]
 
         def bill_of(main, bills=bills, blocks_of=blocks_of):

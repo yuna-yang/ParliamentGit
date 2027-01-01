@@ -58,3 +58,11 @@ The XML of a text that leaves out a second copy SHALL hold the stored pages only
 #### Scenario: A doubled file
 - **WHEN** a text stored 3 pages of a file whose second copy starts on page 4
 - **THEN** the XML says 3 pages, holds pages 1 to 3 and names page 4
+
+### Requirement: The XML names footnotes
+The XML of a document SHALL give a footnote as a `block` element with `role="footnote"`, with its anchor, lines and
+references as any block, and the page rendered from it SHALL print it smaller and say "footnote" in the title of its anchor.
+
+#### Scenario: The document page
+- **WHEN** a stored text holds a Dutch footnote
+- **THEN** its paragraph is marked as a footnote and its anchor says "Dutch, footnote"

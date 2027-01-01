@@ -30,6 +30,9 @@ from .models import AGREE, BROKEN, CONFLICT, DISAGREE, HOLDS, TOLERANCE, UNANSWE
 
 VERDICTS = (AGREE, TOLERANCE, DISAGREE, CONFLICT, UNANSWERED, HOLDS, BROKEN)
 REASON_KEY = re.compile(r"[a-z][a-z0-9]*(?:-[a-z0-9]+)*")
+# The roles of the stored blocks that hold text of a document. A list of the checks' own, not the one of legislation/:
+# a role left out there by mistake must not fall out of what is checked too.
+TEXT_ROLES = ("body", "footnote")
 SHARES_BLOCKS = "the stored blocks of the document (one PDF reader)"
 # The printed sources whose values may differ, named one way each so that one document cannot pass as two. The pairs
 # the fix plan names: dossier page and cover; body and annex; Dutch and French column; dossier page and sheet; sheet

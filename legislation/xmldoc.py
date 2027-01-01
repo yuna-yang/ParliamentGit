@@ -13,10 +13,10 @@ from pathlib import Path
 
 from lxml import etree
 
-from .pdftext import NOT_TEXT
+from .pdftext import FOOTNOTE, NOT_TEXT
 
-SCHEMA_VERSION = "document-3"  # 2: a passage that could not be read stands in its column as not-read (PDF-6); 3: the
-# root names the page on which a second copy of the document starts in the PDF (PDF-8)
+SCHEMA_VERSION = "document-4"  # 2: a passage that could not be read stands in its column as not-read (PDF-6); 3: the
+# root names the page on which a second copy of the document starts in the PDF (PDF-8); 4: a footnote says so (PDF-19)
 NS = "urn:parliamentgit:document:1"
 _HERE = Path(__file__).resolve().parent
 _REF = re.compile(r"\(\s*DOC\s+(\d{1,3})\s+(\d{3,4})/(\d{3})\s*(?:,\s*(?:p\.|blz\.|S\.)\s*(\d{1,4})\s*)?\)")
@@ -89,6 +89,8 @@ def build_xml(document, text, page_counts: dict) -> tuple[bytes, list[dict]]:
                 not_read.set("margin", "yes")
             continue
         block = etree.SubElement(bands[key][b.column], f"{{{NS}}}block", id=b.anchor, lang=b.language)
+        if b.role == FOOTNOTE:
+            block.set("role", FOOTNOTE)
         for raw_line in b.text.split("\n"):
             line = etree.SubElement(block, f"{{{NS}}}line")
             raw_line = _clean(raw_line)

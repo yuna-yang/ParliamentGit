@@ -76,7 +76,7 @@ def found(pages, **kw):
 
 class RuleTests(SimpleTestCase):
     def test_version(self):
-        self.assertEqual(EXTRACTOR_VERSION, "pdftext-0.10-dev8")
+        self.assertEqual(EXTRACTOR_VERSION, "pdftext-0.10-dev9")
 
     def test_a_file_that_holds_its_document_twice_is_found_though_a_line_breaks_otherwise(self):
         self.assertEqual(found(DOUBLED), 4)
@@ -202,7 +202,7 @@ class CheckTests(Stored):
             return text_rules.verdict(text)
 
     def test_versions(self):
-        self.assertEqual((text_rules.RULES, bounds.BOOKMARKS, parts.PARTS), ("text-rules-0.4-dev2", "bookmarks-0.3", "bookmark-parts-0.2"))
+        self.assertEqual((text_rules.RULES, bounds.BOOKMARKS, parts.PARTS), ("text-rules-0.4-dev3", "bookmarks-0.3", "bookmark-parts-0.2"))
         for kind in ("pdf-text", "version-bounds", "document-parts", "amendment-numbers"):
             self.assertIn("second copy", about.ABOUT[kind]["shares"], kind)
         for kind in ("version-bounds", "document-parts", "amendment-numbers"):  # none of them tests it, or says it was

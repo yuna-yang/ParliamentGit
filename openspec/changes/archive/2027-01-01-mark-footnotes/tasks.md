@@ -1,0 +1,7 @@
+- [x] 1.1 Census of the lines above notes on 1,509 single pages and 90 whole documents
+- [x] 1.2 Tests: both layouts of numbers, signs, covers, underlined text, charts, tables
+- [x] 1.3 The role, the migration, the XML and its page
+- [x] 1.4 Every reader of the text still sees the notes
+- [x] 1.5 Single pages read before and after: only the role differs
+- [x] 1.6 README, plan, deployment
+- [x] 1.7 After an independent review: notes that run on, numbers that touch the word, the nearest line; amendments and versions
