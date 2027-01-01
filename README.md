@@ -3311,7 +3311,13 @@ gets a page of the site with links to the dossiers and the search, instead of th
 a copy of legislature 56: the start page and a comparison, wide and at 375 pixels, light and dark; nothing is wider than
 the screen. The guide (`docs/DEPLOYMENT.md`) now starts the database only, loads and checks the data, and opens the
 site in its last step, after the owner's yes; before, step 4 opened an empty site. GitHub's checks run the closed start
-on the production stack. Not run: the steps on a server, and loading real data into a container.
+on the production stack. The move of the data was rehearsed on 1 January 2027 with a copy of the whole database built
+with the code of main at `835043f`: written in 459 s, loaded into a PostgreSQL 16.2 on a laptop in an hour, indexed for
+the search in 625 s. All 2,258,082 rows are the same there, apart from times cut to milliseconds; the smoke test passed in
+public mode behind TLS, and `deploy_check` refused only for the missing refresh and the missing check-in address. From
+a slow hard disk a search took up to 54 s, from memory under a second. Known limit: the 10 texts of the two sample
+dossiers of legislature 55 are still those of the first text reader (`pdftext-0.1`). Not run: the steps on a server, and
+loading real data into a container.
 
 Nine versions have another last paragraph, because a date and names were shown as text: 56K0040001, 56K0160001, 56K0162001,
 56K0224001, 56K0599001, 56K1120001, 56K1663001 and 56K1752001 print one name with a bracket missing or a "#" behind it, and 56K1321001 a

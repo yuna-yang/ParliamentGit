@@ -96,7 +96,7 @@ name, `deploy` for the account, `/opt/parliamentgit` for the folder.
 
 | What | Used for | Where it goes |
 |---|---|---|
-| A server with a public address (Debian 13, 40 GB of disk is enough for years, see `docs/OPERATIONS.md`, "Disk") | everything | steps 1 to 4 |
+| A server with a public address (Debian 13, an SSD, not a hard disk: the search reads much; 40 GB of disk is enough for years, see `docs/OPERATIONS.md`, "Disk") | everything | steps 1 to 4 |
 | A domain name whose A record (and AAAA record, if the server has an IPv6 address) points at the server | the address of the site and its certificate | `SITE_URL` |
 | A bucket at an S3-compatible storage service, **not with the same provider as the server**, and a key that may read and write that bucket only | the backups | `/etc/parliamentgit/backup.env` |
 | An address the Chamber's operators can write to | sent with every request to the Chamber's site | `SOURCE_CONTACT` |
@@ -234,6 +234,26 @@ half an hour of loading and costs two hours of reading and a comparison nobody h
 from the Chamber is a third route and the worst one: 5,274 listed PDFs at one request per five seconds are more
 than seven hours of requests the Chamber's site need not answer twice.
 
+Route A was rehearsed again on 1 January 2027 with the whole of legislature 56 (code of main at `835043f`, 1,963
+dossiers, 4,113 texts with 1,797,472 paragraphs), on the same laptop, into a PostgreSQL 16.2 on an external hard disk:
+
+| | 1 January 2027 |
+|---|---|
+| What travels | `data.jsonl.gz`, 378 MB, 2,258,082 rows; and the archive, 6,277 files of 1.70 GB, of which the database names 6,260 (each read whole: none missing, none altered) |
+| Writing the file (laptop) | 459 s. It took 2.0 GB of memory for a short time: run nothing else beside it |
+| Loading it | 3,617 s (one hour), all or nothing. With PostgreSQL it took less than 0.3 GB of memory |
+| Search index | 625 s, 1,582,846 paragraphs |
+| Database | 1,171 MB after loading, 1,733 MB with the search index |
+| Result | every table has the same rows with the same values. Times keep milliseconds only, because the file's format cuts the rest. 182 pages, files and JSON answers asked of both databases are the same but for those times and the order of names inside 34 JSON answers |
+| The site on it, in public mode behind TLS | the smoke test passed (24 checks with a dossier and a legislature); `deploy_check` refused for two reasons only, no completed refresh and no check-in address, which steps 7 and 9 provide |
+
+**The server needs an SSD and memory for the search.** A search for a common word reads up to 250 MB of the database. On
+that hard disk, which gave 1 to 9 MB a second, such a search took 30 to 54 seconds when its part was not in memory, and 0.2 to 0.9
+seconds when it was. Not measured on an SSD with this amount of data.
+
+Known limit: the 10 texts of the two sample dossiers of legislature 55 were read by the first version of the text
+reader (`pdftext-0.1`) and travel as they are; no step here reads them again.
+
 Route A, on the laptop (Git Bash; `PYTHONUTF8=1` is needed on Windows, without it the command stops after some
 seconds with a `charmap` error):
 
@@ -244,6 +264,9 @@ PYTHONUTF8=1 uv run python manage.py dumpdata --format jsonl \
 tar -cf var/move/archive.tar -C var/archive .
 scp var/move/data.jsonl.gz var/move/archive.tar deploy@wetten.example:/opt/parliamentgit/var/inbox/
 ```
+
+The command writes the database that `DATABASE_URL` names, so name the checked copy, and run it with the code that
+will run on the server: the file fits the tables of that code only.
 
 Accounts and sessions are left out on purpose: no password travels, and no table of the site refers to an account.
 Do not run a fetch on the laptop between writing the file and copying the archive, so that the two belong together.
@@ -263,13 +286,13 @@ rm var/inbox/data.jsonl.gz var/inbox/archive.tar
 
 | Check | Answer |
 |---|---|
-| `loaddata` | seen: `Installed 1208606 object(s) from 1 fixture(s)` (the number is that of the day; `dumpdata` does not print it) |
+| `loaddata` | seen on 1 January 2027: `Installed 2258082 object(s) from 1 fixture(s)` (the number is that of the day; `dumpdata` does not print it) |
 | the `tar` line | not run in a container. It writes through the application's own account, so the files belong to it, and it never replaces a file that is already there |
 | `verify-archive` | seen (on a restored copy, 26 December): `5582 files in …, each with the SHA-256 digest it is named after`; a file that was altered is named and the command fails |
-| `build_search_index` | seen: `done: 1270 documents, 1086117 paragraphs indexed; not in the index: 0` |
-| `build_change_summary 56` | seen: `350 dossier(s) with two or more versions: 0 row(s) written, 700 already current, 0 not counted` (the counts came with the data) |
-| `coverage 56` | seen: 350 comparisons, 350 with counts in Dutch and in French, 0 waiting |
-| `cross_check 56` | not run in a container, and on PostgreSQL for one dossier only (`cross_check 56 --dossier 56K0714` on the scratch PostgreSQL, 26 December: 10 rows computed in 10 seconds, a second run 1 second with every row `already current`). The whole legislature was run on a copy of the local SQLite database (work item 29, README, "Verified"): 10 minutes 11 seconds on 26 December, and 5 seconds when nothing is left to compute. It prints one line per check with the numbers compared, agreeing and disagreeing, then the rows not comparable per reason class in brackets and the rows whose sources differ (`; the sources differ: N`); the page-rules line has no such count, because a check with one source cannot have two. After an upgrade that changes a check's rules version every row of that check is computed again once (fix item PREP-1 changed all of them: see README, "Verified") |
+| `build_search_index` | seen: `done: 4113 documents, 1582846 paragraphs indexed; not in the index: 0` |
+| `build_change_summary 56` | seen: `369 dossier(s) with two or more versions: 0 row(s) written, 738 already current, 0 not counted` (the counts came with the data) |
+| `coverage 56` | seen: 369 comparisons, 369 with counts in Dutch and in French, 0 waiting |
+| `cross_check 56` | after route A only the 612 rows of change-counts are computed again, once: they name the time of each count, and the file cuts it to milliseconds (seen for 56K0714 on 1 January 2027: 2 of 2 rows, every other row `already current`). Not run in a container, and on PostgreSQL for one dossier only (`cross_check 56 --dossier 56K0714` on the scratch PostgreSQL, 26 December: 10 rows computed in 10 seconds, a second run 1 second with every row `already current`). The whole legislature was run on a copy of the local SQLite database (work item 29, README, "Verified"): 10 minutes 11 seconds on 26 December, and 5 seconds when nothing is left to compute. It prints one line per check with the numbers compared, agreeing and disagreeing, then the rows not comparable per reason class in brackets and the rows whose sources differ (`; the sources differ: N`); the page-rules line has no such count, because a check with one source cannot have two. After an upgrade that changes a check's rules version every row of that check is computed again once (fix item PREP-1 changed all of them: see README, "Verified") |
 
 `cross_check 56` (work item 29) is optional and makes no request: it answers each extraction step again by other
 program methods from the stored rows and the PDFs in the archive, and stores the answers for `/checks/56/` and for
@@ -910,7 +933,9 @@ a word was left out, and answers with status 400 and the reason when a query exc
 nothing else in every place searched; it also answers 400 for "titles only" with a language other than Dutch, since
 titles are stored in Dutch only. On the laptop copy a search page took 0.1 to 0.4 s once the server had the index in
 memory, with or without the filters on type and status, and 2 to 6 s for the first searches after a start (25
-December 2026, while other work ran on the laptop; not the production machine).
+December 2026, while other work ran on the laptop; not the production machine). With the whole legislature (1 January
+2027, 1,582,846 paragraphs) it took 0.2 to 0.9 s from memory and up to 54 s from a slow external hard disk; see
+"Bringing the data over".
 
 ### Counting the changed paragraphs
 
@@ -1419,7 +1444,7 @@ Node. To change it: `cd frontend && npm ci && npm run build && npm test`, then c
   Docker's journal log driver were not run at all.
 - Nothing in the repository watches from outside whether the site answers; the check-in monitor only hears from
   the refresh and the backup.
-- The memory the stack needs was not measured, and neither was the time of the first image build.
+- The memory the stack needs was not measured, nor the search on an SSD with the whole legislature, and neither was the time of the first image build.
 - The reader test planned with this item (one journalist and one researcher using the site) was skipped by the
   owner's decision.
 - No rate limiting or caching layer in front of the JSON interface and the CSV downloads; a slow or repeated

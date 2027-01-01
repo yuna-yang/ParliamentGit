@@ -213,7 +213,7 @@ dossiers, 5,304 documents listed, 1,270 texts):
 | What | Size |
 |---|---|
 | Archive | 5,582 files, 1.21 GiB (1,301 MB) on 26 December; 5,434 files and 1.19 GiB the evening before: the folder was being filled while this was measured. The copy of the database used here names 3,240 of the files: 1,275 PDFs of 651 MB together (510 kB each on average), 1,963 dossier pages of 23 MB (12 kB each) and 2 plenary reports of 2.6 MB |
-| Database in PostgreSQL 16 | 567 MB after loading, 841 MB with the search index (820 MB after a restore from its dump). The same data as a SQLite file on the laptop: 941 MB |
+| Database in PostgreSQL 16 | 567 MB after loading, 841 MB with the search index (820 MB after a restore from its dump). The same data as a SQLite file on the laptop: 941 MB. On 1 January 2027, with all main documents, adopted texts, amendment sheets and reports of legislature 56 (4,113 texts): 1,171 MB after loading, 1,733 MB with the search index; the archive then held 6,277 files of 1.70 GB |
 | Backup repository | 1,130 MB after the first backup; 1,205 MB after a second one the next day (148 new archive files, and a database that had been restored in between) |
 | A restore drill, while it runs | about 3.2 GB (a copy of the archive, the dump of 980 MiB and one more database), given back when it ends |
 | Logs in the journal | at most 500 MB (the limit in `docs/deploy/journald-parliamentgit.conf`) |
