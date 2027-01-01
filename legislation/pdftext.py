@@ -124,8 +124,9 @@ FLUSH = 0.5  # points: line ends this near each other are one margin
 ROW = 0.3  # type heights: letters whose tops, or feet, are this near those of a row are in it ...
 ROW_MOST = 3.0  # points: ... and never farther than this
 SPACED = 0.04  # type heights: a printed space parts two letters that stand this much farther apart than those around them
-OPEN = 0.17  # type heights: so does white this much wider than that of the letters around them, without a printed space
+OPEN = 0.15  # type heights: so does white this much wider than that of the letters around them, without a printed space
 LOOSE = 0.5  # type heights: letters farther apart than this do not tell how a line is spaced
+EVEN = 0.1  # type heights: the spacing of a line is even where the middle half of its whites differ no more than this
 AROUND = 5  # pairs of letters looked at on each side
 TOUCH = 0.3  # points: how near a space character stands to the word it separates
 TINY = 1.0  # points: type set smaller (font size times matrix) is not printed text. A Type 3 font has a scale of its own: there
@@ -1872,30 +1873,49 @@ def _unturned(box, turn, page_box):
 
 def _rows(chars) -> list[list[dict]]:
     """The letters by the height they stand at. The height that most letters have makes the first row, and so on; a letter
-    belongs to the row whose top or foot is nearest its own: a raised sign shares the top, a capital before small capitals
-    the foot. Rows are not linked by what stands between them: letters in steps of less than 3 points would make one row
-    of rows a whole line apart, and mix their letters (56K0714003 p.101)."""
+    belongs to a row whose top or foot is near its own: a raised sign shares the top, a capital before small capitals the
+    foot. Where two rows are, one of them often in the column beside, letters that stand together at one height go
+    together, to the row with the letter nearest to them (the apostrophe among the small capitals of "l'avant-projet",
+    56K1094001 p.24). Rows are not linked by what stands between them: letters in steps of less than 3 points would make
+    one row of rows a whole line apart, and mix their letters (56K0714003 p.101)."""
     def place(c):  # top and foot, rounded: what makes the rows also finds them again, so that no letter is lost
         return round(c["top"], 1), round(c["bottom"], 1)
     places = Counter(place(c) for c in chars if not c["text"].isspace())
     rows: list[tuple[float, list[dict]]] = []  # (how far a letter's top or foot may lie from the row's, its letters)
     edges: list[list[tuple[float, int]]] = [[], []]  # the tops and the feet: (place, index into rows), sorted
+    own: dict[tuple[float, float], int] = {}  # the place that made a row -> its index
 
-    def nearest(spot):
-        near = [(abs(at - v), k) for side, v in zip(edges, spot)
+    def near(spot) -> set[int]:
+        return {k for side, v in zip(edges, spot)
                 for at, k in side[bisect_left(side, (v - ROW_MOST, 0)):bisect_right(side, (v + ROW_MOST, len(rows)))]
-                if abs(at - v) <= rows[k][0]]
-        return min(near)[1] if near else None
+                if abs(at - v) <= rows[k][0]}
 
     for spot, _ in sorted(places.items(), key=lambda item: (-item[1], item[0])):
-        if nearest(spot) is None:
+        if not near(spot):
+            own[spot] = len(rows)
             for side, v in zip(edges, spot):
                 insort(side, (v, len(rows)))
             rows.append((min(ROW_MOST, ROW * (spot[1] - spot[0])), []))
-    for c in chars:
-        k = nearest(place(c))
-        if k is not None:  # a space that stands at no row's height parts no words
+    others: list[list[dict]] = []  # letters side by side at one height that made no row
+    for c in sorted(chars, key=lambda c: (place(c), c["x0"])):
+        if (k := own.get(place(c))) is None:
+            last = others[-1][-1] if others else None
+            if last is None or place(c) != place(last) or c["x0"] - last["x1"] > LOOSE * (c["bottom"] - c["top"]):
+                others.append([])
+            others[-1].append(c)
+        else:
             rows[k][1].append(c)
+    stand = [sorted((c["x0"], c["x1"]) for c in held if not c["text"].isspace()) for _, held in rows]
+
+    def white(c, k):
+        """From this letter to the nearest one that made the row."""
+        i = bisect_left(stand[k], (c["x0"], 0))
+        return min(max(x0 - c["x1"], c["x0"] - x1, 0.0) for x0, x1 in stand[k][max(0, i - 1):i + 1])
+
+    for run in others:
+        fits = near(place(run[0]))
+        if fits:  # a space that stands at no row's height parts no words
+            rows[min(fits, key=lambda k: (min(white(c, k) for c in run), k))][1].extend(run)
     return [rows[k][1] for _, k in edges[0]]
 
 
@@ -1918,19 +1938,22 @@ def _word_runs(row) -> list[list[dict]]:
         spaced = False
 
     def usual(i):
-        """The median white of the pairs around this one that no printed space parts; 0 where there are too few."""
+        """The median white of this pair and those around it that no printed space parts; 0 where there are too few, or where
+        they differ: two lines printed over each other have their letters mixed here, and no spacing of their own."""
         found = []
-        for side in (range(i - 1, -1, -1), range(i + 1, len(pairs))):
+        for side in (range(i, -1, -1), range(i + 1, len(pairs))):
             near = (white for white, apart, height, figures in (pairs[k] for k in side)
                     if not apart and white <= LOOSE * height and not (figures and white > 0))
             found += islice(near, AROUND)
-        return statistics.median(found) if len(found) >= 3 else 0.0
+        found.sort()
+        even = len(found) >= 2 and found[-1 - len(found) // 4] - found[len(found) // 4] <= EVEN * pairs[i][2]
+        return statistics.median(found) if even else 0.0
 
     runs = [letters[:1]]
     for i, (c, (white, apart, height, _)) in enumerate(zip(letters[1:], pairs)):
         limit = (SPACED if apart else OPEN) * height
-        if abs(c["top"] - letters[i]["top"]) > ROW_MOST or (apart or white > limit) and white - usual(i) > limit:
-            runs.append([])  # a sign raised or lowered this far is a word until _joined sees what it touches
+        if (apart or white > limit) and white - usual(i) > limit:
+            runs.append([])
         runs[-1].append(c)
     return [run for run in runs if run]
 
@@ -1953,7 +1976,9 @@ def _words(chars) -> list[dict]:
                 return True
         return False
 
-    found = [w for row in _rows([c for c in chars if c["upright"]]) for run in _word_runs(row)
+    # a sign raised or lowered by more than ROW_MOST is a word of its own, until _joined sees what it touches
+    found = [w for row in _rows([c for c in chars if c["upright"]])
+             for part in _chains(row, lambda c: c["top"], ROW_MOST) for run in _word_runs(part)
              for w in extract_words(run, x_tolerance=float("inf"), y_tolerance=ROW_MOST, return_chars=True)]
     # a letter that is not upright here is a mirrored one: its rows run up the page, and extract_words finds them
     found += extract_words([c for c in chars if not c["upright"]], x_tolerance=2, y_tolerance=ROW_MOST, return_chars=True)
@@ -1961,6 +1986,9 @@ def _words(chars) -> list[dict]:
         letters = w.pop("chars")
         # a mirrored letter (not upright) lies on its side: its box is all there is to measure
         w["type"] = max(c["bottom"] - c["top"] for c in letters) if w["upright"] else w["bottom"] - w["top"]
+        if w["upright"]:  # a word stands where its large letters stand: the lowered 2 of CO2 does not reach for the next line
+            large = [c for c in letters if c["bottom"] - c["top"] >= SMALLER * w["type"]]
+            w["top"], w["bottom"] = min(c["top"] for c in large), max(c["bottom"] for c in large)
         w["unread"] = tuple((c["x0"], c["top"], c["x1"], c["bottom"], pdfglyphs.font_name(c["fontname"]))
                             for c in letters if c.get("unread"))
         w["text"] = _CONTROL.sub("", w["text"])  # a font may map a glyph to NUL, which PostgreSQL text refuses

@@ -29,6 +29,17 @@ class RowTests(SimpleTestCase):
         for text in LEFT[:2]:
             self.assertTrue(any(text in cell for cell in found), found)
 
+    def test_a_sign_goes_with_the_letters_beside_it(self):
+        """56K1094001 p.24: the apostrophe of "l'avant-projet", of a taller font than the small capitals around it, stands
+        at the height of the line in the other column too."""
+        x = 320
+        items = [sized(60, 99.4, "Strekking van het voorontwerp van wet", 9)]
+        for text, size in (("Port\u00e9e de l", 6.3), ("'", 9), ("avant", 6.3), ("-", 9), ("projet", 6.3)):
+            items.append(sized(x, 100, text, size))
+            x += width(text, size)
+        items += [sized(at, 130 + 12 * i, text, 9) for i in range(6) for at, text in ((60, LEFT[i % 3]), (320, RIGHT[i % 3]))]
+        self.assertIn("Port\u00e9e de l'avant-projet", lines(*items))
+
     def test_a_capital_before_small_capitals_stays_in_its_word(self):
         """56K1641001 p.170, 56K0296001 p.4: "DAMES" with a taller D on the same baseline."""
         for size in (6, 10, 14):
@@ -80,8 +91,14 @@ class SpacingTests(SimpleTestCase):
 
     def test_figures_in_narrow_columns_are_not_letter_spaced(self):
         """Cells of one figure each, 3 points apart."""
-        items = [(60 + 9 * i, 100, str(i % 3)) for i in range(8)]
-        self.assertEqual(lines((60, 60, LEFT[0]), *items), [LEFT[0], "0 1 2 0 1 2 0 1"])
+        items = [(60 + 9 * i, 360, str(i % 3)) for i in range(8)]
+        found = lines(*[(60, 300 + 12 * i, text) for i, text in enumerate(LEFT)], *items)
+        self.assertEqual(found, [*LEFT, "0 1 2 0 1 2 0 1"])
+
+    def test_a_letter_spaced_date(self):
+        """56K1856002 p.30: figures count as letter-spaced where the few letters beside them are."""
+        found = lines(*[(60, 300 + 12 * i, text) for i, text in enumerate(LEFT)], tracked(60, 360, "10 Nov 26", 2.5))
+        self.assertEqual(found, [*LEFT, "10 Nov 26"])
 
     def test_no_letter_is_lost(self):
         """Letters at any height, of any size, each in one word."""
