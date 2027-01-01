@@ -581,8 +581,26 @@ Neither the checks of this repository nor the timers watch whether the site answ
 outside uptime check at `https://wetten.example/healthz` now (it answers `ok`).
 
 Look at a few pages in a browser too, on a telephone as well; `/about/`, and only that page, says that this is a
-trial version (`reader/templates/reader/about.html`; take the paragraph out when the trial ends). From here on
+trial version (`reader/templates/reader/about.html`; take the paragraph out when the trial ends, and then let search
+engines in, see below). From here on
 `docs/OPERATIONS.md` is the page to keep open.
+
+### Letting search engines in
+
+Until this is done no search engine should list the site: with `SEARCH_ENGINES=0`, the default, every answer carries
+`X-Robots-Tag: noindex`. Do not block anything in the proxy or in `robots.txt` for the same purpose: a search engine
+never reads that header on a page it may not ask for, and could then list the bare address.
+
+**Who and when: the owner, on the day the trial ends**, together with taking the trial paragraph out of the About page.
+Not earlier, and nobody else decides it.
+
+1. In `.env` set `SEARCH_ENGINES=1`, then `docker compose up -d --wait`.
+2. `curl -sI https://wetten.example/ | grep -i x-robots-tag` must print nothing, and
+   `curl -s https://wetten.example/robots.txt` must name `https://wetten.example/sitemap.xml`.
+
+From then on `robots.txt` names the sitemap and blocks the pages of a single change. Search results, filtered lists, the
+report form and the "cite" pages stay out for good. To close it again set the line back to `0`; pages that were listed
+disappear as they are visited again, which can take weeks.
 
 ### What was run and what was not
 

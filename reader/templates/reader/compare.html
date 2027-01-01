@@ -1,6 +1,7 @@
 {% extends "reader/base.html" %}
+{% load titles %}
 {% load static %}
-{% block title %}Compare versions · {{ dossier.code }} · Parliament Git{% endblock %}
+{% block title %}{{ dossier.title|short_title }} · Compare versions · {{ dossier.code }} · Parliament Git{% endblock %}
 {% block main %}
   <p class="code">Belgian Chamber of Representatives · dossier {{ dossier.code }}</p>
   <h1>Compare versions of the text</h1>
