@@ -6,13 +6,16 @@
 #   docs/deploy/smoke-test.sh https://your.host
 #   docs/deploy/smoke-test.sh https://localhost:8443 --insecure          # a certificate Caddy issued itself
 #   docs/deploy/smoke-test.sh https://your.host --dossier 56K0714 --legislature 56   # also pages that need data
+#   docs/deploy/smoke-test.sh https://your.host --listed                 # once search engines are let in
+#
+# Without --listed it checks that search engines are kept out (SEARCH_ENGINES=0), on pages and on a download.
 #
 # Ends with status 0 when every check passed, 1 when one failed (each is named), 2 when it was called wrongly.
 # Runs in CI against both compose stacks and, in the test suite, against Django's live test server.
 set -eu
 
 usage() {
-    echo "usage: smoke-test.sh BASE_URL [--insecure] [--dossier CODE] [--legislature NUMBER]" >&2
+    echo "usage: smoke-test.sh BASE_URL [--insecure] [--dossier CODE] [--legislature NUMBER] [--listed]" >&2
     exit 2
 }
 
@@ -27,9 +30,11 @@ esac
 insecure=""
 dossier=""
 legislature=""
+listed=""
 while [ $# -gt 0 ]; do
     case $1 in
         --insecure) insecure="--insecure" ;;
+        --listed) listed=1 ;;
         --dossier) [ $# -ge 2 ] || usage; dossier=$2; shift ;;
         --legislature) [ $# -ge 2 ] || usage; legislature=$2; shift ;;
         *) echo "smoke-test.sh: unknown argument '$1'" >&2; usage ;;
@@ -106,6 +111,35 @@ fi
 if [ -n "$legislature" ]; then
     page "/overview/$legislature/" 200
     page "/api/v1/legislatures/$legislature/dossiers/" 200 '"'
+fi
+
+# Whether search engines are told to stay out. A download is asked for too: only a header can say it there.
+for path in / /downloads/dossiers.csv; do
+    fetch "$path"
+    count=$(grep -c -i "^X-Robots-Tag: *noindex" "$headers" || true)
+    if [ "$status" = 000 ]; then
+        fail "search engines $path" "no answer"
+    elif [ "$status" != 200 ]; then
+        fail "search engines $path" "status $status (expected 200)"
+    elif [ -n "$listed" ] && [ "$count" != 0 ]; then
+        fail "search engines $path" "told to stay out (SEARCH_ENGINES is not 1)"
+    elif [ -z "$listed" ] && [ "$count" != 1 ]; then
+        fail "search engines $path" "not told to stay out (SEARCH_ENGINES is 1, or the header is lost; --listed when that is meant)"
+    else
+        pass "search engines $path"
+    fi
+done
+fetch /robots.txt
+if [ "$status" = 000 ]; then
+    fail /robots.txt "no answer"
+elif [ "$status" != 200 ]; then
+    fail /robots.txt "status $status (expected 200)"
+elif [ -z "$listed" ] && grep -q -i -E '^(Disallow: */|Sitemap:)' "$body"; then
+    fail /robots.txt "blocks pages or names a sitemap: a search engine never reads the header on a page it may not ask for"
+elif [ -n "$listed" ] && ! grep -q '^Sitemap:' "$body"; then
+    fail /robots.txt "names no sitemap"
+else
+    pass /robots.txt
 fi
 
 case $base in

@@ -34,7 +34,7 @@ needs_postgres = skipUnless(POSTGRES, "needs PostgreSQL, the production database
 DB = ["default"]
 PUBLIC = dict(HTTPS=True, SITE_URL="https://wetten.example", ALLOWED_HOSTS=["wetten.example"],
               REFRESH_CHECKIN_URL="https://checkin.example/ping/abc", SOURCE_CONTACT="editor@wetten.example",
-              SITE_CONTACT="The editor, editor@wetten.example")
+              SITE_CONTACT="The editor, editor@wetten.example", SEARCH_ENGINES=True)
 
 
 def ids(messages) -> list[str]:
@@ -102,12 +102,13 @@ class SettingsTests(SimpleTestCase):
         self.assertIn("REFRESH_CHECKIN_URL", found[0].hint)
 
     def test_open_choices_of_the_owner_are_notes_and_do_not_refuse(self):
-        with override_settings(**{**PUBLIC, "SOURCE_CONTACT": "", "SITE_CONTACT": ""}):
+        with override_settings(**{**PUBLIC, "SOURCE_CONTACT": "", "SITE_CONTACT": "", "SEARCH_ENGINES": False}):
             found = readiness.check_settings(app_configs=None, databases=DB)
-        self.assertEqual(ids(found), ["readiness.I001", "readiness.I002"])
+        self.assertEqual(ids(found), ["readiness.I001", "readiness.I002", "readiness.I003"])
         self.assertTrue(all(m.level == checks.INFO for m in found))
         self.assertIn("without a contact address", found[0].msg)
         self.assertIn("report form is closed", found[1].msg)
+        self.assertIn("Search engines", found[2].msg)
 
     def test_everything_set(self):
         with override_settings(**PUBLIC):

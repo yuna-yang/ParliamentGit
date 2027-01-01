@@ -62,6 +62,10 @@ def check_settings(app_configs, databases=None, **kwargs):
     if not settings.SITE_CONTACT:
         found.append(Info("The report form is closed: no name and address of the person who answers for the site is set.",
                           hint="Set SITE_CONTACT in .env to open the form at /report/.", id="readiness.I002"))
+    if not settings.SEARCH_ENGINES:
+        found.append(Info("Search engines are asked not to list this site.",
+                          hint="The owner's choice: set SEARCH_ENGINES=1 in .env when the trial ends (docs/DEPLOYMENT.md, "
+                               "\"Letting search engines in\").", id="readiness.I003"))
     return found
 
 
