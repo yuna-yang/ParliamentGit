@@ -93,6 +93,7 @@ page /changes/latest/ 200
 page /downloads/ 200 "Data and downloads"
 page /downloads/dossiers.csv 200 "legislature"
 page /corrections/ 200 "<h1>Corrections</h1>"
+page /about/ 200 "<h1>About</h1>"
 page /report/ 200 "Report an error"
 page /api/v1/ 200 '"'
 page /review/login/ 200 "csrfmiddlewaretoken"

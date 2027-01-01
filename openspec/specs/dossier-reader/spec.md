@@ -164,21 +164,27 @@ The dossier overview SHALL show, under the counts of changed paragraphs, the sam
 - **WHEN** the versions of a dossier were declared by an editor
 - **THEN** no line is shown
 
-### Requirement: The notice of a trial version
-When the deployment sets `TRIAL_NOTICE=1`, every page for readers, the one for an unknown address included, SHALL print one notice above its content: a trial version, no official site of the Chamber, texts read by software with errors in them, check the official PDF before quoting. Without the setting no page SHALL print it. A value other than 0 or 1 SHALL stop the start.
+### Requirement: The About page
+The site SHALL have a page `/about/`, linked in the footer of every page for readers. It SHALL say once that this is a trial version, no official site of the Chamber, limited to the current term, with texts read by software that contain errors, and that the official PDF is to be checked before quoting. No other page, file, feed or data answer SHALL say that this is a trial version.
 
-#### Scenario: Switched on
-- **WHEN** the setting is 1 and any page is opened
-- **THEN** the notice stands once, above the content of the page
+#### Scenario: The page is opened
+- **WHEN** a reader follows "About" in the footer
+- **THEN** the notice stands there once, with the links to the corrections and the error report
 
-#### Scenario: Unknown address
-- **WHEN** the setting is 1 and an address that leads to no page is opened
-- **THEN** the answer has status 404, links to the dossiers and the search, and prints the notice
+#### Scenario: Any other address
+- **WHEN** another page, a CSV file, a feed, an XML document or a JSON answer is asked for
+- **THEN** nothing the site itself writes there contains the word "trial"
 
-#### Scenario: Data and bare errors
-- **WHEN** the setting is 1 and JSON, CSV, XML or a feed is asked for, or an error 400, 403 or 500 occurs
-- **THEN** the answer is as without the setting
+### Requirement: What the About page tells beside the notice
+The page SHALL say what the site does and where its data comes from, and link to the corrections and the error report. It SHALL show `SITE_CONTACT` when that is set and otherwise name nobody.
 
-#### Scenario: Not set
-- **WHEN** the setting is left out
-- **THEN** no page prints the notice
+#### Scenario: No contact is set
+- **WHEN** `SITE_CONTACT` is empty
+- **THEN** the page has no line about who is responsible and says that reporting an error is not open yet
+
+### Requirement: An unknown address gets a page of the site
+An address that leads to no page SHALL be answered with status 404 and a page of the site that links to the dossiers and the search.
+
+#### Scenario: Unknown dossier
+- **WHEN** the address of a dossier the site does not hold is opened
+- **THEN** the answer has status 404 and links to the dossiers and the search

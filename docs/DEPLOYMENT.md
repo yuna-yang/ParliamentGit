@@ -184,10 +184,9 @@ Then edit `.env`. Every setting is explained in `.env.example`; a server changes
 | `DJANGO_HSTS_SECONDS` | leave it out at first (one hour); `31536000` once the site has run for some weeks under its final name |
 | `SOURCE_CONTACT` | **the owner's choice, not made yet.** An address the Chamber's operators can write to. While it is empty the site fetches without a contact address, as it does today, and `deploy_check` prints a note |
 | `REFRESH_CHECKIN_URL` | the address the monitor gave for the refresh (step 9); empty until then |
-| `SITE_CONTACT` | name and address of the person who answers for the site; empty keeps the report form closed |
+| `SITE_CONTACT` | name and address of the person who answers for the site, shown to every reader on `/about/` and at the report form; empty keeps the form closed and names nobody |
 | `DATA_LICENCE_NAME`, `DATA_LICENCE_URL` | leave as they are (CC BY 4.0) unless another licence was chosen |
 | `DATABASE_URL` | ignored by the production stack (it builds the address from `POSTGRES_PASSWORD`); leave the line |
-| `TRIAL_NOTICE` | `1` for a trial version: a notice above every page says that the site is not official and that its texts contain errors. Leave it out (off) once the owner decides so |
 | `REFRESH_MAX_REQUESTS`, `DEPLOY_CHECK_REFRESH_DAYS`, `REPORTS_PER_HOUR`, `REPORT_CONTACT_DAYS`, `REPORT_KEEP_DAYS`, `HTTP_PORT`, `HTTPS_PORT`, `LOG_DRIVER` | leave out: the defaults are the decided values |
 
 | Check | Answer |
@@ -552,12 +551,7 @@ sudo systemctl start parliamentgit-refresh.service parliamentgit-backup.service
 ### 10. Opening the site, after the owner's yes
 
 Before asking the owner: step 6 prints `Ready:` and its timing of the search is good, the first backup and the restore
-drill of step 8 passed, and both checks at the monitor are green. For a trial version, see that the notice is switched
-on while the site is still closed; this prints `True`:
-
-```
-docker compose run --rm import shell -c 'from django.conf import settings; print(settings.TRIAL_NOTICE)'
-```
+drill of step 8 passed, and both checks at the monitor are green.
 
 **Then the owner says yes, in so many words. Without it, stop here.**
 
@@ -576,7 +570,7 @@ To close the site again at any moment: `docker compose stop proxy`. The data sta
 | Check | Answer |
 |---|---|
 | `docker compose ps` | expected: `db`, `web` and `proxy` with the state `running (healthy)` |
-| the smoke test | seen (on the laptop, through the proxy, with the data of the day): one line `ok   <path>` per check, then `All 24 checks passed at …`; without the two options 20 checks, which GitHub's checks pass on the production stack |
+| the smoke test | seen (on the laptop, through the proxy, with the data of the day): one line `ok   <path>` per check, then `All 24 checks passed at …`; with `/about/`, added since, it is 25, and 21 without the two options, which GitHub's checks pass on the production stack |
 | `sudo ss -tlnp \| grep -E ':(80\|443\|5432\|8000) '` | expected: lines for ports 80 and 443 only. The database and the application are reachable from inside the stack alone |
 | `curl -sI http://wetten.example/search/ \| head -n 3` | seen (local ports): `308 Permanent Redirect` with `Location: https://…/search/` |
 
@@ -588,7 +582,8 @@ certificate that is not accepted, or nothing complete within 60 s)` and the last
 Neither the checks of this repository nor the timers watch whether the site answers readers: for that, point an
 outside uptime check at `https://wetten.example/healthz` now (it answers `ok`).
 
-Look at a few pages in a browser too, on a telephone as well; with `TRIAL_NOTICE=1` each has the notice. From here on
+Look at a few pages in a browser too, on a telephone as well; `/about/`, and only that page, says that this is a
+trial version (`reader/templates/reader/about.html`; take the paragraph out when the trial ends). From here on
 `docs/OPERATIONS.md` is the page to keep open.
 
 ### What was run and what was not

@@ -78,7 +78,6 @@ TEMPLATES = [
                 "django.contrib.auth.context_processors.auth",
                 "django.contrib.messages.context_processors.messages",
                 "reader.discussion.shown_context",
-                "reader.trial.trial_context",
             ]
         },
     }
@@ -157,8 +156,6 @@ if REPORT_KEEP_DAYS < REPORT_CONTACT_DAYS:
 # paragraph, the Discussion and passage pages, and their files and lists. Off by default: the development plan has
 # about 30 committee reports read by hand before anything of it is shown, and the owner switches it on after that.
 DISCUSSION_SHOWN = _flag("DISCUSSION_SHOWN")
-# TRIAL_NOTICE=1 puts a short notice on every page for readers: a trial version, not an official site, with errors in it.
-TRIAL_NOTICE = _flag("TRIAL_NOTICE")
 # The only cookie a reader gets is the one protecting the report form; it ends with the browser session.
 CSRF_COOKIE_AGE = None
 

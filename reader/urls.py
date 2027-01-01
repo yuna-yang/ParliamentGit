@@ -7,6 +7,7 @@ CODE = r"(?P<code>\d{1,3}[A-Z]\d{1,5})"
 urlpatterns = [
     path("", views.index, name="index"),
     path("healthz", views.healthz, name="healthz"),
+    path("about/", views.about, name="about"),
     path("members/", members.members, name="members"),
     path("search/", search.search, name="search"),
     path("topics/", topics.topics, name="topics"),
