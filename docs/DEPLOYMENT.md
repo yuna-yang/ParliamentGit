@@ -1,13 +1,14 @@
 # Deployment notes
 
-Status on 26 December 2026: **the site has never been deployed.** On the authoring machine the application has run
+Status on 1 January 2027: **the site has never been deployed.** On the authoring machine the application has run
 with SQLite and Django's development server, and for work item 21 also in public mode behind the proxy (Caddy, TLS
 with its own certificate) and on a scratch PostgreSQL 16.2. No container has been started there: the machine has no
 Docker. The automatic checks on GitHub ran and passed on 24 December 2026: migrations and all tests on PostgreSQL
 16 (including the trigger that protects source snapshots), the deployment checks in public mode, the build of the
 front-end file, and the container image built and started with compose until `/healthz` answered. Work item 21
-added the production stack, the backup and restore scripts, the readiness check and a smoke test, and extended
-those automatic checks to start the production stack; **that extension has not run yet.** Everything a first
+added the production stack, the backup and restore scripts, the readiness check and a smoke test. Since then the
+automatic checks also start the production stack on GitHub's machine, with the proxy's own certificate and without
+data, and it passes the smoke test over TLS (20 checks; run 53056398197, 31 December 2026). Everything a first
 deployment needs except the owner's choices is in "First deployment on a server"; day-to-day running is in
 `docs/OPERATIONS.md`. Record what you verify in `README.md` under "Verified".
 
@@ -31,9 +32,8 @@ commands in this document are the same for both.
 (through `migrate`, which every start runs first), so after an update the site and the tool container run the same
 code. With an image per service the tool container kept the code of the day it was first built, because `up` does
 not start it and so did not rebuild it: the nightly refresh and `deploy_check` would have run an old version on a
-database the new one had already changed (found in review on 26 December 2026; settled by `docker compose config`
-and Docker's documentation, **not by a run**: the automatic checks on GitHub add a file, update, and ask the tool
-container for it). The name is asked of no registry (`pull_policy: never`).
+database the new one had already changed (found in review on 26 December 2026). The automatic checks on GitHub add a
+file, update, and ask the tool container for it: it has the file. The name is asked of no registry (`pull_policy: never`).
 
 The public site has no write path. The only login is the editor's review desk at `/review/`.
 
@@ -82,6 +82,11 @@ and what was not" at the end of this section says exactly how far. Where a step 
 means the answer was produced by the same command on the authoring machine and "expected" means it is what the
 documentation says. Correct this section when you do it for real, and record the day in `README.md` under
 "Verified".
+
+**The site opens to the public in step 10 and not before.** Until then only the database runs. `docker compose up`
+without the name of a service starts the application and the proxy too, and that opens the site: before step 10 use
+it only as the steps write it (`docker compose up -d --wait db`). Commands that start with `docker compose run --rm
+import` start the database when it is not running and apply waiting migrations; nothing they start answers readers.
 
 The reference system is Debian 13 ("trixie"): Docker supports it and its packages hold restic 0.18. The backup
 script needs restic 0.17 or later and refuses to run with an older one. `wetten.example` stands for the domain
@@ -182,6 +187,7 @@ Then edit `.env`. Every setting is explained in `.env.example`; a server changes
 | `SITE_CONTACT` | name and address of the person who answers for the site; empty keeps the report form closed |
 | `DATA_LICENCE_NAME`, `DATA_LICENCE_URL` | leave as they are (CC BY 4.0) unless another licence was chosen |
 | `DATABASE_URL` | ignored by the production stack (it builds the address from `POSTGRES_PASSWORD`); leave the line |
+| `TRIAL_NOTICE` | `1` for a trial version: a notice above every page says that the site is not official and that its texts contain errors. Leave it out (off) once the owner decides so |
 | `REFRESH_MAX_REQUESTS`, `DEPLOY_CHECK_REFRESH_DAYS`, `REPORTS_PER_HOUR`, `REPORT_CONTACT_DAYS`, `REPORT_KEEP_DAYS`, `HTTP_PORT`, `HTTPS_PORT`, `LOG_DRIVER` | leave out: the defaults are the decided values |
 
 | Check | Answer |
@@ -189,36 +195,22 @@ Then edit `.env`. Every setting is explained in `.env.example`; a server changes
 | `docker compose config --quiet` | seen: no output and exit status 0 with the settings above. Seen without `POSTGRES_PASSWORD`: `required variable POSTGRES_PASSWORD is missing a value: set POSTGRES_PASSWORD in .env`; the same for `SITE_URL` |
 | `docker compose config --services` | seen: `db migrate web proxy` |
 
-### 4. First start
-
-The domain name must already point at the server: the proxy asks Let's Encrypt for a certificate as soon as it
-starts, and Let's Encrypt checks the name by calling the server on ports 80 and 443.
+### 4. First start: the database only
 
 ```
-docker compose up -d --build --wait
+docker compose build                      # the image of the application; the first time it takes some minutes (not measured)
+docker compose up -d --wait db            # the database, and nothing else
+docker compose run --rm migrate           # the tables
+docker compose run --rm import createsuperuser      # the editor's account for the review desk; it is not moved from the laptop
 ```
 
-This builds the image, starts the database, applies the migrations, starts the application and the proxy, and
-returns when all three report healthy. The first build downloads the base images and takes some minutes (not
-measured).
+Nothing answers on ports 80 and 443 yet: the application and the proxy are not started before step 10, so nobody
+sees an empty or half-loaded site.
 
 | Check | Answer |
 |---|---|
-| `docker compose ps` | expected: `db`, `web` and `proxy` with the state `running (healthy)` |
-| `sh docs/deploy/smoke-test.sh https://wetten.example` | seen (on the laptop, through the same proxy settings): one line `ok   <path>` per check, then `All 20 checks passed at https://wetten.example` |
-| `sudo ss -tlnp \| grep -E ':(80\|443\|5432\|8000) '` | expected: lines for ports 80 and 443 only. The database and the application are reachable from inside the stack alone |
-| `curl -sI http://wetten.example/search/ \| head -n 3` | seen (local ports): `308 Permanent Redirect` with `Location: https://…/search/` |
-
-If the smoke test fails on every line with `no answer`, the certificate is not there yet: `docker compose logs
-proxy | tail -n 30` shows why (most often the name does not point at the server yet; the proxy keeps trying by
-itself). Seen for an address nothing listens on: every line reads `FAIL <path>  no answer (no connection, a
-certificate that is not accepted, or nothing complete within 60 s)` and the last `15 of 15 checks failed`.
-
-Create the editor's account for the review desk (it is not moved from the laptop):
-
-```
-docker compose run --rm import createsuperuser
-```
+| `docker compose ps --services` | `db` and nothing else. The automatic checks on GitHub run the first three commands and this one on the production stack |
+| `sudo ss -tlnp \| grep -E ':(80\|443\|5432\|8000) '` | expected: no line |
 
 ### 5. Bringing the data over
 
@@ -422,18 +414,21 @@ articles, and `read_register` with `match_names` for the person lookup.
 ### 7. The timers: refresh and the daily clean-up
 
 Install the refresh as "Installing the timer" under "Nightly refresh" describes, running it once by hand first, and
-the daily job the report form promises:
+copy the daily job the report form promises. That job runs inside the application, so its timer is switched on in
+step 10:
 
 ```
 sudo cp docs/deploy/parliamentgit-purge-reports.service docs/deploy/parliamentgit-purge-reports.timer /etc/systemd/system/
 sudo systemctl daemon-reload
-sudo systemctl enable --now parliamentgit-purge-reports.timer
 ```
+
+The run by hand asks the Chamber's site, at most 600 requests at one per five seconds: make it only when the owner
+has agreed that the site follows the Chamber every night.
 
 | Check | Answer |
 |---|---|
-| `systemctl list-timers 'parliamentgit-*'` | expected: one line per timer with its next start (refresh between 02:30 and 03:15, clean-up 04:15, backup about 05:00 after step 8) |
-| `sudo systemctl start parliamentgit-purge-reports.service && systemctl status parliamentgit-purge-reports.service` | expected: `Active: inactive (dead)` with `status=0/SUCCESS` (a one-shot unit that succeeded) |
+| `systemctl list-timers 'parliamentgit-*'` | expected: one line per timer with its next start (refresh between 02:30 and 03:15, backup about 05:00 after step 8, clean-up 04:15 after step 10) |
+| after step 10: `sudo systemctl start parliamentgit-purge-reports.service && systemctl status parliamentgit-purge-reports.service` | expected: `Active: inactive (dead)` with `status=0/SUCCESS` (a one-shot unit that succeeded) |
 
 ### 8. Backups
 
@@ -469,20 +464,52 @@ read them, and the only other copy of it is on the server the backup is meant to
 At the check-in monitor create two checks that each expect one signal a day with a few hours of grace. Put the
 address of the first in `.env` as `REFRESH_CHECKIN_URL` (see "Check-in monitor") and the address of the second in
 `/etc/parliamentgit/backup.env` as `BACKUP_CHECKIN_URL`. The refresh and the backup then report their start, their
-success or their failure; a night without a signal raises the alarm at the monitor. Neither the checks of this
-repository nor these timers watch whether the site answers readers: for that, point an outside uptime check at
-`https://wetten.example/healthz` (it answers `ok`). No monitor has been chosen and no signal has been sent to a
-real one.
-
-### 10. The last look
+success or their failure; a night without a signal raises the alarm at the monitor. The runs made by hand in steps 7
+and 8 came before the addresses were set: wait one night, or start both once more (the refresh asks the Chamber's site
+again):
 
 ```
+sudo systemctl start parliamentgit-refresh.service parliamentgit-backup.service
+```
+
+| Check | Answer |
+|---|---|
+| the monitor | expected: both checks green. No monitor has been chosen and no signal has been sent to a real one |
+
+### 10. Opening the site, after the owner's yes
+
+Before asking the owner: step 6 prints `Ready:`, the first backup and the restore drill of step 8 passed, and both
+checks at the monitor are green. **Then the owner says yes, in so many words. Without it, stop here.**
+
+The domain name must already point at the server: the proxy asks Let's Encrypt for a certificate as soon as it
+starts, and Let's Encrypt checks the name by calling the server on ports 80 and 443.
+
+```
+docker compose run --rm import deploy_check      # once more: it must print the line that starts with "Ready:"
+docker compose up -d --wait                      # starts the application and the proxy: the site is public from here
 sh docs/deploy/smoke-test.sh https://wetten.example --dossier 56K0714 --legislature 56
-docker compose run --rm import deploy_check
+sudo systemctl enable --now parliamentgit-purge-reports.timer      # its job runs inside the application, so not earlier
 ```
 
-Seen for the first, on the laptop through the proxy with the data of the day: `All 24 checks passed`. The second
-must print the line that starts with `Ready:`. From here on `docs/OPERATIONS.md` is the page to keep open.
+To close the site again at any moment: `docker compose stop proxy`. The data stays as it is.
+
+| Check | Answer |
+|---|---|
+| `docker compose ps` | expected: `db`, `web` and `proxy` with the state `running (healthy)` |
+| the smoke test | seen (on the laptop, through the proxy, with the data of the day): one line `ok   <path>` per check, then `All 24 checks passed at …`; without the two options 20 checks, which GitHub's checks pass on the production stack |
+| `sudo ss -tlnp \| grep -E ':(80\|443\|5432\|8000) '` | expected: lines for ports 80 and 443 only. The database and the application are reachable from inside the stack alone |
+| `curl -sI http://wetten.example/search/ \| head -n 3` | seen (local ports): `308 Permanent Redirect` with `Location: https://…/search/` |
+
+If the smoke test fails on every line with `no answer`, the certificate is not there yet: `docker compose logs
+proxy | tail -n 30` shows why (most often the name does not point at the server yet; the proxy keeps trying by
+itself). Seen for an address nothing listens on: every line reads `FAIL <path>  no answer (no connection, a
+certificate that is not accepted, or nothing complete within 60 s)` and the last `15 of 15 checks failed`.
+
+Neither the checks of this repository nor the timers watch whether the site answers readers: for that, point an
+outside uptime check at `https://wetten.example/healthz` now (it answers `ok`).
+
+Look at a few pages in a browser too, on a telephone as well; with `TRIAL_NOTICE=1` each has the notice. From here on
+`docs/OPERATIONS.md` is the page to keep open.
 
 ### What was run and what was not
 
@@ -490,9 +517,11 @@ Run on the authoring machine on 25 and 26 December 2026 (Windows, no Docker; the
 "Verified"):
 
 - The two stack files were read by the standalone Compose program (v5.8.1, `config`), with and without the
-  required settings. **No container was started**: the image was not built and the stack did not run. The automatic
-  checks on GitHub build the image, start both stacks and run the smoke test against them; those steps were written
-  here and **have not run yet**.
+  required settings. No container was started there. **GitHub's checks do start them**, on every change: they build
+  the image, start both stacks without data, run the smoke test against them (the production stack over TLS, with the
+  proxy's own certificate), and look at the ports, the proxy's log and an update. They also run step 4 and see that
+  only the database runs after it.
+- **Not run in a container: step 5 with real data**, the refresh, and the certificate of Let's Encrypt.
 - The proxy settings were loaded by Caddy 2.11.9 itself, which served the site over TLS (its own certificate for
   `localhost`, high ports) in front of the application in public mode with the local data. No certificate was
   asked from Let's Encrypt.
@@ -1057,7 +1086,7 @@ ciphertext verification failed` and the script went no further.
 
 ### Restoring for real
 
-The server is lost, or the data on it is wrong. On a new server do steps 1 to 4 of "First deployment" (the `.env`
+The server is lost, or the data on it is wrong. On a new server do steps 1 to 3 of "First deployment" (the `.env`
 comes out of the backup: see below), install restic, put back `/etc/parliamentgit/backup.env` and the password
 file from your own copy, then:
 
@@ -1065,14 +1094,19 @@ file from your own copy, then:
 sudo mkdir -m 700 /var/lib/parliamentgit-restore
 sudo docs/deploy/restore.sh fetch /var/lib/parliamentgit-restore/now         # dump, archive and .env of the newest backup
 sudo cat /var/lib/parliamentgit-restore/now/settings/.env                    # the old settings, to copy into .env
-docker compose up -d --build --wait                                          # an empty site
+docker compose build && docker compose up -d --wait db                       # the database only: nothing is public yet
+docker compose run --rm import migrate                                       # the tables, and the volume of the archive
 sudo docs/deploy/restore.sh archive /var/lib/parliamentgit-restore/now       # adds the files; never overwrites
 sudo docs/deploy/restore.sh database /var/lib/parliamentgit-restore/now --replace-live-database
-docker compose up -d --wait
-docker compose run --rm import deploy_check
+docker compose run --rm import deploy_check                                  # read it before the next line
+docker compose up -d --wait                                                  # opens the site
 sh docs/deploy/smoke-test.sh https://wetten.example --legislature 56
 sudo docs/deploy/restore.sh clean /var/lib/parliamentgit-restore/now
 ```
+
+A new server has no timers yet: then install and switch on the three of them (refresh, clean-up, backup) with the `cp`,
+`daemon-reload` and `enable` lines of steps 7, 8 and 10. Do not run `restic init` and make no new password: the
+repository of the backups exists.
 
 On a server that is still running, stop the refresh first (`docs/OPERATIONS.md`, "Stopping the refresh"): the
 `database` step ends every connection to the live database, and a refresh that runs at that moment fails.
@@ -1378,11 +1412,8 @@ Node. To change it: `cd frontend && npm ci && npm run build && npm test`, then c
 ## Known gaps
 
 - **The site has never been deployed.** No server, domain name, backup storage, check-in monitor or contact address
-  for the Chamber has been chosen. The production stack has not been started anywhere: its file was read by the
-  Compose program only, and the automatic checks that start it were written and have not run. Importing, checking
-  and publishing inside the containers have not been executed either. That one update renews the image for the
-  site and for the tool container alike ("What runs") follows from the stack files and Docker's documentation; no
-  update has been made anywhere.
+  for the Chamber has been chosen. The production stack runs in the automatic checks on GitHub only, for a few
+  minutes and without data. Importing, checking and publishing inside the containers have not been executed.
 - The backup and restore scripts ran on the authoring machine against a repository in a folder with stand-ins for
   `docker`, never as root on Linux, never against an S3 bucket. The systemd units, the journal's 14-day limit and
   Docker's journal log driver were not run at all.

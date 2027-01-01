@@ -113,7 +113,7 @@ The archive and the database only grow (see "Disk"): when they are what fills th
 | Code | It means |
 |---|---|
 | E001, E010 | public mode is off, or the site's name is not among the allowed hosts: `.env` was changed |
-| E002, E003 | the database is not PostgreSQL, or a migration is not applied: run `docker compose up -d --wait`, then the check again. While E003 shows, the data, the search index, the counts and the refresh were not looked at |
+| E002, E003 | the database is not PostgreSQL, or a migration is not applied: run `docker compose run --rm import migrate`, then the check again. While E003 shows, the data, the search index, the counts and the refresh were not looked at |
 | E004, E005 | no dossier is stored, or a stored copy has no file in the archive (the line says how many), or one of the ten files whose content the check reads (the five oldest and the five newest) was altered: the data is damaged, see "Getting the data back". A file altered elsewhere in the archive is not noticed by this check: `sudo docs/deploy/restore.sh verify-archive` reads them all |
 | E006, E007 | texts are not in the search index, or counts are waiting: run the command the line names; it makes no request |
 | E008 | no refresh completed in the last two days: see the refresh alarm above |
@@ -200,9 +200,8 @@ sh docs/deploy/smoke-test.sh https://wetten.example --legislature 56
   <folder> --replace-live-database` (see "Restoring for real"), then start the stack again.
 - Afterwards return to the main line when the fault is repaired: `git checkout main`.
 
-Not tried on a server: no update has been made anywhere. That the tool container follows the update is checked
-by the automatic checks on GitHub (they add a file, update, and ask the tool container for it), written on 26
-December 2026 and not run yet.
+Not tried on a server. The automatic checks on GitHub make one update on every change: they add a file, update, and
+ask the tool container for it.
 
 Do not update while the refresh runs (between 02:30 and about 04:15).
 

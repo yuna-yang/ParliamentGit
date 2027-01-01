@@ -86,6 +86,7 @@ jobs:
             echo "SITE_URL=https://localhost"
             echo "DJANGO_ALLOWED_HOSTS=localhost"
             echo "DJANGO_CSRF_TRUSTED_ORIGINS=https://localhost"
+            echo "TRIAL_NOTICE=1"
             # A hosted runner now and then has port 443 taken before this step ("address already in use", twice in
             # December 2026), so the proxy publishes on 8080 and 8443 here; inside the stack it still listens on 80
             # and 443, as on a server.
@@ -107,10 +108,23 @@ jobs:
           grep POSTGRES_PASSWORD refusal.txt
       - name: Ports in use before the production stack starts
         run: sudo ss -ltnp | grep -E ':(80|443|8080|8443) ' || echo "none of 80, 443, 8080, 8443 is in use"
+      # docs/DEPLOYMENT.md, step 4: until the owner says yes the data is loaded into a stack that answers nobody.
+      # "stop web" is what restore.sh does before it exchanges the databases; here there is no web container yet.
+      - name: The first start runs the database and the migrations and opens nothing
+        run: |
+          docker compose build
+          docker compose up -d --wait db
+          docker compose run --rm -T migrate
+          docker compose run --rm -T --no-deps import migrate --check
+          docker compose stop web
+          test "$(docker compose ps --services)" = db
+          if curl --silent --insecure --output /dev/null https://localhost:8443/; then echo "the site answers before it was opened"; exit 1; fi
       - name: Start the production stack
         run: docker compose up -d --build --wait
       - name: The production stack passes the smoke test over TLS
         run: sh docs/deploy/smoke-test.sh https://localhost:8443 --insecure
+      - name: The notice of a trial version is on the start page when .env asks for it
+        run: curl --silent --insecure https://localhost:8443/ | grep -q "Trial version."
       - name: Plain http is sent to https
         run: test "$(curl --silent --output /dev/null --write-out '%{http_code} %{redirect_url}' http://localhost:8080/search/)" = "308 https://localhost/search/"
       - name: The database is not reachable from outside the stack

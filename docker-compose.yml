@@ -8,7 +8,7 @@
 # starts, and it always starts migrate, so one update renews the image for all three: with an image per service
 # the tool container, which "up" does not start, stayed on the code of the day it was first built.
 # pull_policy never: the name is asked of no registry; the image exists on this machine or is built here.
-# (Changed on 2026-12-26; CI has not run the stack since.)
+# (Changed on 2026-12-26; CI starts this stack and updates the production one.)
 x-app: &app
   image: parliamentgit-app
   pull_policy: never

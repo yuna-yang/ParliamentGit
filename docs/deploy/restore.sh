@@ -278,7 +278,7 @@ replace_live_database() {
     replace_stage=exchanged
     trap - EXIT HUP INT TERM
 
-    echo "restore.sh: loaded. Next: docker compose up -d --wait, then docker compose run --rm import deploy_check."
+    echo "restore.sh: loaded. Next: docker compose run --rm import deploy_check, then docker compose up -d --wait (it opens the site)."
     echo "restore.sh: the database as it was is kept as $aside; when the site is checked, remove it with:"
     echo "  docker compose exec -T db psql --username $DB_USER --dbname postgres --command 'DROP DATABASE $aside'"
 }

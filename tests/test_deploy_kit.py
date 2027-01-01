@@ -265,6 +265,25 @@ class DocumentTests(SimpleTestCase):
         self.assertIn(wanted, read(DEPLOY / "journald-parliamentgit.conf"))
         self.assertIn(wanted.replace("|", "\\|"), self.step(2))
 
+    def test_nothing_opens_the_site_before_the_step_that_waits_for_the_owner(self):
+        # "docker compose up" without the name of a service starts the proxy: the site would be public, and empty.
+        for number in range(1, 10):
+            with self.subTest(step=number):
+                blocks = re.findall(r"(?ms)^```\n(.*?)^```", self.step(number))
+                started = [line.split("#")[0].strip() for block in blocks for line in block.splitlines() if re.search(r"compose (up|start|restart)\b", line)]
+                self.assertEqual(started, ["docker compose up -d --wait db"] if number == 4 else [])
+                self.assertNotIn("parliamentgit-purge-reports.timer\n", "".join(line + "\n" for block in blocks for line in block.splitlines() if "enable" in line),
+                                 "its job needs the running application")
+        opening = self.step(10)
+        self.assertLess(opening.index("the owner says yes"), opening.index("\ndocker compose up -d --wait"))
+        self.assertLess(opening.index("import deploy_check"), opening.index("\ndocker compose up -d --wait"))
+        self.assertIn("docker compose stop proxy", opening)
+
+    def test_a_restore_on_a_new_server_opens_the_site_after_the_data_is_back(self):
+        section = self.runbook.split("### Restoring for real", 1)[1].split("\n### ", 1)[0]
+        order = [section.index(words) for words in ("docker compose up -d --wait db", "--replace-live-database\n", "import deploy_check", "docker compose up -d --wait  ")]
+        self.assertEqual(order, sorted(order))
+
     def test_the_cross_check_is_a_step_after_the_data_and_is_called_optional(self):
         # The command came with work item 29 on the main line; a first deployment runs it after the data is there.
         moved = self.step(5)
@@ -841,7 +860,7 @@ class SmokeTestAgainstABrokenSiteTests(SimpleTestCase):
         for line in lines:
             self.assertIn("no answer", line)
         self.assertEqual(done.stderr, "", "no stray message of a program the script calls")
-        step = read(BASE / "docs" / "DEPLOYMENT.md").split("### 4. First start", 1)[1].split("### 5.", 1)[0]
+        step = read(BASE / "docs" / "DEPLOYMENT.md").split("### 10. Opening the site", 1)[1].split("\n### ", 1)[0]
         self.assertIn("with `no answer`", step)
 
 
