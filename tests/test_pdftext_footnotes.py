@@ -1,4 +1,5 @@
 """PDF-19 (pdftext-0.10): a note at the foot of a column is a block of role "footnote"; every reader of the text still sees it."""
+import unittest
 from unittest import mock
 
 from django.test import SimpleTestCase
@@ -6,12 +7,17 @@ from django.test import SimpleTestCase
 from crosscheck.models import AGREE
 from crosscheck import outcome
 from crosscheck.rules import text as text_rules
-from legislation.models import TextStage
-from legislation.pdftext import FOOTNOTE, TEXT_ROLES, extract_blocks
+from legislation.amendments import read_sheet
+from legislation.handlers import rebuild_xml
+from legislation.models import TEXT_ROLES, TextBlock, TextStage
+from legislation.pdftext import FOOTNOTE, NOT_TEXT, extract_blocks
+from legislation.searchindex import index_text
 from legislation.xmldoc import build_xml, render_html
 from reader.search import Filters, block_hits, parse
 
+from . import test_amendment_reader, test_amendments_annexes, test_amendments_headings, test_amendments_signatures, test_amendments_targets
 from .pdf_builder import pdf, sized
+from .test_amendment_reader import RIGHT, plain, plain_rows
 from .test_duplicate_copy import Stored
 from .test_pdftext_cells import line
 from .test_pdftext_columns import bilingual
@@ -133,7 +139,55 @@ class ReaderTests(Stored):
         self.assertIn(self.blocks[0].anchor, [anchor for anchor, _ in stage.paragraphs("nl")])
         self.assertEqual(stage.languages(), ["nl", "fr"])
 
+    def test_a_reader_finds_a_note_and_opens_it(self):
+        """From the search page to the paragraph on the page of its document, as for any other paragraph."""
+        anchor = self.blocks[0].anchor
+        rebuild_xml(self.text.document.dossier)
+        index_text(self.text)  # the index of PostgreSQL leaves no note out; elsewhere there is none
+        self.assertContains(self.client.get("/search/", {"q": "netwerken"}), f'/d/56K7/doc/001/#{anchor}')
+        self.assertContains(self.client.get("/d/56K0007/doc/001/"), f'id="{anchor}"')
+
+    def test_the_checks_know_the_same_roles(self):
+        """crosscheck keeps a list of its own, so that a change here cannot quietly change what is checked."""
+        self.assertEqual(outcome.TEXT_ROLES, TEXT_ROLES)
+        self.assertEqual({role for role, _ in TextBlock._meta.get_field("role").choices}, {*TEXT_ROLES, "running", NOT_TEXT})
+
     def test_the_second_reading_checks_the_lines_of_notes(self):
         with mock.patch.object(outcome, "load_copy", return_value=self.raw):
             found = text_rules.verdict(self.text)
         self.assertEqual(found.verdict, AGREE, found)
+
+
+class AmendmentReaderTests(SimpleTestCase):
+    """The reader of amendment sheets takes a block of either role as text, in each of its steps."""
+
+    def sheet(self):
+        """Two amendments: notes beside their numbers, a letter that stands apart, a table of three columns, a passage across both columns."""
+        sheet = plain()
+        sheet.band_of(("b)", (60.0, 70.0)), ("wordt het tweede lid opgeheven;", (85.0, 232.0)), ("b) l’alinéa 2 est abrogé;", RIGHT))
+        sheet.single("Jan Tester (N-VA)")
+        sheet.band_of(("1", (48.0, 51.0)), ("Wet van 29 februari 2024.", (62.0, 289.0)), ("1", (306.0, 309.0)), ("Loi du 29 février 2024.", (320.0, 547.0)))
+        sheet.rows(*plain_rows(2)).band_of(("2026", (80.0, 150.0)), ("2027", (230.0, 300.0)), ("2028", (400.0, 470.0)))
+        return sheet.single("Jan Tester (N-VA)").rows(*plain_rows(3)).single("Jan Tester (N-VA) " * 4, (48.0, 547.0)).blocks
+
+    def test_a_note_is_read_as_before(self):
+        before = read_sheet(self.sheet())
+        self.assertEqual(before.amendments[0].text("fr", "footnote"), "1 Loi du 29 février 2024.")
+        blocks = self.sheet()
+        for b in blocks:
+            if b.text in ("1", "Wet van 29 februari 2024.", "Loi du 29 février 2024."):
+                b.role = FOOTNOTE
+        self.assertEqual(read_sheet(blocks), before)
+
+    def test_no_step_reads_one_role_only(self):
+        """The reader's own tests, with every paragraph of their sheets a footnote: each step that asks for text asks for both roles."""
+        def noted(blocks):
+            for b in blocks:
+                b.role = FOOTNOTE if b.role == "body" else b.role
+            return read_sheet(blocks)
+        result = unittest.TestResult()
+        for module in (test_amendment_reader, test_amendments_annexes, test_amendments_headings, test_amendments_signatures, test_amendments_targets):
+            with mock.patch.object(test_amendment_reader, "read_sheet", noted), mock.patch.object(module, "read_sheet", noted, create=True):
+                unittest.defaultTestLoader.loadTestsFromModule(module).run(result)
+        self.assertGreater(result.testsRun, 100)
+        self.assertEqual([test.id() for test, _ in result.failures + result.errors], [])

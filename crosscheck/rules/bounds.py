@@ -8,12 +8,12 @@ from __future__ import annotations
 from typing import Iterator
 
 from legislation.bulktexts import version_documents
-from legislation.models import TEXT_ROLES, TextBlock, TextPart, TextStage
+from legislation.models import TextBlock, TextPart, TextStage
 from sources.models import Dossier
 
 from .. import bounds, outcome
 from ..models import AGREE, DISAGREE, TOLERANCE
-from ..outcome import SHARES_BLOCKS, Outcome, Unit, method, unanswered
+from ..outcome import SHARES_BLOCKS, TEXT_ROLES, Outcome, Unit, method, unanswered
 
 RULES = "bounds-rules-0.7"
 # Where the methods agree on the last paragraph and all of them take it from one and the same thing: agreement, and no

@@ -589,7 +589,7 @@ def rebuild_detected(dossier) -> tuple[int, list[tuple[str, str]]]:
     holds. A dossier with versions declared by an editor is left alone.
     Call inside a transaction."""
     from .bulktexts import version_documents
-    from .models import TextBlock, TextPart, TextStage
+    from .models import TEXT_ROLES, TextBlock, TextPart, TextStage
 
     TextPart.objects.filter(document__dossier=dossier).delete()
     if TextStage.objects.filter(dossier=dossier, origin="editor").exists():
@@ -601,7 +601,7 @@ def rebuild_detected(dossier) -> tuple[int, list[tuple[str, str]]]:
     for doc in version_documents(dossier):
         if not hasattr(doc, "text"):
             continue
-        blocks = list(TextBlock.objects.filter(doc_text=doc.text, role="body").only("anchor", "page", "language", "text"))
+        blocks = list(TextBlock.objects.filter(doc_text=doc.text, role__in=TEXT_ROLES).only("anchor", "page", "language", "text"))
         try:
             if doc.is_main:
                 item = find_in_main(blocks, doc.type_label, dossier.title)

@@ -25,12 +25,12 @@ from collections import Counter, defaultdict
 from difflib import SequenceMatcher
 from typing import Iterator
 
-from legislation.models import TEXT_ROLES, TextBlock
+from legislation.models import TextBlock
 from sources.models import Dossier
 
 from .. import outcome, pdfwords
 from ..models import AGREE, DISAGREE, TOLERANCE
-from ..outcome import Outcome, Unit, method, unanswered, unit_key
+from ..outcome import TEXT_ROLES, Outcome, Unit, method, unanswered, unit_key
 
 RULES = "text-rules-0.4-dev3"  # 0.4: printed rows, lines cut too often, word spaces and the language of a block (PDF-14); 0.3: a second copy of the document is confirmed with PDFium and left out of the comparison
 REASONS = {

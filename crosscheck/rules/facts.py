@@ -13,12 +13,12 @@ from __future__ import annotations
 from datetime import date
 from typing import Iterator
 
-from legislation.models import TEXT_ROLES, TextBlock
+from legislation.models import TextBlock
 from sources.models import Dossier
 
 from .. import facts, outcome
 from ..models import AGREE, CONFLICT, DISAGREE
-from ..outcome import SHARES_BLOCKS, Outcome, Unit, method, unanswered
+from ..outcome import SHARES_BLOCKS, TEXT_ROLES, Outcome, Unit, method, unanswered
 
 # 0.2 was this change before review, never merged; 0.3 stores the text search with its version; 0.4 ends the window at most
 # facts.COVER_AFTER_FILING days after filing, except for a replacement

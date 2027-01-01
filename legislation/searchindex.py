@@ -16,7 +16,7 @@ from django.db import connection, transaction
 from django.db.models import F, Value
 from django.db.models.functions import Replace
 
-from .models import BlockSearch, DocumentText, TextBlock
+from .models import TEXT_ROLES, BlockSearch, DocumentText, TextBlock
 
 # Raise when the rule below changes (the text that is indexed, or the configurations); then run
 # `manage.py build_search_index --rebuild`.
@@ -59,7 +59,7 @@ def index_text(doc_text: DocumentText) -> int:
             f"INSERT INTO {BlockSearch._meta.db_table} (block_id, config, vector) "
             f"SELECT b.id, c.config, to_tsvector(c.config::regconfig, {_SEARCH_TEXT_SQL}) "
             f"FROM {TextBlock._meta.db_table} b CROSS JOIN LATERAL (SELECT {config} AS config) c "
-            "WHERE b.doc_text_id = %s AND b.role IN ('body', 'footnote')", [doc_text.pk])
+            "WHERE b.doc_text_id = %s AND b.role = ANY(%s)", [doc_text.pk, list(TEXT_ROLES)])
         indexed = cursor.rowcount
     DocumentText.objects.filter(pk=doc_text.pk).update(search_version=INDEX_VERSION)
     doc_text.search_version = INDEX_VERSION
