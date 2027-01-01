@@ -132,6 +132,16 @@ jobs:
           grep -qx ' *2GB' memory.txt
           docker compose exec -T db psql -v ON_ERROR_STOP=1 -U parliament -d parliament -c "VACUUM (ANALYZE, PARALLEL 0)" -c "ALTER SYSTEM RESET shared_buffers"
           docker compose restart db && docker compose up -d --wait db
+          # A value no server has the memory for: the database must not start, and the guide's way back must work.
+          docker compose exec -T db psql -U parliament -d parliament -c "ALTER SYSTEM SET shared_buffers = '4000GB'"
+          docker compose restart db || true
+          sleep 10
+          if docker compose exec -T db pg_isready -U parliament; then echo "the database started with 4000 GB"; exit 1; fi
+          grep -E '^   docker compose stop db && ' docs/DEPLOYMENT.md > back.sh
+          test "$(wc -l < back.sh)" = 1
+          sh -e back.sh
+          docker compose exec -T db psql -U parliament -d parliament -Atc "SHOW shared_buffers" | grep -qx 128MB
+          docker compose run --rm -T --no-deps import migrate --check
           test "$(docker compose ps --services)" = db
       - name: Start the production stack
         run: docker compose up -d --build --wait
