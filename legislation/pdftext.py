@@ -855,8 +855,8 @@ def _without_marks(gutters, lines, unit: _Unit) -> list[_Gutter]:
     """The gutters, less those whose column on their left holds nothing but list marks ("1.", "a)", "-") on the lines
     that do not run through it, or under a full-width line ends in one set apart from the text before it ("... doit
     b. ...", 56K1958001 p.79): a mark and its text are one paragraph."""
-    def marked(cell) -> bool:
-        return _is_list_mark(cell) or (len(cell) > 1 and _is_list_mark(cell[-1:]) and cell[-1]["x0"] - cell[-2]["x1"] >= LONE * unit.em)
+    def set_apart(cell) -> bool:
+        return len(cell) > 1 and _is_list_mark(cell[-1:]) and cell[-1]["x0"] - cell[-2]["x1"] >= LONE * unit.em
     gutters = sorted(gutters, key=lambda g: g.at)
     out = []
     for k, g in enumerate(gutters):
@@ -864,7 +864,7 @@ def _without_marks(gutters, lines, unit: _Unit) -> list[_Gutter]:
         cells = [[w for w in line if start <= w["x0"] < g.at] for line in lines if not _through(line, g.at, unit)]
         # a line with nothing after the cut says nothing of what the cut parts
         both = [cell for cell, line in zip(cells, (line for line in lines if not _through(line, g.at, unit))) if cell and line[-1]["x0"] >= g.at]
-        if not (all(_is_mark(cell) for cell in cells if cell) or (both and all(marked(cell) for cell in both))):
+        if not (all(_is_mark(cell) for cell in cells if cell) or (both and all(set_apart(cell) for cell in both))):
             out.append(g)
     return out
 
@@ -913,6 +913,32 @@ def _ruled(lines) -> list[tuple[int, int, list[_Gutter]]]:
     return joined
 
 
+def _ruled_rows(lines, gutters, unit: _Unit) -> list[tuple[int, int, list[_Gutter]]]:
+    """The lines of a band in runs, when drawn rules part words of some of them that no gutter of the band parts: the
+    rows of a table between the two columns of text above and under it (56K0855001 p.12). Each run of such rows with its
+    rules and the gutters of the band that part other words of it; the other runs with none. Empty when the gutters of
+    the band part all that the rules do."""
+    def new(x, run) -> bool:
+        """A line of the run has a space at the rule that holds no gutter of the band."""
+        for line in run:
+            if _gap_at(line, x) is not None:
+                left, right = max(w["x1"] for w in line if w["x1"] <= x), min(w["x0"] for w in line if w["x0"] >= x)
+                if not any(left <= g.at <= right for g in gutters):
+                    return True
+        return False
+    out: list[tuple[int, int, list[_Gutter]]] = []
+    for s, e, cuts in _ruled(lines):
+        run = lines[s:e]
+        if any(new(c.at, run) for c in cuts):
+            rest = [g for g in gutters if not any(_crosses(line, g.at) for line in run)]
+            out.append((s, e, _without_marks(_distinct([*cuts, *rest], run, unit), run, unit)))
+        elif out and not out[-1][2]:
+            out[-1] = out[-1][0], e, []
+        else:
+            out.append((s, e, []))
+    return out if any(cuts for _, _, cuts in out) else []
+
+
 def _sub_columns(cells, unit: _Unit, short: bool = False) -> list[list[list[dict]]]:
     """A column (its words on each line of the band, possibly none) and the sub-columns it holds, searched for its own
     gutters (rule d): the "a. | b." rows of an impact-analysis form beside a question. Each sub-column is searched
@@ -945,6 +971,10 @@ def _band_cells(lines, page: list[_Gutter], unit: _Unit, given: list[_Gutter] | 
     gutters = given or _without_marks(_distinct([g for g in page if _applies(g, lines, unit)], lines, unit), lines, unit)
     if not gutters:
         gutters = _without_marks([g for g in _own_gutters(lines, unit, alone=True) if _applies(g, lines, unit)], lines, unit)
+    if given is None and (runs := _ruled_rows(lines, gutters, unit)):
+        for s, e, cuts in runs:
+            yield from _band_cells(lines[s:e], page, unit, cuts or gutters)
+        return
     if not gutters:
         # the band takes no gutter: a run of its lines may (a question above "a. | b." answers), at a gutter of the page
         # or at a strip of the band LONE em wide that all but CROSSING of its lines, at least one, leave free (a label
