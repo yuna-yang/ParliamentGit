@@ -34,7 +34,8 @@ stored, the pages and the data say from which page the second starts, and the ch
 text, `text-rules-0.3`; on branch `pdf-series-2`, since fix item PDF-14, `text-rules-0.4`, the check also counts stored lines
 that are cut where the page shows one line, words parted or joined otherwise than on the page, and a column stored under
 the other language; there, since fix item PDF-15, `pdftext-0.10`, columns and cells that were joined into one line are
-read apart, and since PDF-16 the two languages of an amendment sheet, and since PDF-17 rows and words are told by their own type),
+read apart, and since PDF-16 the two languages of an amendment sheet, since PDF-17 rows and words are told by their own type,
+and since PDF-18 a column whose text does not tell its language takes that of the pages beside it),
 checks a case
 against expectations declared by an editor, reads each amendment on an amendment sheet into its own record (since fix
 item AMD-1, `amendments-0.4`, all the names printed under an amendment sign it, however many, also where a bracket is
@@ -3329,3 +3330,28 @@ own; the labels of a chart stored in one line with the text beside it (the same 
 lines where the printed space is as narrow as the white between letters ("quesoit", 56K1590001 p. 25), and lines where two
 printings lie over each other (56K0716001 p. 14). Charts and slides are read by the same rules and not named as such; no
 feature of a page that tells them was looked for.
+
+2027-01-01, cross-check fix item PDF-18 (the language of a column; `pdftext-0.10`, `text-rules-0.4`), on branch
+`fix/pdf-column-language` into `pdf-series-2`. No request to any site. A column took one language when at least 80 % of
+its confidently read text was in it; a French column that quotes Dutch articles at length (56K1930001 p. 146, 56K1672001
+p. 55), or one of article numbers, had none, and its article headings count in both versions. Such a column now takes the
+language that the other column and the nearest told pages give it, at most three pages before and after, where they agree
+and the page's own words bear it out; where only one of the two sides speaks, the column must hold words of that language.
+No side is taken to be Dutch or French, and a text with one language in both columns keeps it. Text in the other language
+takes the column's only where it is a quotation, that is, where it also stands in the other column; other such text, as in
+a table of one language that crosses both columns (56K1864001 p. 9), keeps its own reading. Replayed over the stored
+blocks (`pdftext-0.9`, which does not say which text is turned) of all 4,113 documents: 5,772 blocks on 1,576 pages of 420
+documents change; 473 article headings gain a language and 3,890 still have none. Of these 2,313 stand over no running
+text, most of them references in tables that set the articles of a directive beside those of a bill. 1,577 have a next
+block of 60 characters or more in their column: 1,455 on pages with one column, which this rule does not touch, 111 on
+pages with two and 11 on pages with more; in a sample of 30 of them seven were articles, and the rest headings in notes on
+a bill or entries of lists. The language was also hidden in one column of each page that tells both, and asked of the
+pages beside it: where both sides spoke 123,632 answers were right and 49 wrong, where one spoke 15,886 and 150; the rule
+asks more of a page than this test does. In 25 of the 49 the pages beside are right: a long quotation had given its
+language to the whole column, so that French paragraphs were stored as Dutch or the reverse (56K0913001 p. 68); they are
+corrected. The other 24 pages keep what their own text tells. The "er" of "1er" no longer counts as a Dutch word: 772
+stored blocks of all documents read otherwise by their own words. An independent review found tables that an earlier form
+of the rule had put under the wrong language, which the check by words did not see (56K1864001, 56K1839001, 56K0225001,
+56K1591001, 56K0743008); all are mended and the cases have tests. The check by words leaves out a quotation printed in
+both columns where the column also holds its own language, and contradicts none of the changed pages. Not solved: headings
+in one column over text, and columns with no told page within three pages (56K0909001 p. 318).
