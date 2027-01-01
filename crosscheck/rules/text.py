@@ -32,7 +32,7 @@ from .. import outcome, pdfwords
 from ..models import AGREE, DISAGREE, TOLERANCE
 from ..outcome import Outcome, Unit, method, unanswered, unit_key
 
-RULES = "text-rules-0.4-dev1"  # 0.4: printed rows, lines cut too often, word spaces and the language of a block (PDF-14); 0.3: a second copy of the document is confirmed with PDFium and left out of the comparison
+RULES = "text-rules-0.4-dev2"  # 0.4: printed rows, lines cut too often, word spaces and the language of a block (PDF-14); 0.3: a second copy of the document is confirmed with PDFium and left out of the comparison
 REASONS = {
     "second-reader-failed": "the second reader (PDFium) cannot read the file or one of its pages",
     "coded-font": "the text is in a font that gives no letters: neither reader can read it, and nothing else is left to compare",
@@ -84,11 +84,18 @@ def other_language(blocks: list[tuple]) -> int:
     """How many columns of a page are stored in a language that their own words contradict. blocks: (text, language, x0, x1)
     of its body blocks. A column is the blocks of one language on one half of what is printed: judged as a whole, since a
     Dutch column may quote a French sentence. It is contradicted when it holds at least TOLD of the common words of the
-    other language and TOLD_TIMES as many as of its own (a name can hold one: "La Louvière"); the words are ones that the two languages do not share."""
+    other language and TOLD_TIMES as many as of its own (a name can hold one: "La Louvière"); the words are ones that the
+    two languages do not share. A paragraph printed on both halves and stored in a language of each is a quotation in one of them:
+    it says nothing about either (56K0913001 p.68)."""
     middle = (min(b[2] for b in blocks) + max(b[3] for b in blocks)) / 2 if blocks else 0
     columns: dict[tuple, list[str]] = defaultdict(list)
+    printed: dict[str, set] = defaultdict(set)
     for block, language, x0, x1 in blocks:
-        columns[language, (x0 + x1) / 2 > middle].append(block)
+        printed["".join(re.findall(r"[^\W_]", block))].add((language, (x0 + x1) / 2 > middle))
+    for block, language, x0, x1 in blocks:
+        places = printed["".join(re.findall(r"[^\W_]", block))]
+        if len({half for _, half in places}) == 1 or len({name for name, _ in places}) == 1:
+            columns[language, (x0 + x1) / 2 > middle].append(block)
     wrong = 0
     for (language, _), texts in columns.items():
         words = Counter(re.findall(r"[^\W\d_]+", "\n".join(texts).casefold()))

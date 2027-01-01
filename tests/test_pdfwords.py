@@ -340,7 +340,7 @@ COVER = [[(50, 100, "KAMER VAN VOLKSVERTEGENWOORDIGERS")], [(50, 100, "Afkorting
 
 class TextRuleTests(Stored):
     def test_versions(self):
-        self.assertEqual((pdfwords.READER, text_rules.RULES, text_rules.TEXT_CHARACTERS, text_rules.TEXT_LINES), ("pdfium-text-0.3-dev3", "text-rules-0.4-dev1", 0, 0))
+        self.assertEqual((pdfwords.READER, text_rules.RULES, text_rules.TEXT_CHARACTERS, text_rules.TEXT_LINES), ("pdfium-text-0.3-dev3", "text-rules-0.4-dev2", 0, 0))
         self.assertIn("coded-font", text_rules.REASONS)
         self.assertIn("overlapping-layers", text_rules.REASONS)
 

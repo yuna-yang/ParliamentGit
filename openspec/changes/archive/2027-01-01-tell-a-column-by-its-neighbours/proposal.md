@@ -13,5 +13,7 @@ that French paragraphs were stored as Dutch (56K0913001 p. 68).
   both sides give it.
 - No side of the page is taken to be of one language, and a text with one language in both columns keeps it.
 
+- The check of the stored text leaves a quotation printed in both columns out when it judges the language of a column.
+
 ## Impact
-`legislation/pdftext.py` (`pdftext-0.10`), on the branch `pdf-series-2`.
+`legislation/pdftext.py` (`pdftext-0.10`) and `crosscheck/rules/text.py` (`text-rules-0.4`), on the branch `pdf-series-2`.

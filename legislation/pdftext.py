@@ -2121,9 +2121,10 @@ def _columns_by_neighbours(blocks: list[BlockRec]) -> None:
     or figures, or one that quotes the other language at length. The nearest page before and after, at most NEIGHBOURS
     pages away, whose two columns are both told by their own text say which languages the two columns hold; where the
     two pages differ, nothing is decided. The page itself must bear the answer out: its other column is told and agrees;
-    where neither is told, its words fit the answer better than the same answer turned about (the abbreviations on page 2
-    of a document stand the other way round); where only one page beside it speaks, the column holds words of that
-    language. So a text with one language in both columns keeps it, and no side is taken to be of one language. Every
+    where neither is told, more of its words fit the answer than speak against it (the abbreviations on page 2 of a
+    document stand the other way round), or it has no words that tell and both columns of the pages beside it are in one
+    language; where only one page beside it speaks, the column holds words of that language; and pages with
+    one language in both columns say nothing of a column with words of another. So a text with one language in both columns keeps it, and no side is taken to be of one language. Every
     answer rests on text that was read, never on another answer of this step.
 
     A column told in the language of a long quotation is corrected where it also holds TOLD_LETTERS of the language that
@@ -2144,14 +2145,19 @@ def _columns_by_neighbours(blocks: list[BlockRec]) -> None:
             continue
         sides, answer = len(beside) - beside.count(None), answers.pop()
         weight = weights[turn, page]
-        fits, turned = (sum(weight[c].get(answer[side], 0) for c, side in enumerate(order)) for order in ((0, 1), (1, 0)))
+        fits = [weight[c].get(answer[c], 0) for c in (0, 1)]
+        against = [sum(weight[c].values()) - fits[c] for c in (0, 1)]
+        alike = answer[0] == answer[1]
         for c in (0, 1):
             agrees = own[1 - c] == answer[1 - c]
-            holds = weight[c].get(answer[c], 0)
-            if own[c] is None:
-                given = agrees and (sides == 2 or holds > 0) or own[1 - c] is None and sides == 2 and fits > turned
+            if alike and against[c]:
+                given = False  # one quotation may fill both columns of the pages beside it (56K1846001 p.84)
+            elif own[c] is not None:
+                given = own[c] != answer[c] and agrees and sides == 2 and fits[c] >= TOLD_LETTERS
+            elif own[1 - c] is None:
+                given = sides == 2 and (sum(fits) > sum(against) or alike and not any(fits + against))
             else:
-                given = own[c] != answer[c] and agrees and sides == 2 and holds >= TOLD_LETTERS
+                given = agrees and (sides == 2 or fits[c] > 0)
             if given:
                 for b in columns[c]:
                     b.language = answer[c]

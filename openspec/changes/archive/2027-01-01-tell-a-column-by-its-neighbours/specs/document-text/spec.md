@@ -11,10 +11,9 @@ not determined.
 ## ADDED Requirements
 
 ### Requirement: The language of a column from the pages beside it
-Where the text of a column of a two-column page does not tell its language, the column SHALL take the one that the nearest
-pages before and after, at most three pages away, with two columns told by their own text, give it, if they agree. The
-other column SHALL be told and agree; where neither is told, pages on both sides SHALL speak and the page's words SHALL fit
-them better than the two languages turned about. Where one page speaks, the column SHALL hold words of that language.
+A column of a two-column page whose text does not tell its language SHALL take the one that the nearest pages before and
+after, at most three away, with two columns told by their own text, give it, if they agree and the other column is told and
+agrees. Where only one page speaks, the column SHALL hold words of that language.
 
 #### Scenario: A French column that quotes Dutch
 - **WHEN** half of a French column quotes Dutch articles, and the pages beside it have Dutch on the left and French on the right
@@ -24,9 +23,24 @@ them better than the two languages turned about. Where one page speaks, the colu
 - **WHEN** a coordinated text has Dutch in both columns, page after page
 - **THEN** both columns stay Dutch
 
+### Requirement: A page neither of whose columns tells its language
+Where neither column is told, the nearest told pages on both sides SHALL speak and agree, and more of the page's words SHALL
+fit them than speak against them, or none tell and both columns of those pages hold one language.
+
+#### Scenario: Article numbers alone in a coordinated text
+- **WHEN** a page of such a text holds only an article number in each column
+- **THEN** both take the language of the pages beside it
+
 #### Scenario: A page whose columns stand the other way round
 - **WHEN** the abbreviations on page 2 have French on the left, and the pages after it Dutch
 - **THEN** the page's blocks keep their own reading
+
+### Requirement: Pages with one language in both columns
+Pages with one language in both columns SHALL say nothing of a column beside them that holds words of another.
+
+#### Scenario: A quotation that fills both columns of the pages beside it
+- **WHEN** the pages before and after hold one French quotation in both columns, and the page between has a Dutch column
+- **THEN** that column stays Dutch
 
 ### Requirement: A column filled by a quotation
 A column told in one language SHALL take the other where it holds at least 40 letters of confidently read text in that

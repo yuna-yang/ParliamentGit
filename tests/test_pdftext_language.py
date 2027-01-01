@@ -63,6 +63,20 @@ class NeighbourTests(SimpleTestCase):
         found = self.read(page(1, [NL], [FR]), page(2, ["MR"], ["PS"]), page(3, [NL], [FR]))
         self.assertEqual(languages(found, 2), (["und"], ["und"]))
 
+    def test_article_numbers_alone_in_a_text_of_one_language(self):
+        """56K1235001 p.192: a coordinated text, whose page holds only article numbers in its two columns."""
+        for text, language in ((NL, "nl"), (FR, "fr")):
+            found = self.read(page(1, [text], [text]), page(2, ["Art. 5."], ["Art. 5."]), page(3, [text], [text]))
+            self.assertEqual(languages(found, 2), ([language], [language]))
+        found = self.read(page(1, [NL], [NL]), page(2, ["Art. 5."], ["Art. 5.", FR[:38]]), page(3, [NL], [NL]))
+        self.assertNotIn("nl", sum(languages(found, 2), []))
+
+    def test_a_quotation_that_fills_both_columns_beside_it_says_nothing_of_other_words(self):
+        """56K1846001 p.84: the pages around it quote a French text in both columns; the Dutch column stays Dutch."""
+        for left in ([NL] * 9 + [FR], [NL, NL, FR]):
+            found = self.read(page(1, [FR], [FR]), page(2, left, [FR]), page(3, [FR], [FR]))
+            self.assertEqual(languages(found, 2)[0][0], "nl")
+
     def test_one_page_beside_it_needs_words_of_the_language_in_the_column(self):
         found = self.read(page(1, [NL], [FR]), page(2, [NL], ["Art. 3"]), page(3, [NL], ["Art. 4", NL, FR]))
         self.assertEqual([languages(found, n)[1] for n in (2, 3)], [["und"], ["fr"] * 3])

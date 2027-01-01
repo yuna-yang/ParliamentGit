@@ -2,3 +2,4 @@
 - [x] 1.2 The step over the pages of a document
 - [x] 1.3 Replay over the stored blocks of all documents, with the hidden-column test; whole documents read from their PDF
 - [x] 1.4 README, plan, deployment
+- [x] 1.5 The check by words: a quotation printed in both columns
