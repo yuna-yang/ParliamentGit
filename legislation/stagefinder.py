@@ -191,6 +191,12 @@ def _names(block) -> bool:
     return all(_PERSON.match(line.strip()) for line in block.text.strip().split("\n"))
 
 
+def _closes_page(blocks, i: int) -> bool:
+    """Whether nothing but names and page or note numbers follows this block on its page. Names without a party close a text only there."""
+    behind = next((b for b in blocks[i + 1:] if not (_names(b) or _trailing(b))), None)
+    return behind is None or behind.page != blocks[i].page
+
+
 def _dates(block) -> int:
     """How many dates a block holds, when it holds nothing else: "22 juillet 2024" and "22 juli 2024" can be one block."""
     lines = [" ".join(line.split()).casefold() for line in block.text.strip().split("\n")]
@@ -221,7 +227,7 @@ def _signed_date(blocks, texts, start: int) -> int | None:
         if _dates(blocks[i]):
             under = range(i + 1, min(i + 1 + SIGNED_WITHIN, len(texts)))
             twice = _dates(blocks[i]) > 1 or any(_dates(blocks[k]) for k in under)  # the date in both languages
-            signed = next((k for k in under if _signatures(blocks[k]) or twice and _names(blocks[k]) and not _goes_on(texts, start, k)), None)
+            signed = next((k for k in under if _signatures(blocks[k]) or twice and _names(blocks[k]) and _closes_page(blocks, k) and not _goes_on(texts, start, k)), None)
             if signed is not None:
                 return next((k + 1 for k in range(signed - 1, i, -1) if not _trailing(blocks[k])), i)
     return None
@@ -247,7 +253,7 @@ def _goes_on(texts, start: int, i: int) -> bool:
         # The same number again is the other language's; "Article 1" behind a text of one article opens another text.
         if printed and behind > 1 and any(behind in (n, n + 1) for n in (printed[-1], run)):
             return True
-        if printed and pattern is ARTICLE_NUMBER:  # the points of an article are numbered anew in each
+        if run and pattern is ARTICLE_NUMBER:  # the points of an article are numbered anew in each
             return False
     return False
 
@@ -454,7 +460,7 @@ def _base_text(blocks, texts, headings) -> Found:
     if stop is None or section(stop) != own + 1:
         raise NotFound(f"the section behind the base text in section {ROMAN[own]} is not the next one of the report")
     # A numbering that goes on behind the heading, or the next section's number inside a paragraph: the heading does not stand where the text ends.
-    inside = re.compile(rf"(?:^|\s){ROMAN[own + 1]}\s*\.\s*[—–-]\s*[A-ZÀ-Ý]{{2}}")
+    inside = re.compile(rf"\s{ROMAN[own + 1]}\s*\.\s*[—–-]\s*[A-ZÀ-Ý]")
     if _goes_on(texts, start, stop) or any(inside.search(flow(block.text)) for block in blocks[start:stop]):
         raise NotFound(f"the heading of section {ROMAN[own + 1]} behind the base text does not stand where the text ends")
     return _range(blocks, start, stop - 1, "Base text of the discussion in committee")

@@ -19,9 +19,9 @@ RULES = "bounds-rules-0.7"
 # Where the methods agree on the last paragraph and all of them take it from one and the same thing: agreement, and no
 # confirmation by a second method. Counted apart (detail["last_paragraph_rests_on"]).
 RESTS_ON = {
-    "end-of-document": "the document prints no closing line and no annex, no other document ends with the same paragraph, and every method takes the last paragraph for the end of the text",
+    "end-of-document": "the document prints no closing line and no annex, no other stored version ends with the same paragraph, and every method takes the last paragraph for the end of the text",
     "end-of-another-document": "the document prints no closing line and no annex, and the other document that ends with the same paragraph prints none either: both are taken to end with their last paragraph",
-    "annex-heading": "every method stops at the heading of the annex behind the text, and no other document ends with the same paragraph at a mark of another kind",
+    "annex-heading": "every method stops at the heading of the annex behind the text, and no other stored version ends with the same paragraph at a mark of another kind",
 }
 REASONS = {
     "pointer": "the document only says that its text is that of another document",

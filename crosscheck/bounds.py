@@ -347,7 +347,7 @@ def _before_second_proposal(blocks, closed: list[Run]) -> list[Run]:
 _RECITAL = re.compile(r"^([A-Z]{1,3})\s*\.\s*(?=\w)")
 _REQUEST = re.compile(r"^(\d{1,3})((?:\.\d{1,2})*)\s*\.?\s+(?=\D)")
 _SECTION = re.compile(r"^[IVX]+\s*[.)]?\s*[—–-]\s*\w")  # "II. — ALGEMENE BESPREKING", in capitals or not
-_SECTION_INSIDE = re.compile(r"\s[IVX]+\s*\.\s*[—–-]\s*[A-ZÀ-Ý]{2}")  # the same, run on from the paragraph above it
+_SECTION_INSIDE = re.compile(r"\s[IVX]+\s*\.\s*[—–-]\s*[A-ZÀ-Ý]")  # the same, run on from the paragraph above it
 _LIST_ITEM = re.compile(r"^(?:[—–•-]|[a-zà-ÿ])")
 SECTION_WITHIN = 24  # blocks from the last request to the section behind it: its paragraphs and its list, in two languages
 
@@ -365,6 +365,7 @@ def by_requests(blocks) -> Span:
     for language in ("nl", "fr"):
         first = letters = last = closed = None
         number = 0
+        marks = []  # how each request ends
         for i, block in enumerate(blocks):
             if block.page == 1:
                 continue
@@ -377,11 +378,14 @@ def by_requests(blocks) -> Span:
                 continue
             recital, request = _RECITAL.match(text), _REQUEST.match(text)
             if recital and recital.group(1) == ("A" if letters is None else _next_letter(letters)):
-                letters, number = recital.group(1), 0  # the points of a recital may be numbered too
+                letters, number, marks = recital.group(1), 0, []  # the points of a recital may be numbered too
                 first = i if first is None else first
             elif request and letters is not None:
                 if int(request.group(1)) == number + 1 and not request.group(2):
+                    if marks[-2:] == [";", "."]:  # the full stop behind a list of requests closes it: what follows is no request
+                        continue
                     number, last = number + 1, i
+                    marks.append(text[-1])
                 elif int(request.group(1)) == number and request.group(2):
                     last = i
         if first is None or closed is None or closed - last > SECTION_WITHIN or len(letters) == 1 and letters < "C":
@@ -395,7 +399,11 @@ def by_requests(blocks) -> Span:
     if not runs:
         raise NoAnswer("no run of recitals A, B, C and requests 1, 2, 3 stands before a numbered section of the report")
     end, closed = max(last for _, last, _ in runs), min(closed for _, _, closed in runs)
-    while end + 1 < closed and _LIST_ITEM.match(one_line(blocks[end + 1].text)):  # the list under the last request, or the rest of it on the next page
+    # The list under the last request, or the rest of it on the next page: not behind the full stop that closes it in that language.
+    while end + 1 < closed and _LIST_ITEM.match(one_line(blocks[end + 1].text)):
+        above = next((b for b in reversed(blocks[:end + 1]) if b.language == blocks[end + 1].language), blocks[end])
+        if one_line(above.text).endswith("."):
+            break
         end += 1
     return Span(min(first for first, _, _ in runs), end)
 

@@ -51,7 +51,8 @@ class SectionTests(SimpleTestCase):
     def test_a_heading_inside_the_text_is_refused(self):
         inner = [*self.BODY[:8], (3, "nl", "II. — VERZOEKEN AAN DE REGERING"), *self.BODY[8:]]
         run_on = [*self.BODY[:-1], (4, "fr", self.BODY[-1][2] + "\nII. — DISCUSSION GÉNÉRALE")]
-        for name, rows in (("requests go on", [*inner, *self.NEXT]), ("heading in the last paragraph", [*run_on, self.NEXT[0], *self.NEXT[2:]])):
+        small = [*self.BODY[:-1], (4, "fr", self.BODY[-1][2] + "\nII. — Discussion générale")]
+        for name, rows in (("requests go on", [*inner, *self.NEXT]), ("heading in the last paragraph", [*run_on, self.NEXT[0], *self.NEXT[2:]]), ("in small letters", [*small, self.NEXT[0], *self.NEXT[2:]])):
             with self.subTest(name):
                 with self.assertRaisesMessage(NotFound, "does not stand where the text ends"):
                     self.finder(*self.HEAD, *rows)
@@ -64,6 +65,10 @@ class SectionTests(SimpleTestCase):
         self.assertEqual(self.check(*self.HEAD, *self.BODY, *words, *self.NEXT), text)  # and the finder takes it: the methods disagree
         listed = [(4, "nl", "— een eerste punt;"), (4, "fr", "— un premier point;"), (4, "nl", "en wat daarbij hoort.")]
         self.assertEqual(self.check(*self.HEAD, *self.BODY, *listed, *self.NEXT), text + [t for _, _, t in listed])
+        # A dash, or a next number, behind the full stop of the last request belongs to no list.
+        closed = [*self.BODY[:-2], (4, "nl", "3. vraagt maatregel 3."), (4, "fr", "3. demande la mesure 3.")]
+        for behind in ("— De voorzitter licht de tekst toe.", "4. Een lid vraagt het woord."):
+            self.assertEqual(self.check(*self.HEAD, *closed, (4, "nl", behind), *self.NEXT), [t for _, _, t in closed])
         for count, read in ((bounds.SECTION_WITHIN - 2, True), (bounds.SECTION_WITHIN + 1, False)):
             rows = [*self.HEAD, *self.BODY, *words * count, *self.NEXT]
             if read:
@@ -87,7 +92,7 @@ class SectionTests(SimpleTestCase):
         self.assertEqual(self.check(*cover, *self.HEAD, *self.BODY, *self.NEXT), [t for _, _, t in self.BODY])
 
     def test_sub_requests_and_the_points_of_a_recital(self):
-        points = [(3, "nl", f"{n}. punt {n};") for n in range(1, 6)]  # more than there are requests
+        points = [(3, "und", f"{n}. {n} x {n};") for n in range(1, 6)]  # more than there are requests
         rows = [*self.BODY[:2], *points, *self.BODY[2:], (4, "nl", "3.1. eerst dit;"), (4, "fr", "3.1. d'abord ceci;")]
         self.assertEqual(self.check(*self.HEAD, *rows, *self.NEXT), [t for _, _, t in rows])
         # A point in the other language's recital must not count for this one: each language is read alone.
@@ -115,6 +120,10 @@ class SignatureTests(SimpleTestCase):
         for under in ("HOOFDSTUK II", "CHAPITRE IV", "Afdeling I", "Section V", "Koninklijk Besluit", "Overgangsbepaling", "Ann Example\nDit is een zin van de tekst, die doorgaat."):
             with self.subTest(under):
                 self.assertIn("Het derde.", self.found(*self.LAW, *self.DATES, (4, "nl", under), (5, "nl", "Het derde.")))
+        # Names that stand in the middle of a page close nothing, whatever follows: the last article goes on, or quotes another.
+        for after in ("Het tweede gaat verder.", "Art. 45. De Koning bepaalt iets."):
+            self.assertEqual(self.found(*self.LAW, *self.DATES, (4, "nl", "Ann Example"), (4, "nl", after))[-1], after)
+        self.assertEqual(self.found(*self.LAW, *self.DATES, (4, "nl", "Ann Example"), (4, "nl", "Bea Sample"), (4, "und", "12"), (5, "nl", "Een tabel.")), text)
         # What looks like a name, with the articles going on behind it.
         self.assertEqual(self.found(*self.LAW, *self.DATES, (4, "nl", "Extinction Contrat"), *self.MORE, *self.SIGNED)[-1], "Le troisième.")
         self.assertEqual(self.found(*self.LAW, *self.DATES, (4, "nl", "Ann Example"), *self.MORE[2:]), text)
@@ -142,7 +151,7 @@ class SignatureTests(SimpleTestCase):
         letters = [(3, "nl", "A. gelet op A;"), (3, "nl", "B. gelet op B;")]
         annex = [(5, "nl", "BIJLAGE 1"), (5, "nl", "De bedragen staan hier.")]
         for name, before, after in (("requests", [*letters, *pair(3, 1), *pair(3, 2)], pair(5, 3)), ("recitals", letters, [(5, "nl", "C. gelet op C;"), *pair(5, 1)]),
-                                    ("letters behind Z", [(3, "nl", "Z. gelet op Z;")], [(5, "nl", "AA. gelet op AA;")]), ("the other language", [*letters, *pair(3, 1), *pair(3, 2)[:1]], pair(5, 2)[1:])):
+                                    ("an article of the Constitution", [(3, "nl", "Artikel 7 van de Grondwet, zo leest de Kamer, blijft."), *letters, *pair(3, 1), *pair(3, 2)], pair(5, 3)), ("letters behind Z", [(3, "nl", "Z. gelet op Z;")], [(5, "nl", "AA. gelet op AA;")]), ("the other language", [*letters, *pair(3, 1), *pair(3, 2)[:1]], pair(5, 2)[1:])):
             with self.subTest(name):
                 self.assertEqual(self.found(*before, *annex, *after, kind=kind, heading=heading)[-1], after[-1][2])
         self.assertEqual(self.found(*letters, *pair(3, 1), *annex, (5, "nl", "1. Een eigen punt."), kind=kind, heading=heading)[-1], pair(3, 1)[-1][2])
