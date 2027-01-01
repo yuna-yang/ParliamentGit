@@ -27,7 +27,7 @@ _NUMBERED_THINGS = frozenset("""artikel artikelen article articles art hoofdstuk
 _ACT = re.compile(r"(?<!\d)(?<!\d/)(?:(?:19|20)\d\d/\d{3,4}|\d{1,4}/(?:19|20)\d\d)\Z")  # "2016/679", "575/2013", the number of an act of the Union
 _ELIDED = re.compile(r"(?:(?<![^\W\d_])[^\W\d_]|qu|aujourd)\Z", re.IGNORECASE)  # "d'1 million", "qu’1 an": no closing mark
 _MINUTES = re.compile(r"°\s?\d+\Z")  # "51°35’12”"
-_GOES_ON = re.compile(r"\s*(?:[,;§]|[a-zà-öø-ÿ])")  # "bedoeld in artikel.2, § 1": no sentence ended at that stop
+_GOES_ON = re.compile(r"\s*(?:[,;§]|[a-zà-öø-ÿœ])")  # "bedoeld in artikel.2, § 1": no sentence ended at that stop
 _GLUED = re.compile(rf"(?<!\w){_LETTER}+\d{{1,3}}(?!\w)")
 
 
@@ -59,17 +59,21 @@ class _Document:
         prints without it ("2016/679"), or a stop behind a word, a date or such a mark. Not against a unit or formula, a word
         that is numbered itself ("artikel5"), a word the document prints with this number where no such note stands
         ("NIS2"), or an abbreviation it never prints without, unless the number stands nowhere else on that page: then the
-        note is called here. None where it may be one and nothing tells: a figure too many in the number of an act. after:
-        what follows; behind a full stop a call ends its sentence."""
+        note is called here. None where it may be one and nothing tells: a figure too many in the number of an act, a word and a full
+        stop before a sentence that goes on. after: what follows."""
         last = before[-1:]
         if last in tuple(";:,!?."):
             rest = before[:-1]
             host = _HOST.search(rest)
             if host is None:
                 return self._closed(rest) or bool(_MONTH.search(rest))
-            if rest[:host.start()][-1:].isdigit():  # "1er,2"
+            if rest[:host.start()][-1:].isdecimal():  # "1er,2"
                 return False
-            return last != "." or len(host[0]) > 3 and not host[0][-1].isupper() and not _GOES_ON.match(after)  # not "INSP.3"
+            if last != ".":
+                return True
+            if len(host[0]) <= 3 or host[0][-1].isupper():  # "INSP.3"
+                return False
+            return None if _GOES_ON.match(after) else True
         if self._closed(before):
             return True
         if last.isdigit():

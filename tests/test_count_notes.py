@@ -104,7 +104,7 @@ class CallTests(SimpleTestCase):
         note = block("p3-9", "1 Noot.\n2 Noot.\n3 Noot.", "footnote")
         for text in ("Richtlijn 2022/25552 (hierna: NIS2) geldt.", "voertuigen van categorie2 volgens 2022/25552 en", "een boete van d'1 million d'euros", "meer dan qu’1 an", "les articles 1er,2 et la loi", "de artikelen INSP.3 en volgende",
                      "de woorden ”2 jaar”", "Verordening 715/20092 geldt voor categorie2 en", "Richtlijn EU/2022/25552 en categorie2",
-                     "op 51°35’2” NB", "zoals bedoeld in artikel.2, § 1, en", "de tabel.2 van de", "(\"2 jaar\") en"):
+                     "op 51°35’2” NB", "zoals bedoeld in artikel.2, § 1, en", "de tabel.2 van de", "zoals in artikel.2, § 1 en het plan2 geldt", "De wet geldt.2 § 2. Voertuigen van categorie2 zijn", "finie.2 œuvre", "(\"2 jaar\") en"):
             with self.subTest(text=text):
                 self.assertEqual(self.both(block("p3-1", text), note), [text])
         # a block without a language stands in both languages

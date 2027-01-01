@@ -3539,11 +3539,12 @@ versions of 307 dossiers a reviewer compared the joins at a page with how anothe
 confirmed, 69 have no such witness and read as right, none is contradicted. The last rules (quoted words at the foot of a page that go
 on in lower case; calls behind "’", a French "»", a date with a comma and the number of an act) were opened on the printed page
 wherever they change something in the texts looked at: 7 joins in 6 dossiers (such as 56K0654005 p. 8 to 9) are each one
-sentence, and 24 numbers in 3 documents (such as 56K1780001 p. 137) are each printed raised; those 24 stand in advices outside the
-versions compared. A number that may belong to the text stays in it and is compared ("artikel 20112", "NIS2" beside a call hidden in
-"2022/25552"); these cases are made up, none was met in the stored texts. Not solved: a
+sentence, and 24 numbers in 3 documents (such as 56K1780001 p. 137) are each printed raised; those 24 stand in advices and, two of
+them, in an explanatory memorandum, all outside the versions compared. A number that may belong to the text stays in it and is compared ("artikel 20112", "NIS2" beside a call hidden in
+"2022/25552"); the first stands in stored texts, the second is made up and was not met there. Not solved: a
 call hidden in an act of three figures ("2016/6791") is not seen, so a number that belongs to another word of the page ("categorie2") is then
-taken for the call, by both counts alike; no such page was found. In 56K1488005 the French "100 mm de Hg" is joined to "Exclusion aussi
+taken for the call, by both counts alike; no such page was found, as far as the text can tell; a duration
+written with a mark ("5’30") loses its second figure when a note of the page has that number; in 56K1488005 the French "100 mm de Hg" is joined to "Exclusion aussi
 longtemps" on the next page, which is a paragraph of its own; "(EU)" and a number on the next page are not joined; a list mark in lower case ("c)") behind
 "of" or "et" is joined to the item above, on one page as over two, as before. Not yet done: the figures over the
 whole legislature before and after, which need all texts read by `pdftext-0.10`.

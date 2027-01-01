@@ -190,7 +190,11 @@ def _touches(text: str, at: int, number: str, runs: set[str], named: set[str], a
         if start and text[start - 1].isdecimal():
             return False
         follows = text[at + len(number):].lstrip()[:1]
-        return before != "." or len(word) >= 4 and not word[-1].isupper() and not (follows in tuple(",;§") or follows.islower())  # "artikel.2, § 1"
+        if before != ".":
+            return True
+        if len(word) < 4 or word[-1].isupper():
+            return False
+        return None if follows in tuple(",;§") or follows.islower() else True  # "artikel.2, § 1": it may be either
     if _closing(text, at):
         return True
     if before.isdecimal():
