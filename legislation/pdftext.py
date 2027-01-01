@@ -575,9 +575,12 @@ def _applies(g: _Gutter, lines, unit: _Unit) -> int:
         at_end = [g.ends is not None and any(abs(w["x1"] - g.ends) <= t for w in line) for line, _ in shown]
         # or each line leaves the whole strip free, one shows it clearly, and the words after it start at one x on three
         # lines and on half of them (56K1593001 p.196: a list a little indented)
+        both = sum(s and e for s, e in zip(at_start, at_end))
         whole = all(not any(w["x0"] < g.right - t and w["x1"] > g.left + t for w in line) for line, _ in shown)
         starts = [min(w["x0"] for w in line if w["x0"] >= g.at) for line, _ in shown]
+        # two lines that fill both columns tell it too, where the first is stretched (56K1822001 p.44)
         if any(clear) and all(s and e or c and (s or e) for c, s, e in zip(clear, at_start, at_end)) or (
+                both >= 2 and all(s or e for s, e in zip(at_start, at_end))) or (
                 whole and any(clear) and 2 * len(_one_x(starts, t, 3)) >= len(shown)):
             return len(shown)
     if len(out | right | left | fits) < len(shown):
@@ -725,6 +728,21 @@ def _placed(g: _Gutter, lines, t: float) -> _Gutter:
                key=lambda moved: sum(1 for line in lines if _crosses(line, moved.at)))
 
 
+def _continued(g: _Gutter, lines, unit: _Unit) -> bool:
+    """Whether a band goes on in the two columns of the page before: the last lines of a text in two languages, alone on
+    the next page, are too few to show a gutter themselves (56K1620001 p.518). g: a gutter of that page both of whose
+    edges it aligns. No line runs through it, every line with words on both sides touches one of its edges or stands out there, and one line
+    fills both columns whose space there stands out, or beside a second line that touches an edge: one line of prose fits
+    the edges by chance, two do not."""
+    if any(_through(line, g.at, unit) for line in lines):
+        return False
+    t, shown = ALIGN * unit.em, [line for line in lines if _gap_at(line, g.at) is not None]
+    fits = [line for line in shown if _fits(g, line, unit)]
+    touch = [line for line in lines if any(abs(w["x0"] - g.starts) <= t or abs(w["x1"] - g.ends) <= t for w in line)]
+    return (bool(fits) and all(any(line is other for other in touch) or _stands_out(line, g.at, unit, CLEAR) for line in shown)
+            and (len(touch) >= 2 or _stands_out(fits[0], g.at, unit, CLEAR)))
+
+
 def _free_strips(lines, allowed: int) -> list[tuple[float, float]]:
     """The strips inside a band that at most `allowed` of its lines touch, on float coordinates."""
     events = []
@@ -775,10 +793,17 @@ def _own_gutters(lines, unit: _Unit, alone: bool = False) -> list[_Gutter]:
     if long:
         strips |= set(_free_strips(lines, int(CROSSING * len(lines))))
     for left, right in sorted(strips):
-        if right - left < wide:
-            continue
         at = (left + right) / 2
         shown = [line for line in lines if _gap_at(line, at) is not None]
+        ends = [max((w["x1"] for w in line if w["x1"] <= at), default=0.0) for line in shown]
+        starts = [min((w["x0"] for w in line if w["x0"] >= at), default=0.0) for line in shown]
+        if (not long and len(shown) >= 2 and right - left >= FLOOR * unit.em and max(starts) - min(starts) <= t and max(ends) - min(ends) <= t
+                and any(_gap_at(line, at) >= 2 * max(_spaces_beside(line, at), default=right) for line in shown)):
+            # two lines that fill two columns, the first of them stretched (56K1532001 p.153)
+            out.append(_Gutter(left, right, at, ends=left, starts=right))
+            continue
+        if right - left < wide:
+            continue
         if long:
             free = sum(1 for line in lines if not _crosses(line, at))
             if len(shown) >= 2 and free >= SUPPORT:
@@ -796,8 +821,6 @@ def _own_gutters(lines, unit: _Unit, alone: bool = False) -> list[_Gutter]:
             continue
         if len(shown) < 2:
             continue
-        ends = [max(w["x1"] for w in line if w["x1"] <= at) for line in shown]
-        starts = [min(w["x0"] for w in line if w["x0"] >= at) for line in shown]
         if max(starts) - min(starts) <= t:
             out.append(_Gutter(left, right, min(starts) - t))
         elif max(ends) - min(ends) <= t:
@@ -1147,13 +1170,14 @@ def _not_text(page_no, area: _Area, column_languages, turn=0, page_box=None) -> 
                     glyphs=area.glyphs)
 
 
-def _page_blocks(page_no, words, height, band=0, turn=0, page_box=None, rules=(), readable=()) -> list[BlockRec]:
+def _page_blocks(page_no, words, height, band=0, turn=0, page_box=None, rules=(), readable=(), known=None) -> list[BlockRec]:
     """The blocks of one set of a page's words, all read in the same direction. `height` is the height of the page:
     lines in its top and bottom margins are running text; None: the set has no header or footer, every line is body.
     `band` is the last band number already given on the page. For turned words (`turn` degrees counter-clockwise, read
     in their own frame) the boxes are turned back onto the page, `page_box`. `rules`: the vertical rules drawn in the
     same frame, (x, top, bottom). readable: (y, x) of the centres of the set's readable letters and figures, sorted:
-    lines of glyphs without letters become areas of role "not-text" that hold none of them."""
+    lines of glyphs without letters become areas of role "not-text" that hold none of them. known: the gutters that the
+    page before showed in this direction, by `turn`; those of this page take their place."""
     out: list[BlockRec | _Area] = []
     lines = _lines(words)
     margin = (lambda ln: False) if height is None else (lambda ln: _top(ln) < 0.075 * height or _top(ln) > 0.92 * height)
@@ -1170,6 +1194,7 @@ def _page_blocks(page_no, words, height, band=0, turn=0, page_box=None, rules=()
                 bands.append([])
             bands[-1].append(line)
         gutters = _page_gutters(bands, unit, rules)
+        before = [g for g in (known or {}).get(turn, ()) if not any(own.left < g.right and g.left < own.right for own in gutters)]
         for line in body:
             middle = (_top(line) + max(w["bottom"] for w in line)) / 2
             beside = [x for x, top, bottom in rules if top <= middle <= bottom and bottom - top >= TALLER * unit.em]
@@ -1177,7 +1202,7 @@ def _page_blocks(page_no, words, height, band=0, turn=0, page_box=None, rules=()
                 for w in line:
                     w["rules"] = beside
         for band_lines in bands:
-            for columns, cols, tables in _band_cells(band_lines, gutters, unit):
+            for columns, cols, tables in _band_cells(band_lines, gutters + [g for g in before if _continued(g, band_lines, unit)], unit):
                 band += 1
                 for c, (col_lines, table) in enumerate(zip(cols, tables)):
                     if col_lines:
@@ -1187,6 +1212,9 @@ def _page_blocks(page_no, words, height, band=0, turn=0, page_box=None, rules=()
                                 if not unread:
                                     out.append(_block(page_no, band, c, columns, "body", lines_, turn, page_box, "\t" if table else " "))
                                 _mark(out, readable, band, c, columns, lines_)
+    if known is not None:
+        known[turn] = [replace(g, drawn=False, reach=None, lines=0) for g in gutters
+                       if g.lines >= SUPPORT and g.ends is not None and g.starts is not None] if body else []
     for line in running:
         band += 1
         if not _unreadable(line):
@@ -1808,7 +1836,7 @@ def drawn_boxes(page) -> list[tuple[float, float, float, float]]:
     return page.drawn_lines
 
 
-def page_text(page_no, chars, page_box, drawn=()) -> list[BlockRec]:
+def page_text(page_no, chars, page_box, drawn=(), known=None) -> list[BlockRec]:
     """The blocks of one page from its painted chars. The chars are split by how far they are turned (turn_of). The
     upright ones are read as they always were. Each turned set is read in its own frame (_turned), where its letters
     stand upright, through the same line, band, column and paragraph steps, all as body (header and footer are the
@@ -1816,20 +1844,21 @@ def page_text(page_no, chars, page_box, drawn=()) -> list[BlockRec]:
     blocks (header and footer included), the bands numbered on.
     So a turned margin label or table no longer mixes with the upright lines, and its words no longer read backwards.
     drawn: the boxes of the page's drawn lines and rectangles (drawn_boxes); its vertical rules are evidence of a
-    gutter, turned with each set into its frame."""
+    gutter, turned with each set into its frame.
+    known: a dictionary kept from page to page, in which each page leaves the gutters it shows for the next (_continued)."""
     sets: dict[int, list[dict]] = {}
     for c in chars:
         sets.setdefault(turn_of(c), []).append(c)
     px0, pt0, px1, pt1 = page_box
     upright = sets.pop(0, [])
-    blocks = _page_blocks(page_no, _words(upright), pt1 - pt0, rules=_rules(drawn), readable=_readable(upright))
+    blocks = _page_blocks(page_no, _words(upright), pt1 - pt0, rules=_rules(drawn), readable=_readable(upright), known=known)
     for turn in sorted(sets):
         frame = [{**c, "x0": x0, "top": top, "x1": x1, "bottom": bottom, "doctop": top, "upright": True}
                  for c in sets[turn] for x0, top, x1, bottom in [_turned((c["x0"], c["top"], c["x1"], c["bottom"]), turn, page_box)]]
         # No header or footer: those of the printed sheet are upright. The frame's margins are the sheet's sides, where
         # a landscape table runs to within 30 pt of the edge (56K0530004: 36 table rows there were taken as running).
         blocks += _page_blocks(page_no, _words(frame), None, max((b.band for b in blocks), default=0), turn, page_box,
-                               _rules([_turned(box, turn, page_box) for box in drawn]), _readable(frame))
+                               _rules([_turned(box, turn, page_box) for box in drawn]), _readable(frame), known)
     return blocks
 
 
@@ -1892,11 +1921,12 @@ def extract_blocks(raw: bytes) -> tuple[int, list[BlockRec]]:
                 raise PdfTextError(f"PDF has {len(pages)} pages; the limit is {MAX_PAGES}")
             blocks: list[BlockRec] = []
             refusals: list[str] = []
+            known: dict[int, list[_Gutter]] = {}
             for i, page in enumerate(pages, start=1):
                 refused: Counter = Counter()
                 seen, _ = painted_page(pdf, page, refused)
                 refusals += [f"p.{i} {reason}" + (f" x{n}" if n > 1 else "") for reason, n in sorted(refused.items())]
-                blocks.extend(page_text(i, seen.chars, tuple(float(v) for v in page.bbox), drawn_boxes(seen)))
+                blocks.extend(page_text(i, seen.chars, tuple(float(v) for v in page.bbox), drawn_boxes(seen), known))
                 page.flush_cache()
             count = len(pages)
     except PdfTextError:

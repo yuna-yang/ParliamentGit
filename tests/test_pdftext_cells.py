@@ -153,3 +153,29 @@ class GutterTests(SimpleTestCase):
     def test_a_row_of_asterisks_is_one_line(self):
         self.assertIn("* * *", lines((220, 200, "*"), (240, 200, "*"), (260, 200, "*"), line(250, 100, 300),
                                      *[(60, 300 + 12 * i, t) for i, t in enumerate(PROSE)]))
+
+
+class ContinuedColumnTests(SimpleTestCase):
+    """The last lines of a text in two columns, alone on the next page (56K1620001 p.518)."""
+    EDGES = dict(x0=68.6, split=289.7, start=295.8, x1=516.9)
+
+    def second_page(self, first, *items):
+        return [b.text for b in extract_blocks(pdf([first, list(items)]))[1] if b.role == "body" and b.page == 2]
+
+    def test_the_last_lines_go_on_in_the_columns_of_the_page_before(self):
+        text = "3° op verzoek van de ministers, onder leiding van"
+        found = self.second_page(bilingual([*NL, *NL], [*FR, *FR], **self.EDGES), *justified(68.6, 289.7, 100, text), (68.6, 112, "Kenniscentrum."),
+                                 *justified(295.8, 516.9, 100, text), (295.8, 112, "Kenniscentrum."))
+        self.assertEqual(found, [text + "\nKenniscentrum."] * 2)
+
+    def test_full_lines_after_a_page_of_columns_stay_whole(self):
+        found = self.second_page(bilingual([*NL, *NL], [*FR, *FR], **self.EDGES),
+                                 *[item for i, text in enumerate(PROSE[:2]) for item in justified(68.6, 516.9, 100 + 12 * i, text)])
+        self.assertEqual(found, ["\n".join(PROSE[:2])])
+
+    def test_two_lines_that_fill_two_columns_by_themselves(self):
+        """56K1532001 p.153: the first line is stretched, the second is not; the page has no other columns."""
+        a, b = "Art. VI.56. En cas de communication par", "téléphonie vocale, l'identité de l'entreprise et le"
+        right = width(b)
+        items = [*justified(60, 60 + right, 100, a), (60, 112, b), *justified(69 + right, 69 + 2 * right, 100, a), (69 + right, 112, b)]
+        self.assertEqual(blocks(*items), [[a, b], [a, b]])

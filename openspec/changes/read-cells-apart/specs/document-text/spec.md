@@ -49,3 +49,17 @@ a sign in brackets, are no such mark.
 #### Scenario: Two answers side by side
 - **WHEN** a form prints "a." with its answer and, beside it, "b." set apart before a second answer
 - **THEN** the second answer is stored as "b." followed by its text
+
+### Requirement: The last lines of a text go on in its columns
+Lines at the head of a page that are too few to show a gutter SHALL take one that the page before showed between two columns
+aligned on both its edges, when no line runs through it, each line with words on both sides touches one of its edges or stands
+out there, and at least one fills both columns. Two lines that by themselves fill two columns, one of them with a space at
+least twice as wide as those beside it, SHALL be two columns.
+
+#### Scenario: Two lines left of a text in two languages
+- **WHEN** a page begins with the last two lines of a text that the page before prints in two columns
+- **THEN** each column is a block of its own
+
+#### Scenario: Prose after a page of columns
+- **WHEN** a page in two columns is followed by a page of full-width justified lines
+- **THEN** those lines stay whole
