@@ -362,9 +362,9 @@ def _is_section(text: str) -> bool:
 
 
 def _list_goes_on(blocks, i: int, language: str) -> bool:
-    """Whether a request from block i on, before the next section, still ends as one in the middle of a list does: then the
-    full stop above ("..., etc.") did not close the list."""
-    for block in blocks[i:]:
+    """Whether a request behind block i, before the next section, still ends as one in the middle of a list does: then the full
+    stop above ("..., etc.") did not close the list. Block i itself is the one in question and does not vouch for itself."""
+    for block in blocks[i + 1:]:
         text = one_line(block.text)
         if _is_section(text):
             return False
@@ -403,8 +403,8 @@ def by_requests(blocks) -> Span:
                 elif int(request.group(1)) == number and request.group(2):
                     last = i
             listed = listed or number > 0 and text.endswith(";")
-            if request or not _stray(text):  # a page number says nothing about how the block above it ends
-                above = text[-1:] or above
+            if last == i or not request and not _stray(text):  # a page number or a note says nothing about how the block above it ends
+                above = text.rstrip("”\"»’')] ")[-1:] or above
         if first is None or closed is None or closed - last > SECTION_WITHIN or len(letters) == 1 and letters < "C":
             continue
         if any(_SECTION_INSIDE.search(one_line(block.text)) for block in blocks[first:closed]):
