@@ -1,6 +1,7 @@
 {% extends "reader/base.html" %}
+{% load titles %}
 {% load static %}
-{% block title %}Votes · {{ dossier.code }} · Parliament Git{% endblock %}
+{% block title %}{{ dossier.title|short_title }} · Votes · {{ dossier.code }} · Parliament Git{% endblock %}
 {% block main %}
   <p class="code">Belgian Chamber of Representatives · dossier {{ dossier.code }}</p>
   <h1>Decisions in plenary</h1>

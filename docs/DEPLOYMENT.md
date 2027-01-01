@@ -574,7 +574,7 @@ To close the site again at any moment: `docker compose stop proxy`. The data sta
 | Check | Answer |
 |---|---|
 | `docker compose ps` | expected: `db`, `web` and `proxy` with the state `running (healthy)` |
-| the smoke test | seen (on the laptop, through the proxy, with the data of the day): one line `ok   <path>` per check, then `All 24 checks passed at …`; with `/about/`, added since, it is 25, and 21 without the two options, which GitHub's checks pass on the production stack |
+| the smoke test | seen (on the laptop, through the proxy, with the data of the day): one line `ok   <path>` per check, then `All 24 checks passed at …`; with `/about/`, added since, it is 25, and 21 without the two options, which GitHub's checks pass on the production stack. Three more were added for search engines (28 and 24): they fail when the site does not tell them to stay out |
 | `sudo ss -tlnp \| grep -E ':(80\|443\|5432\|8000) '` | expected: lines for ports 80 and 443 only. The database and the application are reachable from inside the stack alone |
 | `curl -sI http://wetten.example/search/ \| head -n 3` | seen (local ports): `308 Permanent Redirect` with `Location: https://…/search/` |
 
@@ -587,8 +587,27 @@ Neither the checks of this repository nor the timers watch whether the site answ
 outside uptime check at `https://wetten.example/healthz` now (it answers `ok`).
 
 Look at a few pages in a browser too, on a telephone as well; `/about/`, and only that page, says that this is a
-trial version (`reader/templates/reader/about.html`; take the paragraph out when the trial ends). From here on
+trial version (`reader/templates/reader/about.html`; take the paragraph out when the trial ends, and then let search
+engines in, see below). From here on
 `docs/OPERATIONS.md` is the page to keep open.
+
+### Letting search engines in
+
+Until this is done no search engine should list the site: with `SEARCH_ENGINES=0`, the default, every answer carries
+`X-Robots-Tag: noindex`. Do not block anything in the proxy or in `robots.txt` for the same purpose: a search engine
+never reads that header on a page it may not ask for, and could then list the bare address.
+
+**Who and when: the owner, on the day the trial ends**, together with taking the trial paragraph out of the About page.
+Not earlier, and nobody else decides it.
+
+1. In `.env` set `SEARCH_ENGINES=1`, then `docker compose up -d --wait`.
+2. `curl -sI https://wetten.example/ | grep -i x-robots-tag` must print nothing, and
+   `curl -s https://wetten.example/robots.txt` must name `https://wetten.example/sitemap.xml`. From then on add
+   `--listed` to every call of `smoke-test.sh`, or it reports the open site as a fault.
+
+`robots.txt` then names the sitemap and blocks the pages of a single change. Search results, filtered lists, the
+report form and the "cite" pages stay out for good. To close it again set the line back to `0`; pages that were listed
+disappear as they are visited again, which can take weeks.
 
 ### What was run and what was not
 
