@@ -3495,15 +3495,22 @@ that the first count (69) was too low, that a rule for the misprinted year never
 `feature/pdf-footnotes` into `pdf-series-2`. No request to any site. A note at the foot of a column was a paragraph like
 any other. It now has the role `footnote`. What tells it is the line above it: a drawn horizontal line of 40 points to two
 fifths of the page's width, which touches no other line and begins where the text under it begins, and under it a number
-set smaller than the word behind it, or a sign ("*", "‡", "(4)") in smaller type than the text above. Everything that
-begins under that line in its column is then a note, also where the numbers stand in a column of their own. Read again
-from 1,509 stored pages: 1,249 blocks on 267 pages of 83 documents get the role; their text, place, language and every
-count of the check are the same as before. Every marked block that looks like an article, an entry of a list or a row of a
-table was read: all are parts of notes, such as a note that quotes the definitions of a law (56K1244001 p. 109). Of 396
-numbered notes 390 have their number in the text of the same page. In 90 documents picked at random (1,934 pages) no note
-stood without the line, and none ran on from the page before; the small numbers without a line were all figures of charts.
-The plan's second way, smaller type without a line, was therefore not built. Every reader of the stored text still sees
-the notes as it did: the counts of changes, the versions, the search, the citations and the check of the text; a later
-item decides what they do with them. The page of a document prints notes smaller, and its XML names them. Not solved: a
-sign in the type of the text above, as "* Strike out what does not apply." on the forms of a treaty (56K1685001 p. 116),
-and notes of turned pages, which were not looked for.
+set smaller than the word behind it, or a sign ("*", "‡", "(4)") in smaller type than the text above. Notes that run on
+from the page before open with neither: they are told by the same line, in the same place and length, over type as small
+as that of the notes before. Everything that begins under that line in its column is then a note, also where the numbers
+stand in a column of their own. Read again from 1,509 stored pages: 1,249 blocks on 267 pages of 83 documents get the
+role; their text, place, language and every count of the check are the same as before. Every marked block that looks like
+an article, an entry of a list or a row of a table was read: all are parts of notes, such as a note that quotes the
+definitions of a law (56K1244001 p. 109). Of 396 numbered notes 390 have their number in the text of the same page. An
+independent review found what these pages do not show: notes that run on (56K0963005 p. 60), a number that touches its
+word ("3Article 6", 56K0597001 p. 84) or stands in brackets or above its note, and a phrase underlined at the edge of the
+column that took the notes from their own line (56K1754001 p. 286). Each is mended; on the 775 pages of 425 documents that
+were read for the review 74 more pages have their notes and none lost any. Of 400 further pages with such a line, picked
+at random from 343 documents, 181 are marked, all of them notes, and none of the other 219 holds a note that was missed. A
+plain number in the type of its note is not taken for a mark: 46 covers set their date ("25 juillet 2024") under such a
+line. In 90 documents picked at random (1,934 pages) no note stood without the line; the small numbers without one were
+all figures of charts. The plan's second way, smaller type without a line, was therefore not built. Every reader of the
+stored text takes a note as it did before, the amendments and the versions too: CMPTEXT A later item decides what the
+counts do with notes. The page of a document prints notes smaller, and its XML names them. Not solved: a sign in the type
+of the text above, as "* Strike out what does not apply." on the forms of a treaty (56K1685001 p. 116), a number in the
+type of its note (56K1401005 p. 129), and notes of turned pages, which were not looked for.

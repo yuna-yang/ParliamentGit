@@ -89,11 +89,58 @@ class FootnoteTests(SimpleTestCase):
         self.assertEqual(notes(*TEXT, *right, rule(48, 688), *note(48, 700, "1", *DUTCH)), ["1 " + "\n".join(DUTCH)])
 
 
+    def test_the_number_may_touch_the_word_or_stand_in_brackets(self):
+        """56K1235001 p.217 ("1Artikel 6"), 56K0487001 p.173 ("[1] Avis"), 56K1921001 p.272 (a number of 5.5 in type of 6.8)."""
+        tight = [sized(48, 697, "1", 4.7), sized(50.7, 700, "Artikel 6, lid 1, van de verordening", 8)]
+        self.assertEqual(notes(*TEXT, rule(48, 688), *tight), ["1Artikel 6, lid 1, van de verordening"])
+        brackets = [sized(48, 697, "[1]", 4.7), sized(56, 700, "Advies van 29 februari 2018", 8)]
+        self.assertEqual(notes(*TEXT, rule(48, 688), *brackets), ["[1] Advies van 29 februari 2018"])
+        self.assertEqual(len(notes(*TEXT, rule(48, 688), *note(48, 700, "9", *DUTCH, mark=6.5))), 1)
+        self.assertEqual(notes(*TEXT, rule(48, 688), sized(48, 700, "3de lid van de wet van 2024", 8)), [])  # a number in the type of the text
+
+    def test_notes_that_run_on_from_the_page_before(self):
+        """56K0963005 p.60: the page opens its notes in the middle of note 3."""
+        first = [*TEXT, rule(48, 688), *note(48, 700, "3", *DUTCH)]
+        rest = [*TEXT, rule(48, 688), sized(48, 700, "en de stelsels voor de netwerken,", 8), *note(48, 712, "4", *DUTCH)]
+        self.assertTrue(notes(*rest, before=[first])[0].startswith("en de stelsels"))
+        self.assertEqual(notes(*rest), [])  # no page before
+        self.assertEqual(notes(*rest, before=[first, TEXT]), [])  # a page without notes stands between
+        self.assertTrue(notes(*rest, before=[first, rest])[0].startswith("en de stelsels"))  # over two pages
+
+    def test_the_line_next_above_the_notes_is_theirs(self):
+        """56K1754001 p.285: a phrase underlined at the edge of the column stands above the line of the notes."""
+        first = [*TEXT, rule(48, 650, 50), rule(48, 688), *note(48, 700, "3", *DUTCH)]
+        rest = [*TEXT, rule(48, 640, 60), rule(48, 688), sized(48, 700, "en de stelsels voor de netwerken,", 8)]
+        self.assertEqual(notes(*rest, before=[first]), ["en de stelsels voor de netwerken,"])
+
+    def test_a_number_above_its_note(self):
+        """56K0866001 p.112: the number stands on a line of its own."""
+        self.assertEqual(len(notes(*TEXT, rule(48, 688), sized(48, 700, "6", 5.8), sized(48, 709, "Art. 2, 3\\260 van de wet", 8))), 1)
+
+    def test_what_stands_under_another_line_or_in_other_type_does_not_run_on(self):
+        first = [*TEXT, rule(48, 688), *note(48, 700, "3", *DUTCH)]
+        self.assertEqual(notes(*TEXT, rule(306, 688), sized(306, 700, "et les systèmes des réseaux,", 8), before=[first]), [])  # the other column
+        for line_, size in ((rule(48, 688, 100), 8), (rule(48, 688), 10), (rule(48, 688), 6)):
+            with self.subTest(size=size):
+                self.assertEqual(notes(*TEXT, line_, sized(48, 700, "en de stelsels voor de netwerken,", size), before=[first]), [])
+
+
 class NoFootnoteTests(SimpleTestCase):
     def test_the_list_of_documents_on_a_cover(self):
         """56K0326002 p.1: the same line, smaller type, no mark."""
         self.assertEqual(notes(*TEXT, rule(48, 688, 57), sized(60, 700, "Zie:", 9), sized(48, 716, "Doc 56 0326/ (2024/2025):", 7),
                                sized(48, 726, "001: Voorstel van resolutie.", 7)), [])
+
+    def test_a_sign_is_measured_by_the_text_of_its_own_column(self):
+        """Text in the same type above the line of this column, larger type in the other one; and larger type in the page's header alone."""
+        small = [sized(48, 100 + 12 * i, text, 8) for i, text in enumerate([*NL, *NL][:12])]
+        large = [sized(306, 100 + 14 * i, text, 10) for i, text in enumerate([*FR, *FR, *FR][:24])]
+        self.assertEqual(notes(*small, *large, rule(48, 688), sized(48, 700, "* Doorhalen wat niet past.", 8)), [])
+        self.assertEqual(notes(sized(48, 50, "ADVIES VAN DE RAAD", 12), rule(48, 688), sized(48, 700, "* Doorhalen wat niet past.", 8)), [])
+
+    def test_the_date_of_a_cover(self):
+        """56K0070001 p.1: "25 juillet 2024" under a short line, smaller than the title above it."""
+        self.assertEqual(notes(sized(306, 400, "PROPOSITION DE LOI", 14), rule(306, 500, 62), sized(306, 520, "25 juillet 2024", 10)), [])
 
     def test_articles_lists_and_figures_under_a_line(self):
         for text in ("Art. 3", "1. De wet treedt in werking.", "1° de woorden worden vervangen", "2 400 000 euro", "* De wet treedt in werking."):

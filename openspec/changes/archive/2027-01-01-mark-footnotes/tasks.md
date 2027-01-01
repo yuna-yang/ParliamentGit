@@ -4,3 +4,4 @@
 - [x] 1.4 Every reader of the text still sees the notes
 - [x] 1.5 Single pages read before and after: only the role differs
 - [x] 1.6 README, plan, deployment
+- [x] 1.7 After an independent review: notes that run on, numbers that touch the word, the nearest line; amendments and versions
