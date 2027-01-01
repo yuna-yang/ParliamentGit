@@ -15,7 +15,8 @@ full-width lines. Reading order is rebuilt from word positions (pdfplumber), nev
    (to within ALIGN em), or a drawn vertical rule runs through it; a river of wide spaces in justified prose drifts
    and is no gutter. A band takes a gutter of the page only where its own lines show it (_applies): edges that line
    up on three of its lines, spaces that stand out from the spaces beside them (the stretched spaces of a justified
-   line are all alike), or a drawn rule beside them; all but CROSSING of its lines leave it free on a band of
+   line are all alike), or a drawn rule beside them (the gutter between the two languages of a page, _halved, also where
+   whole lines stand at one height on its two sides, _staggered); all but CROSSING of its lines leave it free on a band of
    SUPPORT lines or more, all on a smaller one. The lines that run through a gutter are full-width lines, cut out and
    read again with the gutters they leave free (an XY cut). A band that takes no gutter of the page looks for its own
    (a strip WIDE word spaces wide; or LONE em, standing out, on a band of one to three lines), and each column is
@@ -24,7 +25,8 @@ full-width lines. Reading order is rebuilt from word positions (pdfplumber), nev
    two sides, and rows that only rules part are a band of their own (_ruled_rows). A gutter that STRONG lines show holds
    in a short paragraph, and the last lines of a text go on in the columns of the page before (_continued). The columns of one language one of which holds figures,
    or two of which hold nothing else (one row of a table alone between blank lines), are a table, read row by row, its
-   cells separated by a tab; the columns of another language stay apart;
+   cells separated by a tab; the columns of another language stay apart, and so do two tables with the same figures on the
+   two sides of the rule between the languages (_translated);
 4. each column of a band is split into paragraphs at its blank lines. The pitch of a column (_pitch) is the median of
    the smallest group of alike distances that is frequent between one line of the column and the next of the same type
    size, else that of the page, else the height of the type. Distances are measured from the foot of a line to the foot
@@ -75,7 +77,9 @@ a letter covered by a shape painted after it is kept; ragged text set double on 
 right than its lines is split line by line; where a page sets one type size at two leadings far apart (the answers of
 an impact-analysis form beside its labels), the wider one is split line by line; a label that wraps inside a table can
 be split from its second line; an OCR layer over a scan (render mode 3) would be dropped (none
-is known in legislature 56); a mirrored letter is read with the upright ones (none is known); the rotation of a block
+is known in legislature 56); a mirrored letter is read with the upright ones (none is known);
+a form whose rows are equal, each alone under its question and of four or more cells at even distances, is read without
+columns (none is known); the rotation of a block
 is not stored (TextBlock has no field for it); a repeated title of a sideways page is stored as body.
 """
 from __future__ import annotations
@@ -684,7 +688,8 @@ def _page_gutters(bands, unit: _Unit, rules=()) -> list[_Gutter]:
 
     def told_by(i: int, left: float, right: float):
         """A line, or its text where the space is a stretched one: a justified sentence printed four times under four
-        headings has its spaces at the same places and is one piece of evidence (56K1378029 p.31)."""
+        headings has its spaces at the same places and is one piece of evidence (56K1378029 p.31). So are equal
+        rows of four or more cells set at even distances (the amounts "1 1 1 0 0 0", 56K1281001 p.16)."""
         return " ".join(w["text"] for w in lines[i]) if _stretched(lines[i], (left + right) / 2) else i
     groups = [(side, group) for side in (1, 2)  # 1: the text before ends at one x; 2: the text after starts at one x
               for group in _chains(gaps, lambda g: g[side], t) if len({told_by(*g) for g in group}) >= SUPPORT]
@@ -755,20 +760,26 @@ def _beside(rule, lines) -> bool:
 
 def _translated(g: _Gutter, lines) -> bool:
     """The rule between the two languages of a page parts two tables: it runs from above these lines to below them, and
-    most lines with figures have the same ones on both sides (56K1405009 p.6). A table across the page has others, also
-    where the rule runs through it (56K0855001 p.14)."""
+    most lines with figures have the same ones on both sides, with text before them on both sides or on neither
+    (56K1405009 p.6). A table across the page has others, also where the rule runs through it (56K0855001 p.14), or the
+    same amount for every year and its labels at its two ends."""
     if not _beside(g.rule, lines):
         return False
-    sides = [[[w["text"] for w in line if (w["x0"] < g.at) == left and _FIGURE.match(w["text"])] for left in (True, False)] for line in lines]
-    told = [left == right for left, right in sides if left or right]
+
+    def cells(words):  # the figures, and whether text stands before them
+        figures = [w["text"] for w in words if _FIGURE.match(w["text"])]
+        return figures, bool(figures) and words[0]["text"] != figures[0]
+    sides = [[cells([w for w in line if (w["x0"] < g.at) == left]) for left in (True, False)] for line in lines]
+    told = [left == right for left, right in sides if left[0] or right[0]]
     return 2 * sum(told) > len(told)
 
 
 def _staggered(g: _Gutter, lines, unit: _Unit) -> bool:
     """The gutter between the two languages of a page (_halved) parts a band none of whose lines has words on both
-    sides of it, where whole lines stand on each side at the same height: two headings set a few points apart
+    sides of it, where the whole lines on each side stand beside those on the other: two headings set a few points apart
     (56K0674004 p.3), or the drawn rule between the languages beside all of them (56K1379005 p.17). Other text that only
-    follows lower down on the other side is no column."""
+    follows lower down on the other side is no column. Lines that alternate between the sides are two columns (56K0671002
+    p.4, French and Dutch in turn), and so, wrongly, would be a signature block set that way; none is known."""
     if not g.halves:
         return False
     for through, run in groupby(lines, key=lambda line: _through(line, g.at, unit)):
@@ -948,14 +959,13 @@ def _is_figure(cell) -> bool:
 
 def _without_marks(gutters, lines, unit: _Unit) -> list[_Gutter]:
     """The gutters, less those whose column on their left holds nothing but list marks ("1.", "a)", "-") on the lines
-    that do not run through it: a mark and its text are one paragraph. The gutter between the two languages of the page
-    stays: "A." stands over each half (56K0785003 p.4)."""
+    that do not run through it: a mark and its text are one paragraph."""
     gutters = sorted(gutters, key=lambda g: g.at)
     out = []
     for k, g in enumerate(gutters):
         start = gutters[k - 1].at if k else float("-inf")
         cells = [[w for w in line if start <= w["x0"] < g.at] for line in lines if not _through(line, g.at, unit)]
-        if not all(_is_mark(cell) for cell in cells if cell) or g.halves and all(cell[0]["text"][0].isalnum() for cell in cells if cell):
+        if not all(_is_mark(cell) for cell in cells if cell):
             out.append(g)
     return out
 

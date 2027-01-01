@@ -2,15 +2,14 @@
 
 ### Requirement: The gutter between the two languages of a page
 A page has a gutter between its two languages where the lines that show this gutter and no other have text in one language
-before it and in another after it. A label, its figures and the translated label of a table SHALL NOT show such a gutter. It
-SHALL NOT be taken for the space after a list mark.
+before it and in another after it. A label, its figures and the translated label of a table SHALL NOT show such a gutter.
 
-#### Scenario: A letter over each half
-- **WHEN** "A." stands alone over each language
-- **THEN** both are stored, and the left one is not joined to the right half as its list mark
+#### Scenario: A table with labels in two languages
+- **WHEN** each row has a Dutch label, a figure and the French label
+- **THEN** the figure stays in the row of its label
 
 ### Requirement: Whole lines on each side of that gutter are two columns
-Where whole lines stand on both sides of the gutter between the two languages, at the same height or beside the rule drawn in
+Where whole lines stand on both sides of the gutter between the two languages, beside each other or beside the rule drawn in
 it, and none runs through it, the extractor SHALL store the sides as two columns, also when no single line has words on both
 sides. Signs without letters or figures are no lines here.
 
@@ -24,7 +23,8 @@ sides. Signs without letters or figures are no lines here.
 
 ### Requirement: The same table in two languages is two tables
 Where the drawn rule between the two languages of a page runs from above a table to below it, and most of its rows with figures
-have the same figures on both sides, the extractor SHALL store a table for each side. A table that runs across the page
+have the same figures on both sides, with text before them on both sides or on neither, the extractor SHALL store a table for
+each side. A table that runs across the page
 SHALL stay one, also where that rule goes through it.
 
 #### Scenario: Years and amounts in both halves
@@ -33,6 +33,10 @@ SHALL stay one, also where that rule goes through it.
 
 #### Scenario: A table across the page
 - **WHEN** a table has a Dutch label, seven years and a French label on each row
+- **THEN** each row is stored whole
+
+#### Scenario: The same amount for every year
+- **WHEN** such a table has six years with one amount, and the rule between the languages runs through it
 - **THEN** each row is stored whole
 
 ### Requirement: Equal stretched lines are one piece of evidence
