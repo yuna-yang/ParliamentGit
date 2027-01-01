@@ -9,7 +9,7 @@ from django.apps import apps
 from django.shortcuts import render
 from django.utils.safestring import mark_safe
 from django.views.decorators.http import require_GET
-from legislation.pdftext import NOT_TEXT
+from legislation.pdftext import NOT_TEXT, TEXT_ROLES
 
 from sources.hosts import is_safe_link
 from sources.models import Dossier, ImportRun
@@ -282,7 +282,7 @@ def document_cite(request, code: str, number: str):
     except BadQuery as exc:
         return render(request, "reader/cite.html", {"dossier": dossier, "doc": doc, "error": str(exc)}, status=400)
     text = getattr(doc, "text", None)
-    block = text.blocks.filter(anchor=anchor, role="body").first() if text is not None else None
+    block = text.blocks.filter(anchor=anchor, role__in=TEXT_ROLES).first() if text is not None else None
     if block is None:
         raise Http404("The stored text of this document has no such paragraph, so there is nothing to cite.")
     shown = reverse("document", args=[dossier.code, doc.number]) + f"#{block.anchor}"

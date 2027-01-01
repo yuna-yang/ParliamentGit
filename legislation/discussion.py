@@ -38,7 +38,7 @@ from sources.models import Document
 from . import reports, sections
 from .bulktexts import ADOPTED_PREFIXES, main_rank
 from .models import DISCUSSION_ORIGIN, DiscussionReading, DocumentSection, Passage, TextBlock, VoteSentence
-from .pdftext import NOT_TEXT, UNREAD
+from .pdftext import NOT_TEXT, TEXT_ROLES, UNREAD
 from .passages import PASSAGES_VERSION, Found, find_passages, heading_lines, in_comparison, numbered_articles, under_agreement
 from .pdftext import flow
 from .stagefinder import GIVEN
@@ -105,11 +105,11 @@ def read_stored(doc: Document) -> DiscussionReading:
 
 
 def body_blocks(text) -> list:
-    """The body blocks of a stored text in reading order, as the readers take them; one that follows passages that
+    """The body blocks and footnotes of a stored text in reading order, as the readers take them; one that follows passages that
     could not be read names their languages (gap_before), so that no sentence is carried on across them. A page's header
     or footer that could not be read is no such passage."""
     out, gaps = [], set()
-    for block in text.blocks.filter(role__in=("body", NOT_TEXT), margin=False).order_by("order"):
+    for block in text.blocks.filter(role__in=(*TEXT_ROLES, NOT_TEXT), margin=False).order_by("order"):
         if block.role == NOT_TEXT:
             gaps.add(block.language)
             continue
@@ -348,11 +348,11 @@ def passage_blocks(passage: Passage) -> list[dict]:
     block the lines from the heading on, of its last block the lines before the next heading. A passage that could not
     be read stands in its place with an empty text and its reason under "not_read"."""
     text = passage.section.reading.doc_text
-    printed = TextBlock.objects.filter(doc_text=text, role__in=("body", NOT_TEXT), margin=False).order_by("order")
+    printed = TextBlock.objects.filter(doc_text=text, role__in=(*TEXT_ROLES, NOT_TEXT), margin=False).order_by("order")
     held = list(printed.filter(order__gte=passage.from_order, order__lte=passage.to_order))
     if held and UNREAD in held[-1].text:  # the letters missing in its last block are the areas stored after it
         later = printed.filter(order__gt=passage.to_order)
-        body = later.filter(role="body").values_list("order", flat=True).first()
+        body = later.filter(role__in=TEXT_ROLES).values_list("order", flat=True).first()
         held += later.filter(role=NOT_TEXT) if body is None else later.filter(role=NOT_TEXT, order__lt=body)
     out = []
     for block in held:

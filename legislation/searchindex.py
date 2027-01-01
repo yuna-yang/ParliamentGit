@@ -59,7 +59,7 @@ def index_text(doc_text: DocumentText) -> int:
             f"INSERT INTO {BlockSearch._meta.db_table} (block_id, config, vector) "
             f"SELECT b.id, c.config, to_tsvector(c.config::regconfig, {_SEARCH_TEXT_SQL}) "
             f"FROM {TextBlock._meta.db_table} b CROSS JOIN LATERAL (SELECT {config} AS config) c "
-            "WHERE b.doc_text_id = %s AND b.role = 'body'", [doc_text.pk])
+            "WHERE b.doc_text_id = %s AND b.role IN ('body', 'footnote')", [doc_text.pk])
         indexed = cursor.rowcount
     DocumentText.objects.filter(pk=doc_text.pk).update(search_version=INDEX_VERSION)
     doc_text.search_version = INDEX_VERSION

@@ -3,11 +3,11 @@ from django.db import models
 
 from sources.models import Document, SourceSnapshot
 
-from .pdftext import NOT_TEXT, UNREAD
+from .pdftext import NOT_TEXT, TEXT_ROLES, UNREAD
 
 
 def with_gaps(blocks: list, last: int) -> int:
-    """The index of the last block that belongs to blocks[last] (body and not-text blocks in reading order): when that
+    """The index of the last block that belongs to blocks[last] (text and not-text blocks in reading order): when that
     block marks letters missing in its lines, the areas stored after it are those letters."""
     if UNREAD in blocks[last].text:
         while last + 1 < len(blocks) and blocks[last + 1].role == NOT_TEXT:
@@ -52,7 +52,7 @@ class TextBlock(models.Model):
     column = models.PositiveSmallIntegerField()
     columns = models.PositiveSmallIntegerField(help_text="Number of columns in the band")
     language = models.CharField(max_length=3, choices=LANGUAGES)
-    role = models.CharField(max_length=8, choices=[("body", "body"), ("running", "page header or footer"),
+    role = models.CharField(max_length=8, choices=[("body", "body"), ("footnote", "footnote"), ("running", "page header or footer"),
                                                     ("not-text", "not read: the font gives no letters")])
     text = models.TextField(help_text="As extracted, one printed line per line")
     margin = models.BooleanField(default=False, help_text="Not-text blocks only: the lines stand in the top or bottom margin, "
@@ -243,7 +243,7 @@ class TextStage(models.Model):
         from .pdftext import flow, lines_of
 
         src = self.source()
-        blocks = list(src.document.text.blocks.filter(role="body"))
+        blocks = list(src.document.text.blocks.filter(role__in=TEXT_ROLES))
         anchors = [b.anchor for b in blocks]
         start, end = anchors.index(src.from_anchor), anchors.index(src.to_anchor)
         if src.origin == "detected":  # without closing lines, formulas and dates that stand in or between its paragraphs
@@ -260,7 +260,7 @@ class TextStage(models.Model):
         them. What could not be read in a page's margins is a header or footer and is no passage of the stage."""
         src = self.source()
         # values, not model instances: one query, whatever the number of blocks
-        blocks = list(TextBlock.objects.filter(doc_text=src.document.text, role__in=("body", NOT_TEXT), margin=False)
+        blocks = list(TextBlock.objects.filter(doc_text=src.document.text, role__in=(*TEXT_ROLES, NOT_TEXT), margin=False)
                       .order_by("order").values_list("anchor", "page", "role", "text", "language", named=True))
         anchors = [b.anchor for b in blocks]
         start, end = anchors.index(src.from_anchor), with_gaps(blocks, anchors.index(src.to_anchor))
@@ -273,7 +273,7 @@ class TextStage(models.Model):
 
     def languages(self) -> list[str]:
         src = self.source()
-        blocks = list(src.document.text.blocks.filter(role="body"))
+        blocks = list(src.document.text.blocks.filter(role__in=TEXT_ROLES))
         anchors = [b.anchor for b in blocks]
         start, end = anchors.index(src.from_anchor), anchors.index(src.to_anchor)
         found = {b.language for b in blocks[start : end + 1]}

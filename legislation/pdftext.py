@@ -104,14 +104,18 @@ from . import pdfdeclared, pdfglyphs, pdfpaint
 
 logger = logging.getLogger(__name__)
 
-EXTRACTOR_VERSION = "pdftext-0.10-dev8"  # 0.2: control characters are removed from the words; 0.3: only painted letters, once;
+EXTRACTOR_VERSION = "pdftext-0.10-dev9"  # 0.2: control characters are removed from the words; 0.3: only painted letters, once;
 # 0.4: sideways text is read in its own direction; 0.5: columns measured against the page's own text, tables by rows;
 # 0.6: lines and paragraphs from the height of the letters; 0.7: the text the file declares for its glyphs (ActualText);
 # 0.8: a passage whose font gives no letters is a block of role "not-text", never "(cid:N)" (fix item PDF-6);
 # 0.9: of a file that holds its document twice, the second copy is not stored (fix item PDF-8);
 # 0.10: a false depth of a font moves its letters no more (fix item PDF-9), ...,
-# columns and cells joined into one line are read apart (fix item PDF-15), and so are the two languages of a page (PDF-16)
+# columns and cells joined into one line are read apart (fix item PDF-15), and so are the two languages of a page (PDF-16);
+# a column takes its language from the pages beside it where its own text does not tell it (PDF-18); a note at the foot
+# of a column is a block of role "footnote" (PDF-19)
 NOT_TEXT = "not-text"
+FOOTNOTE = "footnote"  # a note at the foot of a column, under its short rule (_footnotes)
+TEXT_ROLES = ("body", FOOTNOTE)  # what is printed between the header and the footer of a page
 UNREAD = "\ufffd"  # in a stored line: glyphs stand here whose font gives no letters (their area: a not-text block)
 NO_LETTERS = "the font of this passage gives no letters (font %s)"
 # Lines and paragraphs (fix item PDF-4). Heights are those of the type: pdfplumber gives a word the height of its size.
@@ -126,6 +130,13 @@ PARA = 1.45  # pitches: a distance from one line to the next larger than this is
 TOLD_LETTERS = 40  # letters whose language is read with confidence, that a column needs to tell its own
 TOLD_SHARE = 0.8  # of them, at least this share in one language
 QUOTED = 0.5  # share of a text's runs of three words that stand in the other column too, where it is a quotation
+NOTE_RULE = 40  # points: the line above footnotes is at least this long (71 in the Chamber's own layout, 122 to 137 in others)
+NOTE_SHARE = 0.4  # of the page's width: and at most this long
+NOTE_EDGE = 3.0  # points: the line and the notes under it begin at one place, to within this
+NOTE_SMALL = 0.8  # the number of a note is set at most this tall, measured by the word after it
+NOTE_TYPE = 0.95  # notes that open with a sign are set at most this tall, measured by the text above the line
+_NOTE_NUMBER = re.compile(r"\(?\d{1,3}\)?[.)]?")
+_NOTE_SIGN = re.compile(r"\(?[*†‡]{1,3}\)?|\(\d{1,3}\)")
 NEIGHBOURS = 3  # pages before and after in which a page that tells the languages of its two columns is looked for
 ALIKE = 1.25  # distances within this factor of each other are one pitch
 FREQUENT = 0.2  # share of a column's distances that the pitch must have, and two at least
@@ -195,7 +206,7 @@ class BlockRec:
     column: int
     columns: int  # number of columns in this band
     language: str  # fr | nl | de | und
-    role: str  # body | running | not-text
+    role: str  # body | footnote | running | not-text
     text: str  # lines joined with "\n", as extracted; of a not-text block, the reason why it could not be read
     x0: float  # the block's box on the page (pdfplumber's coordinates: from the top left corner), turned text included
     top: float
@@ -2089,6 +2100,40 @@ def drawn_boxes(page) -> list[tuple[float, float, float, float]]:
     return page.drawn_lines
 
 
+def _footnotes(blocks: list[BlockRec], words, drawn, page_box) -> None:
+    """Gives the notes at the foot of a page's columns the role "footnote". Notes stand under a separator: a drawn
+    horizontal line of NOTE_RULE points, at most NOTE_SHARE of the page's width, that no other line touches (a table's
+    or a chart's do), above text that begins at the line's left edge. What tells them from other text under such a line
+    (the "Zie:" of a cover, an underlined passage) is the mark the first line opens with: a number set smaller than the
+    word after it, or a sign or "(4)" where the text under the line is set smaller than the text above it. Every block
+    that begins under the line, down to the page's footer, is then a note, also where the numbers stand in a column of
+    their own and several notes are one block. Only the role is set: text, place and language stay."""
+    left, top, right, bottom = page_box
+    height = lambda w: w["bottom"] - w["top"]  # noqa: E731
+    for x0, y0, x1, y1 in drawn:
+        if y1 - y0 > RULE_WIDTH or not NOTE_RULE <= x1 - x0 <= NOTE_SHARE * (right - left):
+            continue
+        if any(box != (x0, y0, x1, y1) and box[0] <= x1 + RULE_WIDTH and box[2] >= x0 - RULE_WIDTH
+               and box[1] <= y1 + RULE_WIDTH and box[3] >= y0 - RULE_WIDTH for box in drawn):
+            continue
+        under = [b for b in blocks if b.role == "body" and b.top >= y0 - RULE_WIDTH and x0 - NOTE_EDGE <= b.x0 <= x1]
+        if not under or abs(min(b.x0 for b in under) - x0) > NOTE_EDGE:
+            continue
+        notes = [w for w in words if any(b.x0 - 1 <= w["x0"] and w["x1"] <= b.x1 + 1 and b.top - 1 <= w["top"]
+                                         and w["bottom"] <= b.bottom + 1 for b in under)]
+        if not notes:
+            continue
+        first = sorted(_lines(notes)[0], key=lambda w: w["x0"])
+        raised = len(first) > 1 and _NOTE_NUMBER.fullmatch(first[0]["text"]) and height(first[0]) < NOTE_SMALL * height(first[1])
+        if not raised:
+            above = [height(w) for w in words if w["bottom"] <= y0 + RULE_WIDTH and w["top"] > top + 0.075 * (bottom - top)
+                     and x0 - NOTE_EDGE <= w["x0"] <= max(b.x1 for b in under)]
+            if not (_NOTE_SIGN.fullmatch(first[0]["text"]) and above and statistics.median(map(height, notes)) < NOTE_TYPE * statistics.median(above)):
+                continue
+        for b in under:
+            b.role = FOOTNOTE
+
+
 def page_text(page_no, chars, page_box, drawn=(), known=None) -> list[BlockRec]:
     """The blocks of one page from its painted chars. The chars are split by how far they are turned (turn_of). The
     upright ones are read as they always were. Each turned set is read in its own frame (_turned), where its letters
@@ -2106,7 +2151,9 @@ def page_text(page_no, chars, page_box, drawn=(), known=None) -> list[BlockRec]:
     upright = sets.pop(0, [])
     for turn in [turn for turn in known or () if turn and turn not in sets]:
         del known[turn]  # a page without text in this direction stands between
-    blocks = _page_blocks(page_no, _words(upright), pt1 - pt0, rules=_rules(drawn), readable=_readable(upright), known=known)
+    words = _words(upright)
+    blocks = _page_blocks(page_no, words, pt1 - pt0, rules=_rules(drawn), readable=_readable(upright), known=known)
+    _footnotes(blocks, words, drawn, page_box)
     for turn in sorted(sets):
         frame = [{**c, "x0": x0, "top": top, "x1": x1, "bottom": bottom, "doctop": top, "upright": True}
                  for c in sets[turn] for x0, top, x1, bottom in [_turned((c["x0"], c["top"], c["x1"], c["bottom"]), turn, page_box)]]
@@ -2146,9 +2193,9 @@ def _columns_by_neighbours(blocks: list[BlockRec]) -> None:
     the pages on both sides give it (56K0913001 p.68)."""
     places: dict[tuple[int, int], tuple[list[BlockRec], list[BlockRec]]] = {}
     for b in blocks:
-        if b.columns == 2 and b.role in ("body", "not-text"):
+        if b.columns == 2 and b.role in (*TEXT_ROLES, NOT_TEXT):
             places.setdefault((b.rotation, b.page), ([], []))[b.column].append(b)
-    weights = {place: [_weights([b for b in column if b.role == "body"]) for column in columns]
+    weights = {place: [_weights([b for b in column if b.role in TEXT_ROLES]) for column in columns]
                for place, columns in places.items()}
     told = {place: tuple(map(_told, weight)) for place, weight in weights.items()}
     for (turn, page), columns in places.items():
@@ -2161,7 +2208,7 @@ def _columns_by_neighbours(blocks: list[BlockRec]) -> None:
         sides, answer = len(beside) - beside.count(None), answers.pop()
         alike = answer[0] == answer[1]
         fits = [weights[turn, page][c].get(answer[c], 0) for c in (0, 1)]
-        foreign = [[b for b in columns[c] if b.role == "body" and detect_language(b.text) not in ("und", answer[c])]
+        foreign = [[b for b in columns[c] if b.role in TEXT_ROLES and detect_language(b.text) not in ("und", answer[c])]
                    for c in (0, 1)]
         others = [[b for b in foreign[c] if not _quoted(b.text, [x.text for p in (page - 1, page, page + 1)
                                                                  for x in places.get((turn, p), ((), ()))[1 - c]])]
@@ -2273,6 +2320,6 @@ def extract_blocks(raw: bytes) -> tuple[int, list[BlockRec]]:
         raise PdfTextError("PDF has no pages")
     # A text layer: 20 characters of text, or as many glyphs without letters outside the margins. A stray glyph or a
     # coded header on a scanned page is no text of the document.
-    if sum(len(b.text) for b in blocks if b.role == "body") + sum(b.glyphs for b in blocks if not b.margin) < 20:
+    if sum(len(b.text) for b in blocks if b.role in TEXT_ROLES) + sum(b.glyphs for b in blocks if not b.margin) < 20:
         raise PdfTextError("PDF has no text layer (scanned document?); OCR is not supported")
     return count, blocks

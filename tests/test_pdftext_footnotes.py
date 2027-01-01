@@ -1,0 +1,139 @@
+"""PDF-19 (pdftext-0.10): a note at the foot of a column is a block of role "footnote"; every reader of the text still sees it."""
+from unittest import mock
+
+from django.test import SimpleTestCase
+
+from crosscheck.models import AGREE
+from crosscheck import outcome
+from crosscheck.rules import text as text_rules
+from legislation.models import TextStage
+from legislation.pdftext import FOOTNOTE, TEXT_ROLES, extract_blocks
+from legislation.xmldoc import build_xml, render_html
+from reader.search import Filters, block_hits, parse
+
+from .pdf_builder import pdf, sized
+from .test_duplicate_copy import Stored
+from .test_pdftext_cells import line
+from .test_pdftext_columns import bilingual
+from .test_pdftext_halves import FR, NL, PAGE
+
+
+def rule(x, y, length=70.9):
+    """The short line above the notes, as the Chamber draws it: a filled box of 0.3 pt."""
+    return b"q 0 g %g %g %g 0.3 re f Q\n" % (x, 842 - y, length)
+
+
+def note(x, y, number, *lines, size=8, mark=4.7):
+    """A note whose raised number stands before its first line."""
+    return [sized(x, y - 3, number, mark), *(sized(x + (4 * len(number) if i == 0 else 0), y + 9.6 * i, text, size) for i, text in enumerate(lines))]
+
+
+def apart(x, y, number, *lines):
+    """A note whose number stands in a column of its own."""
+    return [sized(x, y - 3, number, 4.7), *(sized(x + 14, y + 9.6 * i, text, 8) for i, text in enumerate(lines))]
+
+
+TEXT = bilingual([*NL, *NL], [*FR, *FR], top=100, **PAGE)
+DUTCH, FRENCH = ("Wet van 26 april 2024 tot vaststelling van een kader", "voor de netwerken van de overheid."), ("Loi du 26 avril 2024 établissant un cadre pour", "les réseaux des autorités.")
+
+
+def notes(*items, before=()):
+    """The texts of the footnotes of a page; before: whole pages before it."""
+    found = extract_blocks(pdf([*before, list(items)]))[1]
+    page = max(b.page for b in found)
+    return [b.text for b in found if b.page == page and b.role == FOOTNOTE]
+
+
+class FootnoteTests(SimpleTestCase):
+    def both(self, make, y=700):
+        return [rule(48, y - 12), rule(306, y - 12), *make(48, y, "1", *DUTCH), *make(306, y, "1", *FRENCH)]
+
+    def test_notes_of_both_languages(self):
+        """56K0129002 p.11, 56K0326002 p.2."""
+        self.assertEqual(notes(*TEXT, *self.both(note)), ["1 " + "\n".join(DUTCH), "1 " + "\n".join(FRENCH)])
+
+    def test_numbers_in_a_column_of_their_own(self):
+        """56K0129001 p.10, 56K1158001 p.10: the numbers are blocks, and so are the notes."""
+        items = [x for n, y in enumerate((700, 724), 4) for x in (*apart(48, y, str(n), *DUTCH), *apart(306, y, str(n), *FRENCH))]
+        found = notes(*TEXT, rule(48, 688), rule(306, 688), *items)
+        self.assertIn("4", found)
+        self.assertEqual(sorted(" ".join(found).split()), sorted(" ".join(["4", "5", *DUTCH, *FRENCH] * 2).split()))
+
+    def test_only_the_role_differs_from_the_page_without_the_rule(self):
+        page = [*TEXT, *note(48, 700, "1", *DUTCH), *note(306, 700, "1", *FRENCH)]
+        plain, ruled = (extract_blocks(pdf([items]))[1] for items in (page, [*page, rule(48, 688), rule(306, 688)]))
+        self.assertEqual({b.role for b in plain}, {"body"})
+        self.assertEqual([(b.text, b.band, b.column, b.language, b.x0, b.top) for b in plain], [(b.text, b.band, b.column, b.language, b.x0, b.top) for b in ruled])
+
+    def test_notes_in_the_type_of_the_text_above(self):
+        """56K1754001 p.298: a quotation as small as the notes under it."""
+        above = [sized(48, 600 + 12 * i, text, 8) for i, text in enumerate(NL)]
+        self.assertEqual(len(notes(*above, rule(48, 688, 122), *note(48, 700, "19", *DUTCH))), 1)
+
+    def test_signs_and_numbers_in_brackets(self):
+        """56K1416001 p.35 and 56K1020001 p.9: the mark is no raised number, the type is smaller than the text."""
+        for mark in ("*", "‡", "(4)"):
+            with self.subTest(mark=mark):
+                self.assertEqual(notes(*TEXT, rule(48, 688), sized(48, 700, f"{mark} {DUTCH[0]}", 8)), [f"{mark} {DUTCH[0]}"])
+                self.assertEqual(notes(*TEXT, rule(48, 688), sized(48, 700, f"{mark} {DUTCH[0]}", 10)), [])
+
+    def test_a_column_without_notes_keeps_its_text(self):
+        """Notes in one language only: the text that runs to the foot of the other column is no note."""
+        right = [(306, 700 + 12 * i, text) for i, text in enumerate(FR[:5])]
+        self.assertEqual(notes(*TEXT, *right, rule(48, 688), *note(48, 700, "1", *DUTCH)), ["1 " + "\n".join(DUTCH)])
+
+
+class NoFootnoteTests(SimpleTestCase):
+    def test_the_list_of_documents_on_a_cover(self):
+        """56K0326002 p.1: the same line, smaller type, no mark."""
+        self.assertEqual(notes(*TEXT, rule(48, 688, 57), sized(60, 700, "Zie:", 9), sized(48, 716, "Doc 56 0326/ (2024/2025):", 7),
+                               sized(48, 726, "001: Voorstel van resolutie.", 7)), [])
+
+    def test_articles_lists_and_figures_under_a_line(self):
+        for text in ("Art. 3", "1. De wet treedt in werking.", "1° de woorden worden vervangen", "2 400 000 euro", "* De wet treedt in werking."):
+            with self.subTest(text=text):
+                self.assertEqual(notes(*TEXT, rule(48, 688), (48, 700, text), (48, 712, "De rest van de bepaling blijft staan.")), [])
+
+    def test_a_small_number_in_a_table_or_a_chart(self):
+        """56K0716001 p.14: the figures of an axis are set smaller than the words beside them; its lines touch others."""
+        number = note(60, 700, "120", *DUTCH)
+        self.assertEqual(notes(*TEXT, *number), [])
+        self.assertEqual(notes(*TEXT, rule(60, 688), line(60, 688, 740), *number), [])
+        self.assertEqual(notes(*TEXT, rule(60, 688), rule(130.9, 688), *number), [])
+
+    def test_a_long_line_and_one_that_begins_elsewhere(self):
+        self.assertEqual(notes(*TEXT, rule(48, 688, 499), *note(48, 700, "1", *DUTCH)), [])
+        self.assertEqual(notes(*TEXT, rule(20, 688), *note(48, 700, "1", *DUTCH)), [])
+        self.assertEqual(notes(*TEXT, rule(48, 688, 12), *note(48, 700, "1", *DUTCH)), [])
+
+
+class ReaderTests(Stored):
+    """A note is text of the document: what read it as body before reads it still."""
+
+    def setUp(self):
+        text = [(48, 90, "Artikel 1"), (306, 90, "Article 1"), *TEXT]
+        page = [*text, rule(48, 688), rule(306, 688), *note(48, 700, "1", *DUTCH), *note(306, 700, "1", *FRENCH)]
+        self.text = self.store([[(60, 100, "Wetsontwerp")], [(60, 100, "Inhoud")], page])
+        self.blocks = list(self.text.blocks.filter(role=FOOTNOTE))
+
+    def test_stored_shown_and_marked(self):
+        self.assertEqual([b.language for b in self.blocks], ["nl", "fr"])
+        xml, _ = build_xml(self.text.document, self.text, {})
+        self.assertEqual(xml.count(b'role="footnote"'), 2)
+        html = render_html(xml, "/d/56K0007/doc/")
+        self.assertIn(f'<p id="{self.blocks[0].anchor}" class="blk footnote" lang="nl">', html)
+        self.assertIn('title="Dutch, footnote"', html)
+
+    def test_found_cited_and_compared(self):
+        self.assertIn(self.blocks[0].pk, block_hits(parse("netwerken"), Filters(), 10))
+        self.assertEqual(self.client.get(f"/d/56K0007/doc/001/cite/?block={self.blocks[0].anchor}").status_code, 200)
+        inside = list(self.text.blocks.filter(role__in=TEXT_ROLES, page=3).values_list("anchor", flat=True))
+        stage = TextStage.objects.create(dossier=self.text.document.dossier, key="a", order=1, label="a", document=self.text.document,
+                                         from_anchor=inside[0], to_anchor=self.blocks[-1].anchor)  # a version whose last block is a note
+        self.assertIn(self.blocks[0].anchor, [anchor for anchor, _ in stage.paragraphs("nl")])
+        self.assertEqual(stage.languages(), ["nl", "fr"])
+
+    def test_the_second_reading_checks_the_lines_of_notes(self):
+        with mock.patch.object(outcome, "load_copy", return_value=self.raw):
+            found = text_rules.verdict(self.text)
+        self.assertEqual(found.verdict, AGREE, found)

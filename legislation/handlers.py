@@ -7,7 +7,7 @@ from sources.manifest import ManifestError, register_expect_keys
 from sources.models import Document
 
 from .models import DocumentText, TextBlock
-from .pdftext import EXTRACTOR_VERSION, PdfTextError, extract_blocks, flow, second_copy
+from .pdftext import EXTRACTOR_VERSION, TEXT_ROLES, PdfTextError, extract_blocks, flow, second_copy
 
 
 def _parse_pdf(raw, spec, snapshot, manifest):
@@ -82,7 +82,7 @@ def check_text(manifest, dossier) -> tuple[int, list[str]]:
             raise ManifestError(f"{where}: needs 'document' and 'contains'; optional 'page', 'language'")
         n += 1
         blocks = TextBlock.objects.filter(doc_text__document__dossier=dossier, doc_text__document__body=dossier.chamber,
-                                          doc_text__document__number=item["document"], role="body")
+                                          doc_text__document__number=item["document"], role__in=TEXT_ROLES)
         if not blocks.exists():
             problems.append(f"{where}: document {item['document']} has no extracted text")
             continue
@@ -374,7 +374,7 @@ def build_text_stages(ctx: Context) -> None:
         doc = dossier.documents.filter(body=dossier.chamber, number=str(st["document"]), text__isnull=False).first()
         if doc is None:
             raise ImportErrorReport(f"{where}: document {st['document']} has no imported text")
-        anchors = list(doc.text.blocks.filter(role="body").values_list("anchor", flat=True))
+        anchors = list(doc.text.blocks.filter(role__in=TEXT_ROLES).values_list("anchor", flat=True))
         stage = TextStage(dossier=dossier, key=key, order=i, label=str(st["label"]), document=doc, note=str(st.get("note", "")))
         if "same_as" in st:
             if "from_anchor" in st or "to_anchor" in st or "evidence_anchor" not in st:

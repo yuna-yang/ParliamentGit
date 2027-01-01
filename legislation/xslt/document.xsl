@@ -53,6 +53,7 @@
 
   <xsl:template match="d:block">
     <p id="{@id}" class="blk">
+      <xsl:if test="@role = 'footnote'"><xsl:attribute name="class">blk footnote</xsl:attribute></xsl:if>
       <xsl:if test="@lang != 'und'"><xsl:attribute name="lang"><xsl:value-of select="@lang"/></xsl:attribute></xsl:if>
       <a class="anchor" href="#{@id}">
         <xsl:attribute name="title">
@@ -62,6 +63,7 @@
             <xsl:when test="@lang = 'de'">German</xsl:when>
             <xsl:otherwise>language not determined</xsl:otherwise>
           </xsl:choose>
+          <xsl:if test="@role = 'footnote'">, footnote</xsl:if>
         </xsl:attribute>
         <xsl:value-of select="@id"/>
       </a>

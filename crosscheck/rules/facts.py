@@ -13,7 +13,7 @@ from __future__ import annotations
 from datetime import date
 from typing import Iterator
 
-from legislation.models import TextBlock
+from legislation.models import TEXT_ROLES, TextBlock
 from sources.models import Dossier
 
 from .. import facts, outcome
@@ -62,7 +62,7 @@ def verdict(text) -> Outcome:
     methods = [method("dossier page", "as stored", listed, shares="nothing with the two below")]
     first_page = list(TextBlock.objects.filter(doc_text=text, page=1).order_by("order").values_list("role", "text"))
     cover = facts.cover_facts([line for role, block in first_page if role == "running" for line in block.split("\n")],
-                              [line for role, block in first_page if role == "body" for line in block.split("\n")])
+                              [line for role, block in first_page if role in TEXT_ROLES for line in block.split("\n")])
     printed = {"number": _number(*cover["numbers"][0]) if len(cover["numbers"]) == 1 else None,
                "date_nl": cover["dates"]["nl"][0].isoformat() if len(cover["dates"]["nl"]) == 1 else None,
                "date_fr": cover["dates"]["fr"][0].isoformat() if len(cover["dates"]["fr"]) == 1 else None}

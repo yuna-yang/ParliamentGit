@@ -49,6 +49,7 @@
     <element name="block">
       <attribute name="id"><data type="ID"/></attribute>
       <attribute name="lang"><choice><value>fr</value><value>nl</value><value>de</value><value>und</value></choice></attribute>
+      <optional><attribute name="role"><value>footnote</value></attribute></optional>
       <oneOrMore>
         <element name="line">
           <zeroOrMore>

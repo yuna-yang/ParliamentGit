@@ -8,7 +8,7 @@ from __future__ import annotations
 from typing import Iterator
 
 from legislation.bulktexts import version_documents
-from legislation.models import TextBlock, TextPart, TextStage
+from legislation.models import TEXT_ROLES, TextBlock, TextPart, TextStage
 from sources.models import Dossier
 
 from .. import bounds, outcome
@@ -65,7 +65,7 @@ def units(legislature: int, dossier: Dossier | None) -> Iterator[Unit]:
 
         def blocks_of(doc, held=held):
             if doc.pk not in held:
-                held[doc.pk] = list(TextBlock.objects.filter(doc_text=doc.text, role="body").only("anchor", "page", "language", "text"))
+                held[doc.pk] = list(TextBlock.objects.filter(doc_text=doc.text, role__in=TEXT_ROLES).only("anchor", "page", "language", "text"))
             return held[doc.pk]
 
         def bill_of(main, bills=bills, blocks_of=blocks_of):
