@@ -156,7 +156,10 @@ def _closing(text: str, end: int) -> bool:
     mark, rest = text[end - 1], text[:end - 1]
     if mark == "»":
         return rest.strip() != ""
-    if rest[-1].isspace():
+    if rest[-1].isspace() or mark in "'\"" and rest[-1] in "([{«“„‘":
+        return False
+    figures = rest.rstrip("0123456789")
+    if mark in "’'" and figures != rest and figures.rstrip()[-1:] == "°":  # "51°35’12”"
         return False
     word = _word_before(rest, len(rest)).casefold()
     return mark not in "’'" or not (len(word) == 1 or word.endswith(("qu", "aujourd")))
@@ -165,7 +168,7 @@ def _closing(text: str, end: int) -> bool:
 def _dated(text: str, end: int) -> bool:
     """Whether a month and its year end here."""
     *_, month, year = ["", "", *text[max(0, end - 40):end].split()]
-    return year.isdecimal() and len(year) == 4 and year[:2] in ("19", "20") and (_runs(month) or [""])[-1].casefold() in _MONTHS
+    return text[end - 1:end].isdecimal() and month[-1:].isalpha() and year.isdecimal() and len(year) == 4 and year[:2] in ("19", "20") and (_runs(month) or [""])[-1].casefold() in _MONTHS
 
 
 def _acts(text: str) -> list[str]:
@@ -186,17 +189,20 @@ def _touches(text: str, at: int, number: str, runs: set[str], named: set[str], a
         start = at - 1 - len(word)
         if start and text[start - 1].isdecimal():
             return False
-        return before != "." or len(word) >= 4 and not word[-1].isupper()
+        follows = text[at + len(number):].lstrip()[:1]
+        return before != "." or len(word) >= 4 and not word[-1].isupper() and not (follows in tuple(",;§") or follows.islower())  # "artikel.2, § 1"
     if _closing(text, at):
         return True
     if before.isdecimal():
         if _dated(text, at):
             return True
         act = (_acts(text[max(0, at - 40):at]) or [""])[-1]
-        year, stroke, order = act.partition("/")
-        if not (stroke and len(year) == 4 and year[:2] in ("19", "20") and order.isdecimal() and len(order) in (3, 4)):
+        one, stroke, other = act.partition("/")
+        newer = len(one) == 4 and one[:2] in ("19", "20") and len(other) in (3, 4)
+        older = 1 <= len(one) <= 4 and len(other) == 4 and other[:2] in ("19", "20")
+        if not stroke or not one.isdecimal() or not other.isdecimal() or not (newer or older):
             return False
-        return True if act in runs else None if len(order) == 4 else False
+        return True if act in runs else False if len(other) == 3 else None  # "2016/6791" is an act as often as 2016/679 with a call
     word = _word_before(text, at)
     if word == "s" and at > 1 and text[at - 2] in "’'":
         return True
@@ -265,9 +271,9 @@ def without_notes(own: list[tuple], page_blocks: list[tuple]) -> list[tuple]:
     for anchor, page, role, lines in own:
         if role == "footnote":
             continue
-        for number, alone in calls.get(anchor, ()):
-            for at, _ in reversed(_places(lines, number, runs, named, alone)):
-                lines = lines[:at] + lines[at + len(number):]
+        cuts = {at: len(number) for number, alone in calls.get(anchor, ()) for at, sure in _places(lines, number, runs, named, alone) if sure}
+        for at in sorted(cuts, reverse=True):  # all found before any is taken out
+            lines = lines[:at] + lines[at + cuts[at]:]
         out.append((anchor, page, lines))
     return out
 
@@ -334,7 +340,7 @@ def _marked(text: str, above: str) -> bool:
         return False
     if degree:
         refers = not ended and not suffix and digits.isdecimal() and bool(further) and "".join(char if char.isalnum() else " " for char in further[0]).split()[:1] in [[word] for word in _REFERRING]
-        return not refers or _runs(above)[-1].casefold() in ("en", "of", "et", "ou")
+        return not refers or above[-1].isalpha() and _runs(above)[-1].casefold() in ("en", "of", "et", "ou")
     return ended or not slash and digits[-1].isdecimal() and len(parts) > 1 and all(len(part) < 3 for part in parts[1:])
 
 
@@ -358,7 +364,7 @@ def _cut_by_page(above: str, first: str, second: str) -> bool:
     if _marked(second, first) or _names_part(second) or heading(second) or second.casefold().startswith(("enig artikel", "article unique")):
         return False
     opens = _runs(second)[0] if second[0].isalnum() else ""
-    starts = opens.casefold() in _STARTERS and opens[0].isupper() and not opens[1:].isupper()
+    starts = opens.casefold() in _STARTERS and opens[0].isupper() and opens[1:] == opens[1:].lower()
     return not starts or _runs(first)[-1].casefold() in _HANGING
 
 

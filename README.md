@@ -3529,6 +3529,25 @@ smaller, and its XML names them. Not solved: a sign in the type of the text abov
 on the forms of a treaty (56K1685001 p. 116), a number in the type of its note (56K1401005 p. 129), and notes of turned
 pages, which were not looked for.
 
+2027-01-01, cross-check fix item CNT-4 (counts without notes, paragraphs cut by a page; `diff-0.6`, `summary-0.6`,
+`second-count-0.3`, `counts-rules-0.4`), on branch `fix/count-footnotes` into `pdf-series-2`. No request to any site. A note at
+the foot of a page is no paragraph of a version, the number that calls one is shown raised and not compared, and a paragraph cut by a
+page is one. Both counts do this, each in its own code but by the same definitions, so their agreement does not show that the
+definitions are right; what does is the printed page and the other versions of a bill. On 12 dossiers read again with a trial
+version of the reader (24 comparisons, among them the plan's cases) both give the same paragraphs and the same counts. In the
+versions of 307 dossiers a reviewer compared the joins at a page with how another version prints the same words: 186 joins are
+confirmed, 69 have no such witness and read as right, none is contradicted. The last rules (quoted words at the foot of a page that go
+on in lower case; calls behind "’", a French "»", a date with a comma and the number of an act) were opened on the printed page
+wherever they change something in the texts looked at: 7 joins in 6 dossiers (such as 56K0654005 p. 8 to 9) are each one
+sentence, and 24 numbers in 3 documents (such as 56K1780001 p. 137) are each printed raised; those 24 stand in advices outside the
+versions compared. A number that may belong to the text stays in it and is compared ("artikel 20112", "NIS2" beside a call hidden in
+"2022/25552"); these cases are made up, none was met in the stored texts. Not solved: a
+call hidden in an act of three figures ("2016/6791") is not seen, so a number that belongs to another word of the page ("categorie2") is then
+taken for the call, by both counts alike; no such page was found. In 56K1488005 the French "100 mm de Hg" is joined to "Exclusion aussi
+longtemps" on the next page, which is a paragraph of its own; "(EU)" and a number on the next page are not joined; a list mark in lower case ("c)") behind
+"of" or "et" is joined to the item above, on one page as over two, as before. Not yet done: the figures over the
+whole legislature before and after, which need all texts read by `pdftext-0.10`.
+
 2027-01-01, what search engines are told. `SEARCH_ENGINES` is off by default: every answer, files and unknown addresses included,
 carries `X-Robots-Tag: noindex`, and `robots.txt` blocks nothing so that the header is read. The owner switches it on when the
 trial ends (`docs/DEPLOYMENT.md`, "Letting search engines in"); `deploy_check` prints a note until then. With it on there are a

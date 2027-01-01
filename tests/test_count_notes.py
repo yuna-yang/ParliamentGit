@@ -88,14 +88,23 @@ class CallTests(SimpleTestCase):
         self.assertEqual(self.both(block("p3-1", "verordening 2016/6797 en"), note), ["verordening 2016/6797 en"])
 
     def test_the_order_of_the_calls_changes_nothing(self):
-        for calls in ([("stelling.", "8"), ("stelling.8”", "9")], [("stelling.8”", "9"), ("stelling.", "8")]):
+        for calls in ([("stelling.", "8", 0), ("stelling.8”", "9", 0)], [("stelling.8”", "9", 0), ("stelling.", "8", 0)]):
             self.assertEqual(raise_calls("die doelstelling.8”9", calls), "die doelstelling.\u2060⁸”\u2060⁹")
+
+    def test_only_the_place_that_was_found_is_raised(self):
+        """The same letters with the same number stand in the block twice; one of them is no call."""
+        note = block("p3-9", "7 Noot.\n8 Noot.\n9 Noot.", "footnote")
+        for text, plain in (("la loi d’avril 20197 et l’article 20197 du Code", "la loi d’avril 2019 et l’article 20197 du Code"), ("van 12 januari 2007,8 en het bedrag 2007,8 euro", "van 12 januari 2007, en het bedrag 2007,8 euro"),
+                            ("het bedrag 2007,8 euro van 12 januari 2007,8 en", "het bedrag 2007,8 euro van 12 januari 2007, en"), ("de lijst8;9 en het plan9 geldt", "de lijst;9 en het plan geldt")):
+            with self.subTest(text=text):
+                self.assertEqual(self.both(block("p3-1", text), note), [plain])
 
     def test_a_number_beside_a_call_that_cannot_be_told_stays(self):
         """The call is hidden in "2022/25552": the other number is not the only place, and a change of it has to be seen."""
         note = block("p3-9", "1 Noot.\n2 Noot.\n3 Noot.", "footnote")
         for text in ("Richtlijn 2022/25552 (hierna: NIS2) geldt.", "voertuigen van categorie2 volgens 2022/25552 en", "een boete van d'1 million d'euros", "meer dan qu’1 an", "les articles 1er,2 et la loi", "de artikelen INSP.3 en volgende",
-                     "de woorden ”2 jaar”"):
+                     "de woorden ”2 jaar”", "Verordening 715/20092 geldt voor categorie2 en", "Richtlijn EU/2022/25552 en categorie2",
+                     "op 51°35’2” NB", "zoals bedoeld in artikel.2, § 1, en", "de tabel.2 van de", "(\"2 jaar\") en"):
             with self.subTest(text=text):
                 self.assertEqual(self.both(block("p3-1", text), note), [text])
         # a block without a language stands in both languages
@@ -109,7 +118,7 @@ class CallTests(SimpleTestCase):
         self.assertEqual(self.both(block("p3-1", "Het plan2 loopt."), block("p3-2", "Le plan2 court.", language="fr"), note), ["Het plan loopt.", "Le plan court."])
 
     def test_the_call_is_shown_and_not_compared(self):
-        left, right = raise_calls("dat Enabel8 actief is;9 en", {("Enabel", "8"), ("is;", "9")}), raise_calls("dat Enabel actief is;1 en", {("is;", "1")})
+        left, right = raise_calls("dat Enabel8 actief is;9 en", {("Enabel", "8", 0), ("is;", "9", 0)}), raise_calls("dat Enabel actief is;1 en", {("is;", "1", 0)})
         self.assertEqual(left, "dat Enabel\u2060⁸ actief is;\u2060⁹ en")
         row = diffing.compare([("p1-1", left)], [("p2-1", right)]).rows[0]
         self.assertEqual((row.kind, row.right_text), ("equal", right))
@@ -170,7 +179,7 @@ class PageCutTests(SimpleTestCase):
               ("bedoeld in artikel 37,", "§ 3, van de wet."), ("met uitzondering van artikel 2,", "§ 2 tot en met 6, van de wet."), ("sont insérés entre les mots “Le", "Roi peut” et la suite."), ("meer dan het veelvoud van", "1.000 euro."),
               ("Art. 5 In de wet van", "20 mei 2021 wordt een lid ingevoegd."), ("modifiant les règlements 663/2009/", "CE et 715/2009/CE du Conseil."), ("de NACE-codes 86.101, 86.104,", "86.109 en 86.210."),
               ("toezicht door het", "Agentschap (FAGG)."), ("artikel 57/6, § 3, eerste lid,", "6° van de wet van 15 december."), ("in de bepalingen onder", "1° en 2° van het artikel."),
-              ("bedoeld in artikel 2,", "§ 2 tot 6 van de wet."), ("volgens de regels van de", "(EU) Verordening."), ("bedoeld in", "1°/1, van de wet."),
+              ("bedoeld in artikel 2,", "§ 2 tot 6 van de wet."), ("volgens de regels van de", "(EU) Verordening."), ("bedoeld in", "1°/1, van de wet."), ("de Staat of,", "6° van de wet"), ("zij is afgelopen", "ELke Peeters"),
               ("worden de woorden “een lidstaat”", "vervangen door de woorden."), ("les mots « un État »", "sont remplacés par les mots."), ("artikel 3 van verordening (EU)", "bedoelde systeem.")]
     APART = [("een duurzame vorm; of", "2° door een verslag."), ("een duurzame vorm; of", "— een verslag."), ("op een markt, of", "(ii) aan de autoriteiten."), ("met de doelstelling", "4. het vraagstuk."),
              ("met de doelstelling", "2.1. een netwerk."), ("met de doelstelling", "F. gelet op de verordening."), ("Art. 7.4.42. Ignorance du mandataire", "Lorsque le mandataire ignore."), ("Titel 6. Kanscontracten", "Spel en weddenschap."),
@@ -180,7 +189,7 @@ class PageCutTests(SimpleTestCase):
              *(("zij is afgelopen", f"{word} nieuwe zin") for word in ("Le", "La", "De", "Het", "Een", "Du", "Lorsque", "Als", "Wanneer", "Il", "Op", "Bij", "Dans", "Pour")),
              *((("de lijst omvat het volgende", mark + " Uitgaven van de Staat")) for mark in ("A)", "II)", "1.1)", "123)", "1°)", "(A)", "*", "∙", "III.", "VII.", "17bis.", "1°bis", "1°/1", "§ 2", "DEEL 2", "Partie II", "Ondertitel 2",
                                                                                               "Sous-titre 1er")),
-             ("de lijst omvat het volgende", "•Een punt"), ("“Bijlage 3 bij de wet", "Brussel telt mee."), ("een duurzame vorm of", "6° van de wet"),
+             ("de lijst omvat het volgende", "•Een punt"), ("“Bijlage 3 bij de wet", "Brussel telt mee."), ("een duurzame vorm of", "6° van de wet"), ("een duurzame vorm en", "6° van de wet"),
              ("de lijst omvat het volgende", "§ 5/1bis. Uitgaven van de Staat"), ("de lijst omvat het volgende", "§ 5/1bis Uitgaven van de Staat"), ("worden de woorden “een lidstaat”", "Brussel telt mee."),
              ("de zin “De Koning beslist.”", "vervangen door"), ("la phrase « Le Roi décide. »", "remplacée par"), ("worden de woorden “een lidstaat”", "b) vervangen door")]
 
