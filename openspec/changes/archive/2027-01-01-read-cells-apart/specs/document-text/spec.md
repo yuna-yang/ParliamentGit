@@ -24,7 +24,8 @@ a band of their own, with the rules and the gutters of the band that still part 
 
 ### Requirement: A gutter that many lines show holds in few lines
 A gutter that at least eight lines of a page show SHALL hold in a short paragraph whose words leave it free, unless its word
-spaces are as wide. One or two long labels that reach into such a gutter SHALL NOT hide it from the other lines.
+spaces are as wide. A few long labels that reach into such a gutter, a quarter of its lines at most, SHALL NOT hide it from the other lines; on fewer
+than eight lines they do, since the spaces of stretched prose meet by chance.
 
 #### Scenario: A label as long as its column is wide
 - **WHEN** a form prints labels and answers in two columns and one label ends 5 pt before its answer
@@ -43,8 +44,13 @@ before it stands out from the word spaces of its line.
 - **THEN** it is not joined to that line
 
 ### Requirement: A list mark goes with the text it marks
-A list mark alone in its cell, or set apart behind the text before it, SHALL be stored with the text in the next column. A dash, and
-a sign in brackets, are no such mark.
+A list mark alone in its column, or set apart behind the text before it, SHALL be stored with the text in the next column, and so
+SHALL a bullet or an arrow alone in its cell. A dash, a percent sign, the sign of a currency and an abbreviation in brackets
+are no such marks. A mark SHALL NOT pass a drawn rule, nor SHALL a letter or number leave a column that holds texts too.
+
+#### Scenario: A table of signs
+- **WHEN** a table without rules holds "Geen", "a)" and "II." in its middle column
+- **THEN** each stays in its cell
 
 #### Scenario: Two answers side by side
 - **WHEN** a form prints "a." with its answer and, beside it, "b." set apart before a second answer

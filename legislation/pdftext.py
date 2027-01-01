@@ -20,7 +20,9 @@ full-width lines. Reading order is rebuilt from word positions (pdfplumber), nev
    read again with the gutters they leave free (an XY cut). A band that takes no gutter of the page looks for its own
    (a strip WIDE word spaces wide; or LONE em, standing out, on a band of one to three lines), and each column is
    searched for sub-columns (footnote numbers beside their notes, the "a. | b." rows of an impact-analysis form). A
-   list mark ("1.", "b)", "-") keeps its text in its column. The columns of one language one of which holds figures,
+   list mark ("1.", "b)", "-") keeps its text in its column. A drawn rule that is seen in print parts the words on its
+   two sides, and rows that only rules part are a band of their own (_ruled_rows). A gutter that STRONG lines show holds
+   in a short paragraph, and the last lines of a text go on in the columns of the page before (_continued). The columns of one language one of which holds figures,
    or two of which hold nothing else (one row of a table alone between blank lines), are a table, read row by row, its
    cells separated by a tab; the columns of another language stay apart;
 4. each column of a band is split into paragraphs at its blank lines. The pitch of a column (_pitch) is the median of
@@ -99,7 +101,8 @@ EXTRACTOR_VERSION = "pdftext-0.10-dev5"  # 0.2: control characters are removed f
 # 0.6: lines and paragraphs from the height of the letters; 0.7: the text the file declares for its glyphs (ActualText);
 # 0.8: a passage whose font gives no letters is a block of role "not-text", never "(cid:N)" (fix item PDF-6);
 # 0.9: of a file that holds its document twice, the second copy is not stored (fix item PDF-8);
-# 0.10: a false depth of a font moves its letters no more (fix item PDF-9)
+# 0.10: a false depth of a font moves its letters no more (fix item PDF-9), ...,
+# columns and cells joined into one line are read apart (fix item PDF-15)
 NOT_TEXT = "not-text"
 UNREAD = "\ufffd"  # in a stored line: glyphs stand here whose font gives no letters (their area: a not-text block)
 NO_LETTERS = "the font of this passage gives no letters (font %s)"

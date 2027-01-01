@@ -10,8 +10,9 @@ rows of a table between two columns of text (56K0855001 p. 12) were stored joine
   where the ground of a cell covers half of it. A rule under an opaque sheet or in the colour of the paper parts nothing.
 - The rows of a band that drawn rules part where no gutter does are a band of their own.
 - A gutter that many lines of the page show holds in a short paragraph too, and may be crossed by a long label.
+- The last lines of a text in two columns go on in the columns of the page before.
 - One short cell beside a column of justified lines is a column.
-- A list mark that stands apart goes with the text in the next column.
+- A list mark that stands apart goes with the text in the next column, unless a drawn rule parts them.
 
 ## Impact
 `legislation/pdftext.py`, `legislation/pdfpaint.py`; `pdftext-0.10`, on the branch `pdf-series-2`. All stored PDF texts are out of
