@@ -74,6 +74,27 @@ MILESTONES = (("submitted", "submitted_on", "a submission date"), ("chamber_vote
               ("law", "law_dated_on", "a law date"), ("gazette", "gazette_published_on", "a Gazette publication date"))
 STATUS_LABELS_MAX = 5  # the Chamber prints one status per house; more labels than this is not a link this site wrote
 
+# The bills the start page opens with: legislature, number, name, and one fact their comparison shows. Each was looked up in
+# the official PDFs of both versions, in Dutch and French, on 1 January 2027. A fact never says who made a change, or why.
+EXAMPLES = [
+    (56, "1333", "Voluntary overtime", "The part that changes the Social Criminal Code starts on 1 June 2026 instead of 1 April 2026."),
+    (56, "1591", "Police entry into a home to remove a foreign national", "The investigating judge has seven working days to decide instead of five."),
+    (56, "949", "The Ministry of Defence's letter to young people", "A new paragraph has the list of recipients destroyed once the letter is sent."),
+]
+
+
+def start_opening() -> dict:
+    """What the start page opens with: the examples stored with a comparison, and the newest legislature that has one."""
+    from legislation.models import TextStage
+
+    compared = TextStage.objects.filter(order__gte=1)
+    stored = {(d.legislature, d.number): d for d in Dossier.objects.filter(
+        legislature__in={e[0] for e in EXAMPLES}, number__in={e[1] for e in EXAMPLES}, pk__in=compared.values("dossier"))}
+    return {
+        "examples": [{"code": stored[leg, number].code, "name": name, "fact": fact} for leg, number, name, fact in EXAMPLES if (leg, number) in stored],
+        "legislature": compared.order_by("-dossier__legislature").values_list("dossier__legislature", flat=True).first(),
+    }
+
 
 def index(request):
     """The list of dossiers: newest first, filtered by words of the title or a dossier number, fifty to a page. The
@@ -137,9 +158,11 @@ def index(request):
     keep = "&".join(f"{k}={v}" for k, v in (("q", quote(query)), ("legislature", legislature or ""), ("compared", "1" if compared_only else "")) if v)
     printed = [("status", value) for value in status] + ([("type", kind)] if kind else []) + [("has", key) for key in has]
     keep = "&".join(part for part in (keep, urlencode(printed)) if part)
+    filtered = bool(query or legislature is not None or compared_only or applied)
     return render(request, "reader/index.html", {
+        "opening": start_opening() if not filtered and page.number == 1 else None,
         "page": page, "found": paginator.count, "total": total, "query": query, "legislatures": legislatures, "legislature": legislature,
-        "compared_only": compared_only, "keep": keep, "filtered": bool(query or legislature is not None or compared_only or applied),
+        "compared_only": compared_only, "keep": keep, "filtered": filtered,
         "applied": applied, "printed": printed,
         "compared_total": TextStage.objects.filter(order__gte=1).values("dossier").distinct().count(), "people": people,
     })

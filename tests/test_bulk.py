@@ -652,6 +652,36 @@ class IndexTests(ImportBase):
         self.assertEqual(kept.context["keep"], "q=a%20b&legislature=56&compared=1")
         self.assertIn('<input type="checkbox" id="compared" name="compared" value="1" checked>', kept.content.decode())
 
+    def test_start_page_opens_with_the_comparison_and_its_examples(self):
+        opening, examples = "<h1>See how a Belgian bill changed</h1>", "reader.views.EXAMPLES"
+        listed = [(55, "9999", "A compared bill", "One fact."), (56, "7", "One version only", "Not shown."), (56, "9999", "Not stored", "Not shown.")]
+        with mock.patch(examples, listed):
+            empty = self.client.get("/").content.decode()  # no comparison stored: the heading alone, no link to an empty list
+            self.assertIn(opening, empty)
+            for absent in ("A compared bill", "changed most", "with a comparison"):
+                self.assertNotIn(absent, empty)
+            import_case(compare_case().manifest(), offline=True)
+            html = self.client.get("/").content.decode()
+            self.assertEqual(html.count("<h1>"), 1)
+            self.assertLess(html.index(opening), html.index('<h2 id="dossiers">Dossiers</h2>'))
+            self.assertIn('<a href="/d/55K9999/compare/">A compared bill</a>', html)
+            self.assertNotIn("Not shown.", html)
+            self.assertIn('href="/overview/55/?sort=changed#compared"', html)  # the newest legislature with a comparison, not the newest stored
+            self.assertIn('href="/?compared=1"', html)
+            for link in ("/d/55K9999/compare/", "/overview/55/?sort=changed", "/?compared=1"):
+                self.assertEqual(self.client.get(link).status_code, 200)
+            for other in ("/?page=2", "/?q=visserij", "/?compared=1", "/?legislature=55"):
+                with self.subTest(other=other):
+                    answer = self.client.get(other).content.decode()
+                    self.assertIn("<h1>Dossiers</h1>", answer)
+                    self.assertNotIn("A compared bill", answer)
+                    self.assertNotIn(opening, answer)
+
+    def test_smoke_test_looks_for_the_heading_of_the_start_page(self):
+        script = (Path(__file__).parent.parent / "docs/deploy/smoke-test.sh").read_text(encoding="utf-8")
+        wanted = next(line for line in script.splitlines() if line.startswith("page / 200 ")).split('"')[1]
+        self.assertIn(wanted, self.client.get("/").content.decode())
+
     def test_hostile_and_oversized_queries_are_harmless(self):
         html = self.client.get("/", {"q": '"><script>alert(1)</script>'}).content.decode()
         self.assertNotIn("<script>alert", html)
