@@ -347,6 +347,8 @@ def _before_second_proposal(blocks, closed: list[Run]) -> list[Run]:
 _RECITAL = re.compile(r"^([A-Z]{1,3})\s*\.\s*(?=\w)")
 _REQUEST = re.compile(r"^(\d{1,3})((?:\.\d{1,2})*)\s*\.?\s+(?=\D)")
 _SECTION = re.compile(r"^[IVX]+\s*[.)]?\s*[—–-]\s*\w")  # "II. — ALGEMENE BESPREKING", in capitals or not
+_SECTION_INSIDE = re.compile(r"\s[IVX]+\s*\.\s*[—–-]\s*[A-ZÀ-Ý]{2}")  # the same, run on from the paragraph above it
+_LIST_ITEM = re.compile(r"^(?:[—–•-]|[a-zà-ÿ])")
 SECTION_WITHIN = 24  # blocks from the last request to the section behind it: its paragraphs and its list, in two languages
 
 
@@ -357,18 +359,22 @@ def _next_letter(letters: str) -> str:
 
 def by_requests(blocks) -> Span:
     """The text of a resolution printed inside a report: the first run of recitals A, B, C ... with the requests 1, 2, 3 ...
-    behind it, in Dutch and in French. It starts at recital A and ends before the section of the report behind the last request."""
+    behind it, in Dutch and in French. It starts at recital A and ends with the last request and its list, which must stand
+    close before a numbered section of the report; what is printed between the two is not taken for text."""
     runs = []
     for language in ("nl", "fr"):
         first = letters = last = closed = None
         number = 0
         for i, block in enumerate(blocks):
-            if block.language not in (language, "und") or block.page == 1:
+            if block.page == 1:
                 continue
             text = one_line(block.text)
+            # The section's heading closes both languages: one of the two may not have been read.
             if first is not None and number and _SECTION.match(text) and not text.endswith((";", ":", ".", ",")):
                 closed = i
                 break
+            if block.language not in (language, "und"):
+                continue
             recital, request = _RECITAL.match(text), _REQUEST.match(text)
             if recital and recital.group(1) == ("A" if letters is None else _next_letter(letters)):
                 letters, number = recital.group(1), 0  # the points of a recital may be numbered too
@@ -378,11 +384,20 @@ def by_requests(blocks) -> Span:
                     number, last = number + 1, i
                 elif int(request.group(1)) == number and request.group(2):
                     last = i
-        if first is not None and closed is not None and closed - last <= SECTION_WITHIN:
-            runs.append((first, closed))
+        if first is None or closed is None or closed - last > SECTION_WITHIN or len(letters) == 1 and letters < "C":
+            continue
+        if any(_SECTION_INSIDE.search(one_line(block.text)) for block in blocks[first:closed]):
+            raise NoAnswer("the heading of a section of the report runs on from a paragraph of the text")
+        again = next((int(m.group(1)) for block in blocks[closed:] if block.language in (language, "und") and (m := _REQUEST.match(one_line(block.text)))), None)
+        if again == number + 1:
+            raise NoAnswer(f"the requests go on with {again} behind the heading of a section")
+        runs.append((first, last, closed))
     if not runs:
         raise NoAnswer("no run of recitals A, B, C and requests 1, 2, 3 stands before a numbered section of the report")
-    return Span(min(first for first, _ in runs), min(closed for _, closed in runs) - 1)
+    end, closed = max(last for _, last, _ in runs), min(closed for _, _, closed in runs)
+    while end + 1 < closed and _LIST_ITEM.match(one_line(blocks[end + 1].text)):  # the list under the last request, or the rest of it on the next page
+        end += 1
+    return Span(min(first for first, _, _ in runs), end)
 
 
 _NUMBERED_BILL = re.compile(r"^(?:wetsontwerp|wetsvoorstel|projet de loi|proposition de loi)\s*\(([IVX]+|\d+)\)$", re.IGNORECASE)
@@ -669,10 +684,11 @@ def closes(blocks, last: int) -> str:
     return "end"
 
 
-def closes_another(blocks, last: int, *others) -> bool:
-    """Whether another document prints this paragraph as the last one of a text: at least half the same words, the same last
-    ones, and nothing but a closing line or the end of the document behind them. A paragraph may be stored in two blocks in either document. That the
-    other document only holds the words somewhere says nothing about where the text ends (56K1066004)."""
+def ends_alike(blocks, last: int, other, span: tuple[int, int]) -> str:
+    """What closes the version of another document (its blocks, and the first and last of them in the version) when that version ends with
+    this paragraph: "line" for a closing line, "heading" where the document prints more behind it (an annex, the next section of a report), "end" for the
+    end of the document; "" when it ends otherwise. The same paragraph: at least half the same words and the same last ones. It may be stored in two blocks in
+    either document. That the other document holds the words somewhere says nothing about where the text ends (56K1066004)."""
     def windows(of, at: int):
         """The words of the paragraph that ends at this block, alone and with the block before it in its language."""
         mine = words(of[at].text)
@@ -687,15 +703,12 @@ def closes_another(blocks, last: int, *others) -> bool:
         a, b = _runs_of_words(a), _runs_of_words(b)
         return len(a & b) >= ALIKE * max(len(a), len(b))
 
-    here = list(windows(blocks, last))
-    for other in others:
-        pages = own_pages(other)
-        for at, block in enumerate(pages):
-            if block.language not in (blocks[last].language, "und") or not words(block.text):
-                continue
-            if any(alike(a, b) for b in windows(pages, at) for a in here) and closes(pages, at):
-                return True
-    return False
+    at = next((i for i in range(span[1], span[0] - 1, -1) if other[i].language in (blocks[last].language, "und") and words(other[i].text) and not is_stray(other[i].text)), None)
+    if at is None or not any(alike(a, b) for b in windows(other, at) for a in windows(blocks, last)):
+        return ""
+    marks = edges(other)
+    behind = (i for i in range(span[1] + 1, len(other)) if i in marks or words(other[i].text) and not is_stray(other[i].text))
+    return "end" if (after := next(behind, None)) is None else "line" if after in marks else "heading"
 
 
 def _runs_of_words(tokens: list[str]) -> set[tuple]:

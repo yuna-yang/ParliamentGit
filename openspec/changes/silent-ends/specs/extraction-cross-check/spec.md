@@ -1,11 +1,22 @@
 ## ADDED Requirements
 
 ### Requirement: A report is checked by its recitals and requests
-For a report that prints the text discussed, the check SHALL read the first recitals A, B, C and the requests 1, 2, 3 behind them, in Dutch and in French, up to the numbered section behind the last request, by patterns of its own. Without such a section close behind the last request this method SHALL give no answer.
+For a report that prints the text discussed, the check SHALL read the first recitals A, B, C and the requests 1, 2, 3 behind them, in Dutch and in French, by patterns of its own, and end with the last request and its list. Without a numbered section close behind, or when the requests go on behind that section, this method SHALL give no answer.
 
 #### Scenario: The version runs on
 - **WHEN** a stored version of a report goes on behind the last request into the discussion
 - **THEN** the methods disagree
+
+### Requirement: Another document confirms an end by its own version
+Where no closing line is printed, another document SHALL confirm the last paragraph only when its stored version ends with the same paragraph and something else closes it: a closing line, or a heading where this one ends with the document, or the reverse. Otherwise the row SHALL say that no second method confirms the last paragraph, and be counted apart.
+
+#### Scenario: Two documents that only stop there
+- **WHEN** two adopted texts end with the same paragraph and neither prints a closing line or an annex
+- **THEN** both rows are marked as not confirmed
+
+#### Scenario: The other version ends earlier
+- **WHEN** an annex is taken for text here, and the other document holds the same words behind the end of its version
+- **THEN** it confirms nothing
 
 ### Requirement: Tables behind a text need two marks
 The check SHALL take what follows the last article's page for tables only when the share of figures is high and, besides, either the heading of a table stands at the top, or no heading of an article follows.

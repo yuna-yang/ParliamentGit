@@ -214,6 +214,8 @@ def bounds_line(dossier, stages=None) -> dict | None:
                     text += "; for the last paragraph two of them count as one, because they stop before the annex by one rule"
                 if rests := RESTS_ON.get(check.detail.get("last_paragraph_rests_on")):
                     text += f"; no second method confirms the last paragraph: {rests}"
+                elif like := check.detail.get("ends_like"):
+                    text += f"; document {like} ends with the same paragraph"
             else:
                 text = f"{agreed} program methods agree within the tolerance of an earlier form of the check" + (f"; {marked}" if marked else "")  # a row not made again yet
             verdict = check.verdict

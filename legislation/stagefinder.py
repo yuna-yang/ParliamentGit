@@ -88,7 +88,7 @@ PART_ALONE = re.compile(r"^(?:eerste|tweede|derde|vierde) deel$|^(?:première|pr
 ARTICLE_NUMBER = re.compile(r"^(?:artikel|article|art\.)\s*(\d+)(?:er)?\b(?![./]\d)")
 # A numbered section of a report ("II. — ALGEMENE BESPREKING", "II. — Algemene bespreking"). A text can number its own points "II. – de Staten ...;":
 # those go on in small letters or end with a mark.
-REPORT_SECTION = re.compile(r"^([IVX]+)\s*\.\s*[—–-]\s*[A-ZÀ-Ý][^.;:]{2,200}(?<![.;:,\s])$")
+REPORT_SECTION = re.compile(r"^([IVX]+)\s*\.\s*[—–-]\s*[A-ZÀ-Ý][^.;:]{2,200}(?<![,\s])$")
 ROMAN = ("I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX", "X", "XI", "XII", "XIII")
 # Printed on the cover of a document that holds only some articles of the bill (one committee's part of a programme
 # law), or a bill the committee split off under its own title: neither is a version of the whole text.
@@ -114,7 +114,7 @@ _SIGNED = re.compile(r"^(?:[^()\s][^()]{1,59}\([^()]{1,25}\)+\s*)+$")  # "Els Va
 # One signer on a line of its own, with a bracket missing or a stray mark behind it: "Sammy Mahdi (cd&v", "Dieter Vanbesien Ecolo-Groen)", "Nawal Farih (cd&v)#"
 _SIGNER = re.compile(r"^(?=[^()]*[()])[A-ZÀ-Ý][^()\d.;:]{2,59}\(?[^()\d.;:]{1,25}\)?#?$")
 # A name of two words or more, each with a capital but for particles ("Kjell Vander Elst", "Koen Van den Heuvel (cd&v", "Jan de Wit*")
-_PERSON = re.compile(r"^(?!(?:Art|Artikel|Article|Hoofdstuk|Chapitre|Titel|Titre|Bijlage|Annexe)\b)[A-ZÀ-Ý][^\W\d_]*[\w’'.-]*(?:\s+(?:van|de|den|der|du|la|le|el|ter|ten|te|d’|[A-ZÀ-Ý][\w’'-]*\.?)){1,6}"
+_PERSON = re.compile(r"^(?!(?i:art|artikel|article|hoofdstuk|chapitre|titel|titre|afdeling|onderafdeling|section|sous-section|boek|livre|deel|partie|bijlagen?|annexes?|tabel|tableau|koninklijk|arrêté|besluit|wet|loi)\b)[A-ZÀ-Ý][^\W\d_]*[\w’'.-]*(?:\s+(?:van|de|den|der|du|la|le|el|ter|ten|te|d’|[A-ZÀ-Ý][\w’'-]*\.?)){1,6}"
                      r"(?:\s+\(?[^()\d.;:]{1,25}\)?)?\s*[#*,]?$")
 SEARCH_AFTER_HEADING = 12  # a law proposed by members starts right after its heading
 SIGNED_WITHIN = 3  # the signatures follow the date under a members' bill within this many blocks
@@ -221,16 +221,45 @@ def _signed_date(blocks, texts, start: int) -> int | None:
         if _dates(blocks[i]):
             under = range(i + 1, min(i + 1 + SIGNED_WITHIN, len(texts)))
             twice = _dates(blocks[i]) > 1 or any(_dates(blocks[k]) for k in under)  # the date in both languages
-            signed = next((k for k in under if _signatures(blocks[k]) or twice and _names(blocks[k])), None)
+            signed = next((k for k in under if _signatures(blocks[k]) or twice and _names(blocks[k]) and not _goes_on(texts, start, k)), None)
             if signed is not None:
                 return next((k + 1 for k in range(signed - 1, i, -1) if not _trailing(blocks[k])), i)
     return None
 
 
-def _second_text(blocks, texts, start: int, headings) -> int | None:
-    """The block behind a members' text, on a later page, that opens a page with the heading of an annex or of another text."""
-    return next((i for i in range(start + 1, len(blocks)) if blocks[start].page < blocks[i].page != blocks[i - 1].page
-                 and (texts[i] in headings or _opens_annex(blocks, texts, i))), None)
+_POINT = re.compile(r"^(\d{1,3})(?:\.\d{1,2})*\s*\.?\s+\D")  # "3. verzoekt", "3.1. verzoekt": a request of a resolution
+_LETTER = re.compile(r"^([a-z]{1,3})\s*\.\s*\w")  # "C. gelet op", in lower case as norm() gives it
+
+
+def _goes_on(texts, start: int, i: int) -> bool:
+    """Whether the numbering of the text that opens at start goes on behind block i: its articles, or the recitals and requests
+    of a resolution. Then a heading or a name at block i stands inside the text and does not end it."""
+    def letter(match) -> int:
+        said = match.group(1)
+        return (len(said) - 1) * 26 + ord(said[0]) - 96 if len(set(said)) == 1 else 0
+
+    for pattern, number in ((ARTICLE_NUMBER, lambda m: int(m.group(1))), (_LETTER, letter), (_POINT, lambda m: int(m.group(1)))):
+        printed = [number(m) for t in texts[start:i] if (m := pattern.match(t))]
+        run = 0
+        for n in printed:
+            run += n == run + 1
+        behind = next((number(m) for t in texts[i:] if (m := pattern.match(t))), 0)
+        # The same number again is the other language's; "Article 1" behind a text of one article opens another text.
+        if printed and behind > 1 and any(behind in (n, n + 1) for n in (printed[-1], run)):
+            return True
+        if printed and pattern is ARTICLE_NUMBER:  # the points of an article are numbered anew in each
+            return False
+    return False
+
+
+def _second_text(blocks, texts, start: int, headings, family: str, signed: int | None) -> int | None:
+    """The block behind a members' text, on a later page, that opens a page with the heading of another text or of an annex. With
+    signatures read behind it (signed), an annex may belong to the text: then it counts only when a text of its own opens under it."""
+    for i in range(start + 1, len(blocks)):
+        if blocks[start].page < blocks[i].page != blocks[i - 1].page and (
+                texts[i] in headings or _opens_annex(blocks, texts, i) and (signed is None or _opens_text(texts, i, family))) and not _goes_on(texts, start, i):
+            return i
+    return None
 
 
 def _end_of_members_text(blocks, texts, start: int, before: int | None) -> int:
@@ -380,11 +409,8 @@ def find_in_main(blocks, type_label: str, title: str = "") -> Found:
     # opens a second text (56K1634001: the proposal, then the new regulation it annexes to the Rules).
     opening = next((i for i in at if _opens_text(texts, i, family)), at[-1])
     signed = _signed_date(blocks, texts, opening)
-    if _opens_text(texts, opening, family):  # signatures that were not read, or only those of a second text behind this one: its heading opens a page
-        second = _second_text(blocks, texts, opening, headings)
-        if second is not None and not any(START.match(t) or t.rstrip(",") in ADDRESS for t in texts[opening + 1:second]):
-            second = None  # what opened here is an explanatory text, and the proposal comes behind it
-        signed = min((i for i in (signed, second) if i is not None), default=None)
+    # The signatures may not have been read, or only those of a second text behind this one: then its heading, at the top of a page, ends this one.
+    signed = min((i for i in (signed, _second_text(blocks, texts, opening, headings, family, signed)) if i is not None), default=None)
     first = max(i for i in at if signed is None or i < signed)
     while first < len(blocks) and texts[first] in headings:  # the heading is printed once per language
         first += 1
@@ -425,8 +451,12 @@ def _base_text(blocks, texts, headings) -> Found:
     if own is None:
         raise NotFound("no numbered section of the report above the base text")
     stop = next((i for i in range(start, len(blocks)) if section(i) is not None), None)
-    if own + 1 == len(ROMAN) or stop is None or section(stop) != own + 1:
+    if stop is None or section(stop) != own + 1:
         raise NotFound(f"the section behind the base text in section {ROMAN[own]} is not the next one of the report")
+    # A numbering that goes on behind the heading, or the next section's number inside a paragraph: the heading does not stand where the text ends.
+    inside = re.compile(rf"(?:^|\s){ROMAN[own + 1]}\s*\.\s*[—–-]\s*[A-ZÀ-Ý]{{2}}")
+    if _goes_on(texts, start, stop) or any(inside.search(flow(block.text)) for block in blocks[start:stop]):
+        raise NotFound(f"the heading of section {ROMAN[own + 1]} behind the base text does not stand where the text ends")
     return _range(blocks, start, stop - 1, "Base text of the discussion in committee")
 
 

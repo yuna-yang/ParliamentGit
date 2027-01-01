@@ -504,6 +504,20 @@ class CommandTests(Base):
         self.assertIn("change-counts: 0 computed, 0 already current, 2 row(s) of vanished units removed", self.check("--check", "change-counts"))
         self.assertEqual(CrossCheck.objects.filter(kind="change-counts").count(), 0)
 
+    def test_what_makes_the_row_of_a_version_out_of_date(self):
+        # Another document can confirm an end, so its version is an input; so is each method's version.
+        self.load()
+        self.check()
+        self.assertIn("version-bounds: 0 computed", self.check("--check", "version-bounds"))
+        number = CrossCheck.objects.filter(kind="version-bounds").count()
+        stage = TextStage.objects.get(document__number="005")
+        anchors = list(stage.document.text.blocks.filter(role="body").values_list("anchor", flat=True))
+        TextStage.objects.filter(pk=stage.pk).update(to_anchor=next(a for a in anchors if a not in (stage.from_anchor, stage.to_anchor)))
+        self.assertIn(f"version-bounds: {number} computed", self.check("--check", "version-bounds"))
+        for name in ("ARTICLE_RUN", "REQUEST_RUN", "ALIGNMENT", "BOOKMARKS"):
+            with self.subTest(name), mock.patch(f"crosscheck.bounds.{name}", "another"):
+                self.assertIn(f"version-bounds: {number} computed", self.check("--check", "version-bounds"))
+
     def test_command_refuses_what_it_cannot_run_on(self):
         self.load()
         for args, message in ((("99",), "no dossier of legislature 99 is stored"), (("0",), "legislature must be 1-999"),
@@ -821,6 +835,11 @@ class PageTests(Base):
         line = unescape(self.client.get("/d/56K7/").content.decode())
         self.assertIn("no second method confirms the last paragraph: the document prints no closing line", line)
         self.assertIn("for the last paragraph two of them count as one", line)
+        check.detail = {key: value for key, value in check.detail.items() if key != "last_paragraph_rests_on"} | {"ends_like": "004"}
+        check.save()
+        self.assertIn("; document 004 ends with the same paragraph", unescape(self.client.get("/d/56K7/").content.decode()))
+        check.detail = {**check.detail, "last_paragraph_rests_on": "end-of-document"}
+        check.save()
         out = StringIO()
         call_command("cross_check", "56", "--check", "change-counts", stdout=out)
         self.assertIn(f"all methods agree {agree} (of which 1 with no second method for the last paragraph)", out.getvalue())
