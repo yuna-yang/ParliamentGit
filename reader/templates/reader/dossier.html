@@ -8,6 +8,8 @@
   <h1 lang="nl">{{ dossier.title }}</h1>
   {% include "reader/_tabs.html" with current="overview" %}
 
+  {% if status %}<p id="status"><strong>Status as printed on the Chamber's page:</strong> {% for s in status %}<span lang="nl">{{ s.label }}</span>{% if s.gloss %} ({{ s.gloss }}){% endif %}{% if not forloop.last %}, {% endif %}{% endfor %}{% if snapshot %}, as read on {{ snapshot.retrieved_at|date:"j F Y" }}{% endif %}.</p>{% else %}<p id="status">The Chamber's page prints no status for this dossier.</p>{% endif %}
+
   {% if milestones %}
   <h2>Dates listed on the dossier page</h2>
   <dl class="ms">
@@ -38,7 +40,7 @@
     <tbody>
     {% for row in rows %}
       <tr>
-        <td>{% if row.href %}<a href="{{ row.href }}">{{ row.label }}</a>{% else %}{{ row.label }}{% endif %}{% if row.doc.size_kb %}<br><span class="small">{{ row.doc.size_kb }} kB PDF</span>{% endif %}{% if row.has_text %}<br><a href="{% url 'document' dossier.code row.doc.number %}">read the text</a>{% endif %}<br><span class="small" title="{{ row.doc.snapshot.sha256 }}">listed in snapshot {{ row.doc.snapshot.sha256|slice:":8" }}</span></td>
+        <td>{% if row.href %}<a href="{{ row.href }}">{{ row.label }}</a>{% else %}{{ row.label }}{% endif %}{% if row.doc.size_kb %}<br><span class="small">{{ row.doc.size_kb }} kB PDF</span>{% endif %}{% if row.has_text %}<br><a href="{% url 'document' dossier.code row.doc.number %}">read the text</a>{% elif row.own %}<br><span class="small">text not stored here</span>{% endif %}<br><span class="small" title="{{ row.doc.snapshot.sha256 }}">listed in snapshot {{ row.doc.snapshot.sha256|slice:":8" }}</span></td>
         <td lang="nl">{{ row.doc.type_label|default:"–" }}{% for n in row.doc.notes %}<br><span class="small">{{ n }}</span>{% endfor %}{% if row.doc.text_part %}<br><span class="small" lang="en">{% if row.doc.text_part.kind == "articles" %}Its cover says it holds only {{ row.doc.text_part.holds }} of the bill{% else %}Holds a bill the committee split off{% endif %}, so it is not compared with the other versions (found by software, not checked).</span>{% endif %}</td>
         <td>{% if row.doc.filed_on %}<time datetime="{{ row.doc.filed_on|date:'Y-m-d' }}">{{ row.doc.filed_on|date:"j M Y" }}</time>{% else %}–{% endif %}</td>
         <td class="hide-narrow">{% if row.doc.distributed_on %}<time datetime="{{ row.doc.distributed_on|date:'Y-m-d' }}">{{ row.doc.distributed_on|date:"j M Y" }}</time>{% else %}–{% endif %}</td>

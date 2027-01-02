@@ -318,7 +318,8 @@ for the amendment above, on the local database copy on 2026-12-26:
 
 ### Roll calls of a dossier, with every ballot: `/api/v1/dossiers/<code>/roll-calls/`
 
-Order: date of the sitting, sitting number, vote number. `names` lists every member as printed under the vote;
+Only for the dossiers an editor prepared: for every other dossier the list is empty, also when plenary votes are stored
+(see `/api/v1/dossiers/<code>/votes/`). Order: date of the sitting, sitting number, vote number. `names` lists every member as printed under the vote;
 `decisions` are the questions of this dossier the vote decided, with the report's own sentences and, where an editor
 made one, the link to an amendment. A ballot says how a member voted, not why.
 `GET /api/v1/dossiers/55K3469/roll-calls/?page_size=1`, the entry in `results` (122 of the 126 names and the

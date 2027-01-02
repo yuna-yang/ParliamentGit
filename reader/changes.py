@@ -10,7 +10,7 @@ from __future__ import annotations
 import hashlib
 import re
 
-from django.db.models import Exists, F, OuterRef, Subquery, Sum, TextField, Value
+from django.db.models import Exists, F, Max, Min, OuterRef, Subquery, Sum, TextField, Value
 from django.db.models.functions import Coalesce
 from django.utils import timezone
 
@@ -23,6 +23,32 @@ LANGUAGES = (("nl", "Dutch"), ("fr", "French"))
 # The only two glosses: what the Chamber's own type label says about who tabled the text. Every other label is shown as printed.
 TYPE_GLOSS = (("WETSONTWERP", "government bill"), ("WETSVOORSTEL", "member bill"))
 NONE = "-"  # in an address: "none printed" (no status, no type label). The Chamber prints no label that is a lone hyphen.
+
+
+# What the words of a printed status mean, for a reader who does not read Dutch. The printed label always stands beside it.
+STATUS_GLOSS = (("KANDIDAAT AANGENOMEN", "candidate accepted"), ("AANGENOMEN", "adopted"), ("VERWORPEN", "rejected"), ("INGETROKKEN", "withdrawn"),
+                ("ZONDER VOORWERP", "without object"), ("BEEINDIGD", "ended"), ("HANGEND", "pending"))
+
+
+def printed_status(dossier: Dossier) -> list[dict]:
+    """The status labels of the dossier page as printed, each with what its words mean ("" for words not known here)."""
+    out = []
+    for label in dossier.status_labels:
+        words = next((english for dutch, english in STATUS_GLOSS if label.upper().startswith(dutch)), "")
+        house = next((english for dutch, english in (("KAMER", "Chamber"), ("SENAAT", "Senate")) if label.upper().endswith(dutch)), "")
+        out.append({"label": label, "gloss": f"{words}, {house}" if words and house else ""})
+    return out
+
+
+def pages_read() -> dict | None:
+    """The first and the last day on which the stored dossier pages were last read from the Chamber's site (a later
+    comparison that found a page unchanged counts as a reading). None when no page is stored."""
+    days = Dossier.objects.aggregate(first=Min(Coalesce("page_checked_at", "latest_snapshot__retrieved_at")),
+                                     last=Max(Coalesce("page_checked_at", "latest_snapshot__retrieved_at")))
+    if days["first"] is None:
+        return None
+    first, last = (timezone.localtime(days[key]).date() for key in ("first", "last"))
+    return {"first": first, "last": last}
 
 
 def type_gloss(label: str) -> str:
@@ -121,6 +147,11 @@ def cells(row: ChangeSummary) -> list[tuple[int, str]]:
             (row.moved, "moved"), (row.removed, "removed"), (row.added, "added")]
 
 
+def main_text_stored(dossier: Dossier) -> bool:
+    """Is the text of a main document stored? Without it nobody looked for a version there."""
+    return dossier.documents.filter(is_main=True, text__isnull=False).exists()
+
+
 def change_block(dossier: Dossier, stages: list | None = None) -> dict | None:
     """What a dossier's pages say about its counts; None when it has fewer than two versions. Only rows made by the
     running code for the current first and last version are shown."""
@@ -140,6 +171,7 @@ def change_block(dossier: Dossier, stages: list | None = None) -> dict | None:
     return {"left": left, "right": right, "rows": rows, "lines": lines, "stored": bool(held), "versions": code_versions(),
             "detected": any(s.origin == "detected" for s in stages),
             "from_main": left.document.is_main,  # False: no version was located in the main document, the counts start later
+            "main_stored": left.document.is_main or main_text_stored(dossier),
             "same_by_statement": any(row.same_by_statement for row in held.values()),
             "computed_at": max((row.computed_at for row in held.values()), default=None)}
 
@@ -159,6 +191,8 @@ def coverage(legislature: int) -> list[dict]:
     n_compared = compared.count()
     by_software = compared.filter(Exists(stages.filter(origin="detected"))).count()
     rows = ChangeSummary.objects.current().filter(dossier__legislature=legislature)
+    documents = Document.objects.filter(dossier__legislature=legislature, body=F("dossier__chamber"))
+    without_text = documents.filter(text__isnull=True)
     figures = [
         ("dossiers", f"Dossiers of legislature {legislature} stored, each read from the Chamber's dossier page", dossiers.count()),
         ("adopted", "Dossiers that list an adopted text (without one there is nothing to compare the first text with)",
@@ -166,15 +200,22 @@ def coverage(legislature: int) -> list[dict]:
         ("compared", "Dossiers with two or more versions of their text located, so with a comparison", n_compared),
         ("by_software", "Comparisons whose versions were found by software and not checked by an editor", by_software),
         ("by_editor", "Comparisons whose versions an editor declared", n_compared - by_software),
-        ("from_main", "Comparisons that start from the main document (the others start from a later document, because no version was found in the main one)",
+        ("from_main", "Comparisons that start from the main document (the others start from a later document)",
          compared.filter(Exists(stages.filter(order=0, document__is_main=True))).count()),
+        ("main_not_stored", "Of the comparisons that start from a later document, those whose main document has no text stored here (in the others the text is stored and no version was found in it)",
+         compared.exclude(Exists(stages.filter(order=0, document__is_main=True)))
+         .exclude(Exists(Document.objects.filter(dossier=OuterRef("pk"), is_main=True, text__isnull=False))).count()),
+        ("documents", "Documents of the Chamber listed on these dossiers' pages", documents.count()),
+        ("documents_without_text", "Of those, documents whose text is not stored here, so neither compared nor searched: open the official PDF", without_text.count()),
+        ("documents_too_large", "Of those without a text, documents the Chamber lists as larger than 8,192 kB (files that large are not read; budget bills are among them)",
+         without_text.filter(size_kb__gt=8192).count()),
     ]
     figures += [(f"counted_{lang}", f"Comparisons with stored paragraph counts in {name}", rows.filter(language=lang, not_counted="").count())
                 for lang, name in LANGUAGES]
     figures += [
         ("not_counted", "Counts that were not made (per dossier and language; the reason is on the dossier's page and under the table of compared dossiers)",
          rows.exclude(not_counted="").count()),
-        ("waiting", "Comparisons waiting for build_change_summary (their versions were stored again, or the code changed, since the last count)",
+        ("waiting", "Comparisons whose paragraphs are not counted yet (their versions were stored again, or the code changed, since the last count)",
          compared.exclude(Exists(rows.filter(dossier=OuterRef("pk")))).count()),
     ]
     # Read from the stored line ends and kept out of the counts of changes (comparison engine diff-0.3).
@@ -192,7 +233,7 @@ def coverage(legislature: int) -> list[dict]:
     read = amendments.filter(not_read="")
     figures += [
         ("sheets", "Amendment sheets the Chamber lists for these dossiers", sheets.count()),
-        ("sheets_read", "Amendment sheets whose text is stored and was read for amendments (the others wait for import_amendments)",
+        ("sheets_read", "Amendment sheets whose text is stored and was read for amendments (the others have no text stored here, or are not read yet)",
          SheetReading.objects.filter(document__dossier__legislature=legislature).count()),
         ("amendments_read", "Amendments read from those sheets", read.count()),
         ("amendments_by_software", "Of those, amendments read by software and not checked by an editor (a paragraph may stand under the wrong heading; the sheet is the authority)",

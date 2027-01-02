@@ -130,7 +130,7 @@ def vote_figures(legislature: int) -> list[dict]:
     dossiers = {number for numbers in printed.values() for number in numbers & stored}
     figures = [
         ("sittings_listed", "Plenary sittings in the Chamber's list of integral reports, as last read", listed.count()),
-        ("sittings_read", "Plenary sittings whose report was read for votes by software (the others wait for import_votes, are not published yet, or were refused)",
+        ("sittings_read", "Plenary sittings whose report was read for votes by software (the others are not read yet, are not published yet, or were refused)",
          listed.exclude(reader_version="").filter(refused="").count()),
         ("sittings_refused", "Reports that were stored and not taken for the report of their sitting (the reason is on the sitting's page)",
          listed.exclude(refused="").count()),
@@ -171,7 +171,7 @@ def _state(listing: ListedSitting | None, sitting: Sitting | None, counts: dict)
     if listing is None or not listing.reader_version:
         if listing is not None and listing.status_printed.lower().startswith("nog niet beschikbaar"):
             return {"key": "not-available", "words": "the Chamber has not published the report yet"}
-        return {"key": "waiting", "words": "not read yet (waits for import_votes)"}
+        return {"key": "waiting", "words": "not read yet"}
     if listing.refused:
         return {"key": "refused", "words": "the file stored was not taken for the report of this sitting"}
     read, unread = counts.get("read", 0), counts.get("not_read", 0)

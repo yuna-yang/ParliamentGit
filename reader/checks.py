@@ -181,6 +181,13 @@ def checks(request, legislature: str):
     })
 
 
+def second_reading(doc) -> dict | None:
+    """What a second program read differently in the PDF of a document. None when both read the same, within the
+    tolerance of the check, or the check has no answer."""
+    check = CrossCheck.objects.filter(document=doc, kind="pdf-text", verdict=DISAGREE).first()
+    return None if check is None else {"pages": check.detail["pages_differing"], "only_second": check.detail["only_second"], "only_stored": check.detail["only_stored"]}
+
+
 def bounds_line(dossier, stages=None) -> dict | None:
     """For the versions of a dossier that software located: what the other program methods say about where each starts
     and ends. None when no version was located by software. A check made for other first and last paragraphs than the
@@ -191,6 +198,7 @@ def bounds_line(dossier, stages=None) -> dict | None:
     if not stages:
         return None
     held = {c.document_id: c for c in CrossCheck.objects.filter(dossier=dossier, kind="version-bounds")}
+    misread = {c.document_id: c for c in CrossCheck.objects.filter(dossier=dossier, kind="pdf-text", verdict=DISAGREE)}
     rows = []
     for stage in stages:
         check = held.get(stage.document_id)
@@ -228,7 +236,10 @@ def bounds_line(dossier, stages=None) -> dict | None:
             open_edge = check.detail.get("reason_class") == "amended-edge"
             text, verdict = ("no other program method confirms the first and the last paragraph: the wording shared with another document stops before one of them" if open_edge else
                              "no second program method could answer"), UNANSWERED
-        rows.append({"number": stage.document.number, "label": stage.label, "text": text, "verdict": verdict})
+        other = misread.get(stage.document_id)
+        if other:
+            text += f"; a second program read the PDF of this document differently on {other.detail['pages_differing']} of its pages, so words may be missing or wrong"
+        rows.append({"number": stage.document.number, "label": stage.label, "text": text, "verdict": verdict, "misread": bool(other)})
     return {"rows": rows, "href": f"{reverse('checks', args=[dossier.legislature])}?dossier={dossier.code}",
             "disagree": any(row["verdict"] == DISAGREE for row in rows),
-            "agreed": all(row["verdict"] == AGREE for row in rows)}  # anything less is said above the compared text
+            "agreed": all(row["verdict"] == AGREE and not row["misread"] for row in rows)}  # anything less is said above the compared text

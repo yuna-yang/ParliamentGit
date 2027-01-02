@@ -10,7 +10,7 @@
   <p>Belgian Law Diff shows how a bill changed in the Belgian Chamber of Representatives, with the record behind every statement: the <a href="{% url 'index' %}">dossiers</a> with their documents and procedure calendar, the versions of a text compared word by word, the amendments and the votes. Beside those of the current term, two dossiers of the previous one are here as samples.</p>
 
   <h2>Where the data comes from</h2>
-  <p>From the Chamber's own dossier pages, PDFs, plenary reports and data service, at <a href="https://www.dekamer.be/">dekamer.be</a>. The documents of the Chamber remain the authority. The records can be taken away as files; the terms of reuse stand beside them: <a href="{% url 'downloads' %}">data and downloads</a>.</p>
+  <p>From the Chamber's own dossier pages, PDFs, plenary reports and data service, at <a href="https://www.dekamer.be/">dekamer.be</a>. {% include "reader/_pages_read.html" %} The documents of the Chamber remain the authority. The records can be taken away as files; the terms of reuse stand beside them: <a href="{% url 'downloads' %}">data and downloads</a>.</p>
 
   <h2>Errors</h2>
   <p>Published corrections of what this site stated are listed under <a href="{% url 'corrections' %}">corrections</a>. {% if contact %}If something does not match the official record, <a href="{% url 'report' %}">report the error</a>.{% else %}<a href="{% url 'report' %}">Reporting an error</a> through this site is not open yet.{% endif %}</p>

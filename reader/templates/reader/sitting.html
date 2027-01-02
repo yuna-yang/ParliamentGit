@@ -12,7 +12,7 @@
   <dt>On this site</dt><dd>{{ state.words }}</dd>
   {% if report_href %}<dt>Official report</dt><dd><a href="{{ report_href }}">{{ report_href }}</a>{% if sitting %} <span class="small">copy taken on {{ sitting.snapshot.retrieved_at|date:"j F Y" }}, SHA-256 {{ sitting.snapshot.sha256|slice:":12" }}…</span>{% endif %}</dd>{% endif %}
 </dl>
-{% if not sitting %}<p>{% if state.key == "not-available" %}The Chamber has not published the report of this sitting yet, so nothing was read.{% else %}The report of this sitting has not been read. It is read by <code>manage.py import_votes {{ legislature }}</code>.{% endif %}</p>
+{% if not sitting %}<p>{% if state.key == "not-available" %}The Chamber has not published the report of this sitting yet, so nothing was read.{% else %}The report of this sitting has not been read yet.{% endif %}</p>
 {% elif state.key == "case-file" %}
 <p class="note">This sitting was read for a case file. Only the votes on the dossier of that case file are stored, and an editor follows them up; the other votes of the sitting are not shown here. Open them in the official report.</p>
 <ul>{% for row in case_rolls %}<li>Roll-call vote {{ row.roll.number }}: {{ row.roll.yes }} yes, {{ row.roll.no }} no, {{ row.roll.abstain }} abstained{% for code in row.dossiers %} · <a href="{% url 'votes' code %}">votes of dossier {{ code }}</a>{% endfor %}</li>{% empty %}<li>No vote is stored.</li>{% endfor %}</ul>

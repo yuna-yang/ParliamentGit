@@ -21,7 +21,7 @@ from django.urls import reverse
 from legislation.models import ChangeSummary
 from sources.models import Document, Dossier, StageEvent
 
-from .changes import DISCUSSION_FIGURES, LANGUAGES, NONE, cells, coverage, main_type, type_gloss
+from .changes import DISCUSSION_FIGURES, LANGUAGES, NONE, cells, coverage, main_type, pages_read, type_gloss
 from .sittings import vote_figures
 from .views import MILESTONES, QUERY_MAX, stage_lane
 
@@ -114,6 +114,7 @@ def overview(request, legislature: str):
     by_key = {figure["key"]: figure["value"] for figure in figures}
     keep = urlencode([(key, value) for key, value, default in (("type", kind, ""), ("lang", lang, "nl"), ("sort", sort, "number")) if value != default])
     return render(request, "reader/overview.html", {
+        "pages_read": pages_read(),
         "legislature": legislature, "figures": figures, "by_software": by_key["by_software"], "compared": by_key["compared"],
         "table": compared_rows(legislature, lang, kind, sort, request.GET.get("page")), "stop": where_bills_stop(legislature),
         "not_counted": not_counted_rows(legislature, lang),

@@ -40,7 +40,9 @@ def healthz(request):
 
 def about(request):
     """What this site is, where its data comes from and who answers for it. The one page that says it is a trial."""
-    return render(request, "reader/about.html", {"contact": settings.SITE_CONTACT})
+    from .changes import pages_read
+
+    return render(request, "reader/about.html", {"contact": settings.SITE_CONTACT, "pages_read": pages_read()})
 
 
 PER_PAGE = 50
@@ -123,7 +125,7 @@ def index(request):
 
     from legislation.models import TextStage
 
-    from .changes import NONE, main_type
+    from .changes import NONE, main_type, pages_read
 
     status, kind, has = request.GET.getlist("status"), request.GET.get("type", ""), list(dict.fromkeys(request.GET.getlist("has")))
     fields = {key: field for key, field, _ in MILESTONES}
@@ -178,7 +180,7 @@ def index(request):
         "opening": start_opening() if not filtered and page.number == 1 else None,
         "page": page, "found": paginator.count, "total": total, "query": query, "legislatures": legislatures, "legislature": legislature,
         "compared_only": compared_only, "keep": keep, "filtered": filtered,
-        "applied": applied, "printed": printed,
+        "applied": applied, "printed": printed, "pages_read": pages_read(),
         "compared_total": TextStage.objects.filter(order__gte=1).values("dossier").distinct().count(), "people": people,
     })
 
@@ -191,7 +193,7 @@ def dossier_overview(request, code: str):
     )
     rows = [
         {"label": d.code_raw if d.body == dossier.chamber else f"Senate document {d.code_raw}", "doc": d,
-         "href": d.pdf_url if is_safe_link(d.pdf_url) else "", "has_text": hasattr(d, "text"), "authors": list(d.authors.all())}
+         "href": d.pdf_url if is_safe_link(d.pdf_url) else "", "has_text": hasattr(d, "text"), "own": d.body == dossier.chamber, "authors": list(d.authors.all())}
         for d in docs
     ]
     milestones = [
@@ -212,7 +214,7 @@ def dossier_overview(request, code: str):
     # makes sets that time to the start of its import run, so only a later comparison is "found unchanged".
     last_live = dossier.last_run.started_at if dossier.last_run is not None and dossier.last_run.origin == "live" else site_read_at
     unchanged_at = dossier.page_checked_at if dossier.page_checked_at and (last_live is None or dossier.page_checked_at > last_live) else None
-    from .changes import change_block
+    from .changes import change_block, printed_status
     from .checks import bounds_line
     from .recent import for_dossier
     from .site import dossier_follow
@@ -220,7 +222,7 @@ def dossier_overview(request, code: str):
 
     return render(request, "reader/dossier.html", {
         "dossier": dossier, "rows": rows, "milestones": [m for m in milestones if m[1]], "changes": change_block(dossier), "cross": bounds_line(dossier),
-        "descriptors": printed_descriptors(dossier),
+        "status": printed_status(dossier), "descriptors": printed_descriptors(dossier),
         "stages": dossier.stage_events.all(), "snapshot": snap, "site_read_at": site_read_at, "unchanged_at": unchanged_at,
         **for_dossier(dossier),
         "snapshot_href": snap.url if snap and is_safe_link(snap.url) else "",
@@ -255,12 +257,15 @@ def document_text(request, code: str, number: str):
     doc = get_document(dossier, number)
     text = getattr(doc, "text", None)
     xml = getattr(doc, "xml", None)
+    from .checks import second_reading
+
     return render(request, "reader/document.html", {
         "dossier": dossier, "doc": doc, "text": text,
         # Produced at import time by the project's own XSLT from schema-valid XML; all text in it is escaped by the transform.
         "fragment": mark_safe(with_cite_links(xml.html)) if xml is not None else "",
         "unopened": [r for r in xml.references if r["status"] != "resolved"] if xml is not None else [],
         "pdf_href": doc.pdf_url if is_safe_link(doc.pdf_url) else "",
+        "second_reading": second_reading(doc) if text is not None else None,
         "unread": text is not None and text.blocks.filter(role=NOT_TEXT).exists(),
     })
 
@@ -566,6 +571,10 @@ def compare_context(dossier, params: dict, *, stages=None, urls: dict | None = N
         ctx["only"] = stages[0] if stages else None
         ctx["error"] = ("Software could mark out only one version of this text in the stored documents, so there is nothing to compare it with."
                         if ctx["detected"] else "No two versions of this text have been identified, so nothing is compared.")
+        from .changes import main_text_stored
+
+        if not frozen and not main_text_stored(dossier):
+            ctx["error"] += " The text of the main document is not stored here."
         return ctx
     by_key = {s.key: s for s in stages}
     left = by_key.get(params["from"]) if "from" in params else stages[0]

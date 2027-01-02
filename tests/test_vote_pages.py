@@ -176,7 +176,7 @@ class SittingPageTests(Base):
         self.assertIn("Printed at the vote: 3 yes, 0 no, 1 abstained, total 4.", text)
         self.assertNotIn("names as printed", text)
         self.assertIn("The Chamber has not published the report of this sitting yet", self.html("/sittings/56/82/"))
-        self.assertIn("The report of this sitting has not been read.", self.html("/sittings/56/83/"))
+        self.assertIn("The report of this sitting has not been read yet.", self.html("/sittings/56/83/"))
         self.html("/sittings/56/99/", 404)
         self.html("/sittings/57/", 404)
         self.html("/sittings/57/1/", 404)
@@ -205,7 +205,7 @@ class SittingPageTests(Base):
         self.assertIn("read: 5 votes read", rows)
         self.assertIn("read: 1 vote read, 1 not read", rows)
         self.assertIn("the Chamber has not published the report yet", rows)
-        self.assertIn("not read yet (waits for import_votes)", rows)
+        self.assertIn("not read yet", rows)
         self.assertIn('<span lang="nl">nog niet beschikbaar</span>', rows)
 
 
