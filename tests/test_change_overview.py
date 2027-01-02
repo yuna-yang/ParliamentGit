@@ -286,6 +286,8 @@ class DossierBlockTests(Base):
                     for n, what in zip(counts, ("unchanged", "reworded", "moved", "removed", "added"), strict=True):
                         self.assertIn(count_link("56K7", "d001", "d005", lang, n, what, language), text)
                 for limit in ("at least four fifths alike, counts as moved", "one printing stores several paragraphs, a list or a quoted text as one block and the other as several",
+                              "a paragraph cut by a page break is one where the software can tell that it goes on",
+                              "or a page break cuts a paragraph and the software cannot tell that it goes on, unchanged text is still counted",
                               "a word broken at the end of a printed line is not counted as a change", "divided at a line that holds only the number of an article",
                               "Dutch: 0 words broken at a line end not counted as a change, 0 places where a block was divided at a heading.",
                               "a note at the foot of a page that the software did not recognise is counted as text",

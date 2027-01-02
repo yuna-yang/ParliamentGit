@@ -3661,3 +3661,8 @@ both sides: the order of the pages is that of the interface, the sentences on fo
 the software recognised are left out of a comparison here. The full test suite passes (2,332 tests, 38 skipped). Rendered with the
 stored data at 320 pixels wide: a comparison with every fold open, two lists of amendments, one with the names of amendments
 that are not read, and the page about the site are no wider than the screen.
+
+2027-01-02, sentences on page breaks. The pages said that a paragraph cut by a page break is one; they now say that it is one where
+the software can tell that it goes on, and name the other case among what is still shown or counted as a change. Also corrected: which
+two figures the page of a legislature gives, moved paragraphs in the list for checking by hand, and notes at the foot of a page in
+an older frozen release. Wording only: no rule and no count changes. How many cut paragraphs are still not joined is not measured.
