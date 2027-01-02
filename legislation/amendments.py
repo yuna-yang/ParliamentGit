@@ -53,7 +53,8 @@ from .pdftext import NOT_TEXT, TEXT_ROLES
 #      was left out, with its first words, and name every document of an annex.
 # 0.9: an amendment whose wording is not read keeps the names that sign it, when the reason leaves no doubt about them; the
 #      order "Apporter les modifications suivantes:" directly under a heading needs no target line, as its points name theirs.
-PARSER_VERSION = "amendments-0.9"
+# 0.10: the numbers of notes that stand in a column of their own stand before the line they are level with, or alone.
+PARSER_VERSION = "amendments-0.10"
 MID = 297.5  # points: the middle of an A4 page, between the two columns
 MARGIN = 8.0  # a block may reach this far over the middle and still belong to one column
 
@@ -129,6 +130,7 @@ _ONLY = {
     "nl": frozenset("het een van voor in op te is aan bij met wordt worden dit zie dat er niet naar ook hoe tot door".split()),
     "fr": frozenset("le la les des du et pour dans au aux est à avec par ce cet cette voir que il ne sur une qui sont l d s n un".split()),
 }
+LEVEL = 4  # a number stands level with a line when their tops differ by at most this part of a line (0.1 at most on all sheets of legislature 56)
 SMALL_LINES, SMALL_LINE = 9.5, 8.6  # points a line takes at most in a note, and a line that stands alone
 PROSE_MIN = 20  # characters; a paragraph this long that ends a sentence is no cell of a table
 CAPITALS_MIN = 8  # letters; a shorter line in capitals ("§ 2", "II") is not a heading
@@ -477,6 +479,26 @@ def _side(b) -> int | str:
 _ENUMERATOR = re.compile(r"^(?:\(?[a-z0-9]{1,3}[)°.]|[-–—•])$", re.I)
 
 
+def _numbered(marks: list, texts: list) -> tuple[dict, set]:
+    """The numbers of notes that stand in a column of their own, each put before the line of the notes it stands level with:
+    ({anchor of the notes: their text}, the anchors of the numbers left alone). Several notes can be one paragraph, and one
+    note several. A number level with no line, or with the line another number stands at, is joined to none."""
+    lines = []  # (top of the line, step to the next one, anchor, number of the line)
+    for b in texts:
+        count = b.text.count("\n") + 1
+        step = (b.bottom - b.top) / (count - 1 / 6)  # the last line has no space under it: letters of 8 points, lines 9.6 apart
+        lines += [(b.top + i * step, step, b.anchor, i) for i in range(count)]
+    found: dict = {}
+    for mark in marks:
+        top, step, anchor, i = min(lines, key=lambda line: abs(line[0] - mark.top))
+        if abs(top - mark.top) <= step / LEVEL:
+            found.setdefault((anchor, i), []).append(mark)
+    at = {place: level[0].text.strip() for place, level in found.items() if len(level) == 1}
+    joined = {level[0].anchor for level in found.values() if len(level) == 1}
+    return ({b.anchor: "\n".join(f"{at[b.anchor, i]} {line}" if (b.anchor, i) in at else line for i, line in enumerate(b.text.split("\n"))) for b in texts},
+            {mark.anchor for mark in marks} - joined)
+
+
 def _placed(blocks) -> dict:
     """What to do with each body block that does not simply stand left or right: {anchor: (side, text, footnote) |
     "skip" | "german" | "table" | "wide"}. Three layouts of three or more columns are read. A page in Dutch, French and
@@ -527,10 +549,9 @@ def _placed(blocks) -> dict:
             if len(found) == 1:
                 out[found[0].anchor] = (side, found[0].text, False)
             elif marks and all(_NOTE_MARK.match(b.text.strip()) for b in marks):  # the notes at the foot of the page
-                out.update({b.anchor: "skip" for b in marks})
-                paired = len(marks) == len(texts)
-                for mark, b in zip(marks if paired else texts, texts):
-                    out[b.anchor] = (side, f"{mark.text.strip()} {b.text}" if paired else b.text, True)
+                numbered, alone = _numbered(marks, texts)
+                out.update({b.anchor: (side, b.text.strip(), True) if b.anchor in alone else "skip" for b in marks})
+                out.update({b.anchor: (side, numbered[b.anchor], True) for b in texts})
             elif len(marks) == 1 and len(texts) == 1 and _ENUMERATOR.match(marks[0].text.strip()):
                 out[marks[0].anchor] = "skip"
                 out[texts[0].anchor] = (side, f"{marks[0].text.strip()} {texts[0].text}", False)
