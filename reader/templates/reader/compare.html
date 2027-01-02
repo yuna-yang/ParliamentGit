@@ -36,4 +36,4 @@
   </details>
   </section>
 {% endblock %}
-{% block scripts %}<meta name="htmx-config" content='{"includeIndicatorStyles": false, "allowEval": false}'><script src="{% static 'reader/vendor/htmx.min.js' %}" defer></script><script src="{% static 'reader/change.js' %}" defer></script><script src="{% static 'reader/cite.js' %}" defer></script><script src="{% static 'reader/island/compare-island.js' %}" defer></script>{% endblock %}
+{% block scripts %}<meta name="htmx-config" content='{"includeIndicatorStyles": false, "allowEval": false, "historyCacheSize": 0, "refreshOnHistoryMiss": true}'><script src="{% static 'reader/vendor/htmx.min.js' %}" defer></script><script src="{% static 'reader/change.js' %}" defer></script><script src="{% static 'reader/cite.js' %}" defer></script><script src="{% static 'reader/island/compare-island.js' %}" defer></script>{% endblock %}
