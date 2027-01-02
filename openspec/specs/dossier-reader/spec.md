@@ -210,3 +210,79 @@ The opening of the start page SHALL show up to three example bills of the Chambe
 #### Scenario: Example not stored
 - **WHEN** the dossier of an example is not stored, or one of its two versions is not
 - **THEN** that example is not shown and the page answers normally
+
+### Requirement: The name of the site
+Every page for readers, the page for an unknown address included, SHALL name the site "Belgian Law Diff" in its header and its title, and the header SHALL say that it shows bills of the federal Chamber. Feeds and references SHALL use the same name. No page, feed or data answer SHALL use the earlier name "Parliament Git"; identifiers that other software reads (the XML namespace, the release format) keep their value.
+
+#### Scenario: A reader opens any page
+- **WHEN** a page for readers is opened, or an address the site does not know
+- **THEN** its header and its title carry "Belgian Law Diff"
+
+#### Scenario: A reader copies a reference
+- **WHEN** a reference to a paragraph, a change or a vote is copied
+- **THEN** it names "Belgian Law Diff" and its key begins with `belgianlawdiff-`
+
+### Requirement: Pages fit a narrow screen
+A page SHALL NOT be wider than the screen at 320 CSS pixels, except that a table that needs more room SHALL scroll in a box of its own. Such a box SHALL have a name, SHALL be reachable with the keyboard and SHALL show at its edge that columns are hidden. The table of change counts SHALL fit without such a box.
+
+#### Scenario: Comparison on a phone
+- **WHEN** a reader opens a comparison on a screen 320 pixels wide
+- **THEN** the change counts of both languages and the lists that choose the versions are wholly on the screen
+
+#### Scenario: A wide table on a phone
+- **WHEN** the table of members is wider than the screen
+- **THEN** the table scrolls in its box and the rest of the page does not move sideways
+
+#### Scenario: A language that was not counted
+- **WHEN** the counts of one language were not made
+- **THEN** the column of that language gives the reason once, beside the counts of the other language
+
+### Requirement: The header can be skipped
+Every page SHALL start with a link to its main content, visible when it has the focus. A comparison SHALL also have one to the compared text.
+
+#### Scenario: Keyboard
+- **WHEN** the reader presses Tab on a page just opened and follows the first link
+- **THEN** the next Tab reaches the first control of the main content
+
+### Requirement: Removed and added words stand apart
+Where an addition follows a removal directly, a gap SHALL separate them, and both SHALL stay marked by more than colour. Tick boxes and radio buttons SHALL be at least 24 CSS pixels wide and high.
+
+#### Scenario: A replaced word
+- **WHEN** "het" is replaced by "zijn"
+- **THEN** the two words do not read as one
+
+### Requirement: The compared text comes before its explanations
+A comparison SHALL show the title of the bill, the choice of versions and the warnings, then the compared text, then the explanations under the heading "About this comparison". The statement that software found the versions and no editor has checked them, a passage that could not be read and the line on the program methods, unless they agree on every version, SHALL stand above the text and be visible without opening anything. Long explanations MAY be folded.
+
+#### Scenario: Methods disagree
+- **WHEN** the program methods disagree on where a version starts or ends
+- **THEN** the line that says so stands above the text, unfolded
+
+#### Scenario: No other method confirms a version
+- **WHEN** no other program method answers for a version, or the check is older than the version
+- **THEN** the line stands above the text as well
+
+#### Scenario: Methods agree
+- **WHEN** the methods agree on every version
+- **THEN** the line stands under "About this comparison"
+
+### Requirement: Every view of a dossier is headed by the title of the bill
+The overview, timeline, amendments, votes, discussion, comparison and single-change pages of a dossier SHALL have the title of the bill as their main heading, marked as Dutch. The pages of a release SHALL use the title the release froze.
+
+#### Scenario: Shared link
+- **WHEN** a reader opens a link to the votes of a dossier
+- **THEN** the main heading is the title of that bill, and "Decisions in plenary" heads the view
+
+### Requirement: The search and the filter of the start page are told apart
+The search of titles and texts SHALL stand under its own heading. The filter SHALL stand between the heading of the list and the list.
+
+#### Scenario: Start page
+- **WHEN** a reader opens the start page
+- **THEN** the search comes before the heading "Dossiers" and the filter after it
+
+### Requirement: The Chamber's words look different from the site's
+Text printed by the Chamber (the title of a bill where it heads a page or stands in the list of dossiers, the compared text, stored documents, proposed wording and quoted passages) SHALL stand in a serif typeface and what the site says about it in a sans-serif one. Both SHALL come from the reader's own device: no font SHALL be loaded. The difference SHALL NOT replace any label that says who wrote or read a text.
+
+#### Scenario: Comparison
+- **WHEN** a reader opens a comparison
+- **THEN** the paragraphs of the bill are in the serif typeface, and the labels "changed", "added" and "removed" and the explanations are not

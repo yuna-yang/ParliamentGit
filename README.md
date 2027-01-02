@@ -1,4 +1,8 @@
-# Parliament Git
+# Belgian Law Diff
+
+Called Parliament Git until 1 January 2027. Identifiers that software or a server depends on keep the old name: the Python
+and frontend packages, the services, Docker image, volumes and folders of the deployment, the XML namespace
+`urn:parliamentgit:document:1` and the release format `parliamentgit-dossier-1`.
 
 Reconstructs how a bill changes through a parliament, with every statement tied to a source you can open.
 First jurisdiction: the Belgian federal Chamber. Original product design: `Who-Wrote-the-Law.md`. Current plan, the
@@ -3622,3 +3626,38 @@ of one change stay out. The title of a dossier's pages starts with the bill inst
 plainly at 70 characters, 647 would share theirs with another dossier, because most begin with the name of the law they change;
 keeping the stated purpose leaves 189, which the code behind the title tells apart. `tests/test_findable.py`; not run: a real
 server, and nothing was submitted to a search engine.
+
+2027-01-01, the name of the site. "Parliament Git" became "Belgian Law Diff" in the page header, titles, feeds, references, the
+data licence and the review desk. Keys of references and names of CSV files now begin with `belgianlawdiff-`, and both User-Agents
+(requests to the Chamber, the check-in) carry the new name; there is no alias for the old ones. In the launch data the old name
+stands only in the format mark of the two releases, which stays. The full test suite ran on GitHub only.
+
+2027-01-02, pages fit a phone. Measured in Chrome on the launch data, 375 pixels wide, before: a dossier and a comparison 685
+pixels wide, a document 835, members 656, search 442, downloads 407. After: no page type is wider than the screen at 1280, 640,
+375 and 320 pixels. Tables that need more room (members, a member's documents, the overview of a legislature, cross-checks,
+releases) scroll in a box with a name, reachable with the keyboard, with a shadow at the edge where columns are hidden. The
+table of change counts has one line per count and one column per language. Not tested on a real phone, in Firefox or Safari,
+or with a screen reader.
+
+2027-01-02, small faults of the interface. The explanation of a change links back to its place in the text, with and without
+scripts (Chrome, 375 pixels: the page returns to the same scroll position). When other versions are chosen, one status line is
+announced instead of the whole comparison, and the explanation of the former comparison is cleared. A gap stands between a
+removed and an added word. "Select any marked word" shows only where words are marked. Every page starts with a link past the
+header, a comparison also with one to the text. Tick boxes and radio buttons are 24 pixels. Not tried with a screen reader.
+
+2027-01-02, the order of the pages. A comparison shows the title of the bill, the choice of versions, the warning and the text;
+the explanations follow under "About this comparison", with no wording removed. Measured in Chrome on dossier 56K1333: the text
+starts at 734 pixels on a screen 1,280 wide (before: about 1,790) and at 1,279 on one 375 wide (before: 4,185). Versions found
+by software, text that could not be read and program methods that do not agree on every version are said above the text. The title of the bill heads
+every view of a dossier. On the start page the search has its own heading and the filter stands above its list.
+
+2027-01-02, the look. The Chamber's own words (titles, compared text, documents, amendments, quotations) stand in a serif
+typeface of the reader's device, the words of this site in the typeface of the system; no font is loaded. The header lines up
+with the page. Checked in Chrome: every page type fits at 1280, 640, 375 and 320 pixels, and on 13 pages, light and dark, no text is
+under a contrast of 4.5 to 1. With this look the compared text of dossier 56K1333 starts at 745 pixels (1,280 wide) and 1,313 (375 wide).
+
+2027-01-02, the four changes of the interface brought into the branch that reads the PDFs again. Two templates were changed on
+both sides: the order of the pages is that of the interface, the sentences on footnotes are those of this branch, because footnotes
+the software recognised are left out of a comparison here. The full test suite passes (2,332 tests, 38 skipped). Rendered with the
+stored data at 320 pixels wide: a comparison with every fold open, two lists of amendments, one with the names of amendments
+that are not read, and the page about the site are no wider than the screen.

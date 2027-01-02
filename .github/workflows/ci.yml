@@ -149,7 +149,7 @@ jobs:
           test "$(curl --silent --insecure https://localhost:8443/about/ | grep -c "Trial version.")" = 1
           for page in / /search/ /downloads/ /this-page-does-not-exist/; do
             curl --silent --insecure "https://localhost:8443$page" > page.html
-            grep -q "Parliament Git" page.html
+            grep -q "Belgian Law Diff" page.html
             if grep -i trial page.html; then echo "$page says trial"; exit 1; fi
           done
       - name: Plain http is sent to https

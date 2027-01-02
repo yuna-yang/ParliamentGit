@@ -16,7 +16,7 @@ from django.utils import translation
 from django.utils.formats import date_format
 
 SHORT = 12  # characters of the digest shown in a sentence; the full value is beside it and in the machine forms
-SITE = "Parliament Git"
+SITE = "Belgian Law Diff"
 CHAMBER = {"en": "Belgian Chamber of Representatives", "nl": "Belgische Kamer van volksvertegenwoordigers",
            "fr": "Chambre des représentants de Belgique"}
 AUTHORITY = f"{CHAMBER['nl']} / {CHAMBER['fr']}"  # for the forms that have no language of their own
@@ -191,7 +191,7 @@ def for_paragraph(dossier, document, text, block, site_url: str, release: tuple 
                            ("fr", "{chamber}, document {code}, {title}{kind}, page {page} du PDF, paragraphe {anchor}, {language}.")):
         what[lang] = sentence.format(chamber=CHAMBER[lang], code=document.code_raw, title=quoted(title, lang), kind=f" ({kind})" if kind else "",
                                      page=block.page, anchor=block.anchor, language=LANGUAGE_PHRASE[lang][block.language])
-    return Citation(key=f"parliamentgit-{document.code_raw}-{block.anchor}", kind="paragraph", title=title, number=document.code_raw, genre=kind,
+    return Citation(key=f"belgianlawdiff-{document.code_raw}-{block.anchor}", kind="paragraph", title=title, number=document.code_raw, genre=kind,
                     issued=document.filed_on, language=block.language, page=str(block.page), what=what,
                     sources=(Source.of(text.snapshot),), site_url=site_url, release=release)
 
@@ -233,7 +233,7 @@ def for_change(*, code: str, title: str, left_label: str, right_label: str, left
                                           b=quoted(right_label, lang_code), x=printed_in(lang_code, left_code, left_stated),
                                           y=printed_in(lang_code, right_code, right_stated),
                                           language=LANGUAGE_PHRASE[lang_code][lang], place=joiner.join(places), engine=engine)
-    return Citation(key=f"parliamentgit-{code}-{left_key}-{right_key}-{lang}-r{row}c{change}", kind="change",
+    return Citation(key=f"belgianlawdiff-{code}-{left_key}-{right_key}-{lang}-r{row}c{change}", kind="change",
                     title=f"{title}: {left_label} → {right_label}", number=code, language=lang, what=what, sources=sources,
                     site_url=site_url, release=release, software_found=software_found)
 
@@ -252,6 +252,6 @@ def for_vote(dossier, roll_call, site_url: str, release: tuple | None) -> Citati
     what = {lang: sentence.format(chamber=CHAMBER[lang], sitting=sitting.number, date=long_date(sitting.held_on, lang), number=roll_call.number,
                                   yes=roll_call.yes, no=roll_call.no, abstain=n, annex=roll_call.annex_index)
             for lang, sentence in templates.items()}
-    return Citation(key=f"parliamentgit-{sitting.legislature}{sitting.chamber}-plen-{sitting.number}-vote-{roll_call.number}", kind="vote",
+    return Citation(key=f"belgianlawdiff-{sitting.legislature}{sitting.chamber}-plen-{sitting.number}-vote-{roll_call.number}", kind="vote",
                     title=f"Plenary sitting {sitting.number}, roll-call vote {roll_call.number}", number=str(sitting.number),
                     issued=sitting.held_on, what=what, sources=(Source.of(sitting.snapshot),), site_url=site_url, release=release)

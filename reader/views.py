@@ -581,6 +581,8 @@ def compare_context(dossier, params: dict, *, stages=None, urls: dict | None = N
     ctx["headings_cut"] = left_cut + right_cut  # counted in the pass that divides the blocks, not in a second one
     # Same text by statement: every pointer on either side is one document's own sentence, and each is cited.
     pointers = [s for s in (left, right) if s.same_as_id] if left.pk != right.pk and left.source().pk == right.source().pk else []
+    # A paragraph moved without another word has no marked word to select.
+    ctx["marked"] = not pointers and any(part["change"] is not None for row in result.rows for part in row.parts)
     ctx.update(result=result, pointers=pointers, lang_name=LANGUAGE_NAMES[lang], q=f"from={left.key}&to={right.key}&lang={lang}",
                left_doc=left.source().document, right_doc=right.source().document)
     if proposed and not frozen:

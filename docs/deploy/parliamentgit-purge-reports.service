@@ -7,7 +7,7 @@
 # Read it:  journalctl -u parliamentgit-purge-reports.service -n 20
 
 [Unit]
-Description=Parliament Git: erase reply addresses and old reports
+Description=Belgian Law Diff: erase reply addresses and old reports
 Requires=docker.service
 After=docker.service
 

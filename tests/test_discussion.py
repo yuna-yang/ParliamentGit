@@ -87,7 +87,7 @@ class StorageTests(DiscussionBase):
         self.assertIn("The preliminary draft prints 5 article(s) and the bill 4", opinion.basis_note)
         self.assertTrue(opinion.passages.exists())
         html = self.client.get("/d/56K7/compare/?lang=nl").content.decode()
-        self.assertNotIn("the Council of State", html.split('class="diff"')[1], "a passage of the draft's numbering stands beside no paragraph")
+        self.assertNotIn("the Council of State", html.split('class="diff"')[1].split("</div>")[0], "a passage of the draft's numbering stands beside no paragraph")
         page_ = self.client.get("/d/56K7/discussion/").content.decode()
         self.assertIn("listed only, shown beside no change", page_)
         self.assertIn("The preliminary draft prints 5 article(s) and the bill 4", page_)

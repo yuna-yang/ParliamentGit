@@ -24,7 +24,7 @@ class TimelineTests(ImportBase):
         self.assertTrue(any("the whole text" in t for t in plenary))
         self.assertTrue(any(t.startswith("The chair states that amendment") for t in plenary))
         html = self.client.get("/d/55K9999/timeline/").content.decode()
-        for part in ("<h1>Timeline</h1>", 'aria-current="page">Timeline</a>', "/d/55K9999/plenary/77/#p", "from the procedure calendar on the dossier page",
+        for part in ('<h2 class="view">Timeline</h2>', 'aria-current="page">Timeline</a>', "/d/55K9999/plenary/77/#p", "from the procedure calendar on the dossier page",
                      "not merged", f"{len(entries)} dated entries"):
             self.assertIn(part, html)
         self.assertEqual(html.count("<time "), len({e["on"] for e in entries}))  # one row per day

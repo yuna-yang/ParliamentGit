@@ -1,5 +1,5 @@
 {% extends "reader/base.html" %}
-{% block title %}{{ source }}, {{ passage.heading }} · {{ dossier.code }} · Parliament Git{% endblock %}
+{% block title %}{{ source }}, {{ passage.heading }} · {{ dossier.code }} · Belgian Law Diff{% endblock %}
 {% block main %}
   <p class="code">Belgian Chamber of Representatives · dossier {{ dossier.code }} · document {{ document.code_raw }}</p>
   <h1>{{ source }}: the passage printed under “<span lang="{{ passage.language }}">{{ passage.heading }}</span>”</h1>

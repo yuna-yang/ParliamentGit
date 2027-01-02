@@ -1,4 +1,4 @@
-# Nightly refresh of Parliament Git: one bounded run that asks the Chamber's site what changed.
+# Nightly refresh of Belgian Law Diff: one bounded run that asks the Chamber's site what changed.
 #
 # DOCUMENTATION UNTIL A SERVER EXISTS: this unit has never been installed or started. It was written from the
 # systemd manual pages (systemd.service, systemd.timer; read 2026-12-25) and from docker-compose.yml of this
@@ -10,7 +10,7 @@
 # Read it:  journalctl -u parliamentgit-refresh.service -n 100
 
 [Unit]
-Description=Parliament Git: nightly refresh from the Chamber's site
+Description=Belgian Law Diff: nightly refresh from the Chamber's site
 # The run needs the Docker daemon and the network; the stack's database is started by compose itself.
 Requires=docker.service
 After=docker.service network-online.target

@@ -88,7 +88,7 @@ class LetInTests(WithDossier):
         self.assertEqual(self.address("/?utm_source=x"), f"{SITE}/")
         self.assertIsNone(self.address("/overview/56/?sort=changed&page=2"))
         self.assertEqual(self.address("/?page=99"), f"{SITE}/?page=2")
-        self.assertIn("<title>Dossiers of the Belgian Chamber, page 2 · Parliament Git</title>", self.client.get("/?page=2").content.decode())
+        self.assertIn("<title>Dossiers of the Belgian Chamber, page 2 · Belgian Law Diff</title>", self.client.get("/?page=2").content.decode())
 
     def test_without_an_address_of_its_own_the_site_names_none(self):
         with override_settings(SITE_URL="", DEBUG=False):
@@ -101,7 +101,7 @@ class LetInTests(WithDossier):
         for path, rest in (("", "56K7"), ("timeline/", "Timeline · 56K7"), ("votes/", "Votes · 56K7"), ("amendments/", "Amendments · 56K7"),
                            ("compare/", "Compare versions · 56K7"), ("doc/001/", "56K0007001")):
             with self.subTest(path=path):
-                self.assertIn(f"<title>{short} · {rest} · Parliament Git</title>", self.client.get(f"/d/56K7/{path}").content.decode())
+                self.assertIn(f"<title>{short} · {rest} · Belgian Law Diff</title>", self.client.get(f"/d/56K7/{path}").content.decode())
 
 
 @override_settings(SITE_URL=SITE, SEARCH_ENGINES=True)

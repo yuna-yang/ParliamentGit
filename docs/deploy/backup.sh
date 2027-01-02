@@ -1,5 +1,5 @@
 #!/bin/sh
-# Nightly backup of Parliament Git to storage outside the server, with restic (encrypted before anything is sent).
+# Nightly backup of Belgian Law Diff to storage outside the server, with restic (encrypted before anything is sent).
 #
 # What one run does, in this order:
 #   1. a dump of the database, streamed from the database container straight into the repository (tag "db");

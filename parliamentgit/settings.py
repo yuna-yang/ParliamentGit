@@ -131,7 +131,7 @@ SOURCE_FETCH_TIMEOUT = 30
 SOURCE_FETCH_MIN_INTERVAL = 5.0  # Crawl-delay in dekamer.be/robots.txt, read 2026-12-24; re-read it before bulk work
 # An address the source site's operators can write to, sent in the User-Agent of every fetch. Empty = none is sent.
 SOURCE_CONTACT = os.environ.get("SOURCE_CONTACT", "").strip()
-SOURCE_USER_AGENT = "ParliamentGitBot/0.2 (research prototype; one request per 5 s" + (f"; contact {SOURCE_CONTACT})" if SOURCE_CONTACT else ")")
+SOURCE_USER_AGENT = "BelgianLawDiffBot/0.2 (research prototype; one request per 5 s" + (f"; contact {SOURCE_CONTACT})" if SOURCE_CONTACT else ")")
 
 # Reports from readers accepted per hour for the whole site (no reader is identified, so there is no limit per person).
 def _whole_number(name: str, default: str, least: int) -> int:

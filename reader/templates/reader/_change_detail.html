@@ -1,6 +1,7 @@
-{% if error %}<p class="gap">{{ error }}</p>{% else %}
+{% if error %}<p class="gap" tabindex="-1">{{ error }}</p>{% else %}
 <section class="change-card">
   <h2 tabindex="-1">How this was changed</h2>
+  {% if not alone %}<p class="small"><a class="back" href="#c{{ row_index }}-{{ change_index }}">Back to this change in the text</a></p>{% endif %}
   <p class="small">{{ left.label }} → {{ right.label }} · {{ lang_name }}</p>
   {% if detected %}<p class="gap">These versions were found by software and not checked by an editor; a version may start or end a few lines off.</p>{% endif %}
   {% if unread %}<p class="gap">Not all of these versions could be read: the font of some passages gives no letters. A difference shown here may come from what could not be read: a paragraph shown as added or removed may stand in a passage that could not be read.</p>{% endif %}
@@ -75,5 +76,6 @@
       {% if h.anchor %}<a class="anchor" href="{% url 'document' dossier.code h.document.number %}#{{ h.anchor }}">{{ h.document.code_raw }} {{ h.anchor }}</a>
       {% if h.state == "differs" or h.state == "punctuation" or h.state == "other-wording" %}<details><summary>Show</summary><p lang="{{ lang }}">{{ h.text }}</p></details>{% endif %}{% endif %}</li>{% endfor %}
   </ol>
+  {% if not alone %}<p class="small"><a class="back" href="#c{{ row_index }}-{{ change_index }}">Back to this change in the text</a></p>{% endif %}
 </section>
 {% endif %}

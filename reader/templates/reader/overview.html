@@ -1,5 +1,5 @@
 {% extends "reader/base.html" %}
-{% block title %}Legislature {{ legislature }}: text changed in the Chamber · Parliament Git{% endblock %}
+{% block title %}Legislature {{ legislature }}: text changed in the Chamber · Belgian Law Diff{% endblock %}
 {% block main %}
 <p class="small"><a href="{% url 'index' %}">Dossiers</a></p>
 <h1>Legislature {{ legislature }}: text changed in the Chamber, and where its dossiers stand</h1>
@@ -21,7 +21,7 @@
   <button type="submit">Show</button>
 </form>
 <p role="status">{% if kind %}{{ table.found }} of {{ table.total }} compared dossier{{ table.total|pluralize }}. <a href="{% url 'overview' legislature %}#compared">Show all</a>{% else %}{{ table.total }} compared dossier{{ table.total|pluralize }} with counts in {{ lang_name }}.{% endif %}{% if table.page.paginator.num_pages > 1 %} Page {{ table.page.number }} of {{ table.page.paginator.num_pages }}.{% endif %}</p>
-{% if table.page.object_list %}<table class="overview">
+{% if table.page.object_list %}<div class="wide" role="region" aria-label="Table of compared dossiers" tabindex="0"><table class="overview">
   <caption class="vh">Compared dossiers of legislature {{ legislature }}; every count opens the comparison</caption>
   <thead><tr><th scope="col">Dossier</th><th scope="col">Type as printed</th><th scope="col" class="hide-narrow">Committee as printed</th><th scope="col" class="num">Amendment documents listed</th><th scope="col">Documents compared</th><th scope="col" class="num">Unchanged</th><th scope="col" class="num">Reworded</th><th scope="col" class="num">of which only renumbered</th><th scope="col" class="num">Moved</th><th scope="col" class="num">Removed</th><th scope="col" class="num">Added</th></tr></thead>
   <tbody>
@@ -34,7 +34,7 @@
     {% for n, what in row.cells %}<td class="num"><a href="{% url 'compare' d.code %}?from={{ row.from_stage.key }}&amp;to={{ row.to_stage.key }}&amp;lang={{ lang }}">{{ n }}<span class="vh"> {{ what }}, {{ d.code }}</span></a></td>{% endfor %}
   </tr>{% endwith %}
   {% endfor %}</tbody>
-</table>
+</table></div>
 {% if table.page.paginator.num_pages > 1 %}<nav class="pages" aria-label="Pages of the table">
   {% if table.page.has_previous %}<a href="?{% if keep %}{{ keep }}&amp;{% endif %}page={{ table.page.previous_page_number }}#compared" rel="prev">Previous page</a>{% endif %}
   <span>Page {{ table.page.number }} of {{ table.page.paginator.num_pages }}</span>
@@ -50,7 +50,7 @@
 
 <h2 id="where">Where the dossiers stand</h2>
 <p class="note">All dossiers of legislature {{ legislature }} by the status the Chamber prints on the dossier page, exactly as printed, on the day the page was read; two labels printed together stay together, and a page that prints no status is counted as such. The types are those printed for the main document: besides bills there are resolutions, reports and lists. A dossier printed as pending (“HANGEND”) has not failed: no vote is recorded so far. Each date is counted when the page gives it; the median is over the dossiers that give both a submission date and a Chamber vote date. Every count opens the dossiers behind it.</p>
-<table id="stop" class="overview">
+<div class="wide" role="region" aria-label="Table of dossiers by printed status" tabindex="0"><table id="stop" class="overview">
   <caption class="vh">Dossiers of legislature {{ legislature }} by printed status and type of main document</caption>
   <thead><tr><th scope="col">Status as printed</th><th scope="col">Type of main document as printed</th><th scope="col" class="num">Dossiers</th>{% for text in milestones %}<th scope="col" class="num">With {{ text }}</th>{% endfor %}<th scope="col">Submission to Chamber vote</th></tr></thead>
   {% for status in stop.statuses %}<tbody>
@@ -58,6 +58,6 @@
   {% for cell in status.kinds %}{% include "reader/_stop_row.html" with first=False %}
   {% endfor %}</tbody>
   {% endfor %}
-</table>
+</table></div>
 {% if stop.early %}<p class="small">{{ stop.early|length }} dossier{{ stop.early|length|pluralize }} print{{ stop.early|length|pluralize:"s," }} a Chamber vote dated before the submission date on the same page, so the interval is negative; they are counted in the medians as printed: {% for code in stop.early %}<a href="{% url 'dossier' code %}">{{ code }}</a>{% if not forloop.last %}, {% endif %}{% endfor %}.</p>{% endif %}
 {% endblock %}
