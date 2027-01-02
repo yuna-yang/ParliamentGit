@@ -3578,6 +3578,15 @@ the reader tells a note by its number in the text above it; where a sheet prints
 223 blocks when the numbers are taken out of the stored text for trial). The number itself stays in the wording ("EU2"). The
 other 289 sheets were not read again.
 
+2027-01-02, cross-check fix item AMD-8 (the numbers of notes that stand in a column of their own; `amendments-0.10`), on branch
+`fix/note-numbers` into `pdf-series-2`. No request to any site. A number was joined to its note only where a page prints as many
+numbers as paragraphs of notes, and was lost otherwise. It is put now before the line it stands level with; where its place
+shows no note, or the line opens with the same number, it stays visible as a footnote of its own. Read before and after: all 804
+sheets with text of legislature 56. The notes of 22 amendments change, by their numbers alone; no other part of any amendment
+does. On the 37 sheets that print numbers apart, 222 of the 222 numbers beside notes of amendments stand before their note, and
+59 stand in texts printed behind the amendments, which are not read. Not solved: notes of one line each whose numbers are stored
+as one block read as a table, and the amendment says that it was left out; no sheet of legislature 56 prints this.
+
 2027-01-02, cross-check fix item AMD-7 (the names of an amendment that is not read; `amendments-0.9`), on branch
 `fix/names-of-refused-amendments` into `pdf-series-2`. No request to any site. The reader emptied the names of every amendment it
 did not read, also when the reason was one quotation mark. It keeps them now when the reason concerns the wording alone and no
