@@ -52,6 +52,10 @@ An amendment that is not read SHALL keep the signature lines read under it only 
 - **WHEN** a sheet goes from amendment 1 to amendment 3
 - **THEN** amendment 1 is not read and has no signature line
 
+#### Scenario: No target line, and names under the text
+- **WHEN** neither column prints a target line, and two names close the Dutch column
+- **THEN** the amendment is not read and the two names are its signature lines
+
 ### Requirement: No name is kept while a line that was not read may change them
 An amendment that is not read SHALL keep no name when a line under its heading that was not read may itself be a name, a minister's title, or the beginning of another amendment; when a name stands between two places that were not read; or when names stand behind a line in capitals that both columns print. Lines that begin on a page behind the last name, with anything but a name, SHALL NOT count.
 

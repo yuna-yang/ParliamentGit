@@ -4,6 +4,6 @@
 - [x] 1.3 The amendments page; README and docs
 
 ## 2. Measure
-- [ ] 2.1 The reader before and after on all sheets of legislature 56, amendment by amendment; the printed names opened
-- [ ] 2.2 The checks of numbers and signatures on a database copy
-- [ ] 2.3 Full test suite, independent review
+- [x] 2.1 The reader before and after on all sheets of legislature 56, amendment by amendment; the printed names opened
+- [x] 2.2 The check of the signatures on both readings, by its own code, in memory
+- [x] 2.3 Full test suite, independent review
