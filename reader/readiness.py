@@ -45,7 +45,7 @@ def check_settings(app_configs, databases=None, **kwargs):
     found = []
     if not settings.HTTPS:
         found.append(Error("Public mode is off: pages are served without the redirect to https, secure cookies and HSTS.",
-                           hint="Set DJANGO_HTTPS=1 in .env and start the web service again.", id="readiness.E001"))
+                           hint="Set DJANGO_HTTPS=1 in .env, then: docker compose up -d --wait.", id="readiness.E001"))
     host = urlsplit(settings.SITE_URL).hostname or ""
     if host and not validate_host(host, settings.ALLOWED_HOSTS):
         found.append(Error(f"SITE_URL names the host {host}, which the application would refuse: it is not in the list of allowed hosts.",

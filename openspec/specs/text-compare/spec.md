@@ -309,6 +309,17 @@ Of the paragraphs left without a partner, the system SHALL pair the largest poss
 - **WHEN** two paragraphs stand at the end of the earlier version and, unchanged, at the start of the later one
 - **THEN** both are marked as moved once, and nothing is shown as removed or added
 
+### Requirement: A comparison is not made again for every request
+A web process SHALL keep the comparisons it made last and SHALL answer from them while the paragraphs of both versions are the same. A kept comparison SHALL give the same rows and counts as a new one, and SHALL NOT be used once the stored paragraphs of either version differ.
+
+#### Scenario: A second change opened
+- **WHEN** a reader opens another change of a comparison the process just made
+- **THEN** the two versions are not compared again
+
+#### Scenario: A version stored again
+- **WHEN** a version is stored again with other paragraphs
+- **THEN** the next request compares the new paragraphs
+
 ### Requirement: A shared address opens with the marks of other sites
 The marks that other sites and mailing programs add to an address (`fbclid`, `gclid`, names starting with `utm_` and the others listed in `reader.views`) SHALL be left aside on every address that checks its parameters, and SHALL NOT change what is shown. Every other unknown name SHALL still be refused.
 

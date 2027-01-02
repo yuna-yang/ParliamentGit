@@ -89,6 +89,8 @@ docker compose logs --since 30m proxy | tail -n 50
 sh docs/deploy/smoke-test.sh https://wetten.example
 ```
 
+A page that answers 500 leaves its cause in the lines of `web`: the path and the traceback.
+
 A service that is not `running (healthy)` is started with `docker compose up -d --wait`. If the server itself was
 restarted, everything comes back without you: wait two minutes first. The smoke test says which pages fail; `no
 answer` on every line means that nothing answers at that address at all (the proxy is down, or the name or the
