@@ -171,10 +171,32 @@ class SignatureLineTests(SimpleTestCase):
         rows = plain_rows()
         sheet = Sheet().rows(rows[0], ("Zonder artikel.", "Sans article."), *rows[2:]).single("Ann Tester (N-VA)", x=(200.0, 400.0))
         since = len(sheet.blocks)
-        sheet.rows(("ADVIES VAN DE RAAD VAN STATE", "AVIS DU CONSEIL D’ÉTAT"), ("Tekst.", "Texte.")).single("Jan Expert (VRG)", x=(200.0, 400.0))
+        sheet.rows(("ADVIES VAN DE RAAD VAN STATE", "AVIS DU CONSEIL D’ÉTAT"), ("Tekst.", "Texte.")).single("Jan Expert", x=(200.0, 400.0))
         for b in sheet.blocks[since:]:
             b.page = 2
         self.assertEqual(signed(read(sheet).amendments[0]), ["Ann Tester (N-VA)"])
+
+    def test_names_behind_a_line_in_capitals_on_a_later_page_may_go_on_with_the_others(self):
+        rows, wide = plain_rows(), (200.0, 400.0)
+        lost = lambda: Sheet().rows(rows[0], ("Zonder artikel.", "Sans article."), *rows[2:])
+        half = Sheet().rows(*rows[:-1], ("ALGEMENE OPMERKING", None), rows[-1]).row(None, "Ann Tester (N-VA)")
+        for name, sheet, later in (("a column goes on", half, ("TWEEDE OPMERKING", "Tekst.", "Bob Tester (N-VA)")), ("capitals", lost().single("Ann Tester (N-VA)", x=wide), ("BOB PROBE MR)", "Cor Probe MR)")),
+                                   ("ministers", lost().single("De minister van Justitie,\nAnn Example", x=wide), ("DE MINISTER VAN FINANCIËN,", "BOB EXAMPLE"))):
+            with self.subTest(name):
+                since = len(sheet.blocks)
+                for line in later:
+                    sheet.row(line, None) if sheet is half else sheet.single(line, x=wide)
+                for b in sheet.blocks[since:]:
+                    b.page = 2
+                self.assertEqual(signed(read(sheet).amendments[0]), [])
+
+    def test_a_doubtful_line_in_a_column_that_was_read_counts_too(self):
+        rows, wide = plain_rows(), (200.0, 400.0)
+        rows = [*rows[:2], ("Dit artikel vervangen als volgt:", "Remplacer cet article par ce qui suit:"), *rows[-2:]]
+        sheet = Sheet().rows(*rows).single("Ann Tester (N-VA)", x=wide).rows(("Nr. 2van de heer Ander", "N° 2de M. Autre"), ("Artikel 5 weglaten.", "Supprimer l’article 5.")).single("Bob Tester (PS)", x=wide)
+        self.assertEqual(signed(read(sheet).amendments[0]), [])
+        sheet = Sheet().rows(*rows, ("Een zin.\nBob Probe – MR", "Une phrase.")).single("Ann Tester (N-VA)", x=wide)
+        self.assertEqual(signed(read(sheet).amendments[0]), [])
 
     def test_the_titles_of_a_budget_in_a_bracket_that_never_closes_are_no_names(self):  # 56K1470003 no. 24
         rows = plain_rows()
@@ -191,6 +213,10 @@ class SignatureLineTests(SimpleTestCase):
             ("annex behind two lost columns", Sheet().rows(rows[0], none, *rows[2:], ("BIJLAGE", "ANNEXE"), ("Tekst.", "Texte."))),
             ("heading without a space", Sheet().rows(rows[0], none, *rows[2:], ("Nr. 2van de heer Ander", "N° 2de M. Autre"), *rows[1:])),
             ("heading with the word", Sheet().rows(rows[0], none, *rows[2:], ("Amendement 2 van de heer Ander", "Amendement 2 de M. Autre"), *rows[1:])),
+            ("number with a letter", Sheet().rows(rows[0], none, *rows[2:], ("Nr. 2bis van de heer Ander", "N° 2bis de M. Autre"), *rows[1:])),
+            ("number of two parts", Sheet().rows(rows[0], none, *rows[2:], ("Nr. 2/1 van de heer Ander", "N° 2/1 de M. Autre"), *rows[1:])),
+            ("sub-amendment", Sheet().rows(rows[0], none, *rows[2:], ("Sub-amendement nr. 2 van de heer Ander", "Sous amendement n° 2 de M. Autre"), *rows[1:])),
+            ("annex to a decree", Sheet().rows(rows[0], none, *rows[2:], ("Bijlage bij het koninklijk besluit", "Annexe à l’arrêté royal"), ("Tekst.", "Texte."))),
             ("heading taken into a bracket", Sheet().rows(rows[0], bracket, *rows[1:], ("Nr. 2 vn de heer Ander", "N° 2 dde M. Autre"), *rows[1:])),
         ):
             with self.subTest(name):
