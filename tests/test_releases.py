@@ -113,6 +113,7 @@ class ReleaseTests(ImportBase):
         frozen = self.client.get("/r/1/d/55K9999/compare/?from=bill&to=committee&lang=nl").content.decode()
         self.assertIn("1 paragraph changed, 0 moved, 0 added, 0 removed, 1 unchanged", frozen)  # the frozen paragraphs, without line ends
         self.assertIn("without its printed line ends", frozen)
+        self.assertIn("made before the software left out notes at the foot of a page holds them among its paragraphs", frozen)
         self.assertNotIn("broken at the end of a line in one version", frozen)
         cited = self.client.get("/d/55K9999/compare/change/?from=bill&to=committee&lang=nl&row=0&change=0").content.decode()
         self.assertNotIn("Frozen in release 1", cited)  # the change is numbered by a comparison the release cannot make

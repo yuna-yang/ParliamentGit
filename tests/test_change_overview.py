@@ -286,6 +286,8 @@ class DossierBlockTests(Base):
                     for n, what in zip(counts, ("unchanged", "reworded", "moved", "removed", "added"), strict=True):
                         self.assertIn(count_link("56K7", "d001", "d005", lang, n, what, language), text)
                 for limit in ("at least four fifths alike, counts as moved", "one printing stores several paragraphs, a list or a quoted text as one block and the other as several",
+                              "a paragraph cut by a page break is one where the software can tell that it goes on",
+                              "or a page break cuts a paragraph and the software cannot tell that it goes on, unchanged text is still counted",
                               "a word broken at the end of a printed line is not counted as a change", "divided at a line that holds only the number of an article",
                               "Dutch: 0 words broken at a line end not counted as a change, 0 places where a block was divided at a heading.",
                               "a note at the foot of a page that the software did not recognise is counted as text",
@@ -388,6 +390,8 @@ class AnnexTests(Base):
         self.assertIn('href="/d/56K7/compare/?from=d001&amp;to=d005&amp;lang=nl"', listed)
         self.assertIn("Annexes are meant to be left out", text)
         self.assertNotIn("annexes are left out", text)
+        self.assertIn("a paragraph cut by a page break is one where the software can tell that it goes on", text)
+        self.assertIn("how often a block was divided at such a line and how often a word was broken at a line end", text)
         self.assertEqual({f["key"]: f["value"] for f in coverage(56)}["not_counted"], 2)
         french = self.client.get("/overview/56/", {"lang": "fr"}).content.decode()
         self.assertIn("“Annexe Formulaire européen de réparation”", french)
@@ -675,6 +679,7 @@ class SampleTests(BulkTextBase):
         out = self.run_command("--size", "20", "--base-url", "http://localhost:8000")
         text = self.out.read_text(encoding="utf8")
         first = draw_sample(56, 20, "2026")[0]
+        self.assertIn("Moved paragraphs are counted apart", text)
         self.assertIn(f"http://localhost:8000/d/{first['code']}/compare/?from=d001&to=d002&lang=nl", text)
         self.assertIn(f"{first['nl'].unchanged} unchanged, 2 reworded (of which 0 only renumbered), 0 moved, 1 removed, 3 added", text)
         self.assertEqual(text.count("\n## "), 20)
