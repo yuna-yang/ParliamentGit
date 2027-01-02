@@ -327,7 +327,8 @@ Fix item HDG-1 (heading counter `heading-count-0.3`, rules `sheets-rules-0.2`) m
 date once: run `cross_check 56 --check amendment-numbers` after `import_amendments 56`. It reads the 804 PDFs again.
 
 Fix item HDG-2 (heading counter `heading-count-0.4`) makes them out of date once more; the same command, after PDF-9 to
-PDF-19.
+PDF-19. Until it has run on the final database, five rows (56K0743003, 56K1113003, 56K1550002, 56K1907002, 56K1912005)
+show on the site and in the exports a heading with the sign U+FFFC in it.
 
 Fix item SIG-1 (`signatories-0.2`, `signatories-rules-0.2`, `sheets-rules-0.3`) makes the rows of both checks of the
 amendment sheets out of date once: run `cross_check 56 --check sheet-signatories --check amendment-numbers` after

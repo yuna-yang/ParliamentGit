@@ -177,7 +177,7 @@ class LineEndTests(SimpleTestCase):
     def test_the_heading_counter_ends_a_line_at_the_mark_in_any_text(self):
         found = sheets.heading_numbers(["dans notre pays. Réclamer à nouveau des moyens supplémen\x02Nr. 7 van de heren Vermeersch c.s.\r\nN° 7 de MM. Vermeersch et consorts"])
         self.assertEqual(found, {"nl": [7], "fr": [7]})
-        self.assertEqual(sheets.COUNTER, "heading-count-0.3")
+        self.assertEqual(sheets.COUNTER, "heading-count-0.4")
 
 
 class LayerTests(SimpleTestCase):
