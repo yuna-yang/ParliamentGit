@@ -47,7 +47,7 @@ class ComparisonTests(ImportBase):
 
     def test_choosing_other_versions_clears_the_detail(self):
         fragment = self.html(f"/d/55K9999/compare/{Q}", **HX)
-        self.assertRegex(fragment, r'<div id="change-detail" hx-swap-oob="innerHTML"><p class="small hint">No change selected\.</p>')
+        self.assertRegex(fragment, r'<div id="change-detail" hx-swap-oob="innerHTML"><p class="small hint">No change selected\. Choose a marked word')
         self.assertNotIn('hx-swap-oob="innerHTML"', self.html(f"/d/55K9999/compare/{Q}"))
 
     def test_the_hint_stands_only_where_words_are_marked(self):

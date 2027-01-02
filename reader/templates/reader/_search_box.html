@@ -1,0 +1,6 @@
+<h2 id="search">Search</h2>
+<form class="inline" method="get" action="{% url 'search' %}" role="search" aria-label="Search titles and texts">
+  <div><label for="search-q">Search the titles and the stored texts</label><input type="search" id="search-q" name="q" maxlength="100" size="32"></div>
+  <button type="submit">Search</button>
+</form>
+<p class="small">The search finds paragraphs inside the bills, with the words marked. <a href="{% url 'search' %}">What is searched, and how to ask</a> · <a href="{% url 'topics' %}">Dossiers by topic</a></p>

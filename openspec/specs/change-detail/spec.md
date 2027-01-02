@@ -80,3 +80,10 @@ The comparison SHALL tell the reader to select a marked word only when words are
 #### Scenario: Nothing is marked
 - **WHEN** no difference is found, or the two versions are the same text by statement
 - **THEN** the comparison does not ask the reader to select a marked word
+
+### Requirement: The empty place of the detail says what to do
+When no change is selected and words are marked, the place of the detail SHALL say that choosing a marked word shows its explanation.
+
+#### Scenario: Nothing is marked
+- **WHEN** no word is marked
+- **THEN** it says only that no change is selected
