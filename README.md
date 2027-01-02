@@ -3576,6 +3576,12 @@ the reader tells a note by its number in the text above it; where a sheet prints
 223 blocks when the numbers are taken out of the stored text for trial). The number itself stays in the wording ("EU2"). The
 other 289 sheets were not read again.
 
+2027-01-02, cross-check fix item HDG-2 (a sign that draws nothing inside a heading; `heading-count-0.4`), on branch
+`fix/heading-count-columns` into `pdf-series-2`. No request to any site. Since `pdfium-text-0.3` the second reading writes U+FFFC
+for a glyph that draws nothing and has no declared text. The count of headings did not know that sign and missed seven
+headings on six sheets that had agreed before. The seven were opened on the printed page and are complete there.
+@@README@@
+
 2027-01-01, what search engines are told. `SEARCH_ENGINES` is off by default: every answer, files and unknown addresses included,
 carries `X-Robots-Tag: noindex`, and `robots.txt` blocks nothing so that the header is read. The owner switches it on when the
 trial ends (`docs/DEPLOYMENT.md`, "Letting search engines in"); `deploy_check` prints a note until then. With it on there are a

@@ -13,11 +13,15 @@ import re
 import unicodedata
 from dataclasses import dataclass
 
+from .pdfwords import SIGN
+
 # 0.2: a line also ends at U+0002, PDFium's mark of a hyphen at a line end.
 # 0.3: signs without a width are left out ("N° 86\u200a\u200cde M. Depoortere" on 56K1342012); a capital N is required, and
 #      after the number somebody who tables an amendment, with or without "van" or "de"; both columns of a sheet may
 #      print a heading in one language.
-COUNTER = "heading-count-0.3"
+# 0.4: the sign that the second reading writes for a glyph that draws nothing is left out too ("Nr. 12\ufffc van de
+#      regering" on 56K0963005).
+COUNTER = "heading-count-0.4"
 # "Nr. 3", "N° 3", "Nr° 3", "No 3", "N 3" and "Nr. 6." In lower case it is a reference: "nr. 6 van mevrouw ..., dat".
 _NUMBER = re.compile(r"^\s*N(?:[rR]\.?)?\s?[°ºo]?\s*(\d{1,4})(\.?)\s*(\S.*)$")
 _DUTCH_TITLE = r"(?:de\s+)?(?:heer|heren|dames|regering|minister)\b|mevrouw\b|mevr\.|meneer\b|dhr\."
@@ -51,7 +55,7 @@ def headings(pages: list[str]) -> list[Heading]:
         # ("supplémen\x02Nr. 7 van de heren ...") would stand mid-line; crosscheck.pdfwords writes it as a line end, and
         # the counter ends a line there too, for a text read otherwise.
         for line in re.split(r"[\r\n\x02]+", text):
-            line = "".join(ch for ch in line if unicodedata.category(ch) != "Cf")
+            line = "".join(ch for ch in line if unicodedata.category(ch) != "Cf" and ch != SIGN)
             m = _NUMBER.match(line)
             # Behind "Nr. 2." only a preposition makes a heading: "Nr. 2. Mevrouw Tester meent dat ..." is a numbered sentence.
             forms = [f for f in _TABLED_BY if not m[2] or f in _PREPOSITIONS] if m else []
