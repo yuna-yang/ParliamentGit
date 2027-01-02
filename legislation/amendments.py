@@ -53,7 +53,8 @@ from .pdftext import NOT_TEXT, TEXT_ROLES
 #      was left out, with its first words, and name every document of an annex.
 # 0.9: an amendment whose wording is not read keeps the names that sign it, when the reason leaves no doubt about them; the
 #      order "Apporter les modifications suivantes:" directly under a heading needs no target line, as its points name theirs.
-PARSER_VERSION = "amendments-0.9"
+# 0.10: the numbers of notes that stand in a column of their own stand before the line they are level with, or alone.
+PARSER_VERSION = "amendments-0.10"
 MID = 297.5  # points: the middle of an A4 page, between the two columns
 MARGIN = 8.0  # a block may reach this far over the middle and still belong to one column
 
@@ -143,6 +144,8 @@ _ONLY = {
     "nl": frozenset("het een van voor in op te is aan bij met wordt worden dit zie dat er niet naar ook hoe tot door".split()),
     "fr": frozenset("le la les des du et pour dans au aux est à avec par ce cet cette voir que il ne sur une qui sont l d s n un".split()),
 }
+LEVEL = 8  # a number stands level with a line when their tops differ by at most this part of a line (0.01 at most on the sheets of legislature 56)
+NOTE_STEP, NOTE_STEP_OFF = 9.6, 0.3  # points from line to line of a note; 9.60 to 9.63 on every sheet of legislature 56
 SMALL_LINES, SMALL_LINE = 9.5, 8.6  # points a line takes at most in a note, and a line that stands alone
 PROSE_MIN = 20  # characters; a paragraph this long that ends a sentence is no cell of a table
 CAPITALS_MIN = 8  # letters; a shorter line in capitals ("§ 2", "II") is not a heading
@@ -491,6 +494,42 @@ def _side(b) -> int | str:
 _ENUMERATOR = re.compile(r"^(?:\(?[a-z0-9]{1,3}[)°.]|[-–—•])$", re.I)
 
 
+def _numbered(marks: list, texts: list) -> tuple[dict, set]:
+    """The numbers of notes that stand in a column of their own, each put before the line of the notes it stands level with:
+    ({anchor of the notes: their text}, the anchors of the numbers left alone). Several notes can be one paragraph, and one
+    note several. The lines are taken to stand evenly apart, which white between two notes of a paragraph spoils: when one
+    number is level with no line, or with the line another number stands at, the places of the others are in doubt too, and
+    every number of the group is left alone. A number whose line opens with the same one stays alone too: the line may print it
+    a second time, or open with a date ("3 maart 2020")."""
+    lines = []  # (top of the line, step to the next one, anchor, number of the line)
+    for b in texts:
+        count = b.text.count("\n") + 1
+        step = (b.bottom - b.top) / (count - 1 / 6)  # the last line has no space under it: letters of 8 points, lines 9.6 apart
+        lines += [(b.top + i * step, step, b.anchor, i) for i in range(count)]
+    if any(b.text.count("\n") and abs(step - NOTE_STEP) > NOTE_STEP_OFF for b in texts for _, step, anchor, i in lines if anchor == b.anchor and i == 0):
+        return {b.anchor: b.text for b in texts}, {mark.anchor for mark in marks}  # white in the paragraph: no line is where it is counted
+    found: dict = {}
+    for mark in marks:
+        top, step, anchor, i = min(lines, key=lambda line: abs(line[0] - mark.top))
+        if abs(top - mark.top) <= step / LEVEL:
+            found.setdefault((anchor, i), []).append(mark)
+    if len(found) < len(marks):
+        return {b.anchor: b.text for b in texts}, {mark.anchor for mark in marks}
+    line_at = {(b.anchor, i): line for b in texts for i, line in enumerate(b.text.split("\n"))}
+    alone = {level[0].anchor for place, level in found.items() if line_at[place].split()[:1] == [level[0].text.strip()]}
+    for place, (mark, *_) in found.items():
+        if mark.anchor not in alone:
+            line_at[place] = f"{mark.text.strip()} {line_at[place]}"
+    return {b.anchor: "\n".join(line_at[b.anchor, i] for i in range(b.text.count("\n") + 1)) for b in texts}, alone
+
+
+def _holds_note(lines: list[str], numbers: set) -> bool:
+    """Whether one of these notes opens one of the lines: the first, or one behind the end of a sentence, as a note goes on over
+    the page before the next one. A number that a sentence is broken at ("qui cite / 1 article") opens none."""
+    return any(len(line.split()) > 1 and line.split()[0] in numbers and (i == 0 or lines[i - 1].rstrip().endswith((".", ";", ")", "»", "”")))
+               for i, line in enumerate(lines))
+
+
 def _placed(blocks) -> dict:
     """What to do with each body block that does not simply stand left or right: {anchor: (side, text, footnote) |
     "skip" | "german" | "table" | "wide"}. Three layouts of three or more columns are read. A page in Dutch, French and
@@ -534,6 +573,7 @@ def _placed(blocks) -> dict:
                 sides[1].append(b)
             else:
                 out[b.anchor] = "wide"
+        apart = set()  # the numbers of notes that stand apart, also those left alone
         for side, found in sides.items():
             cols = sorted({b.column for b in found})
             marks = [b for b in found if b.column == cols[0]] if len(cols) == 2 else []
@@ -541,18 +581,18 @@ def _placed(blocks) -> dict:
             if len(found) == 1:
                 out[found[0].anchor] = (side, found[0].text, False)
             elif marks and all(_NOTE_MARK.match(b.text.strip()) for b in marks):  # the notes at the foot of the page
-                out.update({b.anchor: "skip" for b in marks})
-                paired = len(marks) == len(texts)
-                for mark, b in zip(marks if paired else texts, texts):
-                    out[b.anchor] = (side, f"{mark.text.strip()} {b.text}" if paired else b.text, True)
+                numbered, alone = _numbered(marks, texts)
+                apart |= {b.text.strip() for b in marks}
+                out.update({b.anchor: (side, b.text.strip(), True) if b.anchor in alone else "skip" for b in marks})
+                out.update({b.anchor: (side, numbered[b.anchor], True) for b in texts})
             elif len(marks) == 1 and len(texts) == 1 and _ENUMERATOR.match(marks[0].text.strip()):
                 out[marks[0].anchor] = "skip"
                 out[texts[0].anchor] = (side, f"{marks[0].text.strip()} {texts[0].text}", False)
             else:
                 out.update({b.anchor: "table" for b in found})
-        numbers = {place[1].split()[0] for b in members if isinstance(place := out.get(b.anchor), tuple) and place[2] and _NOTE_TEXT.match(place[1])}
+        numbers = apart | {place[1].split()[0] for b in members if isinstance(place := out.get(b.anchor), tuple) and place[2] and _NOTE_TEXT.match(place[1])}
         for b in members:  # the number stands apart in one column and in the line of the note in the other (56K1249002)
-            if isinstance(place := out.get(b.anchor), tuple) and not place[2] and _small_letters(b) and _NOTE_TEXT.match(place[1]) and place[1].split()[0] in numbers:
+            if isinstance(place := out.get(b.anchor), tuple) and not place[2] and _small_letters(b) and _holds_note(place[1].split("\n"), numbers):
                 out[b.anchor] = (place[0], place[1], True)
     return out
 

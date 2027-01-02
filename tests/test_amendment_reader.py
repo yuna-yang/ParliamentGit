@@ -238,13 +238,75 @@ class LayoutTests(SimpleTestCase):
         s.band_of(("1", (48.0, 51.0)), ("Wet van 29 februari 2024.", (62.0, 289.0)), ("1", (306.0, 309.0)), ("Loi du 29 février 2024.", (320.0, 547.0)))
         s.band_of(("1", (48.0, 51.0)), ("2", (48.0, 51.0)), ("Wet A.\nWet B.", (62.0, 289.0)))
         s.blocks[-3].column, s.blocks[-2].column, s.blocks[-1].column = 0, 0, 1
+        for b, place in zip(s.blocks[-3:], ((600.0, 604.6), (609.6, 614.2), (600.0, 617.6))):  # the 2 is level with the second line
+            b.top, b.bottom = place
         for b in s.blocks[-3:]:
             b.columns = 4
         am, = read(s).amendments
         self.assertEqual(am.not_read, "")
         self.assertEqual(am.text("nl", "justification"), "Omdat het beter is voor de wet.\n\nb) wordt het tweede lid opgeheven;")
-        self.assertEqual(am.text("nl", "footnote"), "1 Wet van 29 februari 2024.\n\nWet A.\nWet B.")
+        self.assertEqual(am.text("nl", "footnote"), "1 Wet van 29 februari 2024.\n\n1 Wet A.\n2 Wet B.")
         self.assertEqual(am.text("fr", "footnote"), "1 Loi du 29 février 2024.")
+
+    def notes(self, marks, texts, other="1 Voir l’avis."):
+        """The Dutch footnotes of an amendment whose left column prints these: [(number, top)], [(words, top, bottom)]."""
+        s = plain()
+        s.band_of(*((mark, (48.0, 51.0)) for mark, _ in marks), *((text, (62.0, 289.0)) for text, _, _ in texts), (other, RIGHT))
+        for b, place in zip(s.blocks[-len(marks) - len(texts) - 1:], [(0, top, top + 4.6) for _, top in marks] + [(1, top, bottom) for _, top, bottom in texts] + [(2, 700.0, 708.0)]):
+            b.column, b.top, b.bottom, b.columns = *place, 3
+        am, = read(s).amendments
+        self.assertEqual(am.not_read, "")
+        if {line.split()[0] for line in other.split("\n")} & {mark for mark, _ in marks}:
+            self.assertEqual([p.text for p in am.parts if (p.language, p.role) == ("fr", "footnote")], [other])
+        return [p.text for p in am.parts if (p.language, p.role) == ("nl", "footnote")]
+
+    def test_a_number_that_stands_apart_opens_the_line_it_stands_level_with(self):
+        # 56K0043002 no. 2, p. 5: three notes stored as one paragraph; lines 9.6 points apart
+        self.assertEqual(self.notes([("1", 616.2), ("2", 664.2)], [("Een\na\nb\nc\nd\nTwee\ne", 616.3, 681.9)]), ["1 Een\na\nb\nc\nd\n2 Twee\ne"])
+        # 56K0815002 p. 8: as many numbers as paragraphs, and the second paragraph still belongs to note 2
+        self.assertEqual(self.notes([("2", 693.0), ("3", 750.6)], [("Twee,\nblz. 54.", 693.1, 710.7), ("Online:\na\nb\nDrie.", 721.9, 758.7)]), ["2 Twee,\nblz. 54.", "Online:\na\nb\n3 Drie."])
+        # the first lines end a note of the page before
+        self.assertEqual(self.notes([("*", 721.8)], [("slot.\nEen.", 712.3, 729.9)]), ["slot.\n* Een."])
+
+    def test_the_note_of_the_other_column_is_known_by_a_number_that_opens_no_paragraph(self):  # found in review
+        self.assertEqual(self.notes([("2", 609.6)], [("slot.\nWet van 1867.", 600.0, 617.6)], "2 Loi de 1867."), ["slot.\n2 Wet van 1867."])
+        self.assertEqual(self.notes([("1", 604.5)], [("Wet van 1867.\nblz. 3.", 600.0, 617.6)], "1 Loi de 1867."), ["1", "Wet van 1867.\nblz. 3."])
+
+        for mark in ("(1)", "*"):
+            self.assertEqual(self.notes([(mark, 600.0)], [("Wet A.", 600.1, 608.1)], f"{mark} Loi A."), [f"{mark} Wet A."])
+        self.assertEqual(self.notes([("2", 609.6)], [("slot.\nWet B.", 600.0, 617.6)], "fin.\n2 Loi B."), ["slot.\n2 Wet B."])
+
+    def test_a_number_inside_a_sentence_opens_no_note(self):
+        s = plain()
+        s.band_of(("1", (48.0, 51.0)), ("Wet A.", (62.0, 289.0)), ("Un texte en petits caractères qui cite\n1 article de la loi et rien de plus.", RIGHT))
+        for b, place in zip(s.blocks[-3:], ((0, 600.0, 604.6), (1, 600.1, 608.1), (2, 600.0, 617.6))):
+            b.column, b.top, b.bottom = place
+        am, = read(s).amendments
+        self.assertEqual((am.text("nl", "footnote"), am.text("fr", "footnote")), ("1 Wet A.", ""))
+
+    def test_white_in_a_paragraph_of_notes_is_seen_by_its_height(self):  # notes of 1, 1 and 6 lines with 7 points of white between them
+        text = "A.\nB.\nC.\nc\nc\nc\nc\nc"
+        self.assertEqual(self.notes([("2", 616.6)], [(text, 600.0, 600 + 8 * 9.6 - 1.6 + 14)], "9 Loi."), ["2", text])
+
+    def test_a_number_whose_line_opens_with_the_same_number_is_kept_apart(self):  # a date, or the number printed twice
+        self.assertEqual(self.notes([("1", 693.0), ("3", 702.6)], [("Een.\n3 maart 2020.", 693.1, 710.7)]), ["3", "1 Een.\n3 maart 2020."])
+
+    def test_a_number_that_stands_level_with_no_line_is_kept_apart(self):
+        self.assertEqual(self.notes([("1", 693.0), ("2", 707.0)], [("Een.\nTwee.\nDrie.", 693.1, 720.3)]), ["1", "2", "Een.\nTwee.\nDrie."])
+        self.assertEqual(self.notes([("1", 693.0), ("2", 693.5)], [("Een.\nTwee.", 693.1, 710.7)]), ["1", "2", "Een.\nTwee."])  # two for one line
+
+    def test_white_between_notes_of_one_paragraph_joins_no_number(self):
+        # four notes of 1, 1, 1 and 8 lines with 4 points of white after each: the lines do not stand evenly apart
+        tops, y = [], 600.0
+        for count in (1, 1, 1, 8):
+            tops.append(y)
+            y += count * 9.6 + 4
+        text = "\n".join(f"Noot {i}." for i in range(1, 12))
+        found = self.notes([(str(i), top) for i, top in enumerate(tops, 1)], [(text, 600.0, y - 4 - 1.6)])
+        self.assertEqual(found, ["1", "2", "3", "4", text])
+
+    def test_a_note_that_prints_its_number_itself_gets_no_second_one_and_the_other_stays(self):
+        self.assertEqual(self.notes([("1", 600.0)], [("1 Wet A.\nslot.", 600.1, 617.7)]), ["1", "1 Wet A.\nslot."])
 
     def test_table_and_text_across_both_columns_are_not_rebuilt(self):  # 56K0963003 (four columns), 56K1378019 (a chart legend)
         s = plain()
