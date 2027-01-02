@@ -3374,3 +3374,14 @@ every view of a dossier. On the start page the search has its own heading and th
 typeface of the reader's device, the words of this site in the typeface of the system; no font is loaded. The header lines up
 with the page. Checked in Chrome: every page type fits at 1280, 640, 375 and 320 pixels, and on 13 pages, light and dark, no text is
 under a contrast of 4.5 to 1. With this look the compared text of dossier 56K1333 starts at 745 pixels (1,280 wide) and 1,313 (375 wide).
+
+2027-01-02, the launch review. Every page type was opened in Chrome on the launch data (375 and 1280 pixels, light and dark, and
+without JavaScript), 185 pages were crawled without a broken link or a server error, and pages, files and the JSON interface were
+compared with the stored documents: the data agreed (among others the 1,963 dossier pages read again by a second program for title,
+status, votes and dates, without a difference). Corrected: what the pages left unsaid or said too strongly (the printed status of a
+dossier, the day the pages were read, 1,084 documents without a stored text, 23 comparisons given a wrong reason, 238 documents a second
+program read differently, amendments the matcher never looks for, remarks printed after a vote, votes missing from 431 timelines,
+persons said to have no page, 21 law dates later than their publication), links with the marks of other sites, the Back button
+on a comparison, the time a large comparison takes when it is asked again, the missing log of a failing page, and slow uploads that held every thread (tried against
+the running stack by the checks on GitHub with 24 unfinished forms). Not tried: Firefox and Safari, a screen reader, print, many
+readers at once, a real server.
