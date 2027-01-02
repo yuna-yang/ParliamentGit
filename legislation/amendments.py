@@ -1103,6 +1103,7 @@ class _Column:
         self.part = ""  # the letter or number of the part the amendment is in, "" when it has none
         self.lettered = False  # a part letter stood on a line of its own just before
         self.unclosed = ""  # where a part began while a mark of the wording before it was open: an instruction has to follow
+        self.untargeted = False  # lost under its heading, for want of a target line
         self.annexed = ""  # "text" in an annex before its proposal, "proposal" in the proposal, "after" behind it
         self.count = 0  # paragraphs of this column gone through
         self.article: tuple[str, int] | None = None  # the last article line met inside the justification: (anchor, count then)
@@ -1296,6 +1297,17 @@ def read_sheet(blocks) -> SheetRec:
         if tail < len(lines) and (col.phase == "head" or any(map(_heading, lines[:tail]))):
             closing, lines = _signatures(lines[tail:], b.anchor), lines[:tail]
             tail = len(lines)
+        if col.phase == "lost" and col.untargeted:
+            # Only what the amendment is about was not found (56K0532005 nos. 7 and 8): the names that close a paragraph
+            # sign it as they do under an amendment that is read, and its text stays unread.
+            if col.signed and tail and not _NOTE_TEXT.match(lines[0]) and not _heading(lines[0]):
+                fail(col.am, "signature", f"text at {b.anchor} follows the names at {col.signed} in the same column: they may be part of it and sign nothing", b.anchor, col.language)
+            if tail < len(lines):
+                col.signed = b.anchor
+                if b.columns == 1 or (columns[1 - side].am is col.am and columns[1 - side].signed):
+                    latest_signed = b.page
+                col.am.signatures.extend(_signatures(lines[tail:], b.anchor))
+                lines = lines[:tail]
         if col.am is not None and col.phase in ("body", "just", "annex"):
             if col.title is not None:  # the paragraph before this one was a minister's title: this one has to be the name
                 place, at = col.title
@@ -1332,7 +1344,7 @@ def read_sheet(blocks) -> SheetRec:
                     beside[number], first_side[number] = [columns[1 - side].am, left], side
                 col.am, col.language, col.phase, col.head_anchor = am, language, "head", b.anchor
                 col.bracket, col.bracketed, col.quote, col.straight, col.previous, col.article, col.signed, col.cited = [], False, 0, False, "", None, "", 0
-                col.part, col.lettered, col.unclosed, col.annexed = "", False, "", ""
+                col.part, col.lettered, col.unclosed, col.annexed, col.untargeted = "", False, "", "", False
                 if language in am.sponsors_printed:
                     doubles.append(((b.page, b.band), am, language, b.anchor, line, left, left_language))
                     col.phase = "lost"
@@ -1400,7 +1412,7 @@ def read_sheet(blocks) -> SheetRec:
                 else:
                     fail(am, "target", f"no target line (article) found after the heading; the sheet prints {line[:60]!r}", b.anchor, language)
                     unread.setdefault(am.number, []).append((b.anchor, line))
-                    col.phase = "lost"
+                    col.phase, col.untargeted = "lost", True
                 continue
             if col.signed and col.signed != b.anchor and not _NOTE_TEXT.match(lines[0]):  # a footnote stands under the names
                 fail(am, "signature", f"text at {b.anchor} follows the names at {col.signed} in the same column: they may be part of it and sign nothing", b.anchor, language)

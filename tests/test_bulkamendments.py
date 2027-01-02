@@ -173,7 +173,7 @@ class BulkAmendmentTests(BulkAmendmentBase):
         self.assertEqual((report.states, report.amendments_read, report.amendments_not_read), ({"full": 0, "part": 0, "refused": 2}, 0, 2))
         am = Amendment.objects.get(number=1)
         self.assertIn("no target line (article) found after the heading; the sheet prints 'Wat de bepaling betreft'", am.not_read)
-        self.assertEqual((set(am.parts.values_list("role", flat=True)), am.signatures), ({"heading"}, []))  # nothing of its text, no signature line
+        self.assertEqual((set(am.parts.values_list("role", flat=True)), am.signatures), ({"heading"}, [{"text": "Cor Tester (Open Vld)", "anchor": am.signatures[0]["anchor"]}]))  # nothing of its text; the name under it is clear
         self.assertIn("no amendment heading", SheetReading.objects.get(document__code_raw="56K0007005").refused)
         self.assertEqual(entries[1]["sheet"]["reasons"][0]["amendment"], None)
         self.assertEqual(ReviewItem.objects.count(), 0)

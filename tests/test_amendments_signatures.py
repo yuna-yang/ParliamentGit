@@ -114,7 +114,7 @@ class SignatureLineTests(SimpleTestCase):
         wide = (200.0, 400.0)
         cases = {
             "a name in the column that was not read": Sheet().rows(*rows[:-1], caps, rows[-1], (ann, bob)),
-            "no target in one column": Sheet().rows(rows[0], bare, *rows[2:], (ann, bob)),
+            "a misprinted name in a column without a target": Sheet().rows(rows[0], bare, *rows[2:], ("Ann Tester (N-VA", bob)),
             "a misprinted name in that column": Sheet().rows(*rows[:-1], caps, rows[-1], ("Ann Tester (N-VA", bob)),
             "a misprinted name in a paragraph across both columns": plain().single(f"{ann}\nBob Probe, MR", x=wide).single("Cor Tester (PS)", x=wide),
             "a minister's title and name in two paragraphs": plain().single("De eerste minister,", x=wide).single("Bart Example", x=wide)
@@ -133,6 +133,21 @@ class SignatureLineTests(SimpleTestCase):
         rows = plain_rows()
         s = Sheet().rows(rows[0], ("Zonder artikel.", "Sans article."), *rows[2:]).single("Ann Tester (N-VA)", x=RIGHT)
         am, = read(s.rows(("Nr. 2 vn de heer Ander", "N° 2 dde M. Autre"), *rows[1:]).single("Bob Tester (PS)", x=(200.0, 400.0))).amendments
+        self.assertEqual(signed(am), [])
+
+    def test_names_under_an_amendment_without_a_target_sign_it(self):  # 56K0532005 nos. 7 and 8
+        rows, names = plain_rows(), "Ann Tester (N-VA)\nBob Tester (PS)"
+        none = ("Zonder artikel.", "Sans article.")
+        am, = read(Sheet().rows(rows[0], none, *rows[2:]).row(names, None)).amendments
+        self.assertIn("no target line", am.not_read)
+        self.assertEqual((signed(am), {p.role for p in am.parts}), (names.split("\n"), {"heading"}))
+        am, = read(Sheet().rows(rows[0], none, *rows[2:]).row("Ann Tester (N-VA)", None).row("Bob Tester (PS)", None)).amendments
+        self.assertEqual(signed(am), names.split("\n"))
+        am, second = read(Sheet().rows(rows[0], none, *rows[2:]).row("Ann Tester (N-VA)", "Bob Tester (PS)").rows(*plain_rows(2))).amendments
+        self.assertEqual((second.not_read, signed(second)), ("", []))
+        self.assertEqual(signed(am), names.split("\n"))
+        am, = read(Sheet().rows(rows[0], none, *rows[2:]).row(names, None).row("Nog een zin.", None)).amendments
+        self.assertIn("follows the names", am.not_read)  # they may be part of the text
         self.assertEqual(signed(am), [])
 
     def test_every_place_that_was_not_read_counts_and_not_the_first_alone(self):
