@@ -106,12 +106,21 @@ def matching(query: str, limit: int | None = None) -> list[dict]:
     return summaries(signed().filter(member_key__in=list(keys[:limit] if limit else keys)))
 
 
+def others(query: str = "", limit: int | None = None) -> list[Person]:
+    """Persons of the stored roster who are on no author line with a key, so not in the list of members, and have a page:
+    all of them, or those every word of the query occurs in the name of."""
+    rows = Person.objects.exclude(key__in=signed().values("member_key"))
+    for word in query.split():
+        rows = rows.filter(Q(family_name__icontains=word) | Q(given_name__icontains=word))
+    return list(rows.order_by("family_name", "given_name", "key")[:limit])
+
+
 def members(request):
     query = clean_query(request)
     everyone = signed().order_by().values("member_key").distinct().count()
     lines = DocumentAuthor.objects.count()
     listed = matching(query) if query else summaries(signed())
-    return render(request, "reader/members.html", {"members": listed, "query": query, "total": everyone, "lines": lines,
+    return render(request, "reader/members.html", {"members": listed, "others": others(query), "query": query, "total": everyone, "lines": lines,
                                                    "unlinked": lines - signed().count(), "rates": rates(), "origin_words": ORIGIN_WORDS})
 
 

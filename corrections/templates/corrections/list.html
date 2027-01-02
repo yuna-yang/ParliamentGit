@@ -2,7 +2,7 @@
 {% block title %}Corrections · Belgian Law Diff{% endblock %}
 {% block main %}
   <h1>Corrections</h1>
-  <p>Every correction of something this site stated, newest first. Changes that only add records, such as a newly imported document, are not corrections and are listed with each dossier's releases.</p>
+  <p>Every correction of something this site stated, newest first. Changes that only add records, such as a newly imported document, are not corrections; what a later reading of the Chamber's pages finds is listed under <a href="{% url 'changes' %}">recent changes</a>.</p>
   {% if not entries %}<p class="gap">No correction has been published.</p>{% endif %}
   {% for c in entries %}
   <article class="panel" id="c{{ c.pk }}">

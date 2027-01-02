@@ -300,3 +300,10 @@ The start page, the About page, the overview of a legislature and the downloads 
 #### Scenario: All pages read on one day
 - **WHEN** every stored dossier page was read on 24 December 2026
 - **THEN** these pages name that one day
+
+### Requirement: A law dated after its publication is marked
+Where the Chamber prints a law date later than the publication date, the dossier overview and the timeline SHALL show both as printed and SHALL say that one of them is wrong in the source.
+
+#### Scenario: Law dated 2028, published 2026
+- **WHEN** the page prints 31 July 2028 as the date of the law and 22 July 2026 as the date of publication
+- **THEN** the law date stands with the note

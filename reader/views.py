@@ -169,9 +169,10 @@ def index(request):
         applied.append(" and ".join(text for key, _, text in MILESTONES if key in has))
     paginator = Paginator(dossiers.order_by("-legislature", "-n"), PER_PAGE)
     page = paginator.get_page(request.GET.get("page"))  # an unknown or out-of-range page number gives the nearest page
-    from .members import matching
+    from .members import matching, others
 
     people = matching(query, limit=5) if query else []
+    people += [{"key": p.key, "name": p.name} for p in others(query, limit=5 - len(people))] if query else []
     keep = "&".join(f"{k}={v}" for k, v in (("q", quote(query)), ("legislature", legislature or ""), ("compared", "1" if compared_only else "")) if v)
     printed = [("status", value) for value in status] + ([("type", kind)] if kind else []) + [("has", key) for key in has]
     keep = "&".join(part for part in (keep, urlencode(printed)) if part)
@@ -183,6 +184,13 @@ def index(request):
         "applied": applied, "printed": printed, "pages_read": pages_read(),
         "compared_total": TextStage.objects.filter(order__gte=1).values("dossier").distinct().count(), "people": people,
     })
+
+
+LAW_AFTER_GAZETTE_NOTE = "as printed by the Chamber, although a law cannot be dated after its publication: one of the two dates is wrong there"
+
+
+def law_after_gazette(dossier: Dossier) -> bool:
+    return bool(dossier.law_dated_on and dossier.gazette_published_on and dossier.law_dated_on > dossier.gazette_published_on)
 
 
 def dossier_overview(request, code: str):
@@ -200,7 +208,7 @@ def dossier_overview(request, code: str):
         ("Submitted", dossier.submitted_on, UNLABELLED_SUBMISSION_NOTE if dossier.submission_label_printed is False else ""),
         ("Chamber vote (date as listed)", dossier.chamber_vote_on, ""),
         ("Senate vote (date as listed)", dossier.senate_vote_on, ""),
-        ("Law dated", dossier.law_dated_on, ""),
+        ("Law dated", dossier.law_dated_on, LAW_AFTER_GAZETTE_NOTE if law_after_gazette(dossier) else ""),
         ("Published in the Official Gazette", dossier.gazette_published_on, ""),
     ]
     snap = dossier.latest_snapshot
@@ -723,14 +731,14 @@ def stage_lane(stage_label: str) -> str:
 
 
 def timeline_entries(dossier: Dossier) -> list[dict]:
-    """One dated list from three kinds of record. Entries are never merged: two sources giving the same day stay two lines."""
+    """One dated list from two kinds of record, the dossier page and the plenary reports. Entries are never merged: two sources giving the same day stay two lines."""
     from django.urls import reverse
 
     entries = []
     page = "the dossier page"
     submitted = "Submitted" if dossier.submission_label_printed is not False else "Submitted (date printed without a label on the dossier page)"
     for label, value in ((submitted, dossier.submitted_on), ("Chamber vote, date as listed on the dossier page", dossier.chamber_vote_on),
-                         ("Senate vote, date as listed on the dossier page", dossier.senate_vote_on), ("Date of the law", dossier.law_dated_on),
+                         ("Senate vote, date as listed on the dossier page", dossier.senate_vote_on), ("Date of the law" + (f" ({LAW_AFTER_GAZETTE_NOTE})" if law_after_gazette(dossier) else ""), dossier.law_dated_on),
                          ("Published in the Official Gazette", dossier.gazette_published_on)):
         if value:
             entries.append({"on": value, "rank": 0, "kind": "Milestone", "text": label, "lang": "", "href": "", "source": page,
@@ -756,6 +764,11 @@ def timeline_entries(dossier: Dossier) -> list[dict]:
         entries.append({"on": d.sitting.held_on, "rank": 3, "kind": "Plenary", "lane": "plenary", "lang": "", "text": what, "seq": (d.sitting.number, d.index),
                         "href": reverse("plenary", args=[dossier.code, d.sitting.number]) + f"#p{d.index}",
                         "source": f"the report of plenary sitting {d.sitting.number}, paragraph {d.index}; the link to an amendment or to the whole text is an editor's"})
+    from .sittings import vote_days
+
+    for day in vote_days(dossier):
+        entries.append({"on": day, "rank": 3, "kind": "Plenary", "lane": "plenary", "lang": "", "text": "One or more votes that print this dossier's number",
+                        "href": reverse("votes", args=[dossier.code]), "source": "the plenary report, read by software and not checked by an editor"})
     entries.sort(key=lambda e: (e["on"], e["rank"], e.get("seq", (0, 0))))
     return entries
 
@@ -783,7 +796,7 @@ def change_context(dossier, params: dict, *, stages=None, urls: dict | None = No
     frozen texts say: amendments are not matched. `sources(document)` gives the stored copy a document's text was read
     from, for the reference; the reference itself is added by with_change_citation, which knows the host."""
     from legislation.diffing import normalise_paragraphs
-    from legislation.matching import MATCHER_VERSION, trace
+    from legislation.matching import MATCHER_VERSION, MIN_CONTAINED, trace
 
     from .citation import Source
 
@@ -825,7 +838,7 @@ def change_context(dossier, params: dict, *, stages=None, urls: dict | None = No
         ctx["discussed"] = [{**found, **preview(found["passage"])} for found in getattr(row, "discussed", [])]
         ctx["article"] = getattr(row, "article", "")
     ctx.update(
-        row=row, change=change, row_index=index, change_index=change_index, cards=cards, has_amendments=ctx.get("amendments_read", False), committee_reports=reports,
+        row=row, change=change, row_index=index, change_index=change_index, cards=cards, has_amendments=ctx.get("amendments_read", False), shortest=MIN_CONTAINED, committee_reports=reports,
         history=trace(ctx["stages"], lang, row.right_text or row.left_text, lambda st, lg: [(p[0], p[1]) for p in normalise_paragraphs(st.printed(lg))],
                       known={ctx["left"].key: (row.left_ref, row.left_text), ctx["right"].key: (row.right_ref, row.right_text)}),
         reference=ctx["right"].label if row.right_text else ctx["left"].label,

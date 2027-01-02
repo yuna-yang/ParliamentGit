@@ -40,3 +40,10 @@ The timeline SHALL show one row per day and one column per place: dossier and do
 #### Scenario: Narrow screen
 - **WHEN** the page is narrower than the table needs
 - **THEN** the entries are listed per day and each carries the name of its place
+
+### Requirement: Votes read by software give their day
+The timeline SHALL hold one entry for each day on which a vote read by software prints the dossier's number, saying that software read it, with a link to the votes page.
+
+#### Scenario: A dossier no editor prepared
+- **WHEN** the report of a sitting prints a vote on the dossier and only software read it
+- **THEN** the day of the sitting has an entry under Plenary that leads to the votes page

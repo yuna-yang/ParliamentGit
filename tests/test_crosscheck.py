@@ -731,7 +731,7 @@ class PageTests(Base):
 
     def test_page_counts_per_check_and_lists_the_disagreements_first_with_the_answers_side_by_side(self):
         empty = self.client.get("/checks/56/")
-        self.assertContains(empty, "No cross-check is stored for this legislature yet")
+        self.assertContains(empty, "No cross-check is stored for this legislature")
         self.check()
         response = self.client.get("/checks/56/")
         self.assertEqual(response.status_code, 200)
