@@ -3372,4 +3372,5 @@ every view of a dossier. On the start page the search has its own heading and th
 
 2027-01-02, the look. The Chamber's own words (titles, compared text, documents, amendments, quotations) stand in a serif
 typeface of the reader's device, the words of this site in the typeface of the system; no font is loaded. The header lines up
-with the page. Checked in Chrome on every page type at 1280, 640, 375 and 320 pixels, light and dark, for width and for contrast.
+with the page. Checked in Chrome: every page type fits at 1280, 640, 375 and 320 pixels, and on 13 pages, light and dark, no text is
+under a contrast of 4.5 to 1. With this look the compared text of dossier 56K1333 starts at 745 pixels (1,280 wide) and 1,313 (375 wide).
