@@ -84,6 +84,13 @@ class TargetTests(SimpleTestCase):
         parts = read(("A) Art. 3 (nieuw)", "A) Art. 3 (nouveau)"), weg, ("B) Art. 4 (nieuw)", "B) Art. 4 (nouveau)"), weg, target=("Art. 3 en 4 (nieuw)", "Art. 3 et 4 (nouveaux)"))
         self.assertEqual((parts.not_read, roles(parts, "nl"), roles(parts, "fr")), ("", "ttiti", "ttiti"))
 
+    def test_a_list_of_changes_directly_under_the_heading_needs_no_target(self):  # 56K0956002 no. 1, 56K1280045 no. 84
+        points = ("1° vóór verzoek 1 de woorden “een” weglaten;", "1° avant la demande 1, supprimer les mots “un”;"), ("2° verzoek 4 weglaten.", "2° supprimer la demande 4.")
+        am = read(("De volgende wijzigingen aanbrengen:", "Apporter les modifications suivantes:"), *points, target=None)
+        self.assertEqual((am.not_read, roles(am, "nl"), roles(am, "fr")), ("", "iii", "iii"))
+        am = read(("In hetzelfde artikel de volgende wijzigingen aanbrengen:", "Dans le même article, apporter les modifications suivantes:"), *points, target=None)
+        self.assertIn("no target line", am.not_read)  # it points to an article the sheet does not name
+
     def test_a_justification_is_no_instruction(self):
         am = read(("Dit amendement strekt ertoe artikel 5 te wijzigen.", "Cet amendement vise à modifier l’article 5."), target=None, why=())
         self.assertIn("no target line (article) found after the heading", am.not_read)

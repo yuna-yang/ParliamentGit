@@ -47,7 +47,8 @@ read, and where the sheet misprints a quotation mark the proposed wording is tol
 together, with a note on the amendment, or the amendment is not read; since fix item AMD-4, `amendments-0.7`, a proposal
 annexed to an amendment has its own part, and a table in the justification or a letter behind the names is left out
 with a note; since fix item AMD-6, `amendments-0.8`, a paragraph has the same role in both languages, and `incomplete`
-says for each amendment whether something printed with it was not read), and
+says for each amendment whether something printed with it was not read; since fix item AMD-7, `amendments-0.9`, an
+amendment whose wording is not read keeps the names that sign it when the reason leaves no doubt about them), and
 serves an overview page per dossier, a text page per document, an amendments page and a votes page. From the plenary report it stores each
 roll call with every member's ballot, and each decision with the report's own sentences; an editor links
 decisions to amendments in the manifest.

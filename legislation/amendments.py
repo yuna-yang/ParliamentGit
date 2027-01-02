@@ -50,7 +50,9 @@ from .pdftext import NOT_TEXT, TEXT_ROLES
 # 0.8: a paragraph has the same role in both languages, also where one prints the quoted words on a line of their own; a note
 #      at the foot of the page is one in both; a table begins at its header row and takes all its cells; the notes say what
 #      was left out, with its first words, and name every document of an annex.
-PARSER_VERSION = "amendments-0.8"
+# 0.9: an amendment whose wording is not read keeps the names that sign it, when the reason leaves no doubt about them; the
+#      order "Apporter les modifications suivantes:" directly under a heading needs no target line, as its points name theirs.
+PARSER_VERSION = "amendments-0.9"
 MID = 297.5  # points: the middle of an A4 page, between the two columns
 MARGIN = 8.0  # a block may reach this far over the middle and still belong to one column
 
@@ -106,6 +108,10 @@ _DOES = {
 _PART_OF = re.compile(r"\b(?:lid|leden|paragraaf|paragrafen|alinéas?|paragraphes?|(?:dit|het voorgestelde) artikel|(?:cet|l[’']) ?article(?: proposé)?(?! \d))\b|§", re.I)
 _NAMES = re.compile(r"\bart(?:\.|ikel(?:en)?|icles?)\s*\d|\bamend\w+\s+n(?:rs?\.?|[°ºo]s?)\s*\d|\b(?:tabel(?:len)?|tableaux?|litt?era|verzoek(?:en)?|demandes?|"
                     r"considerans(?:en)?|considérants?|hoofdstuk|chapitre|titel|titre|bijlagen?|annexes?|opschrift|intitulé|begroting|budget)\b", re.I)
+_LIST_OF_CHANGES = re.compile(r"(?:De volgende wijzigingen aanbrengen|Apporter les modifications suivantes) ?:")
+# Why an amendment is not read, where the reason is its wording alone and leaves no doubt about which names sign it. Any other
+# reason (a name that could not be read, words of another amendment that may stand under it) leaves it without names.
+_NAMES_KNOWN = frozenset({"attached", "capitals", "empty", "quote", "table", "target", "unsaid", "wide", "withdrawn"})
 _ABOUT_ITSELF = re.compile(r"(?:(?:Met|Door|Via|Par|Avec) )?(?:Dit|Deze|Het|Cet|Cette|Ces|Le|L[’']) ?(?:voorliggende?|présente?)? ?(?:sub|sous-)?amend"
                            r"|(?:De|Les) (?:indieners?|auteurs?)\b|(?:Wij|We|Nous)\b", re.I)  # a justification
 _PART = re.compile(r"^(?:([A-Z])[:.)]\s?|(\d{1,2})/\s)(?=\S)")
@@ -649,11 +655,21 @@ def _runs_on(previous: str, text: str) -> bool:
 
 def _says_all(text: str, language: str, sub: bool = False) -> bool:
     """Whether a paragraph says what to do and to which provision, so that no target line is needed over it. Under a
-    heading that names the amendment it amends (sub) the provision is that amendment."""
+    heading that names the amendment it amends (sub) the provision is that amendment. The order that opens a list of
+    changes needs none either: each point of the list names its own."""
     text = " ".join(text.replace("-\n", "").split())
     if not _DOES[language].search(text) or _ABOUT_ITSELF.match(text):
         return False
-    return bool(_NAMES.search(text)) or (sub and not _PART_OF.search(text))
+    return bool(_NAMES.search(text)) or bool(_LIST_OF_CHANGES.fullmatch(text)) or (sub and not _PART_OF.search(text))
+
+
+def _names_known(am, order_of: dict) -> bool:
+    """Whether the names read under an amendment that is not read sign it all the same: no reason puts them in doubt, and
+    they do not stand on both sides of a place that was not read, where the second ones may sign an annex."""
+    if any(i.key.split(f"-{am.number}")[0] not in _NAMES_KNOWN for i in am.problems):
+        return False
+    names = [order_of[anchor] for _, anchor in am.signatures]
+    return not any(i.anchor and min(names) < order_of[i.anchor] < max(names) for i in am.problems if names)
 
 
 def _paragraphs(am, language: str) -> list[list]:
@@ -1516,7 +1532,7 @@ def read_sheet(blocks) -> SheetRec:
                     + "".join(f"; from {at} {title}" for at, title in further) + "); it was not read")
         if not am.problems and any(n.key == f"annex-{am.number}" for n in am.notes) and (
                 attached := next((p for p in am.parts if p.role == "instruction" and _ATTACHED.search(p.text)), None)):
-            fail(am, "annex", f"the instruction at {attached.anchor} puts an annex in place that the sheet prints behind the names, and the annex was not read",
+            fail(am, "attached", f"the instruction at {attached.anchor} puts an annex in place that the sheet prints behind the names, and the annex was not read",
                  attached.anchor, attached.language)
         if not am.problems:
             sides = {language: _paragraphs(am, language) for language in ("nl", "fr")}
@@ -1544,10 +1560,12 @@ def read_sheet(blocks) -> SheetRec:
             sheet.notes.append(Issue("numbering", f"amendment numbers are not consecutive: {earlier} is followed by {later}"))
             fail(amendments[earlier], "gap", f"the sheet goes from number {earlier} to {later}: an amendment between them may not have been "
                                              "recognised, and its words may stand under this one")
+    order_of = {b.anchor: i for i, b in enumerate(blocks)}
     for am in result:
         if am.problems:  # nothing half read is kept: the heading and what is printed in brackets under it, as printed
             am.parts = [p for p in am.parts if p.role in ("heading", "marker")]
-            am.signatures = []  # which lines sign an amendment is known only when its text was placed
+            if not _names_known(am, order_of):
+                am.signatures = []
     sheet.amendments = result
     if not result:
         sheet.refused = "no amendment heading (“Nr. N van ...” / “N° N de ...”) was found in its text"

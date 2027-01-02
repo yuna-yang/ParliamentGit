@@ -1,7 +1,7 @@
 """The signature lines of an amendment (fix item AMD-1). Invented names; each test names the sheet its layout comes from."""
 from django.test import SimpleTestCase
 
-from tests.test_amendment_reader import Sheet, plain, plain_rows, read
+from tests.test_amendment_reader import Sheet, government, plain, plain_rows, read
 
 NAMES = [f"{given} Tester ({group})" for given, group in
          zip(("Ann", "Bob", "Cor", "Dé", "Eva", "Fay", "Gus", "Hal", "Ida", "Jan", "Kim", "Lou"),
@@ -92,6 +92,41 @@ class SignatureLineTests(SimpleTestCase):
         for title in ("De minister van Pensioenen, Ann Example", "De minister van Pensioenen,\nbelast met Grootstedenbeleid,\nAnn Example"):
             am, = read(plain().row(title, None)).amendments
             self.assertEqual((am.not_read, signed(am)), ("", [title.replace("\n", " ")]))
+
+    def test_an_amendment_whose_wording_is_not_read_keeps_the_names_that_sign_it(self):
+        names = ["Ann Tester (N-VA)", "Bob Tester (PS)"]
+        why = plain_rows()[-2:]
+        shifted = [("1° het eerste lid weglaten;", "1° supprimer l’alinéa 1er; 2° remplacer l’alinéa 2 par ce qui suit:"),
+                   ("2° het tweede lid vervangen als volgt:", "“Deux.”"), ("”Twee.”", "3° supprimer l’alinéa 3.")]
+        for reason, rows in (
+            ("a quotation mark", [*plain_rows()[:2], *shifted, *why]),  # 56K0125004
+            ("announces wording and none was found", [*plain_rows()[:2], ("Dit artikel vervangen als volgt:", "Remplacer cet article par ce qui suit:"), *why]),  # 56K0502004 no. 3
+            ("a line in capitals", [*plain_rows()[:-1], ("ALGEMENE OPMERKING", None), why[-1]]),  # 56K0743003 no. 56
+        ):
+            with self.subTest(reason):
+                am, = read(Sheet().rows(*rows).single("\n".join(names), x=RIGHT)).amendments
+                self.assertIn(reason, am.not_read)
+                self.assertEqual((signed(am), {p.role for p in am.parts}), (names, {"heading"}))
+
+    def test_an_amendment_that_may_hold_words_of_another_keeps_no_name(self):
+        s = plain().single("Ann Tester (N-VA)", x=RIGHT).rows(*plain_rows(3)).single("Bob Tester (PS)", x=RIGHT)
+        first, third = read(s).amendments
+        self.assertIn("the sheet goes from number 1 to 3", first.not_read)
+        self.assertEqual((signed(first), signed(third)), ([], ["Bob Tester (PS)"]))
+
+    def test_names_on_both_sides_of_what_was_not_read_sign_nothing(self):
+        ministers = ["De minister van Justitie, Ann Example", "La ministre de la Justice, Ann Example"]
+        for later, names in ((False, ministers), (True, [])):  # 56K0714007 prints tables behind the names, signed by nobody
+            s = government().rows(("De minister van Justitie,", "La ministre de la Justice,"), ("Ann Example", "Ann Example"))
+            before = len(s.blocks)
+            s.rows(("ALGEMENE UITGAVEN", "Les dépenses générales."), ("De uitgaven staan hier.", "Les dépenses sont ici."))
+            if later:
+                s.single("Bob Tester (PS)", x=RIGHT)
+            for b in s.blocks[before:]:
+                b.page = 2
+            am, = read(s).amendments
+            self.assertIn("a line in capitals", am.not_read)
+            self.assertEqual(signed(am), names)
 
     def test_a_name_that_the_text_keeps_makes_the_amendment_not_read(self):  # no sheet of legislature 56 prints these; found in review
         ann, bob = "Ann Tester (N-VA)", "Bob Tester (PS)"
