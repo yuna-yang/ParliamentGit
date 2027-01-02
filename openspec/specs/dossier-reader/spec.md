@@ -286,10 +286,3 @@ Text printed by the Chamber (the title of a bill where it heads a page or stands
 #### Scenario: Comparison
 - **WHEN** a reader opens a comparison
 - **THEN** the paragraphs of the bill are in the serif typeface, and the labels "changed", "added" and "removed" and the explanations are not
-
-### Requirement: A legislature that is not stored is refused
-The start page SHALL refuse as a bad request a legislature of which no dossier is stored, and SHALL NOT show the unfiltered list for it. An empty value SHALL mean every legislature.
-
-#### Scenario: Unknown legislature
-- **WHEN** the address asks for legislature 57 and no such dossier is stored
-- **THEN** the request is refused

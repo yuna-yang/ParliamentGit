@@ -3,8 +3,7 @@ from django.http import QueryDict
 from django.test import SimpleTestCase, TestCase
 
 from reader.views import BadQuery, read_query
-from sources.models import Dossier
-from tests import make
+from . import search_builder as make
 
 
 class TrackingMarksTests(SimpleTestCase):
@@ -27,14 +26,3 @@ class SharedPagesTests(TestCase):
                 marked = self.client.get(path + ("&" if "?" in path else "?") + "fbclid=x&utm_medium=y")
                 self.assertEqual(marked.status_code, 200)
                 self.assertEqual(self.client.get(path + ("&" if "?" in path else "?") + "nonsense=x").status_code, 400)
-
-
-class LegislatureFilterTests(TestCase):
-    def test_a_legislature_that_is_not_stored_is_refused_and_not_ignored(self):
-        make.dossier(7, "Wetsvoorstel")
-        self.assertEqual(Dossier.objects.count(), 1)
-        for value in ("57", "x", "-1", "0056x", "%D9%A5"):
-            with self.subTest(value=value):
-                self.assertEqual(self.client.get(f"/?legislature={value}").status_code, 400)
-        for value in ("56", ""):  # the form sends an empty value for "All"
-            self.assertEqual(self.client.get(f"/?legislature={value}").status_code, 200)

@@ -136,10 +136,8 @@ def index(request):
     dossiers = Dossier.objects.annotate(n=Cast("number", IntegerField()), compared=Exists(TextStage.objects.filter(dossier=OuterRef("pk"), order__gte=1)))  # a second version exists
     total = dossiers.count()
     legislatures = sorted(Dossier.objects.order_by().values_list("legislature", flat=True).distinct(), reverse=True)
-    asked = request.GET.get("legislature", "")
-    legislature = int(asked) if len(asked) <= 3 and asked.isascii() and asked.isdigit() and int(asked) in legislatures else None
-    if asked and legislature is None:
-        return HttpResponseBadRequest("No dossier of that legislature is stored.", content_type="text/plain")
+    legislature = request.GET.get("legislature", "")
+    legislature = int(legislature) if len(legislature) <= 3 and legislature.isascii() and legislature.isdigit() and int(legislature) in legislatures else None
     if legislature is not None:
         dossiers = dossiers.filter(legislature=legislature)
     for word in query.split():
