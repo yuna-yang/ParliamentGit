@@ -162,9 +162,15 @@ access log holds time, request and status.
 sudo mkdir /opt/parliamentgit && sudo chown deploy: /opt/parliamentgit
 git clone <address of this repository> /opt/parliamentgit
 cd /opt/parliamentgit
+git checkout --detach <the commit chosen for this server>
+git rev-parse HEAD                   # must print that commit; note it with the passwords (see below)
 cp .env.example .env && chmod 600 .env
 mkdir -p var/inbox                   # files are handed to the import container here (step 5)
 ```
+
+`git clone` takes the newest code, which need not be the code the data was made with: `data.jsonl.gz` (step 5) fits the
+tables of its own version only. So choose the commit, and keep a note of it outside the server after every update: the
+backup holds the data and the settings, not the version of the code ("Restoring for real").
 
 Make `var/inbox` now, as `deploy`: if it is missing when the `import` container first runs, Docker creates it as
 root and the copy of step 5 is refused (expected from Docker's documentation of bind mounts; not tried).
@@ -428,7 +434,7 @@ articles, and `read_register` with `match_names` for the person lookup.
 
 | Check | Answer |
 |---|---|
-| after step 5 | seen (same data on the scratch PostgreSQL, public mode): two errors, `readiness.E008` (no refresh run has completed on this database) and `readiness.E009` (no check-in address), and the notes `I001` (no contact address is sent to the Chamber) and `I002` (the report form is closed) while those two settings are empty |
+| after step 5 | seen (same data on the scratch PostgreSQL, public mode): two errors, `readiness.E008` (no refresh run has completed on this database) and `readiness.E009` (no check-in address), and the notes `I001` (no contact address is sent to the Chamber) and `I002` (the report form is closed) while those two settings are empty; also the note `I003` (search engines are kept out), which is meant while the site is a trial |
 | after steps 7 and 9 | seen (26 December, with a completed run recorded by hand in the scratch database; 2 seconds): `Ready: public mode is on, the migrations are applied, every stored copy has its file in the archive (the content of the 5 oldest and the 5 newest was compared with its digest; restore.sh verify-archive reads every file), the search index and the paragraph counts are complete, and a refresh run completed in the last days.` |
 | with an archive folder that was not copied | seen (an empty folder in its place): `readiness.E005`, `3240 of 3240 stored copies have no file in the archive in …; the first is 9f77…` |
 | on a database without any table | seen (an empty SQLite file): `readiness.E003`, `35 migration(s) are not applied: …`, with the command to run, and no other line about the data |
@@ -574,8 +580,9 @@ To close the site again at any moment: `docker compose stop proxy`. The data sta
 
 If the smoke test fails on every line with `no answer`, the certificate is not there yet: `docker compose logs
 proxy | tail -n 30` shows why (most often the name does not point at the server yet; the proxy keeps trying by
-itself). Seen for an address nothing listens on: every line reads `FAIL <path>  no answer (no connection, a
-certificate that is not accepted, or nothing complete within 60 s)` and the last `15 of 15 checks failed`.
+itself). Seen for an address nothing listens on: every page reads `FAIL <path>  no answer (no connection, a
+certificate that is not accepted, or nothing complete within 60 s)`, the four headers `sent 0 times on the start page
+(expected once)`, and the last line `28 of 28 checks failed` (24 without the two options).
 
 Neither the checks of this repository nor the timers watch whether the site answers readers: for that, point an
 outside uptime check at `https://wetten.example/healthz` now (it answers `ok`).
@@ -897,7 +904,7 @@ Run `read_discussion 56` again afterwards so that the counts of the overview inc
 themselves read the passages when they are asked for). The nightly refresh does not read reports, and does not read
 a main document it stores or stores again for its passages: a text stored again drops its reading, so its passages
 are gone from the pages until `read_discussion 56` runs again. **None of it is shown until `DISCUSSION_SHOWN=1` is set
-in `.env`** (then restart `web`): the line under a changed paragraph, the Discussion tab and pages, the two CSV files
+in `.env`** (then `docker compose up -d --wait`; `restart` keeps the old settings): the line under a changed paragraph, the Discussion tab and pages, the two CSV files
 and the two JSON lists answer "not found" or are left out until then, while both commands read and count as above
 (`coverage 56` prints the figures). The plan has about 30 committee reports read by hand first; switching it on is the
 owner's choice.
@@ -1181,7 +1188,7 @@ ciphertext verification failed` and the script went no further.
 ### Restoring for real
 
 The server is lost, or the data on it is wrong. On a new server do steps 1 to 3 of "First deployment" (the `.env`
-comes out of the backup: see below), install restic, put back `/etc/parliamentgit/backup.env` and the password
+comes out of the backup: see below; the commit to check out is the one that ran last, from your note), install restic, put back `/etc/parliamentgit/backup.env` and the password
 file from your own copy, then:
 
 ```
@@ -1311,7 +1318,7 @@ licence is CC BY 4.0 with its address, the choice of this project's owner (`LICE
 carries the same two values. Someone who publishes another collection names their own licence there; a name
 without an address is shown without a link, and `DATA_LICENCE_NAME=` with nothing after it makes the page say
 "licence not yet chosen by the publisher". An address without a name, or one that is not `https://`, stops
-startup. Restart the web service after changing them.
+startup. After changing them: `docker compose up -d --wait` (`docker compose restart` keeps the old settings).
 
 ### Feeds
 

@@ -161,6 +161,20 @@ DISCUSSION_SHOWN = _flag("DISCUSSION_SHOWN")
 # SEARCH_ENGINES=1 lets search engines list this site. Off by default: every answer then asks them not to (reader.findable).
 # The owner switches it on when the trial ends (docs/DEPLOYMENT.md, "Letting search engines in").
 SEARCH_ENGINES = _flag("SEARCH_ENGINES")
+# A page that fails writes its cause (the traceback and the path) to the error stream, which the container hands to the
+# journal. Django's own default sends it only by e-mail to administrators, and none is named here. No header, address of
+# a reader or content of a form is written. A request for a host that is not this site's is refused without a line.
+LOGGING = {
+    "version": 1,
+    "disable_existing_loggers": False,
+    "handlers": {"stderr": {"class": "logging.StreamHandler"}, "nowhere": {"class": "logging.NullHandler"}},
+    "root": {"handlers": ["stderr"], "level": "WARNING"},
+    "loggers": {
+        "django": {"level": "WARNING"},
+        "django.request": {"level": "ERROR"},  # a page that is not found is no fault; the access log has its line
+        "django.security.DisallowedHost": {"handlers": ["nowhere"], "propagate": False},
+    },
+}
 # The only cookie a reader gets is the one protecting the report form; it ends with the browser session.
 CSRF_COOKIE_AGE = None
 

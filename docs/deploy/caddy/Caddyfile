@@ -37,8 +37,16 @@
 
 	# Sets X-Forwarded-Proto itself and ignores one sent by a client, which is what the application trusts.
 	# While the web service restarts (an update), a request waits up to 15 seconds instead of failing at once.
+	#
+	# What a reader sends (a form, at most) is collected here in full before the application hears of it. Otherwise
+	# eight senders of one byte a minute would hold all eight threads of the application. A read_body time limit is
+	# not used instead: in Go it can also end a long download on the same connection (golang/go issue 70834).
+	request_body {
+		max_size 1MB
+	}
 	reverse_proxy web:8000 {
 		lb_try_duration 15s
+		request_buffers 1MB
 	}
 
 	# An answer the application never made: the web service is down or restarting for longer than that.

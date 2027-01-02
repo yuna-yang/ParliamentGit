@@ -157,6 +157,11 @@ jobs:
       - name: The database is not reachable from outside the stack
         run: |
           test -z "$(docker port "$(docker compose ps --quiet db)")"
+      - name: Forms sent very slowly do not stop the site, and a large upload is refused
+        run: |
+          python3 docs/deploy/slow-upload-test.py localhost 8443
+          head -c 2000000 /dev/zero > large
+          test "$(curl --silent --insecure --output /dev/null --write-out '%{http_code}' --data-binary @large https://localhost:8443/report/)" = 413
       - name: The proxy logged no reader address
         run: |
           docker compose logs --no-color proxy > proxy.log

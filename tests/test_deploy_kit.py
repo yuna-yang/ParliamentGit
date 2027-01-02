@@ -209,6 +209,11 @@ class ProxyTests(SimpleTestCase):
         self.assertRegex(self.text, r"(?m)^\{\$SITE_URL\} \{$")
         self.assertIn("reverse_proxy web:8000", self.text)
 
+    def test_a_slow_or_large_upload_does_not_reach_the_application(self):
+        self.assertRegex(self.text, r"(?m)^\t\trequest_buffers 1MB$")
+        self.assertRegex(self.text, r"request_body \{\s+max_size 1MB\s+\}")
+        self.assertNotIn("timeouts", self.text, "a time limit would cut a large file on a slow line")
+
     def test_no_access_log_and_no_client_address_in_the_error_log(self):
         logs = re.findall(r"(?m)^\s*log\b.*$", self.text)
         self.assertEqual([line.strip() for line in logs], ["log default {"], "an access log would store readers' addresses; the report form says none is stored")
