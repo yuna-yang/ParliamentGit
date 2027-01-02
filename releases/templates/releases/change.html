@@ -3,7 +3,8 @@
 {% block title %}A change · release {{ release.number }} · {{ dossier.code }} · Belgian Law Diff{% endblock %}
 {% block main %}
   <p class="code">Release {{ release.number }} · dossier {{ dossier.code }}</p>
-  <h1>One change in the text, as frozen in release {{ release.number }}</h1>
+  <h1 lang="nl">{{ release.payload.dossier.title }}</h1>
+  <h2 class="view">One change in the text, as frozen in release {{ release.number }}</h2>
   <p><a href="{{ plain|default:urls.compare }}{{ back }}{% if back %}#c{{ row_index }}-{{ change_index }}{% endif %}">Back to the comparison of release {{ release.number }}</a></p>
   {% include "reader/_change_detail.html" with alone=True %}
 {% endblock %}

@@ -4,8 +4,9 @@
 {% block title %}{{ dossier.title|short_title }} · Votes · {{ dossier.code }} · Belgian Law Diff{% endblock %}
 {% block main %}
   <p class="code">Belgian Chamber of Representatives · dossier {{ dossier.code }}</p>
-  <h1>Decisions in plenary</h1>
+  <h1 lang="nl">{{ dossier.title }}</h1>
   {% include "reader/_tabs.html" with current="votes" %}
+  <h2 class="view">Decisions in plenary</h2>
   {% if cards or not bulk.cards and not bulk.not_read %}<p class="note">Each decision is shown with the report's own sentences. Counts and names come from the annex of the report; the count printed at the moment of the vote is compared with it. Which amendment a vote decided is a link made by an editor and is marked as such. A vote shows how a member voted on that question, not why.</p>{% endif %}
   {% if open_reviews %}<p class="gap">{{ open_reviews }} point{{ open_reviews|pluralize }} on this page wait{{ open_reviews|pluralize:"s," }} for an editor.</p>{% endif %}
   {% for c in cards %}

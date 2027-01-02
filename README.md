@@ -3363,3 +3363,9 @@ scripts (Chrome, 375 pixels: the page returns to the same scroll position). When
 announced instead of the whole comparison, and the explanation of the former comparison is cleared. A gap stands between a
 removed and an added word. "Select any marked word" shows only where words are marked. Every page starts with a link past the
 header, a comparison also with one to the text. Tick boxes and radio buttons are 24 pixels. Not tried with a screen reader.
+
+2027-01-02, the order of the pages. A comparison shows the title of the bill, the choice of versions, the warning and the text;
+the explanations follow under "About this comparison", with no wording removed. Measured in Chrome on dossier 56K1333: the text
+starts at 734 pixels on a screen 1,280 wide (before: about 1,790) and at 1,279 on one 375 wide (before: 4,185). Versions found
+by software, text that could not be read and methods that disagree are still said above the text. The title of the bill heads
+every view of a dossier. On the start page the search has its own heading and the filter stands above its list.

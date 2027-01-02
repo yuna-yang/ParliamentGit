@@ -15,6 +15,8 @@ th, td { text-align: left; vertical-align: top; padding: .45rem .6rem; border-bo
 th { font-size: .8rem; text-transform: uppercase; letter-spacing: .04em; color: var(--mute); }
 dl.ms { display: grid; grid-template-columns: fit-content(50%) minmax(0, 1fr); gap: .15rem 1rem; margin: .75rem 0; }
 dl.ms dt { color: var(--mute); } dl.ms dd { margin: 0; }
+p, .note, .gap, details { max-width: 46rem; } .diff p, .diff details, td p, .panel p { max-width: 50rem; } h1[lang] { max-width: 50rem; text-wrap: balance; } h2.view { margin-top: 1rem; font-size: 1.25rem; }
+details > summary { cursor: pointer; } details.found > p { margin: .4rem 0; } details.found > summary { max-width: 46rem; }
 .note { border-left: 4px solid var(--line); padding: .4rem .8rem; color: var(--mute); margin: 1rem 0; }
 .gap { border-left: 4px solid var(--warn); padding: .4rem .8rem; margin: 1rem 0; }
 .tag { display: inline-block; border: 1px solid var(--line); border-radius: .25rem; padding: 0 .35rem; font-size: .8rem; }

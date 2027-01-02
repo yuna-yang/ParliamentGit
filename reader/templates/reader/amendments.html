@@ -3,8 +3,9 @@
 {% block title %}{{ dossier.title|short_title }} · Amendments · {{ dossier.code }} · Belgian Law Diff{% endblock %}
 {% block main %}
   <p class="code">Belgian Chamber of Representatives · dossier {{ dossier.code }}</p>
-  <h1>Amendments</h1>
+  <h1 lang="nl">{{ dossier.title }}</h1>
   {% include "reader/_tabs.html" with current="amendments" %}
+  <h2 class="view">Amendments</h2>
   <p class="note">Each amendment is shown as printed on its sheet, French and Dutch side by side. For an amendment read by software the sponsors are the heading and the signature lines as the sheet prints them{% if matched %}. Where a printed name is that of exactly one person of the legislature, software joined it to that person and the name links to the person's page ({{ match_method }}; {{ match_origin }}); every other name is marked not matched, with the reason. A misspelt name is not matched: nothing is guessed. No name is joined to a political group: a group between brackets is the sheet's own print{% else %}: no name is joined to a person or to a political group{% endif %}. Tabling an amendment does not show how its sponsor, or anyone, voted on it. A withdrawal marker is the sheet's own; a withdrawn amendment was not voted on and is not a rejected one.</p>
   {% if by_software %}<p class="gap">These amendments were read by software ({{ reader_version }}) from the sheets the Chamber prints, and not checked by an editor: a paragraph may stand under the wrong heading (instruction, proposed wording, justification). What the software could not place is not shown as read: it is listed below as not read, with the reason. The official PDF of each sheet is the authority.</p>{% endif %}
   {% if open_reviews %}<p class="gap">{{ open_reviews }} point{{ open_reviews|pluralize }} on this page could not be settled by the software and wait{{ open_reviews|pluralize:"s," }} for an editor.</p>{% endif %}

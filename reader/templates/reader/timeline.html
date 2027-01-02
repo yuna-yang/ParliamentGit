@@ -3,8 +3,9 @@
 {% block title %}{{ dossier.title|short_title }} · Timeline · {{ dossier.code }} · Belgian Law Diff{% endblock %}
 {% block main %}
   <p class="code">Belgian Chamber of Representatives · dossier {{ dossier.code }}</p>
-  <h1>Timeline</h1>
+  <h1 lang="nl">{{ dossier.title }}</h1>
   {% include "reader/_tabs.html" with current="timeline" %}
+  <h2 class="view">Timeline</h2>
   {% if not days %}<p class="gap">Nothing dated has been read for this dossier yet.</p>{% endif %}
   {% if days %}<table class="lanes">
     <caption class="vh">Dated entries by day, one column per place of the procedure</caption>

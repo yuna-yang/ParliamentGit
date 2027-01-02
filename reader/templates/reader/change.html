@@ -4,8 +4,9 @@
 {% block title %}{{ dossier.title|short_title }} · A change · {{ dossier.code }} · Belgian Law Diff{% endblock %}
 {% block main %}
   <p class="code">Belgian Chamber of Representatives · dossier {{ dossier.code }}</p>
-  <h1>One change in the text</h1>
+  <h1 lang="nl">{{ dossier.title }}</h1>
   {% include "reader/_tabs.html" with current="compare" %}
+  <h2 class="view">One change in the text</h2>
   {% if back %}<p><a href="{% url 'compare' dossier.code %}{{ back }}#c{{ row_index }}-{{ change_index }}">Back to the comparison</a></p>{% else %}<p><a href="{% url 'compare' dossier.code %}">Back to the comparison</a></p>{% endif %}
   {% include "reader/_change_detail.html" with alone=True %}
 {% endblock %}
