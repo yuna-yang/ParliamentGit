@@ -54,7 +54,7 @@ class AboutTests(TestCase):
                 html = self.body(path, status)
                 self.assertNotIn("parliament git", html.lower())
                 if path not in self.DATA:
-                    self.assertIn('<header class="site"><a href="/">Belgian Law Diff</a>', html)
+                    self.assertIn('<header class="site"><div class="in"><a href="/">Belgian Law Diff</a>', html)
                     self.assertRegex(html, r"<title>[^<]*Belgian Law Diff</title>")
 
     def test_the_contact_is_the_one_of_the_settings_or_none(self):
