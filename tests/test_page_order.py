@@ -31,11 +31,11 @@ class ComparisonOrderTests(Base):
                       'id="change-detail"', '<h2 id="about-comparison-h">', 'id="text-changed"', "<summary>How to read the counts</summary>",
                       "<summary>How the comparison is made</summary>")
 
-    def test_a_disagreement_stands_above_the_text_and_an_agreement_below(self):
-        for disagree in (True, False):
-            with self.subTest(disagree=disagree):
-                page = self.page({"disagree": disagree, "rows": [{"number": "001", "text": "said"}], "href": "/checks/56/"})
-                self.in_order(page, *(('id="cross-check"', 'class="diff">') if disagree else ('class="diff">', 'id="cross-check"')))
+    def test_the_line_on_the_methods_stands_above_the_text_unless_all_agree(self):
+        for disagree, agreed in ((True, False), (False, False), (False, True)):
+            with self.subTest(disagree=disagree, agreed=agreed):
+                page = self.page({"disagree": disagree, "agreed": agreed, "rows": [{"number": "001", "text": "said"}], "href": "/checks/56/"})
+                self.in_order(page, *(('id="cross-check"', 'class="diff">') if not agreed else ('class="diff">', 'id="cross-check"')))
                 before = page[:page.index('id="cross-check"')]
                 self.assertEqual(before.count("<details"), before.count("</details>"))  # not folded
 
@@ -43,6 +43,19 @@ class ComparisonOrderTests(Base):
         with mock.patch("reader.views.unread_passages", return_value=[{"stage": {"label": "X"}, "document": {"code_raw": "D", "number": "001"}, "pages": [(1, "p1-1")]}]):
             page = self.page()
         self.in_order(page, "Not all of these versions could be read", 'class="diff">')
+
+    def test_a_refused_address_does_not_fold_the_warning_with_the_counts(self):
+        response = self.client.get("/d/56K7/compare/?foo=1")
+        self.assertEqual(response.status_code, 400)
+        page = response.content.decode()
+        self.assertIn("These versions were found by software and not checked by an editor", page)
+        self.assertNotIn("<summary>How to read the counts</summary>", page)
+
+    def test_the_discussion_is_headed_by_the_title(self):
+        with self.settings(DISCUSSION_SHOWN=True):
+            page = self.client.get("/d/56K7/discussion/").content.decode()
+        self.assertRegex(page, r'<h1 lang="nl">[^<]+</h1>')
+        self.assertIn('<h2 class="view">Discussion of the articles</h2>', page)
 
     def test_the_dossier_page_keeps_its_counts_open(self):
         page = self.client.get("/d/56K7/").content.decode()

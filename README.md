@@ -3367,7 +3367,7 @@ header, a comparison also with one to the text. Tick boxes and radio buttons are
 2027-01-02, the order of the pages. A comparison shows the title of the bill, the choice of versions, the warning and the text;
 the explanations follow under "About this comparison", with no wording removed. Measured in Chrome on dossier 56K1333: the text
 starts at 734 pixels on a screen 1,280 wide (before: about 1,790) and at 1,279 on one 375 wide (before: 4,185). Versions found
-by software, text that could not be read and methods that disagree are still said above the text. The title of the bill heads
+by software, text that could not be read and program methods that do not agree on every version are said above the text. The title of the bill heads
 every view of a dossier. On the start page the search has its own heading and the filter stands above its list.
 
 2027-01-02, the look. The Chamber's own words (titles, compared text, documents, amendments, quotations) stand in a serif
