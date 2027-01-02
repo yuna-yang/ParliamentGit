@@ -3350,3 +3350,10 @@ server, and nothing was submitted to a search engine.
 data licence and the review desk. Keys of references and names of CSV files now begin with `belgianlawdiff-`, and both User-Agents
 (requests to the Chamber, the check-in) carry the new name; there is no alias for the old ones. In the launch data the old name
 stands only in the format mark of the two releases, which stays. The full test suite ran on GitHub only.
+
+2027-01-02, pages fit a phone. Measured in Chrome on the launch data, 375 pixels wide, before: a dossier and a comparison 685
+pixels wide, a document 835, members 656, search 442, downloads 407. After: no page type is wider than the screen at 1280, 640,
+375 and 320 pixels. Tables that need more room (members, a member's documents, the overview of a legislature, cross-checks,
+releases) scroll in a box with a name, reachable with the keyboard, with a shadow at the edge where columns are hidden. The
+table of change counts has one line per count and one column per language. Not tested on a real phone, in Firefox or Safari,
+or with a screen reader.

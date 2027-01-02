@@ -5,7 +5,7 @@
   <p>Everything on this site can be taken away as files. Each file is made from the database at the moment you ask for it, so it shows the current state, which may change; note the day you downloaded it. Every row names the official address and the digest of the stored copy it was read from, and says whether software or an editor recorded it.</p>
 
   <h2>Files</h2>
-  <table>
+  <div class="wide" role="region" aria-label="Table of files" tabindex="0"><table>
     <caption class="vh">CSV files offered</caption>
     <thead><tr><th scope="col">File</th><th scope="col">One row is</th><th scope="col" class="num">Rows now</th></tr></thead>
     <tbody>
@@ -15,7 +15,7 @@
       <td class="num">{% if t.count is not None %}{{ t.count }}{% else %}per dossier{% endif %}</td>
     </tr>{% endfor %}
     </tbody>
-  </table>
+  </table></div>
   <p class="small">Format: CSV, UTF-8 without a byte-order mark, a header row, fields in double quotes where needed (a text cell can hold line breaks), dates as YYYY-MM-DD, times in UTC. Empty means the source does not state it; nothing is filled in.
   The same records, with the full texts of the versions, are in the <a href="{% url 'api-index' %}">JSON interface</a>.</p>
   <p class="note">Spreadsheet programs run a cell that starts with certain characters as a formula. A text cell that begins with {% for c in formula_starts %}<code>{{ c }}</code>{% if not forloop.last %}, {% endif %}{% endfor %} is therefore written with a leading apostrophe (<code>'</code>). Legal text often starts a list item with a dash, so expect this in the <code>text</code> column; remove the apostrophe when you read the file with a program, or take the text from the JSON interface, which gives it untouched.</p>

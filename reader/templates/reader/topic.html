@@ -7,7 +7,7 @@
 <p class="note">{{ count }} dossier{{ count|pluralize }} whose page prints “<span lang="nl">{{ label }}</span>” as Eurovoc main descriptor, newest first. The descriptor is the Chamber's own; a dossier on the same subject whose page prints another main descriptor, or none, is not listed (most of the {{ total }} stored dossiers print none). Type and status are as printed on the dossier page when it was read; the last calendar line is the latest dated line of its procedure calendar.</p>
 {% if feed_url %}<p class="small"><a href="{{ feed_url }}" type="application/atom+xml">Follow this topic (Atom feed)</a>: what this site records as changed on the Chamber's pages of these dossiers, for a feed reader. A dossier filed later is in the feed from the moment its page prints this descriptor. No account and no e-mail address is needed; <a href="{% url 'changes' %}">Recent changes</a> says what a feed is.</p>{% endif %}
 <p role="status">{{ count }} dossier{{ count|pluralize }}.{% if page.paginator.num_pages > 1 %} Page {{ page.number }} of {{ page.paginator.num_pages }}.{% endif %}</p>
-<table class="topic">
+<div class="wide" role="region" aria-label="Table of dossiers" tabindex="0"><table class="topic">
   <caption class="vh">Dossiers printed with the main descriptor {{ label }}</caption>
   <thead><tr><th scope="col">Dossier</th><th scope="col">Type as printed</th><th scope="col">Status as printed</th><th scope="col">Last calendar line</th><th scope="col">Text compared</th></tr></thead>
   <tbody>
@@ -19,7 +19,7 @@
     <td>{% if row.compared %}<a href="{% url 'compare' d.code %}">yes<span class="vh">: compare the versions of {{ d.code }}</span></a>{% else %}no{% endif %}</td>
   </tr>{% endwith %}
   {% endfor %}</tbody>
-</table>
+</table></div>
 {% if page.paginator.num_pages > 1 %}<nav class="pages" aria-label="Pages of the list">
   {% if page.has_previous %}<a href="?page={{ page.previous_page_number }}" rel="prev">Previous page</a>{% endif %}
   <span>Page {{ page.number }} of {{ page.paginator.num_pages }}</span>
