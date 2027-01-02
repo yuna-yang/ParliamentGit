@@ -523,6 +523,13 @@ def _numbered(marks: list, texts: list) -> tuple[dict, set]:
     return {b.anchor: "\n".join(line_at[b.anchor, i] for i in range(b.text.count("\n") + 1)) for b in texts}, alone
 
 
+def _holds_note(lines: list[str], numbers: set) -> bool:
+    """Whether one of these notes opens one of the lines: the first, or one behind the end of a sentence, as a note goes on over
+    the page before the next one. A number that a sentence is broken at ("qui cite / 1 article") opens none."""
+    return any(len(line.split()) > 1 and line.split()[0] in numbers and (i == 0 or lines[i - 1].rstrip().endswith((".", ";", ")", "»", "”")))
+               for i, line in enumerate(lines))
+
+
 def _placed(blocks) -> dict:
     """What to do with each body block that does not simply stand left or right: {anchor: (side, text, footnote) |
     "skip" | "german" | "table" | "wide"}. Three layouts of three or more columns are read. A page in Dutch, French and
@@ -585,8 +592,7 @@ def _placed(blocks) -> dict:
                 out.update({b.anchor: "table" for b in found})
         numbers = apart | {place[1].split()[0] for b in members if isinstance(place := out.get(b.anchor), tuple) and place[2] and _NOTE_TEXT.match(place[1])}
         for b in members:  # the number stands apart in one column and in the line of the note in the other (56K1249002)
-            if (isinstance(place := out.get(b.anchor), tuple) and not place[2] and _small_letters(b)
-                    and any(line.split()[:1] and line.split()[0] in numbers and len(line.split()) > 1 for line in place[1].split("\n"))):
+            if isinstance(place := out.get(b.anchor), tuple) and not place[2] and _small_letters(b) and _holds_note(place[1].split("\n"), numbers):
                 out[b.anchor] = (place[0], place[1], True)
     return out
 

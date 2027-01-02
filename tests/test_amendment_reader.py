@@ -276,6 +276,14 @@ class LayoutTests(SimpleTestCase):
             self.assertEqual(self.notes([(mark, 600.0)], [("Wet A.", 600.1, 608.1)], f"{mark} Loi A."), [f"{mark} Wet A."])
         self.assertEqual(self.notes([("2", 609.6)], [("slot.\nWet B.", 600.0, 617.6)], "fin.\n2 Loi B."), ["slot.\n2 Wet B."])
 
+    def test_a_number_inside_a_sentence_opens_no_note(self):
+        s = plain()
+        s.band_of(("1", (48.0, 51.0)), ("Wet A.", (62.0, 289.0)), ("Un texte en petits caractères qui cite\n1 article de la loi et rien de plus.", RIGHT))
+        for b, place in zip(s.blocks[-3:], ((0, 600.0, 604.6), (1, 600.1, 608.1), (2, 600.0, 617.6))):
+            b.column, b.top, b.bottom = place
+        am, = read(s).amendments
+        self.assertEqual((am.text("nl", "footnote"), am.text("fr", "footnote")), ("1 Wet A.", ""))
+
     def test_white_in_a_paragraph_of_notes_is_seen_by_its_height(self):  # notes of 1, 1 and 6 lines with 7 points of white between them
         text = "A.\nB.\nC.\nc\nc\nc\nc\nc"
         self.assertEqual(self.notes([("2", 616.6)], [(text, 600.0, 600 + 8 * 9.6 - 1.6 + 14)], "9 Loi."), ["2", text])
