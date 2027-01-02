@@ -667,7 +667,7 @@ class PageTests(People):
         html = self.html("/m/00972/")
         self.assertIn("The lists on this page show only what the stored documents print, joined to this person by software (namematch-0.1; matched by software, not checked by an editor).", html)
         self.assertIn("They are lists, not a measure of anyone's work", html)
-        self.assertIn("In legislature 56, 5 signature lines are stored under the amendments read; 3 were joined to one person and 2 were not", html)
+        self.assertIn("In legislature 56, 5 signature lines are printed under the stored amendments; 3 were joined to one person and 2 were not", html)
         self.assertIn('<h2 id="signed">Amendments signed, as read by software</h2>', html)
         self.assertIn("2 signature lines under stored amendments were joined to this person by name", html)
         rows = re.findall(r"<tr>\s*<td>.*?</tr>", html[html.index('id="signed"'):], re.S)
@@ -678,6 +678,21 @@ class PageTests(People):
         self.assertIn("not how anyone voted", html)
         for word in ("rank", "most active", "score", "per cent", "average"):
             self.assertNotIn(word, html.lower())
+
+    def test_names_of_an_amendment_that_was_not_read_are_shown_as_such(self):
+        self.amendment(3, heading=["Van Tester"], signed=["Cor Van Tester (Groep A)", "Kor <b>Tester</b> (Groep A)"], not_read="a table")
+        call_command("match_names", "56", stdout=StringIO())
+        html = self.html("/d/56K7/amendments/")
+        self.assertIn("2 amendments read, 1 not read", html)
+        self.assertNotRegex(html, r'<article[^>]*id="a-002-3"')  # no card: it is not shown as read
+        listed = html[html.index('id="not-read"'):]
+        self.assertRegex(listed, r'Signed, as printed: Cor Van Tester \(Groep A\) <a class="anchor" href="/d/56K7/doc/002/#p2-0">p2-0</a> · <a href="/m/00972/">Cor Van Tester</a>')
+        self.assertIn("Kor &lt;b&gt;Tester&lt;/b&gt; (Groep A)", listed)
+        self.assertIn('<span class="tag">not matched</span>', listed)
+        self.assertIn("Not read: a table.", listed)
+        member = self.html("/m/00972/")
+        self.assertIn('Amendment 3</a> <span class="small">on sheet 56K0007002 (its text was not read by the software)</span>', member)
+        self.assertEqual(member.count("its text was not read"), 1)
 
     def test_group_is_shown_as_printed_with_where_and_when_never_as_a_fact(self):
         call_command("match_names", "56", stdout=StringIO())

@@ -232,7 +232,8 @@ addition, `document_code`, `page` (the amendment on the site) and `source` (the 
 - `not_read` is empty for an amendment that was read. Otherwise it holds the reason the reader gave for not placing
   its text, and `parts` then holds only the heading and the lines printed in brackets under it: read the amendment
   in the official PDF. Nothing is guessed. Since reader `amendments-0.9` `signed_printed` still holds the names under it
-  when the reason concerns the wording alone; empty then means that it is not known who signs.
+  when nothing that was not read puts them in doubt. Empty then means that the names are not given: the sheet may print
+  some, or none.
 - `parts` are in printed order; `role` is `heading`, `marker` (a line in brackets under the heading, as printed),
   `target`, `instruction`, `proposed`, `annex` (a proposal the sheet annexes to the amendment), `justification` or
   `footnote`; `text` keeps one printed line per line.

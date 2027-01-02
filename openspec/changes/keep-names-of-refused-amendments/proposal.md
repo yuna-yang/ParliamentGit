@@ -9,7 +9,7 @@ no. 1, are not read only because they open with "De volgende wijzigingen aanbren
 ## What Changes
 
 - The reader (`amendments-0.9`) keeps the names of an amendment that is not read when every reason concerns its wording
-  alone. Any other reason, and names on both sides of a place that was not read, leave it without names as before.
+  alone and no line that was not read may be a name or begin another amendment. In every other case it has none, as before.
 - The order that opens a list of changes, directly under the heading, needs no target line.
 - The amendments page shows the names beside the reason.
 
@@ -17,6 +17,7 @@ no. 1, are not read only because they open with "De volgende wijzigingen aanbren
 
 ### Modified Capabilities
 - `bulk-amendments`: what an amendment that is not read keeps, and an amendment without a target line.
+- `amendments`: an amendment that opens with the order of a list of changes.
 
 ## Impact
 

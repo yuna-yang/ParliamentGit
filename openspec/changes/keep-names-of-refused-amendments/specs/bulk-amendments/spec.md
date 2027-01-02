@@ -1,7 +1,7 @@
 ## MODIFIED Requirements
 
 ### Requirement: What cannot be placed is not read
-The reader SHALL store an amendment as not read, with the reason and with no part of its text other than its heading, the lines printed in brackets under it and its signature lines where the requirement "Names of an amendment that is not read" keeps them, when: its number occurs twice on the sheet; its heading carries words in brackets the reader does not know; no target line follows the heading; the heading or a withdrawal or sub-amendment marker is printed in one language only; a heading of the amendment printed beside it is missing, or the next number on the sheet is not the following one, so that words of another amendment may stand under it; a line in it looks like a heading and was not read as one; its text stands in several columns within one language (a table) or runs across both language columns; a line in capitals is not a known heading, in its text or after its justification began; a quotation mark closes wording the instruction did not open; or it has no amending text. The justification of an amendment runs to the next heading, and the reader SHALL NOT take into it what an amendment does not print there: when a second justification heading follows, a target line marked as new, or an article line followed within two paragraphs by wording in quotation marks, the amendment SHALL be stored as not read, because an annex or another amendment under a heading the reader does not know may stand there. An article line alone SHALL NOT have that effect, since a justification may comment article by article. When a line reads as a heading whose number the sheet already holds in that language, both that amendment and the amendment the line stands in SHALL be stored as not read. When a minister's title is not followed by a name, or the last line of an amendment reads like a signature the reader does not know, the amendment SHALL be stored as not read. A sheet in whose text no amendment heading is found SHALL be stored as refused with that reason. The reading of a sheet SHALL carry a note, and the sheet SHALL count as read in part, when lines before its first heading read like part of an amendment (a justification heading, an article line), when the sheet does not start at the number after the last number of the amendment sheet listed before it (as far as that sheet was read), or when the first amendment sheet listed for a dossier does not start at number 1; the note about the start SHALL be brought up to date when the sheet before is read later. Nothing that was not read SHALL be shown or exported as an amendment's text, or be matched against a change.
+The reader SHALL store an amendment as not read, with the reason and with no part of its text other than its heading, the lines printed in brackets under it and its signature lines where the requirements on the names of an amendment that is not read keep them, when: its number occurs twice on the sheet; its heading carries words in brackets the reader does not know; no target line follows the heading; the heading or a withdrawal or sub-amendment marker is printed in one language only; a heading of the amendment printed beside it is missing, or the next number on the sheet is not the following one, so that words of another amendment may stand under it; a line in it looks like a heading and was not read as one; its text stands in several columns within one language (a table) or runs across both language columns; a line in capitals is not a known heading, in its text or after its justification began; a quotation mark closes wording the instruction did not open; or it has no amending text. The justification of an amendment runs to the next heading, and the reader SHALL NOT take into it what an amendment does not print there: when a second justification heading follows, a target line marked as new, or an article line followed within two paragraphs by wording in quotation marks, the amendment SHALL be stored as not read, because an annex or another amendment under a heading the reader does not know may stand there. An article line alone SHALL NOT have that effect, since a justification may comment article by article. When a line reads as a heading whose number the sheet already holds in that language, both that amendment and the amendment the line stands in SHALL be stored as not read. When a minister's title is not followed by a name, or the last line of an amendment reads like a signature the reader does not know, the amendment SHALL be stored as not read. A sheet in whose text no amendment heading is found SHALL be stored as refused with that reason. The reading of a sheet SHALL carry a note, and the sheet SHALL count as read in part, when lines before its first heading read like part of an amendment (a justification heading, an article line), when the sheet does not start at the number after the last number of the amendment sheet listed before it (as far as that sheet was read), or when the first amendment sheet listed for a dossier does not start at number 1; the note about the start SHALL be brought up to date when the sheet before is read later. Nothing that was not read SHALL be shown or exported as an amendment's text, or be matched against a change.
 
 #### Scenario: Budget table inside an amendment
 - **WHEN** amendment 6 of a sheet prints a table in four columns and the other amendments are plain text
@@ -42,7 +42,7 @@ The reader SHALL store an amendment as not read, with the reason and with no par
 ## ADDED Requirements
 
 ### Requirement: Names of an amendment that is not read
-An amendment that is not read SHALL keep the signature lines read under it when every reason concerns its wording alone: a quotation mark, wording that is announced and missing, a missing target line, a line in capitals, a table, text across both columns, an annex the instruction puts in place, no amending text in one language, or a withdrawal marker in one language. It SHALL keep none when a reason leaves in doubt who signs it: a name that could not be read, a heading or a number that is missing, printed twice or different in the two columns, or words of another amendment that may stand under it; nor when names stand on both sides of a place that was not read. The page SHALL show the names with the reason, and they SHALL be joined to persons as those of any other amendment.
+An amendment that is not read SHALL keep the signature lines read under it only when every reason is on a fixed list of reasons that concern its wording alone: a quotation mark, wording announced and missing, a missing target line, a line in capitals, a table, text across both columns, an annex put in place, no amending text in one language, or a withdrawal marker in one language. With any other reason it SHALL keep none.
 
 #### Scenario: A quotation mark that decides only the wording
 - **WHEN** an amendment is not read because a quotation mark closes what nothing opened, and two names are printed under its justification
@@ -52,9 +52,42 @@ An amendment that is not read SHALL keep the signature lines read under it when 
 - **WHEN** a sheet goes from amendment 1 to amendment 3
 - **THEN** amendment 1 is not read and has no signature line
 
+### Requirement: No name is kept while a line that was not read may change them
+An amendment that is not read SHALL keep no name when a line under its heading that was not read may itself be a name, a minister's title, or the beginning of another amendment; when a name stands between two places that were not read; or when names stand behind a line in capitals that both columns print. Lines that begin on a page behind the last name, with anything but a name, SHALL NOT count.
+
+#### Scenario: One column was not read and a name stands in it
+- **WHEN** the Dutch column was not read from a line in capitals on, and one name stands at the foot of each column
+- **THEN** the amendment keeps neither name
+
+#### Scenario: A heading the reader does not know
+- **WHEN** an amendment without a target line is followed by "Nr. 2 vn de heer Ander" with its own text and names
+- **THEN** the first amendment keeps no name
+
+#### Scenario: An opinion behind the names
+- **WHEN** two ministers sign and an opinion of the Council of State begins on a later page
+- **THEN** the amendment keeps the two ministers
+
+### Requirement: The names of an amendment that is not read are shown with the reason
+The amendments page SHALL show the kept names beside the reason, each joined to a person as those of any other amendment. The amendment SHALL stay listed as not read.
+
+#### Scenario: The list of what was not read
+- **WHEN** an amendment that is not read keeps two names
+- **THEN** the list "Not read" prints both names and the reason, and the amendment stands nowhere else on the page
+
 ### Requirement: A list of changes needs no target line
-Where both columns print directly under the heading "De volgende wijzigingen aanbrengen:" and "Apporter les modifications suivantes:", that line SHALL be the amendment's instruction and the amendment SHALL be read without a target line, as each point of the list names its own. An order that points to an article the sheet does not name ("In hetzelfde artikel ...") SHALL NOT be read so.
+Where both columns print directly under the heading "De volgende wijzigingen aanbrengen:" and "Apporter les modifications suivantes:", that line SHALL be the amendment's instruction and the amendment SHALL be read without a target line, as each change of the list names its own.
 
 #### Scenario: Changes to several requests of a resolution
 - **WHEN** the heading is followed by the order, "1° vóór verzoek 1 ..." and "2° na punt 4 ..."
-- **THEN** the amendment is read, with the order and its points as instructions and no target
+- **THEN** the amendment is read, with the order and its changes as instructions and no target
+
+### Requirement: A list of changes that does not say what it changes is not read
+An amendment that opens with the order of a list of changes and has no target line SHALL NOT be read when only one column prints the order, when no numbered change follows it, or when a change points to a part of an article without naming the article.
+
+#### Scenario: A change that names no article
+- **WHEN** the order is followed by "1° het eerste lid weglaten;"
+- **THEN** the amendment is not read
+
+#### Scenario: An order that points to an article the sheet does not name
+- **WHEN** the paragraph under the heading is "In hetzelfde artikel de volgende wijzigingen aanbrengen:"
+- **THEN** the amendment is not read

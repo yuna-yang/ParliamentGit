@@ -91,6 +91,18 @@ class TargetTests(SimpleTestCase):
         am = read(("In hetzelfde artikel de volgende wijzigingen aanbrengen:", "Dans le même article, apporter les modifications suivantes:"), *points, target=None)
         self.assertIn("no target line", am.not_read)  # it points to an article the sheet does not name
 
+    def test_a_list_of_changes_that_does_not_say_what_it_changes_is_not_read(self):
+        order = ("De volgende wijzigingen aanbrengen:", "Apporter les modifications suivantes:")
+        for why, rows in (
+            ("does not name the provision", (order, ("1° het eerste lid weglaten;", "1° supprimer l’alinéa 1er;"), ("2° verzoek 4 weglaten.", "2° supprimer la demande 4."))),
+            ("no numbered change", (order, ("Verzoek 4 weglaten.", "Supprimer la demande 4."))),
+            ("only one column", ((order[0], "Dans l’article 5, supprimer l’alinéa 1er."), ("1° verzoek 4 weglaten.", "1° supprimer la demande 4."))),
+        ):
+            with self.subTest(why):
+                am = read(*rows, target=None)
+                self.assertIn("no target line (article) found after the heading, and", am.not_read)
+                self.assertIn(why, am.not_read)
+
     def test_a_justification_is_no_instruction(self):
         am = read(("Dit amendement strekt ertoe artikel 5 te wijzigen.", "Cet amendement vise à modifier l’article 5."), target=None, why=())
         self.assertIn("no target line (article) found after the heading", am.not_read)

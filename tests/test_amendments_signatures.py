@@ -108,6 +108,42 @@ class SignatureLineTests(SimpleTestCase):
                 self.assertIn(reason, am.not_read)
                 self.assertEqual((signed(am), {p.role for p in am.parts}), (names, {"heading"}))
 
+    def test_no_name_is_kept_when_a_line_that_was_not_read_may_be_one(self):
+        rows, ann, bob = plain_rows(), "Ann Tester (N-VA)", "Bob Tester (PS)"
+        caps, bare = ("ALGEMENE OPMERKING", None), ("Zonder artikel.", "Art. 3")
+        wide = (200.0, 400.0)
+        cases = {
+            "a name in the column that was not read": Sheet().rows(*rows[:-1], caps, rows[-1], (ann, bob)),
+            "no target in one column": Sheet().rows(rows[0], bare, *rows[2:], (ann, bob)),
+            "a misprinted name in that column": Sheet().rows(*rows[:-1], caps, rows[-1], ("Ann Tester (N-VA", bob)),
+            "a misprinted name in a paragraph across both columns": plain().single(f"{ann}\nBob Probe, MR", x=wide).single("Cor Tester (PS)", x=wide),
+            "a minister's title and name in two paragraphs": plain().single("De eerste minister,", x=wide).single("Bart Example", x=wide)
+                                                                    .single("De minister van Justitie,\nAnn Example", x=wide),
+            "a name at the foot of a text across both columns": plain().single(f"Wij danken allen voor de steun (PS).\n{ann}", x=wide).single("Cor Tester (PS)", x=wide),
+            "a name in the paragraph that was not read": plain().single(ann, x=wide).row(f"BIJLAGE BIJ DE TEKST\nDe griffier zegt dit.\n{bob}", None),
+        }
+        for name, sheet in cases.items():
+            with self.subTest(name):
+                am, = read(sheet).amendments
+                self.assertNotEqual(am.not_read, "")
+                self.assertEqual(signed(am), [])
+
+    def test_a_heading_the_reader_does_not_know_gives_its_names_to_no_other_amendment(self):
+        rows = plain_rows()
+        s = Sheet().rows(rows[0], ("Zonder artikel.", "Sans article."), *rows[2:]).single("Ann Tester (N-VA)", x=RIGHT)
+        am, = read(s.rows(("Nr. 2 vn de heer Ander", "N° 2 dde M. Autre"), *rows[1:]).single("Bob Tester (PS)", x=(200.0, 400.0))).amendments
+        self.assertEqual(signed(am), [])
+
+    def test_every_place_that_was_not_read_counts_and_not_the_first_alone(self):
+        rows, cells = plain_rows(), (("a", (50.0, 100.0)), ("b", (110.0, 200.0)), ("c", (310.0, 400.0)))
+        s = Sheet().rows(*rows[:2]).band_of(*cells).rows(*rows[2:]).single("Ann Tester (N-VA)", x=RIGHT)
+        am, = read(s.band_of(*cells, ("d (PS)", (410.0, 500.0))).single("Bob Tester (PS)", x=(200.0, 400.0))).amendments
+        self.assertEqual(signed(am), [])
+
+    def test_a_heading_in_capitals_in_both_columns_may_open_an_annex_that_others_sign(self):
+        am, = read(plain().rows(("ALGEMENE OPMERKING", "OBSERVATION GÉNÉRALE"), ("Tekst.", "Texte.")).single("Bob Tester (PS)", x=RIGHT)).amendments
+        self.assertEqual(signed(am), [])
+
     def test_an_amendment_that_may_hold_words_of_another_keeps_no_name(self):
         s = plain().single("Ann Tester (N-VA)", x=RIGHT).rows(*plain_rows(3)).single("Bob Tester (PS)", x=RIGHT)
         first, third = read(s).amendments
