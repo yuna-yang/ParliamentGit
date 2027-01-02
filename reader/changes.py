@@ -111,6 +111,10 @@ def summarise(dossier: Dossier) -> list[dict]:
     return entries
 
 
+# As the table on a dossier's pages prints them, in the order of `cells`.
+COUNT_LABELS = ("Unchanged", "Reworded", "of which only renumbered", "Moved", "Removed", "Added in the latest version")
+
+
 def cells(row: ChangeSummary) -> list[tuple[int, str]]:
     """The counts of one row in the order the tables print them, each with the words a screen reader hears."""
     return [(row.unchanged, "unchanged"), (row.reworded, "reworded"), (row.renumbered, "of the reworded differ only in their article number"),
@@ -130,7 +134,10 @@ def change_block(dossier: Dossier, stages: list | None = None) -> dict | None:
     for lang, name in LANGUAGES:
         row = held.get(lang)
         rows.append({"lang": lang, "name": name, "summary": row, "cells": [] if row is None or row.not_counted else cells(row)})
-    return {"left": left, "right": right, "rows": rows, "stored": bool(held), "versions": code_versions(),
+    # The table prints one line per count and one column per language, so that it fits a phone.
+    lines = [{"label": label, "cells": [{"row": row, "n": row["cells"][i][0], "what": row["cells"][i][1]} if row["cells"] else {"row": row} for row in rows]}
+             for i, label in enumerate(COUNT_LABELS)]
+    return {"left": left, "right": right, "rows": rows, "lines": lines, "stored": bool(held), "versions": code_versions(),
             "detected": any(s.origin == "detected" for s in stages),
             "from_main": left.document.is_main,  # False: no version was located in the main document, the counts start later
             "same_by_statement": any(row.same_by_statement for row in held.values()),

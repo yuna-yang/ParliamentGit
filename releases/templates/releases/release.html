@@ -12,19 +12,19 @@
     {% if r.open_review_items %} · published with {{ r.open_review_items }} point{{ r.open_review_items|pluralize }} still under an editor's review, listed below{% endif %}</p>
 
   <h2>Documents</h2>
-  <table>
+  <div class="wide" role="region" aria-label="Table of documents" tabindex="0"><table>
     <thead><tr><th scope="col">Document</th><th scope="col">Type as printed</th><th scope="col">Filed</th><th scope="col">Listed authors</th><th scope="col">Text read</th></tr></thead>
     <tbody>{% for d in p.documents %}<tr><td>{% if d.pdf_url %}<a href="{{ d.pdf_url }}">{{ d.code }}</a>{% else %}{{ d.code }}{% endif %}</td><td lang="nl">{{ d.type_label }}</td><td>{{ d.filed_on|default:"" }}</td>
       <td>{% for a in d.authors %}{{ a.name }}{% if a.party %} ({{ a.party }}){% endif %}{% if not forloop.last %}; {% endif %}{% endfor %}</td>
       <td>{% if d.text %}{{ d.text.pages }} page{{ d.text.pages|pluralize }}, PDF digest <code title="{{ d.text.source.sha256 }}">{{ d.text.source.sha256|slice:":12" }}</code>{% if d.text.note %}; {{ d.text.note }}{% endif %}{% else %}no{% endif %}</td></tr>{% endfor %}</tbody>
-  </table>
+  </table></div>
 
   {% if p.amendments %}<h2>Amendments</h2>
-  <table>
+  <div class="wide" role="region" aria-label="Table of amendments" tabindex="0"><table>
     <thead><tr><th scope="col">Amendment</th><th scope="col">Tabled by, as printed</th><th scope="col">Marked in the heading</th></tr></thead>
     <tbody>{% for a in p.amendments %}<tr><td>No. {{ a.number }} in document {{ a.document }}</td><td>{% for s in a.sponsors %}{{ s.name_printed }}{% if not forloop.last %}; {% endif %}{% endfor %}</td>
       <td>{{ a.withdrawn_printed.fr }} {{ a.withdrawn_printed.nl }}</td></tr>{% endfor %}</tbody>
-  </table>{% endif %}
+  </table></div>{% endif %}
 
   {% if decisions %}<h2>Decisions in plenary</h2>
   {% for d in decisions %}<div class="panel">

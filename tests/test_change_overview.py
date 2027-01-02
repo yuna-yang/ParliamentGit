@@ -202,7 +202,7 @@ class StoredCountTests(Base):
         self.assertEqual((fr.unchanged, fr.reworded, fr.removed, fr.added), (0, 0, 0, 0))
         self.assertIn("2 row(s) written, 0 already current, 1 not counted", out)
         self.assertIn("56K7 fr: The two versions have no text in that language.", out)
-        self.assertIn('<th scope="row">French</th><td colspan="6">Not counted: The two versions have no text in that language.</td>', block(self.client.get("/d/56K7/")))
+        self.assertIn('<td rowspan="6">Not counted: The two versions have no text in that language.</td>', block(self.client.get("/d/56K7/")))
         self.assertIn("0 row(s) written, 2 already current, 1 not counted", self.build())  # the reason is current too: nothing is tried again
 
     def test_counts_are_made_again_after_the_code_or_the_versions_changed(self):
@@ -372,7 +372,7 @@ class AnnexTests(Base):
         self.assertIn("2 row(s) written, 0 already current, 2 not counted", out)
         self.assertIn("56K7 nl: The latest version runs on into an annex", out)
         text = block(self.client.get("/d/56K7/"))
-        self.assertIn('<th scope="row">Dutch</th><td colspan="6">Not counted: The latest version runs on into an annex', text)
+        self.assertIn('<td rowspan="6">Not counted: The latest version runs on into an annex', text)
         self.assertNotIn(">3<span", text)  # no count of "added" paragraphs that are the annex
         self.assertIn("0 row(s) written, 2 already current, 2 not counted", self.build())
 
