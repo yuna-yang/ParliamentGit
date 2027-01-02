@@ -144,6 +144,7 @@ _ONLY = {
     "fr": frozenset("le la les des du et pour dans au aux est à avec par ce cet cette voir que il ne sur une qui sont l d s n un".split()),
 }
 LEVEL = 8  # a number stands level with a line when their tops differ by at most this part of a line (0.01 at most on the sheets of legislature 56)
+NOTE_STEP, NOTE_STEP_OFF = 9.6, 0.3  # points from line to line of a note; 9.60 to 9.63 on every sheet of legislature 56
 SMALL_LINES, SMALL_LINE = 9.5, 8.6  # points a line takes at most in a note, and a line that stands alone
 PROSE_MIN = 20  # characters; a paragraph this long that ends a sentence is no cell of a table
 CAPITALS_MIN = 8  # letters; a shorter line in capitals ("§ 2", "II") is not a heading
@@ -504,6 +505,8 @@ def _numbered(marks: list, texts: list) -> tuple[dict, set]:
         count = b.text.count("\n") + 1
         step = (b.bottom - b.top) / (count - 1 / 6)  # the last line has no space under it: letters of 8 points, lines 9.6 apart
         lines += [(b.top + i * step, step, b.anchor, i) for i in range(count)]
+    if any(b.text.count("\n") and abs(step - NOTE_STEP) > NOTE_STEP_OFF for b in texts for _, step, anchor, i in lines if anchor == b.anchor and i == 0):
+        return {b.anchor: b.text for b in texts}, {mark.anchor for mark in marks}  # white in the paragraph: no line is where it is counted
     found: dict = {}
     for mark in marks:
         top, step, anchor, i = min(lines, key=lambda line: abs(line[0] - mark.top))
@@ -581,7 +584,8 @@ def _placed(blocks) -> dict:
                 out.update({b.anchor: "table" for b in found})
         numbers = apart | {place[1].split()[0] for b in members if isinstance(place := out.get(b.anchor), tuple) and place[2] and _NOTE_TEXT.match(place[1])}
         for b in members:  # the number stands apart in one column and in the line of the note in the other (56K1249002)
-            if isinstance(place := out.get(b.anchor), tuple) and not place[2] and _small_letters(b) and _NOTE_TEXT.match(place[1]) and place[1].split()[0] in numbers:
+            if (isinstance(place := out.get(b.anchor), tuple) and not place[2] and _small_letters(b)
+                    and any(line.split()[:1] and line.split()[0] in numbers and len(line.split()) > 1 for line in place[1].split("\n"))):
                 out[b.anchor] = (place[0], place[1], True)
     return out
 

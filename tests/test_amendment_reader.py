@@ -238,7 +238,8 @@ class LayoutTests(SimpleTestCase):
         s.band_of(("1", (48.0, 51.0)), ("Wet van 29 februari 2024.", (62.0, 289.0)), ("1", (306.0, 309.0)), ("Loi du 29 février 2024.", (320.0, 547.0)))
         s.band_of(("1", (48.0, 51.0)), ("2", (48.0, 51.0)), ("Wet A.\nWet B.", (62.0, 289.0)))
         s.blocks[-3].column, s.blocks[-2].column, s.blocks[-1].column = 0, 0, 1
-        s.blocks[-2].top, s.blocks[-2].bottom = 11.0, 16.0  # level with the second line
+        for b, place in zip(s.blocks[-3:], ((600.0, 604.6), (609.6, 614.2), (600.0, 617.6))):  # the 2 is level with the second line
+            b.top, b.bottom = place
         for b in s.blocks[-3:]:
             b.columns = 4
         am, = read(s).amendments
@@ -255,7 +256,7 @@ class LayoutTests(SimpleTestCase):
             b.column, b.top, b.bottom, b.columns = *place, 3
         am, = read(s).amendments
         self.assertEqual(am.not_read, "")
-        if other.split()[0] in {mark for mark, _ in marks}:
+        if {line.split()[0] for line in other.split("\n")} & {mark for mark, _ in marks}:
             self.assertEqual([p.text for p in am.parts if (p.language, p.role) == ("fr", "footnote")], [other])
         return [p.text for p in am.parts if (p.language, p.role) == ("nl", "footnote")]
 
@@ -270,6 +271,14 @@ class LayoutTests(SimpleTestCase):
     def test_the_note_of_the_other_column_is_known_by_a_number_that_opens_no_paragraph(self):  # found in review
         self.assertEqual(self.notes([("2", 609.6)], [("slot.\nWet van 1867.", 600.0, 617.6)], "2 Loi de 1867."), ["slot.\n2 Wet van 1867."])
         self.assertEqual(self.notes([("1", 604.5)], [("Wet van 1867.\nblz. 3.", 600.0, 617.6)], "1 Loi de 1867."), ["1", "Wet van 1867.\nblz. 3."])
+
+        for mark in ("(1)", "*"):
+            self.assertEqual(self.notes([(mark, 600.0)], [("Wet A.", 600.1, 608.1)], f"{mark} Loi A."), [f"{mark} Wet A."])
+        self.assertEqual(self.notes([("2", 609.6)], [("slot.\nWet B.", 600.0, 617.6)], "fin.\n2 Loi B."), ["slot.\n2 Wet B."])
+
+    def test_white_in_a_paragraph_of_notes_is_seen_by_its_height(self):  # notes of 1, 1 and 6 lines with 7 points of white between them
+        text = "A.\nB.\nC.\nc\nc\nc\nc\nc"
+        self.assertEqual(self.notes([("2", 616.6)], [(text, 600.0, 600 + 8 * 9.6 - 1.6 + 14)], "9 Loi."), ["2", text])
 
     def test_a_number_whose_line_opens_with_the_same_number_is_kept_apart(self):  # a date, or the number printed twice
         self.assertEqual(self.notes([("1", 693.0), ("3", 702.6)], [("Een.\n3 maart 2020.", 693.1, 710.7)]), ["3", "1 Een.\n3 maart 2020."])

@@ -12,7 +12,7 @@ Where the notes of a page print their numbers in a column of their own, each num
 - **THEN** 2 stands before the first paragraph and 3 before that last line, and the second paragraph does not open with 3
 
 ### Requirement: A number whose note is not shown by its place stands alone
-When a number is level with no line of the notes beside it, or with the same line as another number, every number of that column beside those notes SHALL be stored as a footnote of its own and be joined to no note.
+When a number is level with no line of the notes beside it, or with the same line as another number, or when the lines of a paragraph of those notes do not stand as far apart as those of a note, every number of that column beside those notes SHALL be stored as a footnote of its own and be joined to no note.
 
 #### Scenario: A number between two lines
 - **WHEN** a number stands level with no line of the notes beside it
