@@ -4,5 +4,5 @@
 - [x] 1.3 README and docs
 
 ## 2. Measure
-- [ ] 2.1 The check on all 804 sheets of legislature 56, row by row
-- [ ] 2.2 Full test suite, independent review
+- [x] 2.1 The check on all 804 sheets of legislature 56, row by row
+- [x] 2.2 Full test suite, independent review

@@ -3580,7 +3580,13 @@ other 289 sheets were not read again.
 `fix/heading-count-columns` into `pdf-series-2`. No request to any site. Since `pdfium-text-0.3` the second reading writes U+FFFC
 for a glyph that draws nothing and has no declared text. The count of headings did not know that sign and missed seven
 headings on six sheets that had agreed before. The seven were opened on the printed page and are complete there.
-@@README@@
+The sign is left out now, or read as a space where the line is no heading without it. `cross_check`'s own code over all 804
+sheets with text, before and after: 796 agree, 6 disagree, 2 sources differ; now 802, 0 and 2, and no sheet got worse. The two
+are 56K0743003 and 56K1435005, where the sheet prints another number in French beside one heading. Five stored rows quote a
+heading with the sign in it (56K0743003, 56K1113003, 56K1550002, 56K1907002, 56K1912005) until the check is run again. The
+other checks that read the PDF a second time were searched for the same gap: none fails on the sign. Not solved: a line with a
+raised letter that PDFium gives only as this sign is skipped by the check of word spaces (56K1244003 p. 48, 56K1244006 p. 36,
+56K1402003 p. 6).
 
 2027-01-01, what search engines are told. `SEARCH_ENGINES` is off by default: every answer, files and unknown addresses included,
 carries `X-Robots-Tag: noindex`, and `robots.txt` blocks nothing so that the header is read. The owner switches it on when the
