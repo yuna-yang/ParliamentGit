@@ -536,7 +536,7 @@ class StageTests(ImportBase):
     def test_word_broken_at_a_line_end_is_not_marked_and_is_counted_on_the_page(self):
         import_case(case().manifest(), offline=True)
         url = "/d/55K9999/compare/?from=bill&to=committee&lang=nl"
-        self.assertNotIn("broken at the end of a line", self.client.get(url).content.decode().split('class="diff"')[0])
+        self.assertNotIn("broken at the end of a line", self.client.get(url).content.decode())
         stage, block = self.set_lines("committee", "De wet treedt in werking", "De wet treedt in wer\u00ad\nking op de dag van de publicatie.")
         html = self.client.get(url).content.decode()
         self.assertIn("1 paragraph changed, 0 moved, 0 added, 0 removed, 1 unchanged", html)  # as before: the broken word is no change

@@ -108,7 +108,7 @@ class DownloadTests(ImportBase):
                 self.assertEqual(response.status_code, 200)
                 self.assertTrue(response.streaming)
                 self.assertEqual(response["Content-Type"], "text/csv; charset=utf-8")
-                self.assertIn(f'filename="parliamentgit-{table.name}.csv"', response["Content-Disposition"])
+                self.assertIn(f'filename="belgianlawdiff-{table.name}.csv"', response["Content-Disposition"])
                 text = b"".join(response.streaming_content).decode("utf-8")
                 self.assertEqual(next(csv.reader(io.StringIO(text, newline=""))), [c.name for c in table.columns])
                 self.assertEqual(self.client.post(f"/downloads/{table.name}.csv").status_code, 405)
@@ -146,7 +146,7 @@ class DownloadTests(ImportBase):
     def test_paragraphs_of_one_dossier(self):
         response = self.client.get("/downloads/paragraphs.csv?dossier=55K9999")
         self.assertTrue(response.streaming)
-        self.assertIn('filename="parliamentgit-paragraphs-55K9999.csv"', response["Content-Disposition"])
+        self.assertIn('filename="belgianlawdiff-paragraphs-55K9999.csv"', response["Content-Disposition"])
         rows = rows_of(response)
         self.assertEqual(len(rows), TextBlock.objects.count())
         block = TextBlock.objects.filter(doc_text__document__number="002", text__contains="\n").first()
@@ -168,7 +168,7 @@ class DownloadTests(ImportBase):
                 self.assertEqual(response.status_code, 400)
                 self.assertIn("?dossier=", response.content.decode())
         self.assertEqual(self.client.get("/downloads/paragraphs.csv?dossier=55K09999")["Content-Disposition"],
-                         'attachment; filename="parliamentgit-paragraphs-55K9999.csv"')  # named by the stored code, not by the address
+                         'attachment; filename="belgianlawdiff-paragraphs-55K9999.csv"')  # named by the stored code, not by the address
 
     def test_licence_named_by_the_publisher_is_shown(self):
         with override_settings(DATA_LICENCE_NAME="CC BY 4.0", DATA_LICENCE_URL="https://creativecommons.org/licenses/by/4.0/"):

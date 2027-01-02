@@ -4,7 +4,7 @@
 # Check after enabling:  systemctl list-timers parliamentgit-refresh.timer
 
 [Unit]
-Description=Parliament Git: start the nightly refresh
+Description=Belgian Law Diff: start the nightly refresh
 
 [Timer]
 # Every night at 02:30 in the server's own time zone (append a zone such as "Europe/Brussels" to fix it).

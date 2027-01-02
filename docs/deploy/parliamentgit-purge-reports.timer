@@ -4,7 +4,7 @@
 # Check after enabling:  systemctl list-timers parliamentgit-purge-reports.timer
 
 [Unit]
-Description=Parliament Git: start the daily purge of readers' reports
+Description=Belgian Law Diff: start the daily purge of readers' reports
 
 [Timer]
 OnCalendar=*-*-* 04:15:00

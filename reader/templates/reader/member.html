@@ -1,5 +1,5 @@
 {% extends "reader/base.html" %}
-{% block title %}{{ who.name }} · Members · Parliament Git{% endblock %}
+{% block title %}{{ who.name }} · Members · Belgian Law Diff{% endblock %}
 {% block main %}
 <p class="small"><a href="{% url 'members' %}">Members</a></p>
 <h1>{{ who.name }}</h1>
@@ -17,7 +17,7 @@
 {% for k in kinds %}<li>{% if k.key == kind %}<strong aria-current="true">{{ k.label }} ({{ k.count }})</strong>{% elif k.count %}<a href="?kind={{ k.key }}#documents">{{ k.label }} ({{ k.count }})</a>{% else %}<span class="small">{{ k.label }} (0)</span>{% endif %}</li>
 {% endfor %}</ul></nav>
 {% if kind == "reports" %}<p class="small">On a report the Chamber prints the rapporteur as author.</p>{% elif kind == "amendments" %}<p class="small">One amendment document can hold several amendments.</p>{% endif %}
-{% if entries %}<table class="member-docs">
+{% if entries %}<div class="wide" role="region" aria-label="Table of documents" tabindex="0"><table class="member-docs">
   <caption>{{ kind_label }}, newest first{% if page.paginator.num_pages > 1 %}, page {{ page.number }} of {{ page.paginator.num_pages }}{% endif %}</caption>
   <thead><tr><th scope="col">Filed</th><th scope="col">Dossier</th><th scope="col">Document</th><th scope="col">Place in the printed list of authors</th></tr></thead>
   <tbody>
@@ -28,7 +28,7 @@
     <td>{{ e.places|join:" and " }}{% for role in e.roles %} <span class="small" lang="nl">{{ role }}</span>{% endfor %}</td>
   </tr>{% endwith %}
   {% endfor %}</tbody>
-</table>{% else %}<p>None in this collection.</p>{% endif %}
+</table></div>{% else %}<p>None in this collection.</p>{% endif %}
 {% if page.paginator.num_pages > 1 %}<nav class="pages" aria-label="Pages of the list">
   {% if page.has_previous %}<a href="?{{ keep }}&amp;page={{ page.previous_page_number }}#documents" rel="prev">Previous page</a>{% endif %}
   <span>Page {{ page.number }} of {{ page.paginator.num_pages }}</span>
@@ -36,7 +36,7 @@
 </nav>{% endif %}
 {% if person %}<h2 id="signed">Amendments signed, as read by software</h2>
 {% if signed_page.paginator.count %}<p class="small">{{ signed_page.paginator.count }} signature line{{ signed_page.paginator.count|pluralize }} under stored amendments {{ signed_page.paginator.count|pluralize:"was,were" }} joined to this person by name ({{ origin_words }}). A signature shows who put an amendment forward, not how anyone voted on it. Names in the headings of amendments are not listed here.</p>
-<table class="member-docs">
+<div class="wide" role="region" aria-label="Table of signature lines" tabindex="0"><table class="member-docs">
   <caption>Signature lines joined to this person, newest sheet first{% if signed_page.paginator.num_pages > 1 %}, page {{ signed_page.number }} of {{ signed_page.paginator.num_pages }}{% endif %}</caption>
   <thead><tr><th scope="col">Sheet filed</th><th scope="col">Dossier</th><th scope="col">Amendment</th><th scope="col">Signature as printed</th></tr></thead>
   <tbody>
@@ -47,7 +47,7 @@
     <td>{{ use.printed_name.printed }}</td>
   </tr>{% endwith %}
   {% endfor %}</tbody>
-</table>
+</table></div>
 {% if signed_page.paginator.num_pages > 1 %}<nav class="pages" aria-label="Pages of the list of signatures">
   {% if signed_page.has_previous %}<a href="?{{ keep }}&amp;signed={{ signed_page.previous_page_number }}#signed" rel="prev">Previous page</a>{% endif %}
   <span>Page {{ signed_page.number }} of {{ signed_page.paginator.num_pages }}</span>
@@ -56,7 +56,7 @@
 {% else %}<p>No signature line under a stored amendment was joined to this person.</p>{% endif %}
 <h2 id="ballots">Ballots, as read by software</h2>
 {% if ballot_page.paginator.count %}<p class="small">{{ ballot_page.paginator.count }} name{{ ballot_page.paginator.count|pluralize }} printed under a stored vote {{ ballot_page.paginator.count|pluralize:"was,were" }} joined to this person by name ({{ origin_words }}). A ballot says how a member answered one question, not why. Only the votes read so far are stored, and a name the software could not join to one person is on no list, so this list is not complete.</p>
-<table class="member-docs">
+<div class="wide" role="region" aria-label="Table of ballots" tabindex="0"><table class="member-docs">
   <caption>Ballots joined to this person, newest sitting first{% if ballot_page.paginator.num_pages > 1 %}, page {{ ballot_page.number }} of {{ ballot_page.paginator.num_pages }}{% endif %}</caption>
   <thead><tr><th scope="col">Sitting held</th><th scope="col">Sitting</th><th scope="col">Vote</th><th scope="col">Answer, by the list the name is printed in</th><th scope="col">Name as printed</th></tr></thead>
   <tbody>
@@ -68,7 +68,7 @@
     <td>{{ b.member.name_printed }}</td>
   </tr>{% endwith %}
   {% endfor %}</tbody>
-</table>
+</table></div>
 {% if ballot_page.paginator.num_pages > 1 %}<nav class="pages" aria-label="Pages of the list of ballots">
   {% if ballot_page.has_previous %}<a href="?{{ keep }}&amp;ballots={{ ballot_page.previous_page_number }}#ballots" rel="prev">Previous page</a>{% endif %}
   <span>Page {{ ballot_page.number }} of {{ ballot_page.paginator.num_pages }}</span>

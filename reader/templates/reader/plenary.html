@@ -1,5 +1,5 @@
 {% extends "reader/base.html" %}
-{% block title %}Plenary sitting {{ sitting.number }} · {{ dossier.code }} · Parliament Git{% endblock %}
+{% block title %}Plenary sitting {{ sitting.number }} · {{ dossier.code }} · Belgian Law Diff{% endblock %}
 {% block main %}
   <p class="code"><a href="{% url 'votes' dossier.code %}">Decisions on dossier {{ dossier.code }}</a></p>
   <h1>Plenary sitting {{ sitting.number }}, <time datetime="{{ sitting.held_on|date:'Y-m-d' }}">{{ sitting.held_on|date:"j F Y" }}</time>{% if sitting.part_printed %} <span class="small" lang="nl">{{ sitting.part_printed }}</span>{% endif %}</h1>
