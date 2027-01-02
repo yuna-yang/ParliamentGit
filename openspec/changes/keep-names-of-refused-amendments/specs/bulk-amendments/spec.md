@@ -57,7 +57,7 @@ An amendment that is not read SHALL keep the signature lines read under it only 
 - **THEN** the amendment is not read and the two names are its signature lines
 
 ### Requirement: No name is kept while a line that was not read may change them
-An amendment that is not read SHALL keep no name when a line under its heading that was not read may itself be a name, a minister's title, or the beginning of another amendment; when a name stands between two places that were not read; or when names stand behind a line in capitals that both columns print. Lines that begin on a page behind the last name, with anything but a name, SHALL NOT count.
+An amendment that is not read SHALL keep no name when a line under its heading that was not read may itself be a name, a minister's title, or the beginning of another amendment or of an annex; when a place that was not read lies between two names; or when names stand behind a line in capitals that both columns print. An annex that begins on a page behind the last name, under its title or a line in capitals, SHALL NOT count.
 
 #### Scenario: One column was not read and a name stands in it
 - **WHEN** the Dutch column was not read from a line in capitals on, and one name stands at the foot of each column
@@ -86,7 +86,7 @@ Where both columns print directly under the heading "De volgende wijzigingen aan
 - **THEN** the amendment is read, with the order and its changes as instructions and no target
 
 ### Requirement: A list of changes that does not say what it changes is not read
-An amendment that opens with the order of a list of changes and has no target line SHALL NOT be read when only one column prints the order, when no numbered change follows it, or when a change points to a part of an article without naming the article.
+An amendment that opens with the order of a list of changes and has no target line SHALL NOT be read when only one column prints the order, when no numbered change follows it, when the columns number the changes differently, or when a change does not name a provision outside its quoted words.
 
 #### Scenario: A change that names no article
 - **WHEN** the order is followed by "1° het eerste lid weglaten;"

@@ -150,6 +150,74 @@ class SignatureLineTests(SimpleTestCase):
         self.assertIn("follows the names", am.not_read)  # they may be part of the text
         self.assertEqual(signed(am), [])
 
+    def test_a_name_on_a_later_page_is_never_lost_in_silence(self):
+        rows, none, wide = plain_rows(), ("Zonder artikel.", "Sans article."), (200.0, 400.0)
+        lost = lambda: Sheet().rows(rows[0], none, *rows[2:])
+        half = lambda: Sheet().rows(*rows[:-1], ("ALGEMENE OPMERKING", None), rows[-1])
+        for name, sheet, later in (("prose first", half(), ("De tekst loopt hier gewoon door.", "Bob Tester (PS)")), ("another form", lost(), ("Bob Probe MR)", "Cor Tester (PS)")),
+                                   ("a dash", lost(), ("Bob Probe - MR", "Cor Tester (PS)")), ("an unclosed bracket", lost(), ("Bob Probe (MR", "Cor Tester (PS)"))):
+            with self.subTest(name):
+                sheet.single("Ann Tester (N-VA)", x=wide)
+                since = len(sheet.blocks)
+                for line in later:
+                    sheet.row(line, None) if sheet.blocks[-1].columns == 2 or name == "prose first" else sheet.single(line, x=wide)
+                for b in sheet.blocks[since:]:
+                    b.page = 2
+                am, = read(sheet).amendments
+                self.assertNotEqual(signed(am), ["Ann Tester (N-VA)"])
+                self.assertTrue(am.not_read)
+
+    def test_an_annex_on_a_later_page_says_nothing_about_the_names(self):  # 56K0963003 no. 6, 56K0714007 no. 5
+        rows = plain_rows()
+        sheet = Sheet().rows(rows[0], ("Zonder artikel.", "Sans article."), *rows[2:]).single("Ann Tester (N-VA)", x=(200.0, 400.0))
+        since = len(sheet.blocks)
+        sheet.rows(("ADVIES VAN DE RAAD VAN STATE", "AVIS DU CONSEIL D’ÉTAT"), ("Tekst.", "Texte.")).single("Jan Expert (VRG)", x=(200.0, 400.0))
+        for b in sheet.blocks[since:]:
+            b.page = 2
+        self.assertEqual(signed(read(sheet).amendments[0]), ["Ann Tester (N-VA)"])
+
+    def test_the_titles_of_a_budget_in_a_bracket_that_never_closes_are_no_names(self):  # 56K1470003 no. 24
+        rows = plain_rows()
+        for line in ("TABEL 1 – Dotaties en departementale begrotingen", "Sectie 14 – FOD Buitenlandse zaken, Buitenlandse"):
+            with self.subTest(line):
+                am = read(Sheet().rows(rows[0], ("(op de tabellen,", "(aux tableaux)"), (line, "Art. 5"), *rows[2:]).single("Ann Tester (N-VA)", x=(200.0, 400.0))).amendments[0]
+                self.assertEqual((signed(am), bool(am.not_read)), (["Ann Tester (N-VA)"], True))
+
+    def test_the_names_of_an_annex_or_of_the_next_amendment_sign_nothing_here(self):
+        rows, none, wide = plain_rows(), ("Zonder artikel.", "Sans article."), (200.0, 400.0)
+        bracket = ("(Subamendement op amendement nr. 4", "(Sous-amendement à l’amendement n° 4")
+        for name, sheet in (
+            ("annex, capitals in one column", Sheet().rows(*rows, ("BIJLAGE BIJ DE TEKST", "Annexe"), ("Tekst.", "Texte."))),
+            ("annex behind two lost columns", Sheet().rows(rows[0], none, *rows[2:], ("BIJLAGE", "ANNEXE"), ("Tekst.", "Texte."))),
+            ("heading without a space", Sheet().rows(rows[0], none, *rows[2:], ("Nr. 2van de heer Ander", "N° 2de M. Autre"), *rows[1:])),
+            ("heading with the word", Sheet().rows(rows[0], none, *rows[2:], ("Amendement 2 van de heer Ander", "Amendement 2 de M. Autre"), *rows[1:])),
+            ("heading taken into a bracket", Sheet().rows(rows[0], bracket, *rows[1:], ("Nr. 2 vn de heer Ander", "N° 2 dde M. Autre"), *rows[1:])),
+        ):
+            with self.subTest(name):
+                am = read(sheet.single("Bob Tester (PS)", x=wide)).amendments[0]
+                self.assertEqual((signed(am), bool(am.not_read)), ([], True))
+
+    def test_a_passage_without_letters_leaves_the_names_in_doubt_in_lost_columns_too(self):
+        rows = plain_rows()
+        sheet = Sheet().rows(rows[0], ("Zonder artikel.", "Sans article."), *rows[2:]).single("Ann Tester (N-VA)", x=(200.0, 400.0)).single("#", x=(200.0, 400.0))
+        sheet.blocks[-1].role, sheet.blocks[-1].margin = "not-text", False
+        self.assertEqual(signed(read(sheet).amendments[0]), [])
+
+    def test_a_name_in_any_other_form_takes_the_names_away(self):
+        rows = plain_rows()
+        for line in ("Bob Probe – MR", "Bob Probe, MR", "van der Probe Bob (MR)", "d’Probe Bob (MR)", "1 Bob Probe (MR)", "Şule Probe (MR)", "Bob Probe (MR) en Cor Probe (LE)"):
+            with self.subTest(line):
+                am, = read(Sheet().rows(*rows[:-1], ("ALGEMENE OPMERKING", None), rows[-1], (line, "Ann Tester (N-VA)"))).amendments
+                self.assertEqual(signed(am), [])
+
+    def test_a_name_across_the_page_inside_the_justification_leaves_the_names_in_doubt(self):
+        rows, wide = plain_rows(), (200.0, 400.0)
+        rows = [*rows[:2], ("Dit artikel vervangen als volgt:", "Remplacer cet article par ce qui suit:"), *rows[-2:]]
+        for line in ("Bob Probe", "Bob Probe - MR"):
+            with self.subTest(line):
+                am, = read(Sheet().rows(*rows).single(line, x=wide).single("Ann Tester (N-VA)", x=wide)).amendments
+                self.assertEqual((signed(am), bool(am.not_read)), ([], True))
+
     def test_every_place_that_was_not_read_counts_and_not_the_first_alone(self):
         rows, cells = plain_rows(), (("a", (50.0, 100.0)), ("b", (110.0, 200.0)), ("c", (310.0, 400.0)))
         s = Sheet().rows(*rows[:2]).band_of(*cells).rows(*rows[2:]).single("Ann Tester (N-VA)", x=RIGHT)
