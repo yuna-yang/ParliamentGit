@@ -18,7 +18,7 @@ class ErrorLogTests(SimpleTestCase):
 
     @override_settings(DEBUG=False)
     def test_a_failing_page_writes_its_path_and_traceback_and_no_header(self):
-        with mock.patch("reader.views.render", side_effect=RuntimeError("the cause")):
+        with mock.patch("reader.changes.pages_read", side_effect=RuntimeError("the cause")):
             status, text = self._written("/about/", HTTP_USER_AGENT="a-reader", REMOTE_ADDR="198.51.100.7")
         self.assertEqual(status, 500)
         self.assertIn("/about/", text)
