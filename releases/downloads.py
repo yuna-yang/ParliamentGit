@@ -39,7 +39,10 @@ def downloads(request):
         read_query(request.GET, ())
     except BadQuery as exc:
         return _refused(str(exc))
+    from reader.changes import pages_read
+
     return render(request, "releases/downloads.html", {
+        "pages_read": pages_read(),
         "tables": [{"table": t, "count": t.count() if t.count else None} for t in offered()],
         "licence_name": settings.DATA_LICENCE_NAME, "licence_url": settings.DATA_LICENCE_URL,
         "formula_starts": ["tab" if c == "\t" else "carriage return" if c == "\r" else c for c in FORMULA_STARTS],

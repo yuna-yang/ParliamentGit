@@ -1,0 +1,1 @@
+{% if pages_read %}Dossier pages as read from the Chamber's site {% if pages_read.first == pages_read.last %}on {{ pages_read.last|date:"j F Y" }}{% else %}between {{ pages_read.first|date:"j F Y" }} and {{ pages_read.last|date:"j F Y" }}{% endif %}; what the Chamber published later may be missing here.{% endif %}

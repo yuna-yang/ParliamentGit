@@ -62,3 +62,10 @@ At the review desk the page, message and address of a report SHALL be read-only,
 #### Scenario: Edit attempt
 - **WHEN** an editor posts a changed message
 - **THEN** only status and note change
+
+### Requirement: The form names the copies in the backups
+The form SHALL say that encrypted backups can hold a copy of a report for up to a year after it is erased from the site.
+
+#### Scenario: The form is open
+- **WHEN** a reader opens the form
+- **THEN** the notice names the backups beside the periods of erasure

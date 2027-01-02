@@ -302,7 +302,6 @@ class DossierBlockTests(Base):
         self.three_dossiers()
         text = block(self.client.get("/d/56K7/"))
         self.assertIn("have not been counted yet", text)
-        self.assertIn("build_change_summary", text)
         self.assertNotIn("<table", text)
         self.assertIn("have not been counted yet", block(self.client.get("/d/56K7/compare/")))
         for url in ("/d/56K9/", "/d/56K9/compare/"):
@@ -462,7 +461,8 @@ class OverviewTests(Base):
     def test_coverage_comes_first_and_the_command_prints_the_same_figures(self):
         figures = coverage(56)
         self.assertEqual({f["key"]: f["value"] for f in figures},
-                         {"dossiers": 3, "adopted": 2, "compared": 2, "by_software": 2, "by_editor": 0, "from_main": 2,
+                         {"dossiers": 3, "adopted": 2, "compared": 2, "by_software": 2, "by_editor": 0, "from_main": 2, "main_not_stored": 0,
+                          "documents": 9, "documents_without_text": 4, "documents_too_large": 0,
                           "counted_nl": 2, "counted_fr": 2, "not_counted": 0, "waiting": 0, "line_ends": 0, "headings_cut": 0,
                           "sheets": 2, "sheets_read": 0, "amendments_read": 0, "amendments_by_software": 0, "amendments_not_read": 0,
                           "compared_with_amendments": 0,

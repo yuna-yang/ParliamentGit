@@ -394,7 +394,7 @@ TABLES = (
     ),
     Table(
         name="roll_calls", title="Roll calls",
-        row_is="One row per question a dossier was put to a roll-call vote on in plenary. A roll call whose result the house applied to a further question has a row for each question.",
+        row_is="One row per question a dossier was put to a roll-call vote on in plenary, for the few dossiers an editor prepared; the votes of all other dossiers are in votes.csv. A roll call whose result the house applied to a further question has a row for each question.",
         rows=_roll_calls, count=Decision.objects.filter(roll_call__isnull=False).count,
         columns=(
             Column("dossier", "Code of the dossier the question concerns, by the document references the report prints.", lambda d: d.dossier.code),
