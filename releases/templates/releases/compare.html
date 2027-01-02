@@ -1,6 +1,7 @@
 {% extends "reader/base.html" %}
 {% load static %}
 {% block title %}Compare versions · release {{ release.number }} · {{ dossier.code }} · Belgian Law Diff{% endblock %}
+{% block skip %}<a class="skip" href="#compare-result">Skip to the comparison</a>{% endblock %}
 {% block main %}
   <p class="code">Release {{ release.number }} · dossier {{ dossier.code }}</p>
   <h1>Compare versions as frozen in release {{ release.number }}</h1>
@@ -17,10 +18,11 @@
   {% endif %}
   {% if detected %}<p class="gap">These versions were found by software, from the headings and closing lines the Chamber prints in its documents. No editor has checked them: a version may start or end a few lines off.</p>{% endif %}
   {% if plain %}<p><a href="{{ plain }}">Open the comparison of this release</a></p>{% endif %}
+  <p class="vh" id="compare-status" role="status"></p>
   <div id="compare-tools"></div>
   <div class="compare-layout">
-    <div id="compare-result" aria-live="polite">{% include "reader/_compare_result.html" %}</div>
-    <aside id="change-detail" aria-label="The selected change" aria-live="polite">{% include "reader/_selected_change.html" %}</aside>
+    <div id="compare-result" tabindex="-1">{% include "reader/_compare_result.html" %}</div>
+    <aside id="change-detail" aria-label="The selected change">{% include "reader/_selected_change.html" %}</aside>
   </div>
 {% endblock %}
 {% block scripts %}<meta name="htmx-config" content='{"includeIndicatorStyles": false, "allowEval": false}'><script src="{% static 'reader/vendor/htmx.min.js' %}" defer></script><script src="{% static 'reader/change.js' %}" defer></script><script src="{% static 'reader/cite.js' %}" defer></script><script src="{% static 'reader/island/compare-island.js' %}" defer></script>{% endblock %}

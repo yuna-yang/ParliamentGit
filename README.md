@@ -3357,3 +3357,9 @@ pixels wide, a document 835, members 656, search 442, downloads 407. After: no p
 releases) scroll in a box with a name, reachable with the keyboard, with a shadow at the edge where columns are hidden. The
 table of change counts has one line per count and one column per language. Not tested on a real phone, in Firefox or Safari,
 or with a screen reader.
+
+2027-01-02, small faults of the interface. The explanation of a change links back to its place in the text, with and without
+scripts (Chrome, 375 pixels: the page returns to the same scroll position). When other versions are chosen, one status line is
+announced instead of the whole comparison, and the explanation of the former comparison is cleared. A gap stands between a
+removed and an added word. "Select any marked word" shows only where words are marked. Every page starts with a link past the
+header, a comparison also with one to the text. Tick boxes and radio buttons are 24 pixels. Not tried with a screen reader.
