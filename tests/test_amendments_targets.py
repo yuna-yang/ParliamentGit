@@ -84,6 +84,54 @@ class TargetTests(SimpleTestCase):
         parts = read(("A) Art. 3 (nieuw)", "A) Art. 3 (nouveau)"), weg, ("B) Art. 4 (nieuw)", "B) Art. 4 (nouveau)"), weg, target=("Art. 3 en 4 (nieuw)", "Art. 3 et 4 (nouveaux)"))
         self.assertEqual((parts.not_read, roles(parts, "nl"), roles(parts, "fr")), ("", "ttiti", "ttiti"))
 
+    def test_a_list_of_changes_directly_under_the_heading_needs_no_target(self):  # 56K0956002 no. 1, 56K1280045 no. 84
+        points = ("1° vóór verzoek 1 de woorden “een” weglaten;", "1° avant la demande 1, supprimer les mots “un”;"), ("2° verzoek 4 weglaten.", "2° supprimer la demande 4.")
+        am = read(("De volgende wijzigingen aanbrengen:", "Apporter les modifications suivantes:"), *points, target=None)
+        self.assertEqual((am.not_read, roles(am, "nl"), roles(am, "fr")), ("", "iii", "iii"))
+        am = read(("In hetzelfde artikel de volgende wijzigingen aanbrengen:", "Dans le même article, apporter les modifications suivantes:"), *points, target=None)
+        self.assertIn("no target line", am.not_read)  # it points to an article the sheet does not name
+
+    def test_a_list_of_changes_is_told_by_its_numbers_and_not_by_its_paragraphs(self):
+        order = ("De volgende wijzigingen aanbrengen:", "Apporter les modifications suivantes:")
+        one, two = ("1° verzoek 1 weglaten;", "1° supprimer la demande 1;"), ("2° in afdeling 2, een woord weglaten.", "2° dans la section 2, supprimer un mot.")
+        join = lambda *rows: tuple("\n".join(cells) for cells in zip(*rows))
+        for name, rows in (("one paragraph", (join(order, one, two),)), ("order and first change", (join(order, one), two)), ("two changes", (order, join(one, two))),
+                           ("points under a change", (order, ("1° in artikel 4:", "1° dans l’article 4:"), ("a) het eerste lid weglaten;", "a) supprimer l’alinéa 1er;"), two))):
+            with self.subTest(name):
+                self.assertEqual(read(*rows, target=None).not_read, "")
+        vague = ("2° het eerste lid weglaten.", "2° supprimer l’alinéa 1er.")
+        nested = ("1° de woorden “in de zin van “dit” artikel 3” weglaten.", "1° supprimer les mots “au sens de “cet” article 3”.")
+        for name, rows in (("one paragraph", (join(order, one, vague),)), ("two changes", (order, join(one, vague))), ("nested marks", (order, nested))):
+            with self.subTest(name):
+                self.assertIn("does not name the provision", read(*rows, target=None).not_read)
+
+    def test_a_list_of_changes_by_letters(self):
+        rows = (("De volgende wijzigingen aanbrengen:\na) artikel 4 weglaten;\nb) artikel 5 weglaten.", "Apporter les modifications suivantes:\na) supprimer l’article 4;\nb) supprimer l’article 5."),)
+        self.assertEqual(read(*rows, target=None).not_read, "")
+
+    def test_a_list_of_changes_to_another_amendment_needs_no_provision(self):  # lettered: 56K1536006 no. 39; one column: 56K0144004 no. 3
+        sub_of = ("(Subamendement op amendement nr. 4)", "(Sous-amendement à l’amendement n° 4)")
+        order, one = ("De volgende wijzigingen aanbrengen:", "Apporter les modifications suivantes:"), ("a) de woorden “een” weglaten;", "a) supprimer les mots “un”;")
+        for rows in ((order, one), (("In het amendement de volgende wijzigingen aanbrengen:", order[1]), ("1° de woorden “een” weglaten.", "1° supprimer les mots “un”."))):
+            with self.subTest(rows[0][0]):
+                self.assertEqual(read(*rows, target=sub_of).not_read, "")
+
+    def test_a_list_of_changes_that_does_not_say_what_it_changes_is_not_read(self):
+        order = ("De volgende wijzigingen aanbrengen:", "Apporter les modifications suivantes:")
+        for why, rows in (
+            ("does not name the provision", (order, ("1° het eerste lid weglaten;", "1° supprimer l’alinéa 1er;"), ("2° verzoek 4 weglaten.", "2° supprimer la demande 4."))),
+            ("no numbered change", (order, ("Verzoek 4 weglaten.", "Supprimer la demande 4."))),
+            ("does not name the provision", (order, ("1° de woorden “een” vervangen door “twee”;", "1° remplacer les mots “un” par “deux”;"))),
+            ("does not name the provision", (order, ("1° in het tweede lid de woorden “artikel 3” weglaten.", "1° dans l’alinéa 2, supprimer les mots “article 3”."))),
+            ("does not name the provision", (order, ("1° de woorden “de begroting” weglaten.", "1° supprimer les mots “le budget”."))),
+            ("same numbered changes", (order, ("1° verzoek 1 weglaten;", "1° supprimer la demande 1;"), ("2° verzoek 4 weglaten.", None))),
+            ("only one column", ((order[0], "Dans l’article 5, supprimer l’alinéa 1er."), ("1° verzoek 4 weglaten.", "1° supprimer la demande 4."))),
+        ):
+            with self.subTest(why):
+                am = read(*rows, target=None)
+                self.assertIn("no target line (article) found after the heading, and", am.not_read)
+                self.assertIn(why, am.not_read)
+
     def test_a_justification_is_no_instruction(self):
         am = read(("Dit amendement strekt ertoe artikel 5 te wijzigen.", "Cet amendement vise à modifier l’article 5."), target=None, why=())
         self.assertIn("no target line (article) found after the heading", am.not_read)

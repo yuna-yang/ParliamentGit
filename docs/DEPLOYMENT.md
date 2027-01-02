@@ -368,6 +368,8 @@ Fix item AMD-6 (`amendments-0.8`, `signatories-0.3`, `signatories-rules-0.3`) ha
 (with `--archive-only` it makes no request), `match_names 56` and `cross_check 56 --check amendment-numbers --check
 sheet-signatories`. The API and `amendments.csv` get the field `incomplete`.
 
+Fix item AMD-7 (`amendments-0.9`) has no migration and needs the same commands as AMD-6.
+
 Fix item BND-6b (`stagefinder-0.5`, `article-run-0.4`, `alignment-0.6`, `bounds-rules-0.5`) has no migration. Run
 `find_versions 56`, `build_change_summary 56`, `read_discussion 56`, `build_search_index` and `cross_check 56 --check version-bounds
 --check change-counts --check document-parts` (10 minutes on a work copy, without the search index).

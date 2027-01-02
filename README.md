@@ -47,7 +47,8 @@ read, and where the sheet misprints a quotation mark the proposed wording is tol
 together, with a note on the amendment, or the amendment is not read; since fix item AMD-4, `amendments-0.7`, a proposal
 annexed to an amendment has its own part, and a table in the justification or a letter behind the names is left out
 with a note; since fix item AMD-6, `amendments-0.8`, a paragraph has the same role in both languages, and `incomplete`
-says for each amendment whether something printed with it was not read), and
+says for each amendment whether something printed with it was not read; since fix item AMD-7, `amendments-0.9`, an
+amendment whose wording is not read keeps the names that sign it when the reason leaves no doubt about them), and
 serves an overview page per dossier, a text page per document, an amendments page and a votes page. From the plenary report it stores each
 roll call with every member's ballot, and each decision with the report's own sentences; an editor links
 decisions to amendments in the manifest.
@@ -3575,6 +3576,21 @@ and several notes can stand as one (56K0043002 no. 2: three in French on p. 5); 
 the reader tells a note by its number in the text above it; where a sheet prints none, the note can still stand in the running text (14 of the
 223 blocks when the numbers are taken out of the stored text for trial). The number itself stays in the wording ("EU2"). The
 other 289 sheets were not read again.
+
+2027-01-02, cross-check fix item AMD-7 (the names of an amendment that is not read; `amendments-0.9`), on branch
+`fix/names-of-refused-amendments` into `pdf-series-2`. No request to any site. The reader emptied the names of every amendment it
+did not read, also when the reason was one quotation mark. It keeps them now when the reason concerns the wording alone and no
+line that was not read may be a name or begin another amendment. Read before and after: all 804 sheets with text of legislature
+56, 5,964 amendments. 26 were not read, now 24: 56K0956002 no. 1 and 56K1280045 no. 84 open with "De volgende wijzigingen
+aanbrengen:" and no target line, and each of their changes says what it changes. 19 of the 24 have their names now; nothing
+else changed in any amendment. All 26 were opened on the printed page: the names kept are the ones printed there, on every one.
+Five still have none although the page prints them, because the reason leaves a doubt: 56K0743003 no. 48 and 56K1435005 no. 31
+(the two headings print different numbers), 56K0963007 no. 12, 56K1269002 no. 7 and 56K1405010 no. 100 (a second target or
+justification heading). The check of the signatures, computed by its own code on both readings: 756 agree, 42 sources differ, 6
+not compared; now 759, 44 and 1. No sheet that agreed changed. 56K0125004, 56K0502004 and 56K0714007 agree now. 56K0651002
+differs: the sheet prints "Christophe D’Haese (N-VA)", the register has Christoph D'Haese. 56K1280045 differs: Natalie Eggermont
+signs no. 84 (p. 92), and the dossier page does not list them. Not compared: 56K0990004, whose page lists no author. Nothing was
+corrected in a source. Not run: `import_amendments` and `match_names` on a stored database; the results above were held in memory.
 
 2027-01-02, cross-check fix item HDG-2 (a sign that draws nothing inside a heading; `heading-count-0.4`), on branch
 `fix/heading-count-columns` into `pdf-series-2`. No request to any site. Since `pdfium-text-0.3` the second reading writes U+FFFC

@@ -119,7 +119,7 @@ An amendment of which a column is open when a not-text block is met SHALL be mar
 - **THEN** the amendment is listed as not read and none of the reason is part of its text
 
 ### Requirement: What an amendment is about
-The provision an amendment targets SHALL be stored as the sheet prints it on lines of its own under the heading, also when it runs over several lines. When the sheet prints no target, the amendment SHALL be read only when the paragraph under the heading says what to do and names the provision; no target SHALL then be stored. Any other line there SHALL make the amendment not read, with that line in the reason.
+The provision an amendment targets SHALL be stored as the sheet prints it on lines of its own under the heading, also when it runs over several lines. When the sheet prints no target, the amendment SHALL be read only when the paragraph under the heading says what to do and names the provision, or is the order of a list of changes that name theirs; no target SHALL then be stored. Any other line there SHALL make the amendment not read, with that line in the reason.
 
 #### Scenario: Target in the plural
 - **WHEN** the line under the heading is "Verzoeken 5 tot en met 8"

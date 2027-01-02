@@ -231,7 +231,9 @@ addition, `document_code`, `page` (the amendment on the site) and `source` (the 
   file. `parser` names the reader's version.
 - `not_read` is empty for an amendment that was read. Otherwise it holds the reason the reader gave for not placing
   its text, and `parts` then holds only the heading and the lines printed in brackets under it: read the amendment
-  in the official PDF. Nothing is guessed.
+  in the official PDF. Nothing is guessed. Since reader `amendments-0.9` `signed_printed` still holds the names under it
+  when nothing that was not read puts them in doubt. Empty then means that the names are not given: the sheet may print
+  some, or none.
 - `parts` are in printed order; `role` is `heading`, `marker` (a line in brackets under the heading, as printed),
   `target`, `instruction`, `proposed`, `annex` (a proposal the sheet annexes to the amendment), `justification` or
   `footnote`; `text` keeps one printed line per line.
@@ -636,7 +638,7 @@ the columns.
 
 The header of `/downloads/amendments.csv` as work item 24 made it (work item 26 added four columns after `signed_printed`; the
 current header is shown further down), and what a row holds for an amendment that was not read
-(56K0963003 no. 6 on 2026-12-25; the empty cells are left out here):
+(56K0963003 no. 6 on 2026-12-25; the empty cells are left out here; since `amendments-0.9` `signed_printed` holds its names):
 
 ```text
 dossier,document,number,sub_amendment_of,heading_nl,heading_fr,withdrawn_printed_nl,withdrawn_printed_fr,signed_printed,target_nl,target_fr,instruction_nl,instruction_fr,proposed_nl,proposed_fr,justification_nl,justification_fr,first_anchor,not_read,reader_version,origin,source_url,source_sha256,source_retrieved_at

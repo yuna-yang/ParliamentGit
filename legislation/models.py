@@ -122,7 +122,8 @@ class BlockSearch(models.Model):
 
 class Amendment(models.Model):
     """One numbered amendment printed on an amendment sheet. Everything is as printed; no outcome is stored here.
-    An amendment the reader could not read keeps its number, its heading and the reason (`not_read`), nothing else."""
+    An amendment the reader could not read keeps its number, its heading, the reason (`not_read`) and, when that reason
+    leaves no doubt about them, the names that sign it; nothing else."""
 
     document = models.ForeignKey(Document, on_delete=models.CASCADE, related_name="amendments")
     number = models.PositiveIntegerField()

@@ -365,7 +365,7 @@ def amendments(request, code: str):
     read = [c for c in cards if not c["am"].not_read]
     readings = [d.sheet_reading for d in sheets if hasattr(d, "sheet_reading")]
     return render(request, "reader/amendments.html", {
-        "matched": join_names(dossier, read), "match_method": METHOD_VERSION, "match_origin": ORIGIN_WORDS,
+        "matched": join_names(dossier, cards), "match_method": METHOD_VERSION, "match_origin": ORIGIN_WORDS,
         "dossier": dossier, "cards": read, "not_read": [c for c in cards if c["am"].not_read],
         "unread": [d for d in sheets if not hasattr(d, "text")],
         # No amendment at all could be read from the sheet's text (the reason is the reading's, when it has one).

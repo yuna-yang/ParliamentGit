@@ -365,7 +365,8 @@ TABLES = (
             Column("heading_fr", "The sponsors as printed in the French heading (“N° 3 de …”).", lambda am: am.sponsor_printed_fr),
             Column("withdrawn_printed_nl", "The marker printed under the Dutch heading when the sheet marks the amendment as withdrawn; empty otherwise.", lambda am: am.withdrawn_printed_nl),
             Column("withdrawn_printed_fr", "The same marker, French.", lambda am: am.withdrawn_printed_fr),
-            Column("signed_printed", "The signature lines printed under the amendment, as printed, separated by “; ”.",
+            Column("signed_printed", "The signature lines printed under the amendment, as printed, separated by “; ”. An amendment that was not read has them only when nothing "
+                   "that was not read puts them in doubt.",
                    lambda am: "; ".join(s["text"] for s in am.signatures)),
             Column("signed_person_keys", "For each signature line, in the same order and separated the same way: the key of the person software joined the printed "
                    "name to (the address of the person's page, /m/<key>/), or nothing when it joined none. Matched by software, not checked by an editor: "
