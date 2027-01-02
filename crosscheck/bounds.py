@@ -34,7 +34,7 @@ from dataclasses import dataclass, field
 from statistics import median
 
 ARTICLE_RUN = "article-run-0.6"  # 0.6: "Eerste aanpassing" is no division, an annex behind the first closed run is not the text, tables need a second mark; 0.5: where the text ends in each language; a jump in the numbering is named; 0.4: a line that opens in lower case is no heading of a first division; a second proposal behind a signed one is not read; tables behind an adopted text by their figures
-REQUEST_RUN = "request-run-0.1"
+REQUEST_RUN = "request-run-0.2"
 ALIGNMENT = "alignment-0.8"  # 0.8: the annex, as in article-run-0.6; 0.7: a date before the last paragraph of the other language is no edge, one with a misprinted year is; 0.6: the tables behind an adopted text are told by their figures
 BOOKMARKS = "bookmarks-0.3"  # 0.2: the bookmarks of a second copy of the document are left out (PDF-8); 0.3: no answer for a file with several numbered bills
 
@@ -357,6 +357,22 @@ def _next_letter(letters: str) -> str:
     return "A" * (len(letters) + 1) if letters[0] == "Z" else chr(ord(letters[0]) + 1) * len(letters)
 
 
+def _is_section(text: str) -> bool:
+    return bool(_SECTION.match(text)) and not text.endswith((";", ":", ".", ","))
+
+
+def _list_goes_on(blocks, i: int, language: str) -> bool:
+    """Whether a request behind block i, before the next section, still ends as one in the middle of a list does: then the full
+    stop above ("..., etc.") did not close the list. Block i itself is the one in question and does not vouch for itself."""
+    for block in blocks[i + 1:]:
+        text = one_line(block.text)
+        if _is_section(text):
+            return False
+        if block.language in (language, "und") and _REQUEST.match(text) and text.endswith(";"):
+            return True
+    return False
+
+
 def by_requests(blocks) -> Span:
     """The text of a resolution printed inside a report: the first run of recitals A, B, C ... with the requests 1, 2, 3 ...
     behind it, in Dutch and in French. It starts at recital A and ends with the last request and its list, which must stand
@@ -371,7 +387,7 @@ def by_requests(blocks) -> Span:
                 continue
             text = one_line(block.text)
             # The section's heading closes both languages: one of the two may not have been read.
-            if first is not None and number and _SECTION.match(text) and not text.endswith((";", ":", ".", ",")):
+            if first is not None and number and _is_section(text):
                 closed = i
                 break
             if block.language not in (language, "und"):
@@ -382,11 +398,13 @@ def by_requests(blocks) -> Span:
                 first = i if first is None else first
             elif request and letters is not None:
                 if int(request.group(1)) == number + 1 and not request.group(2):
-                    if not (listed and above == "."):  # the full stop behind a list of requests closes it: what follows is no request
+                    if not (listed and above == ".") or _list_goes_on(blocks, i, language):  # a full stop closes a list of requests
                         number, last = number + 1, i
                 elif int(request.group(1)) == number and request.group(2):
                     last = i
-            listed, above = listed or number > 0 and text.endswith(";"), text[-1:] or above
+            listed = listed or number > 0 and text.endswith(";")
+            if last == i or not request and not _stray(text):  # a page number or a note says nothing about how the block above it ends
+                above = text.rstrip("”\"»’')] ")[-1:] or above
         if first is None or closed is None or closed - last > SECTION_WITHIN or len(letters) == 1 and letters < "C":
             continue
         if any(_SECTION_INSIDE.search(one_line(block.text)) for block in blocks[first:closed]):

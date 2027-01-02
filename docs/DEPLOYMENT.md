@@ -368,6 +368,8 @@ commands as BND-6b; one run serves both.
 Fix item BND-8 (`stagefinder-0.7`, `article-run-0.6`, `alignment-0.8`, `request-run-0.1`, `bounds-rules-0.7`) has no
 migration and needs the same commands as BND-6b; one run serves all.
 
+Fix item BND-9 (`request-run-0.2`) has no migration and needs `cross_check 56 --check version-bounds`.
+
 Route B differs in the first command on the laptop (add `--exclude legislation.DocumentText --exclude
 legislation.TextBlock --exclude legislation.BlockSearch`) and on the server replaces `build_search_index` by
 `import_texts 56`, `import_texts 56 --scope main`, `import_amendments 56`, `find_versions 56`,
