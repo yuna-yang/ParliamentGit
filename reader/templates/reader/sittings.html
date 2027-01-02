@@ -18,7 +18,7 @@
     <th scope="row">{% if row.sitting %}<a href="{% url 'sitting' legislature row.number %}">{{ row.number }}</a>{% else %}{{ row.number }}{% endif %}</th>
     <td><time datetime="{{ row.held_on|date:'Y-m-d' }}">{{ row.held_on|date:"j F Y" }}</time></td>
     <td lang="nl">{{ row.listing.day_printed|default:"–" }}</td>
-    <td>{% if row.listing %}<span lang="nl">{{ row.listing.status_printed }}</span>{% else %}not listed here{% endif %}{% if row.report_href %} · <a href="{{ row.report_href }}">official report<span class="vh"> of sitting {{ row.number }}</span></a>{% endif %}</td>
+    <td>{% if row.listing %}<span lang="nl">{{ row.listing.status_printed }}</span>{% else %}not listed here{% endif %}{% if row.report_href and row.state.key != "not-available" %} · <a href="{{ row.report_href }}">official report<span class="vh"> of sitting {{ row.number }}</span></a>{% endif %}</td>
     <td>{{ row.state.words }}</td>
   </tr>
   {% endfor %}</tbody>

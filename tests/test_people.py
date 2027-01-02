@@ -788,6 +788,10 @@ class BallotTests(People):
         self.assertIn('<a href="/sittings/56/80/">sitting 80</a>', part)
         self.assertIn("<td>Van Tester Cor</td>", part)
         self.assertIn("<td>yes</td>", part)
+        self.assertNotIn("prints a remark after this vote", part)
+        self.roll.remarks = [{"text": "(De heer Cor Van Tester heeft tegen gestemd.)", "language": "nl"}]
+        self.roll.save()
+        self.assertIn("the report prints a remark after this vote", self.client.get("/m/00972/").content.decode())
         self.assertIn("In legislature 56, 3 ballots are stored under the votes read; 2 were joined to one person and 1 was not.", html)
         for word in ("rank", "score", "per cent", "average", "loyal", "attendance"):
             self.assertNotIn(word, html.lower())

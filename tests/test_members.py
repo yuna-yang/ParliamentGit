@@ -67,8 +67,8 @@ class MemberPagesTests(ImportBase):
 
     def test_list_filter_matches_every_word_and_is_harmless(self):
         self.assertIn('<p role="status">1 of 2 members match.', self.html("/members/", q="tester cor"))
-        self.assertIn("No member matches.", self.html("/members/", q="cor sample"))
-        self.assertIn("No member matches.", self.html("/members/", q="Regering"))
+        self.assertIn("No member in the list matches.", self.html("/members/", q="cor sample"))
+        self.assertIn("No member in the list matches.", self.html("/members/", q="Regering"))
         rarer = self.html("/members/", q="dubois")  # found by the rarer spelling, summarised from all the member's lines
         self.assertIn("Bea Sample</a>", rarer)
         self.assertIn('<td class="num">59</td><td class="num">111</td>', rarer)
@@ -166,7 +166,7 @@ class MemberPagesTests(ImportBase):
         self.assertIn('<p role="status">6 of 8 members match.', self.html("/members/", q="zesling"))
 
     def test_few_queries_whatever_the_number_of_members(self):
-        with self.assertNumQueries(6):  # one since the person lookup: the rates of the matching of printed names
+        with self.assertNumQueries(7):  # two since the person lookup: the rates of the matching of printed names, the persons on no author line
             self.get("/members/")
         with self.assertNumQueries(8):  # two since the person lookup: is a person stored for the key, and where each party text was last read
             self.get("/m/07108/")
