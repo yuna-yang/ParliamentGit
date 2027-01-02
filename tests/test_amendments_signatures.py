@@ -120,6 +120,7 @@ class SignatureLineTests(SimpleTestCase):
             "a minister's title and name in two paragraphs": plain().single("De eerste minister,", x=wide).single("Bart Example", x=wide)
                                                                     .single("De minister van Justitie,\nAnn Example", x=wide),
             "a name at the foot of a text across both columns": plain().single(f"Wij danken allen voor de steun (PS).\n{ann}", x=wide).single("Cor Tester (PS)", x=wide),
+            "a misprinted name in a column that an unclosed bracket takes in": Sheet().rows(rows[0], ("(ingetrokken", "(retiré)"), *rows[1:], ("Ann Tester (N-VA", bob)),
             "a name in the paragraph that was not read": plain().single(ann, x=wide).row(f"BIJLAGE BIJ DE TEKST\nDe griffier zegt dit.\n{bob}", None),
         }
         for name, sheet in cases.items():

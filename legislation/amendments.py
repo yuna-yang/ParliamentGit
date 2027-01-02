@@ -685,6 +685,10 @@ def _names_known(am, unread: list[tuple[str, str]], order_of: dict, places: dict
     behind = [(anchor, line) for anchor, line in unread if order_of[anchor] > last]
     if behind and places[behind[0][0]][0] > closed and not _may_sign(behind[0][1], labels):
         unread = [(anchor, line) for anchor, line in unread if order_of[anchor] <= last]
+    # An unclosed bracket under the heading takes the whole column into the marker (56K1378029 no. 36, 56K1470003 no. 24).
+    taken = [(part.anchor, line) for part in am.parts if part.role == "marker" for line in part.text.split("\n")]
+    if any(_may_sign(line, labels) for _, line in taken):
+        return False
     if any(_may_sign(line, labels) or _HEAD_LIKE.match(line) or _NUMBERED.match(line) or _AMENDMENT.match(line) or _new_target(line) for _, line in unread):
         return False
     if sum(_why(line) for _, line in unread) > len(LANGUAGE_NAMES):  # more justifications than one amendment has
