@@ -72,3 +72,28 @@ class ComparisonTests(ImportBase):
             self.assertIn('<main id="main" tabindex="-1">', page)
         self.assertIn('<a class="skip" href="#compare-result">', compare)
         self.assertNotIn("#compare-result", home)
+
+    def test_a_paragraph_moved_without_another_word_has_no_hint(self):
+        from types import SimpleNamespace
+
+        from django.template.loader import render_to_string
+
+        from legislation.diffing import compare
+
+        result = compare([("a", "Artikel een over de eerste zaak."), ("b", "Artikel twee over iets anders."), ("c", "Artikel drie over het einde.")],
+                         [("b", "Artikel twee over iets anders."), ("c", "Artikel drie over het einde."), ("a", "Artikel een over de eerste zaak.")])
+        self.assertEqual((result.identical, result.counts["moved"]), (False, 1))
+        self.assertFalse(any(part["change"] is not None for row in result.rows for part in row.parts))
+        html = render_to_string("reader/_compare_result.html", {"result": result, "marked": False, "left": SimpleNamespace(label="a"), "right": SimpleNamespace(label="b"),
+                                                                "dossier": SimpleNamespace(code="55K9999"), "frozen": True, "left_doc": SimpleNamespace(number="001"),
+                                                                "right_doc": SimpleNamespace(number="002"), "urls": {}})
+        self.assertNotIn(HINT, html)
+
+    def test_style_keeps_the_gap_and_the_size_of_the_boxes(self):
+        from pathlib import Path
+
+        from django.conf import settings
+
+        css = (Path(settings.BASE_DIR) / "reader/static/reader/site.css").read_text(encoding="utf-8")
+        self.assertRegex(css, r"del \+ ins, ins \+ del \{ margin-left: \.25em; \}")
+        self.assertRegex(css, r"input\[type=checkbox\], input\[type=radio\] \{ width: 1\.5rem; height: 1\.5rem;")
