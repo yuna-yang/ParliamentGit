@@ -51,15 +51,26 @@ class BadQuery(ValueError):
     """The query string of a request cannot be read as the view's parameters; answered with 400."""
 
 
+# Marks that other sites and newsletter programs add to an address by themselves when a reader shares or opens it. They
+# ask nothing of this site, so they are left aside: a shared comparison must not open as an error page.
+TRACKING = {"fbclid", "gclid", "gbraid", "wbraid", "dclid", "msclkid", "twclid", "ttclid", "yclid", "igshid", "igsh", "mc_cid", "mc_eid"}
+
+
+def is_tracking(name: str) -> bool:
+    return name in TRACKING or name.startswith("utm_")
+
+
 def read_query(params, allowed: tuple) -> dict:
     """The query string as a plain dict. A name the view does not know, or a name given twice, is refused: a mistyped
-    parameter must never silently show something other than what the address asks for."""
-    unknown = sorted(set(params) - set(allowed))
+    parameter must never silently show something other than what the address asks for. Only the marks of other sites
+    (see is_tracking) are left out without a word."""
+    names = [name for name in params if not is_tracking(name)]
+    unknown = sorted(set(names) - set(allowed))
     if unknown:
         raise BadQuery(f"Unknown parameter{'s' if len(unknown) > 1 else ''} {', '.join(repr(name[:40]) for name in unknown)}. "
                        f"This address takes: {', '.join(allowed)}.")
     out = {}
-    for name in params:
+    for name in names:
         values = params.getlist(name)
         if len(values) != 1:
             raise BadQuery(f"Parameter {name!r} is given {len(values)} times; give it once.")

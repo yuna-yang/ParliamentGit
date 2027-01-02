@@ -60,7 +60,7 @@ Each list has one fixed order, stated in the answer. Parameters: `page` (from 1,
 Refused, always as JSON of the form `{"error": "…"}`:
 
 - 400 for a parameter that is unknown, given twice, not a whole number from 1, or a `page_size` above 200. Nothing is
-  silently capped. Real answer to `?page_size=500`:
+  silently capped. Only the marks other sites add to a shared address (`utm_…`, `fbclid`, `gclid` and the like) are left aside. Real answer to `?page_size=500`:
   `{"error": "page_size is at most 200; got 500. Ask for more entries by following 'next'."}`
 - 404 for a page past the end, an unknown dossier, or a legislature of which nothing is stored. Real answers:
   to `?page=9999`, `{"error": "This list has 40 pages of 50; page 9999 does not exist."}`; to
@@ -808,7 +808,8 @@ a script for the trial and rolled back afterwards (no refresh has recorded a cha
 | `/d/<code>/doc/<number>/cite/?block=<anchor>` | The reference of one paragraph, in five forms |
 
 - `from`, `to` and `lang` may be left out (the first and last version, Dutch). A parameter that is unknown or given
-  twice is refused with 400; an unknown version or language, or a row or change that is not part of the comparison,
+  twice is refused with 400, except the marks other sites add to a shared address (`utm_…`, `fbclid`, `gclid` and the
+  like), which are left aside; an unknown version or language, or a row or change that is not part of the comparison,
   answers 404. Nothing falls back silently to another view.
 - `row` and `change` number the changes as the comparison software counts them, written as the site writes them:
   digits only, from 0, no sign, space, separator or leading zero. Any other spelling (`+2`, `0_2`, `02`, digits of
