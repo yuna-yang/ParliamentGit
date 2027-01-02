@@ -52,6 +52,13 @@ class HeadingFormTests(SimpleTestCase):
         self.assertEqual(sheets.headings(["nr. 6\ufffc van mevrouw Tester", "Nr. 38\ufffc van 27 juli 1967"]), [])
         self.assertEqual(sheets.headings(["Nr. 7 van\ufffc de\ufffc regering"])[0].text, "Nr. 7 van de regering")
 
+    def test_a_sign_that_draws_nothing_in_the_place_of_a_space_is_one(self):
+        for heading, language in (("Nr. 7 van mevrouw Tester", "nl"), ("N° 7 de M. Tester", "fr")):
+            for i in (i for i, ch in enumerate(heading) if ch == " "):
+                with self.subTest(place=i):
+                    found = sheets.headings([f"{heading[:i]}\ufffc{heading[i + 1:]}"])
+                    self.assertEqual([(h.language, h.number) for h in found], [(language, 7)])
+
     def test_a_sign_that_draws_nothing_is_left_out_wherever_it_stands_in_a_heading(self):
         for heading, language in (("Nr. 12 van de heer Tester c.s.", "nl"), ("N° 12 de M. d’Prob et consorts", "fr")):
             for i in range(len(heading) + 1):  # before, inside and after the number, in the title and in the name

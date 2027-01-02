@@ -20,7 +20,7 @@ from .pdfwords import SIGN
 #      after the number somebody who tables an amendment, with or without "van" or "de"; both columns of a sheet may
 #      print a heading in one language.
 # 0.4: the sign that the second reading writes for a glyph that draws nothing is left out too ("Nr. 12\ufffc van de
-#      regering" on 56K0963005).
+#      regering" on 56K0963005), or read as a space where the line is no heading without it.
 COUNTER = "heading-count-0.4"
 # "Nr. 3", "N° 3", "Nr° 3", "No 3", "N 3" and "Nr. 6." In lower case it is a reference: "nr. 6 van mevrouw ..., dat".
 _NUMBER = re.compile(r"^\s*N(?:[rR]\.?)?\s?[°ºo]?\s*(\d{1,4})(\.?)\s*(\S.*)$")
@@ -47,6 +47,14 @@ class Heading:
     text: str
 
 
+def _heading(line: str, page: int) -> Heading | None:
+    m = _NUMBER.match(line)
+    # Behind "Nr. 2." only a preposition makes a heading: "Nr. 2. Mevrouw Tester meent dat ..." is a numbered sentence.
+    forms = [f for f in _TABLED_BY if not m[2] or f in _PREPOSITIONS] if m else []
+    language = next((language for language, pattern in forms if pattern.match(m[3])), None)
+    return Heading(language, int(m[1]), page, " ".join(line.split())) if language else None
+
+
 def headings(pages: list[str]) -> list[Heading]:
     """The amendment headings found in the text of the pages, in printed order."""
     found = []
@@ -55,13 +63,11 @@ def headings(pages: list[str]) -> list[Heading]:
         # ("supplémen\x02Nr. 7 van de heren ...") would stand mid-line; crosscheck.pdfwords writes it as a line end, and
         # the counter ends a line there too, for a text read otherwise.
         for line in re.split(r"[\r\n\x02]+", text):
-            line = "".join(ch for ch in line if unicodedata.category(ch) != "Cf" and ch != SIGN)
-            m = _NUMBER.match(line)
-            # Behind "Nr. 2." only a preposition makes a heading: "Nr. 2. Mevrouw Tester meent dat ..." is a numbered sentence.
-            forms = [f for f in _TABLED_BY if not m[2] or f in _PREPOSITIONS] if m else []
-            language = next((language for language, pattern in forms if pattern.match(m[3])), None)
-            if language:
-                found.append(Heading(language, int(m[1]), page, " ".join(line.split())))
+            line = "".join(ch for ch in line if unicodedata.category(ch) != "Cf")
+            # The glyph that draws nothing may also be the space between two words ("mevrouw\ufffcTester").
+            heading = _heading(line.replace(SIGN, ""), page) or (_heading(line.replace(SIGN, " "), page) if SIGN in line else None)
+            if heading:
+                found.append(heading)
     return found
 
 
