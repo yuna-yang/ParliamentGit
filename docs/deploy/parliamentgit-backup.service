@@ -23,6 +23,10 @@ Type=oneshot
 ExecStart=/opt/parliamentgit/docs/deploy/backup.sh
 # Runs as root (no User= line): the archive volume lies under Docker's own folder, and the settings file with
 # the storage keys is readable by root only. The script deletes nothing on the server.
+# restic keeps the list of what is stored here. A system service has no home folder, where it would look otherwise,
+# and it would read the whole list from the storage again every night.
+CacheDirectory=restic
+Environment=RESTIC_CACHE_DIR=/var/cache/restic
 # The first run uploads everything (about 1.2 GB on 2026-12-25); later runs send what changed. Two hours means
 # something hangs.
 TimeoutStartSec=2h
