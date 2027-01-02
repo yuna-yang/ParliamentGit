@@ -105,6 +105,17 @@ class TargetTests(SimpleTestCase):
             with self.subTest(name):
                 self.assertIn("does not name the provision", read(*rows, target=None).not_read)
 
+    def test_a_list_of_changes_by_letters(self):
+        rows = (("De volgende wijzigingen aanbrengen:\na) artikel 4 weglaten;\nb) artikel 5 weglaten.", "Apporter les modifications suivantes:\na) supprimer l’article 4;\nb) supprimer l’article 5."),)
+        self.assertEqual(read(*rows, target=None).not_read, "")
+
+    def test_a_list_of_changes_to_another_amendment_needs_no_provision(self):  # lettered: 56K1536006 no. 39; one column: 56K0144004 no. 3
+        sub_of = ("(Subamendement op amendement nr. 4)", "(Sous-amendement à l’amendement n° 4)")
+        order, one = ("De volgende wijzigingen aanbrengen:", "Apporter les modifications suivantes:"), ("a) de woorden “een” weglaten;", "a) supprimer les mots “un”;")
+        for rows in ((order, one), (("In het amendement de volgende wijzigingen aanbrengen:", order[1]), ("1° de woorden “een” weglaten.", "1° supprimer les mots “un”."))):
+            with self.subTest(rows[0][0]):
+                self.assertEqual(read(*rows, target=sub_of).not_read, "")
+
     def test_a_list_of_changes_that_does_not_say_what_it_changes_is_not_read(self):
         order = ("De volgende wijzigingen aanbrengen:", "Apporter les modifications suivantes:")
         for why, rows in (

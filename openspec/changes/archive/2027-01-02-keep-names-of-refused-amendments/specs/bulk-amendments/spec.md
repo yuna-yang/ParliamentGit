@@ -86,7 +86,7 @@ Where both columns print directly under the heading "De volgende wijzigingen aan
 - **THEN** the amendment is read, with the order and its changes as instructions and no target
 
 ### Requirement: A list of changes that does not say what it changes is not read
-An amendment that opens with the order of a list of changes and has no target line SHALL NOT be read when only one column prints the order, when no numbered change follows it, when the columns number the changes differently, or when a change does not name a provision outside its quoted words.
+An amendment that opens with the order of a list of changes, has no target line and amends no other amendment SHALL NOT be read when only one column prints the order, when no numbered or lettered change follows it, when the columns number the changes differently, or when a change does not name a provision outside its quoted words.
 
 #### Scenario: A change that names no article
 - **WHEN** the order is followed by "1° het eerste lid weglaten;"
