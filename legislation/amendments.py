@@ -130,7 +130,7 @@ _ONLY = {
     "nl": frozenset("het een van voor in op te is aan bij met wordt worden dit zie dat er niet naar ook hoe tot door".split()),
     "fr": frozenset("le la les des du et pour dans au aux est à avec par ce cet cette voir que il ne sur une qui sont l d s n un".split()),
 }
-LEVEL = 4  # a number stands level with a line when their tops differ by at most this part of a line (0.1 at most on all sheets of legislature 56)
+LEVEL = 8  # a number stands level with a line when their tops differ by at most this part of a line (0.01 at most on the sheets of legislature 56)
 SMALL_LINES, SMALL_LINE = 9.5, 8.6  # points a line takes at most in a note, and a line that stands alone
 PROSE_MIN = 20  # characters; a paragraph this long that ends a sentence is no cell of a table
 CAPITALS_MIN = 8  # letters; a shorter line in capitals ("§ 2", "II") is not a heading
@@ -482,7 +482,9 @@ _ENUMERATOR = re.compile(r"^(?:\(?[a-z0-9]{1,3}[)°.]|[-–—•])$", re.I)
 def _numbered(marks: list, texts: list) -> tuple[dict, set]:
     """The numbers of notes that stand in a column of their own, each put before the line of the notes it stands level with:
     ({anchor of the notes: their text}, the anchors of the numbers left alone). Several notes can be one paragraph, and one
-    note several. A number level with no line, or with the line another number stands at, is joined to none."""
+    note several. The lines are taken to stand evenly apart, which white between two notes of a paragraph spoils: when one
+    number is level with no line, or with the line another number stands at, the places of the others are in doubt too, and
+    every number of the group is left alone. A line that prints its number itself gets no second one."""
     lines = []  # (top of the line, step to the next one, anchor, number of the line)
     for b in texts:
         count = b.text.count("\n") + 1
@@ -493,10 +495,15 @@ def _numbered(marks: list, texts: list) -> tuple[dict, set]:
         top, step, anchor, i = min(lines, key=lambda line: abs(line[0] - mark.top))
         if abs(top - mark.top) <= step / LEVEL:
             found.setdefault((anchor, i), []).append(mark)
-    at = {place: level[0].text.strip() for place, level in found.items() if len(level) == 1}
-    joined = {level[0].anchor for level in found.values() if len(level) == 1}
-    return ({b.anchor: "\n".join(f"{at[b.anchor, i]} {line}" if (b.anchor, i) in at else line for i, line in enumerate(b.text.split("\n"))) for b in texts},
-            {mark.anchor for mark in marks} - joined)
+    if len(found) < len(marks):
+        return {b.anchor: b.text for b in texts}, {mark.anchor for mark in marks}
+    at = {place: level[0].text.strip() for place, level in found.items()}
+
+    def numbered(b, i: int, line: str) -> str:
+        number = at.get((b.anchor, i), "")
+        return f"{number} {line}" if number and line.split()[:1] != [number] else line
+
+    return {b.anchor: "\n".join(numbered(b, i, line) for i, line in enumerate(b.text.split("\n"))) for b in texts}, set()
 
 
 def _placed(blocks) -> dict:

@@ -6,12 +6,13 @@ then in order, and drops the numbers without a word otherwise. On 56K0815002, pa
 pair: "3" stands before the end of note 2.
 
 On paper the pair is shown by the place: the number stands level with the first line of its note. That holds for
-every number on the sheets, within a tenth of a line.
+every number on the sheets, within a hundredth of a line.
 
 ## What Changes
 
 - The reader (`amendments-0.10`) puts each number before the line it stands level with, also inside a paragraph that holds
-  several notes, and keeps a number that stands level with no line as a footnote of its own.
+  several notes. When one number of a column stands level with no line, white between the notes has shifted the lines: every
+  number of the column is then kept as a footnote of its own, beside notes without a number.
 
 ## Capabilities
 

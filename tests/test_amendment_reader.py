@@ -266,8 +266,21 @@ class LayoutTests(SimpleTestCase):
         self.assertEqual(self.notes([("*", 721.8)], [("slot.\nEen.", 712.3, 729.9)]), ["slot.\n* Een."])
 
     def test_a_number_that_stands_level_with_no_line_is_kept_apart(self):
-        self.assertEqual(self.notes([("1", 693.0), ("2", 707.0)], [("Een.\nTwee.\nDrie.", 693.1, 720.3)]), ["2", "1 Een.\nTwee.\nDrie."])
+        self.assertEqual(self.notes([("1", 693.0), ("2", 707.0)], [("Een.\nTwee.\nDrie.", 693.1, 720.3)]), ["1", "2", "Een.\nTwee.\nDrie."])
         self.assertEqual(self.notes([("1", 693.0), ("2", 693.5)], [("Een.\nTwee.", 693.1, 710.7)]), ["1", "2", "Een.\nTwee."])  # two for one line
+
+    def test_white_between_notes_of_one_paragraph_joins_no_number(self):
+        # four notes of 1, 1, 1 and 8 lines with 4 points of white after each: the lines do not stand evenly apart
+        tops, y = [], 600.0
+        for count in (1, 1, 1, 8):
+            tops.append(y)
+            y += count * 9.6 + 4
+        text = "\n".join(f"Noot {i}." for i in range(1, 12))
+        found = self.notes([(str(i), top) for i, top in enumerate(tops, 1)], [(text, 600.0, y - 4 - 1.6)])
+        self.assertEqual(found, ["1", "2", "3", "4", text])
+
+    def test_a_note_that_prints_its_number_itself_gets_no_second_one(self):
+        self.assertEqual(self.notes([("1", 600.0)], [("1 Wet A.\nslot.", 600.1, 617.7)]), ["1 Wet A.\nslot."])
 
     def test_table_and_text_across_both_columns_are_not_rebuilt(self):  # 56K0963003 (four columns), 56K1378019 (a chart legend)
         s = plain()
