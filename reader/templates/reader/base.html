@@ -12,7 +12,7 @@
 </head>
 <body>
 <a class="skip" href="#main">Skip to the content</a>{% block skip %}{% endblock %}
-<header class="site"><a href="{% url 'index' %}">Belgian Law Diff</a> <span class="small">· how a bill changed in the federal Chamber, version by version</span> <nav aria-label="Sections">{% with here=request.resolver_match.url_name %}<a href="{% url 'index' %}"{% if here == "index" %} aria-current="page"{% endif %}>Dossiers</a> <a href="{% url 'members' %}"{% if here == "members" %} aria-current="page"{% endif %}>Members</a> <a href="{% url 'search' %}"{% if here == "search" %} aria-current="page"{% endif %}>Search</a> <a href="{% url 'topics' %}"{% if here == "topics" %} aria-current="page"{% endif %}>Topics</a> <a href="{% url 'changes' %}"{% if here == "changes" or here == "changes-latest" %} aria-current="page"{% endif %}>Recent changes</a>{% endwith %}</nav></header>
+<header class="site"><div class="in"><a href="{% url 'index' %}">Belgian Law Diff</a> <span class="small">how a bill changed in the federal Chamber, version by version</span> <nav aria-label="Sections">{% with here=request.resolver_match.url_name %}<a href="{% url 'index' %}"{% if here == "index" %} aria-current="page"{% endif %}>Dossiers</a> <a href="{% url 'members' %}"{% if here == "members" %} aria-current="page"{% endif %}>Members</a> <a href="{% url 'search' %}"{% if here == "search" %} aria-current="page"{% endif %}>Search</a> <a href="{% url 'topics' %}"{% if here == "topics" %} aria-current="page"{% endif %}>Topics</a> <a href="{% url 'changes' %}"{% if here == "changes" or here == "changes-latest" %} aria-current="page"{% endif %}>Recent changes</a>{% endwith %}</nav></div></header>
 <main id="main" tabindex="-1">
 {% block main %}{% endblock %}
 </main>

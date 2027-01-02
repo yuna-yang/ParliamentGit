@@ -3369,3 +3369,8 @@ the explanations follow under "About this comparison", with no wording removed. 
 starts at 734 pixels on a screen 1,280 wide (before: about 1,790) and at 1,279 on one 375 wide (before: 4,185). Versions found
 by software, text that could not be read and program methods that do not agree on every version are said above the text. The title of the bill heads
 every view of a dossier. On the start page the search has its own heading and the filter stands above its list.
+
+2027-01-02, the look. The Chamber's own words (titles, compared text, documents, amendments, quotations) stand in a serif
+typeface of the reader's device, the words of this site in the typeface of the system; no font is loaded. The header lines up
+with the page. Checked in Chrome: every page type fits at 1280, 640, 375 and 320 pixels, and on 13 pages, light and dark, no text is
+under a contrast of 4.5 to 1. With this look the compared text of dossier 56K1333 starts at 745 pixels (1,280 wide) and 1,313 (375 wide).
