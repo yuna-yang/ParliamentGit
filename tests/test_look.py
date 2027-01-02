@@ -17,9 +17,10 @@ class LookTests(SimpleTestCase):
         self.assertRegex(CSS, r"--ui: system-ui, sans-serif;")
         serif = re.search(r"\n([^\n{]*)\{ font-family: var\(--text\)", CSS)[1]
         sans = re.search(r"\n([^\n{]*)\{ font-family: var\(--ui\)", CSS)[1]
-        for selector in ("h1[lang]", ".diff p", "p.blk", "blockquote.src", ".beforeafter dd"):
+        for selector in ("h1[lang]", ".diff > p", "p.blk", "blockquote.src", "q[lang]", "article.panel[lang] p", ".beforeafter dd"):
             self.assertIn(selector, serif)
-        for selector in (".diff .tag", ".anchor"):
+        self.assertNotIn(".diff p", serif)  # it would take in the remarks of this site between the paragraphs
+        for selector in (".diff .tag", ".anchor", "a.cite"):
             self.assertIn(selector, sans)
 
     def test_removed_and_added_words_differ_by_more_than_colour(self):

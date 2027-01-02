@@ -19,7 +19,7 @@
     {% else %}
       <h2>{% if c.d.kind == "carried-over" %}Result of roll-call vote {{ c.roll.number }} applied to a further question{% else %}Roll-call vote {{ c.roll.number }}{% endif %}
         <span class="small">· <time datetime="{{ c.sitting.held_on|date:'Y-m-d' }}">{{ c.sitting.held_on|date:"j F Y" }}</time>, plenary sitting {{ c.sitting.number }}</span></h2>
-      <p><strong>Question as printed{% if c.d.subject_from_heading %} (agenda heading; no separate sentence was printed){% endif %}:</strong>
+      <p class="as-printed"><strong>Question as printed{% if c.d.subject_from_heading %} (agenda heading; no separate sentence was printed){% endif %}:</strong>
         {% if c.d.subject_nl %}<span lang="nl">{{ c.d.subject_nl }}</span>{% endif %}{% if c.d.subject_fr %} / <span lang="fr">{{ c.d.subject_fr }}</span>{% endif %}
         {% if c.d.subject_index != None %}<a class="anchor" href="{% url 'plenary' dossier.code c.sitting.number %}#p{{ c.d.subject_index }}">report ¶{{ c.d.subject_index }}</a>{% endif %}</p>
       {% if c.d.amendment %}<p><strong>Concerns</strong> <a href="{% url 'amendments' dossier.code %}#a-{{ c.d.amendment.document.number }}-{{ c.d.amendment.number }}">amendment {{ c.d.amendment.number }}</a> (sheet {{ c.d.amendment.document.code_raw }}). <span class="small">Link made by an editor: {{ c.d.link_note }}</span></p>
@@ -33,7 +33,7 @@
       {% if c.roll.totals_agree %}<p class="small">The count printed at the vote, the count in the annex and the number of names agree. <a class="anchor" href="{% url 'plenary' dossier.code c.sitting.number %}#p{{ c.roll.annex_index }}">annex ¶{{ c.roll.annex_index }}</a></p>
       {% else %}<p class="gap">The report prints {{ c.roll.body_yes }}/{{ c.roll.body_no }}/{{ c.roll.body_abstain }} at the vote and {{ c.roll.yes }}/{{ c.roll.no }}/{{ c.roll.abstain }} in the annex. The annex figures are shown.</p>{% endif %}
       {% if c.d.kind == "carried-over" %}<p class="small">The house agreed that the result of the previous vote also holds for this question; no separate vote was taken.</p>{% endif %}
-      {% if c.d.outcome_nl or c.d.outcome_fr %}<p><strong>Result as printed:</strong> <span lang="nl">{{ c.d.outcome_nl }}</span>{% if c.d.outcome_fr %} / <span lang="fr">{{ c.d.outcome_fr }}</span>{% endif %}
+      {% if c.d.outcome_nl or c.d.outcome_fr %}<p class="as-printed"><strong>Result as printed:</strong> <span lang="nl">{{ c.d.outcome_nl }}</span>{% if c.d.outcome_fr %} / <span lang="fr">{{ c.d.outcome_fr }}</span>{% endif %}
         {% if c.d.outcome_index != None %}<a class="anchor" href="{% url 'plenary' dossier.code c.sitting.number %}#p{{ c.d.outcome_index }}">report ¶{{ c.d.outcome_index }}</a>{% endif %}</p>
       {% else %}<p class="gap">No sentence stating the result was found after this vote.</p>{% endif %}
       {% if c.tablers %}
