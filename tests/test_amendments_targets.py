@@ -91,6 +91,20 @@ class TargetTests(SimpleTestCase):
         am = read(("In hetzelfde artikel de volgende wijzigingen aanbrengen:", "Dans le même article, apporter les modifications suivantes:"), *points, target=None)
         self.assertIn("no target line", am.not_read)  # it points to an article the sheet does not name
 
+    def test_a_list_of_changes_is_told_by_its_numbers_and_not_by_its_paragraphs(self):
+        order = ("De volgende wijzigingen aanbrengen:", "Apporter les modifications suivantes:")
+        one, two = ("1° verzoek 1 weglaten;", "1° supprimer la demande 1;"), ("2° in afdeling 2, een woord weglaten.", "2° dans la section 2, supprimer un mot.")
+        join = lambda *rows: tuple("\n".join(cells) for cells in zip(*rows))
+        for name, rows in (("one paragraph", (join(order, one, two),)), ("order and first change", (join(order, one), two)), ("two changes", (order, join(one, two))),
+                           ("points under a change", (order, ("1° in artikel 4:", "1° dans l’article 4:"), ("a) het eerste lid weglaten;", "a) supprimer l’alinéa 1er;"), two))):
+            with self.subTest(name):
+                self.assertEqual(read(*rows, target=None).not_read, "")
+        vague = ("2° het eerste lid weglaten.", "2° supprimer l’alinéa 1er.")
+        nested = ("1° de woorden “in de zin van “dit” artikel 3” weglaten.", "1° supprimer les mots “au sens de “cet” article 3”.")
+        for name, rows in (("one paragraph", (join(order, one, vague),)), ("two changes", (order, join(one, vague))), ("nested marks", (order, nested))):
+            with self.subTest(name):
+                self.assertIn("does not name the provision", read(*rows, target=None).not_read)
+
     def test_a_list_of_changes_that_does_not_say_what_it_changes_is_not_read(self):
         order = ("De volgende wijzigingen aanbrengen:", "Apporter les modifications suivantes:")
         for why, rows in (
@@ -99,7 +113,6 @@ class TargetTests(SimpleTestCase):
             ("does not name the provision", (order, ("1° de woorden “een” vervangen door “twee”;", "1° remplacer les mots “un” par “deux”;"))),
             ("does not name the provision", (order, ("1° in het tweede lid de woorden “artikel 3” weglaten.", "1° dans l’alinéa 2, supprimer les mots “article 3”."))),
             ("does not name the provision", (order, ("1° de woorden “de begroting” weglaten.", "1° supprimer les mots “le budget”."))),
-            ("does not name the provision", (order, ("1° verzoek 1 weglaten;", "1° supprimer la demande 1;"), ("Het eerste lid weglaten.", "Supprimer l’alinéa 1er."))),
             ("same numbered changes", (order, ("1° verzoek 1 weglaten;", "1° supprimer la demande 1;"), ("2° verzoek 4 weglaten.", None))),
             ("only one column", ((order[0], "Dans l’article 5, supprimer l’alinéa 1er."), ("1° verzoek 4 weglaten.", "1° supprimer la demande 4."))),
         ):

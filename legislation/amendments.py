@@ -110,18 +110,19 @@ _PART_OF = re.compile(r"\b(?:lid|leden|paragraaf|paragrafen|alinéas?|paragraphe
 _NAMES = re.compile(r"\bart(?:\.|ikel(?:en)?|icles?)\s*\d|\bamend\w+\s+n(?:rs?\.?|[°ºo]s?)\s*\d|\b(?:tabel(?:len)?|tableaux?|litt?era|verzoek(?:en)?|demandes?|"
                     r"considerans(?:en)?|considérants?|hoofdstuk|chapitre|titel|titre|bijlagen?|annexes?|opschrift|intitulé|begroting|budget)\b", re.I)
 _LIST_OF_CHANGES = re.compile(r"(?:De volgende wijzigingen aanbrengen|Apporter les modifications suivantes) ?:")
-_CHANGE = re.compile(r"\d+\s?[°.)]+")  # the number of a change of such a list
+_CHANGE = re.compile(r"\d{1,2}\s?[°.)]+(?=\s)")  # the number of a change of such a list
 # What a change of such a list may name: a provision, a point of a resolution, a line of a budget table (56K1280045 no. 84).
-_CHANGED = re.compile(_NAMES.pattern + r"|\b(?:punt(?:en)?|points?|overweging(?:en)?)\s+\w|\b(?:basisallocaties?|allocations? de base)\b", re.I)
+_CHANGED = re.compile(_NAMES.pattern + r"|\b(?:punt(?:en)?|points?|overweging(?:en)?|afdeling(?:en)?|sections?)\s+\w|\b(?:basisallocaties?|allocations? de base)\b", re.I)
 # Why an amendment is not read, where the reason is its wording alone and leaves no doubt about which names sign it. Any other
 # reason (a name that could not be read, words of another amendment that may stand under it) leaves it without names.
 _NAMES_KNOWN = frozenset({"attached", "capitals", "empty", "quote", "table", "target", "unsaid", "wide", "withdrawn"})
-# What may be the heading of an amendment in a form no pattern of a heading allows ("Nr. 2van ...", "Amendement 2 de M. ...").
-_LOOSE_HEADING = re.compile(r"(?:(?:sub|sous-)?amendement|N(?:[rR]|\s?[°ºo])?[.°ºo]*)\s*\d+\s*(?:v[a-z]{0,2}|d[a-z’']{0,2})\b", re.I)
+# What may be the heading of an amendment in a form no pattern of a heading allows ("Nr. 2van ...", "Nr. 2/1 van ...",
+# "Amendement 2 de M. ...", "Sous amendement n° 2 de ...").
+_LOOSE_HEADING = re.compile(r"(?:(?:sub|sous)?[ -]?amendement(?:\s+N(?:r|\s?[°ºo])?[.°ºo]*)?|N(?:r|\s?[°ºo])?[.°ºo]*)\s*\d+\s*(?:/\s*\d+|bis|ter|quater)?\s*(?:v[a-z]{0,2}|d[a-z’']{0,2})\b", re.I)
 # A line that ends on what may be a party's label: in brackets behind any words, or behind a mark when the words are all of a
 # name ("Bob Probe – MR"; not "Sectie 14 – FOD Buitenlandse zaken, Buitenlandse" in the budget of 56K1470003).
-_LABELLED = re.compile(r"[^\W\d_]\)?\s?\((?=[^()]*[A-ZÀ-Ý])[^()\d]{2,20}\)\W*$"
-                       r"|^(?:\d+ )?(?:(?:[A-ZÀ-Ý][\w’'-]*\.?|van|der|den|de|du|von|d[’']\w+) ){1,5}?[A-ZÀ-Ý][\w’'-]*\s?[,–-]\s?[A-ZÀ-Ý][\w&+’-]{1,12}(?: [A-ZÀ-Ý]\w+)?\W*$")
+_LABELLED_NAME = re.compile(r"^(?:\d+ )?(?:(?:[A-ZÀ-Ý][\w’'-]*\.?|van|der|den|de|du|von|d[’']\w+) ){1,5}?[A-ZÀ-Ý][\w’'-]*\s?(?:[–-]\s|,\s?)[A-ZÀ-Ý][\w&+’-]{1,12}(?: [A-ZÀ-Ý]\w+)?\W*$")
+_LABELLED = re.compile(r"[^\W\d_]\)?\s?\((?=[^()]*[A-ZÀ-Ý])[^()\d]{2,20}\)\W*$|" + _LABELLED_NAME.pattern)
 # What begins on a page behind the names and opens like this is annexed to the amendment ("Annexe 2 Tableau visé à l’article 3").
 _ANNEXED = re.compile(r"(?:advies|avis|bijlagen?|annexes?|tabel|tableau|vergelijkende tabel)\b", re.I)
 MAY_SIGN_MAX = 70  # characters of a line that may hold a name or two
@@ -686,16 +687,17 @@ def _may_sign(line: str, labels: frozenset) -> bool:
 def _may_begin(line: str) -> bool:
     """Whether a line that was not read may begin another amendment, an annex or an opinion, whose names sign that."""
     return bool(_HEAD_LIKE.match(line) or _NUMBERED.match(line) or _AMENDMENT.match(line) or _new_target(line) or _LOOSE_HEADING.match(line)
-                or (_DOCUMENT_TITLE.match(line) and not re.match(r"(?:vergelijkende )?tab(?:el|leau)", line, re.I)))  # nobody signs a table
+                or (_ANNEXED.match(line) and not re.match(r"(?:vergelijkende )?tab(?:el|leau)", line, re.I)))  # nobody signs a table
 
 
-def _names_known(am, unread: list[tuple[str, str]], order_of: dict, places: dict, labels: frozenset) -> bool:
+def _names_known(am, unread: list[tuple[str, str]], dropped: list, order_of: dict, places: dict, labels: frozenset) -> bool:
     """Whether the names read under an amendment that is not read are the ones that sign it, and all of them. unread: every
-    line under its heading that was not read, with its anchor, an annex behind the names included. No reason puts the names
+    line under its heading that was not read, with its anchor, an annex behind the names included; dropped: the parts that were
+    read and are not stored, as nothing half read is kept. No reason puts the names
     in doubt; none of those lines may be a name or begin something else; and no place that was not read lies between two
     names, nor a heading in capitals that both columns print before the last one, as it may open an annex. An annex that
     begins on a page behind the last name, under its title or a line in capitals, says nothing about the names
-    (56K0963003 no. 6, 56K0714007 no. 5)."""
+    (56K0963003 no. 6, 56K0714007 no. 5), unless it holds the name of a member, which may go on with them."""
     kinds = {i.key.split(f"-{am.number}")[0] for i in am.problems}
     if not am.signatures or not kinds <= _NAMES_KNOWN:
         return False
@@ -705,9 +707,14 @@ def _names_known(am, unread: list[tuple[str, str]], order_of: dict, places: dict
     first, last = min(names), max(names)
     closed = next(places[anchor][0] for _, anchor in am.signatures if order_of[anchor] == last)
     behind = next(((anchor, line) for anchor, line in unread if order_of[anchor] > last), None)
-    if behind and places[behind[0]][0] > closed and (_ANNEXED.match(behind[1]) or _capitals(behind[1])):
+    if (behind and places[behind[0]][0] > closed and (_ANNEXED.match(behind[1]) or _capitals(behind[1])) and not _may_sign(behind[1], labels)
+            and not any(order_of[anchor] > last and (_names_a_party(line, labels) or not labels.isdisjoint(_misprinted(line))) for anchor, line in unread)):
         lines = [(anchor, line) for anchor, line in lines if order_of[anchor] <= last]
     if any(_may_sign(line, labels) or _may_begin(line) for _, line in lines):
+        return False
+    # What was read into the amendment holds no line in the form of a name or heading that the reader knows; one in another form
+    # leaves the same doubt as it does in a column that was not read.
+    if any(_LOOSE_HEADING.match(line) or _LABELLED_NAME.match(line) for part in dropped for line in part.text.split("\n")):
         return False
     if sum(_why(line) for _, line in lines) > len(LANGUAGE_NAMES):  # more justifications than one amendment has
         return False
@@ -724,17 +731,44 @@ def _list_left_open(am, language: str) -> str:
         return ""
     if not all(parts and _is_list(parts[0]) for parts in texts.values()):
         return "only one column opens with the order of a list of changes"
-    said = {lang: [" ".join(part.text.split()) for part in parts[1:] if part.role == "instruction"] for lang, parts in texts.items()}
-    numbers = {lang: [m[0].split("°")[0].strip(" .)") for text in lines if (m := _CHANGE.match(text))] for lang, lines in said.items()}
-    if not numbers[language]:
+    said = {lang: _changes([part.text for part in parts if part.role == "instruction"]) for lang, parts in texts.items()}
+    if not said[language]:
         return "no numbered change follows the order of a list of changes"
-    if len({tuple(found) for found in numbers.values()}) > 1:
+    if len({tuple(number for number, _ in found) for found in said.values()}) > 1:
         return "the two columns do not print the same numbered changes"
-    for text in said[language]:
-        words = re.sub(r"[“«\"][^“”«»\"]*(?:[”»\"]|$)", " ", text)
-        if not _CHANGED.search(words) and (_CHANGE.match(text) or _PART_OF.search(words)):
-            return f"a change of the list does not name the provision it is about ({text[:60]!r})"
+    if language in am.sub_of:  # each change is about the amendment it amends
+        return ""
+    for _, words in said[language]:
+        if not _CHANGED.search(_unquoted(words)):
+            return f"a change of the list does not name the provision it is about ({words[:60]!r})"
     return ""
+
+
+def _changes(paragraphs: list[str]) -> list[tuple[str, str]]:
+    """The numbered changes under the order of a list, (number, words): by the lines that open with a number, however the
+    lines are divided into paragraphs. The points a), b) of a change belong to it."""
+    found: list[list[str]] = []
+    for line in (line.strip() for text in paragraphs for line in text.split("\n")):
+        if m := _CHANGE.match(line):
+            found.append([m[0].strip(" .)"), line])
+        elif found:
+            found[-1][1] += " " + line
+    return [(number, words) for number, words in found]
+
+
+def _unquoted(text: str) -> str:
+    """The words outside every quotation mark, also where one quotation stands in another."""
+    out, depth = [], 0
+    for ch in text:
+        if ch in "“«":
+            depth += 1
+        elif ch in "”»":
+            depth = max(0, depth - 1)
+        elif ch == '"':
+            depth = 0 if depth else 1
+        elif not depth:
+            out.append(ch)
+    return "".join(out)
 
 
 def _is_list(part) -> bool:
@@ -1662,8 +1696,9 @@ def read_sheet(blocks) -> SheetRec:
     order_of = {b.anchor: i for i, b in enumerate(blocks)}
     for am in result:
         if am.problems:  # nothing half read is kept: the heading and what is printed in brackets under it, as printed
+            dropped = [p for p in am.parts if p.role not in ("heading", "marker")]
             am.parts = [p for p in am.parts if p.role in ("heading", "marker")]
-            if not _names_known(am, unread.get(am.number, []), order_of, places, labels):
+            if not _names_known(am, unread.get(am.number, []), dropped, order_of, places, labels):
                 am.signatures = []
     sheet.amendments = result
     if not result:
