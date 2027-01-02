@@ -1,4 +1,4 @@
-"""The headings of an amendment sheet as the check "amendment-numbers" counts them (heading-count-0.3, plan item HDG-1).
+"""The headings of an amendment sheet as the check "amendment-numbers" counts them (heading-count-0.4, plan items HDG-1 and HDG-2).
 
 The lines are of the forms the sheets of legislature 56 print, with invented names; the sheet is named beside each.
 """
@@ -41,9 +41,30 @@ class HeadingFormTests(SimpleTestCase):
             ("N 3 de M. Tester", "fr", 3),
             ("Nr° 2 de Mmes Tester et Prob", "fr", 2),
             ("N° 3\u200cde M. Tester", "fr", 3),
+            ("Nr.\xa012\ufffc van de regering", "nl", 12),  # 56K0963005: a sign that draws nothing, as the second reading writes it
+            ("N°\xa03 du\ufffc gouvernement", "fr", 3),  # 56K0914005
+            ("Nr.\xa07 van\ufffc mevrouw\ufffc Tester\ufffc c.s.", "nl", 7),  # 56K1205005
         ):
             with self.subTest(line=line):
                 self.assertEqual([(h.language, h.number) for h in sheets.headings([line])], [(language, number)])
+
+    def test_a_sign_that_draws_nothing_makes_no_heading_of_a_reference_and_is_not_shown(self):
+        self.assertEqual(sheets.headings(["nr. 6\ufffc van mevrouw Tester", "Nr. 38\ufffc van 27 juli 1967"]), [])
+        self.assertEqual(sheets.headings(["Nr. 7 van\ufffc de\ufffc regering"])[0].text, "Nr. 7 van de regering")
+
+    def test_a_sign_that_draws_nothing_in_the_place_of_a_space_is_one(self):
+        for heading, language in (("Nr. 7 van mevrouw Tester", "nl"), ("N° 7 de M. Tester", "fr")):
+            for i in (i for i, ch in enumerate(heading) if ch == " "):
+                with self.subTest(place=i):
+                    found = sheets.headings([f"{heading[:i]}\ufffc{heading[i + 1:]}"])
+                    self.assertEqual([(h.language, h.number) for h in found], [(language, 7)])
+
+    def test_a_sign_that_draws_nothing_is_left_out_wherever_it_stands_in_a_heading(self):
+        for heading, language in (("Nr. 12 van de heer Tester c.s.", "nl"), ("N° 12 de M. d’Prob et consorts", "fr")):
+            for i in range(len(heading) + 1):  # before, inside and after the number, in the title and in the name
+                with self.subTest(place=i):
+                    found = sheets.headings([f"{heading[:i]}\ufffc{heading[i:]}"])
+                    self.assertEqual([(h.language, h.number, h.text) for h in found], [(language, 12, heading)])
 
     def test_a_reference_at_the_start_of_a_line_is_no_heading(self):
         for line in (
