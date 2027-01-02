@@ -3548,15 +3548,17 @@ written with a mark ("5’30") loses its second figure when a note of the page h
 longtemps" on the next page, which is a paragraph of its own; "(EU)" and a number on the next page are not joined; a list mark in lower case ("c)") behind
 "of" or "et" is joined to the item above, on one page as over two, as before.
 Measured on 2027-01-02 over the whole legislature, on one copy of the texts read by `pdftext-0.10` with the code before (7d5cd40) and
-after (f12f88a): the finder gives the same 1,204 versions with the same start, end and 309,707 paragraphs, of which the comparison
-now leaves 209 out as notes, in 9 versions of 5 dossiers. In the 738 comparisons (369 dossiers, two languages), before and after: unchanged 48,016 and
+after (f12f88a): the finder gives the same 1,204 versions with the same start and end and the same 309,707 stored blocks (both languages), of which the
+comparison now leaves 209 out as notes, in 9 versions of 5 dossiers (a note printed again in a later document counts again). In the 738 comparisons (369 dossiers, two languages), before and after: unchanged 48,016 and
 48,121, reworded 18,796 and 18,643 (of them renumbered only 2,233 and 2,244), moved 99 and 77, removed 1,560 and 1,346, added 4,697
 and 4,505. The counts of 185 comparisons change, 175 by joins at a page only and 10 also by notes and the numbers that call
-them; none changes for another reason and none has more changes than before. Of the 381 joins 292 are confirmed by another version of the bill. The other 89
+them; none changes for another reason, and in none do reworded, moved, removed and added together rise (one of them alone can: 56K1360 in Dutch,
+removed 16 and 17). Of the 381 joins that are new in the first and last versions, 292 are confirmed by another document that holds a
+version of the bill and prints the words in one block. The other 89
 were all opened on the printed page: 88 are one paragraph each, and one is the wrong join in 56K1488005 named above. The joins of the plan's cases were
 opened too (56K0129, 0587, 1158, 1360, 1695, 1897) and are right; in the 5 dossiers with notes the French and the Dutch version now have equally many
-paragraphs, which 4 of them had not before. Not measured here: what the check says on these texts (`cross_check 56 --check
-change-counts`), and paragraphs cut by a page that are still not joined.
+stored blocks, which 4 of them had not before. Not measured here: what the check says on these texts (`cross_check 56 --check
+change-counts`), joins in the versions between the first and the last, and paragraphs cut by a page that are still not joined.
 
 2027-01-01, cross-check fix item AMD-5 (notes at the foot of a page in amendments), on branch `fix/amendment-footnotes` into
 `pdf-series-2`. No request to any site, no change of the program: on the sheets read, the reader of amendments (`amendments-0.8`)
