@@ -214,6 +214,8 @@ class PinnedTests(ImportBase):
                      f"Belgian Law Diff: http://testserver/r/1/d/55K9999/compare/{Q}&row=0&change=1&engine={ENGINE_VERSION}.",
                      "Official source: https://www.dekamer.be/FLWB/PDF/55/9999/55K9999001.pdf"):
             self.assertIn(part, text)
+        self.assertIn('lang=nl#c0-1">Back to the comparison of release 1</a>', text)
+        self.assertNotIn('class="back"', text)  # the text is not on this page
         self.assertNotIn("Which amendment proposes this wording", text)
         self.assertNotIn("Working copy", text)
         restored = self.client.get(f"/r/1/d/55K9999/compare/{Q}&row=0&change=1")
