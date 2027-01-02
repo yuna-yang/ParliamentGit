@@ -230,4 +230,5 @@ def bounds_line(dossier, stages=None) -> dict | None:
                              "no second program method could answer"), UNANSWERED
         rows.append({"number": stage.document.number, "label": stage.label, "text": text, "verdict": verdict})
     return {"rows": rows, "href": f"{reverse('checks', args=[dossier.legislature])}?dossier={dossier.code}",
-            "disagree": any(row["verdict"] == DISAGREE for row in rows)}
+            "disagree": any(row["verdict"] == DISAGREE for row in rows),
+            "agreed": all(row["verdict"] == AGREE for row in rows)}  # anything less is said above the compared text
