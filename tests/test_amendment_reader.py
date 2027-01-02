@@ -247,14 +247,16 @@ class LayoutTests(SimpleTestCase):
         self.assertEqual(am.text("nl", "footnote"), "1 Wet van 29 februari 2024.\n\n1 Wet A.\n2 Wet B.")
         self.assertEqual(am.text("fr", "footnote"), "1 Loi du 29 février 2024.")
 
-    def notes(self, marks, texts):
+    def notes(self, marks, texts, other="1 Voir l’avis."):
         """The Dutch footnotes of an amendment whose left column prints these: [(number, top)], [(words, top, bottom)]."""
         s = plain()
-        s.band_of(*((mark, (48.0, 51.0)) for mark, _ in marks), *((text, (62.0, 289.0)) for text, _, _ in texts), ("1 Voir l’avis.", RIGHT))
+        s.band_of(*((mark, (48.0, 51.0)) for mark, _ in marks), *((text, (62.0, 289.0)) for text, _, _ in texts), (other, RIGHT))
         for b, place in zip(s.blocks[-len(marks) - len(texts) - 1:], [(0, top, top + 4.6) for _, top in marks] + [(1, top, bottom) for _, top, bottom in texts] + [(2, 700.0, 708.0)]):
             b.column, b.top, b.bottom, b.columns = *place, 3
         am, = read(s).amendments
         self.assertEqual(am.not_read, "")
+        if other.split()[0] in {mark for mark, _ in marks}:
+            self.assertEqual([p.text for p in am.parts if (p.language, p.role) == ("fr", "footnote")], [other])
         return [p.text for p in am.parts if (p.language, p.role) == ("nl", "footnote")]
 
     def test_a_number_that_stands_apart_opens_the_line_it_stands_level_with(self):
@@ -264,6 +266,13 @@ class LayoutTests(SimpleTestCase):
         self.assertEqual(self.notes([("2", 693.0), ("3", 750.6)], [("Twee,\nblz. 54.", 693.1, 710.7), ("Online:\na\nb\nDrie.", 721.9, 758.7)]), ["2 Twee,\nblz. 54.", "Online:\na\nb\n3 Drie."])
         # the first lines end a note of the page before
         self.assertEqual(self.notes([("*", 721.8)], [("slot.\nEen.", 712.3, 729.9)]), ["slot.\n* Een."])
+
+    def test_the_note_of_the_other_column_is_known_by_a_number_that_opens_no_paragraph(self):  # found in review
+        self.assertEqual(self.notes([("2", 609.6)], [("slot.\nWet van 1867.", 600.0, 617.6)], "2 Loi de 1867."), ["slot.\n2 Wet van 1867."])
+        self.assertEqual(self.notes([("1", 604.5)], [("Wet van 1867.\nblz. 3.", 600.0, 617.6)], "1 Loi de 1867."), ["1", "Wet van 1867.\nblz. 3."])
+
+    def test_a_number_whose_line_opens_with_the_same_number_is_kept_apart(self):  # a date, or the number printed twice
+        self.assertEqual(self.notes([("1", 693.0), ("3", 702.6)], [("Een.\n3 maart 2020.", 693.1, 710.7)]), ["3", "1 Een.\n3 maart 2020."])
 
     def test_a_number_that_stands_level_with_no_line_is_kept_apart(self):
         self.assertEqual(self.notes([("1", 693.0), ("2", 707.0)], [("Een.\nTwee.\nDrie.", 693.1, 720.3)]), ["1", "2", "Een.\nTwee.\nDrie."])
@@ -279,8 +288,8 @@ class LayoutTests(SimpleTestCase):
         found = self.notes([(str(i), top) for i, top in enumerate(tops, 1)], [(text, 600.0, y - 4 - 1.6)])
         self.assertEqual(found, ["1", "2", "3", "4", text])
 
-    def test_a_note_that_prints_its_number_itself_gets_no_second_one(self):
-        self.assertEqual(self.notes([("1", 600.0)], [("1 Wet A.\nslot.", 600.1, 617.7)]), ["1 Wet A.\nslot."])
+    def test_a_note_that_prints_its_number_itself_gets_no_second_one_and_the_other_stays(self):
+        self.assertEqual(self.notes([("1", 600.0)], [("1 Wet A.\nslot.", 600.1, 617.7)]), ["1", "1 Wet A.\nslot."])
 
     def test_table_and_text_across_both_columns_are_not_rebuilt(self):  # 56K0963003 (four columns), 56K1378019 (a chart legend)
         s = plain()

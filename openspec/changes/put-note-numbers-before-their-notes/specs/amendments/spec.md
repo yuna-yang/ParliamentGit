@@ -1,7 +1,7 @@
 ## ADDED Requirements
 
 ### Requirement: The number of a note stands before its own note
-Where the notes of a page print their numbers in a column of their own, each number SHALL be stored before the line of the notes it stands level with, also when several notes are stored as one paragraph. A line that prints its number itself SHALL get no second one. Neither the order of the numbers nor how many there are SHALL decide.
+Where the notes of a page print their numbers in a column of their own, each number SHALL be stored before the line of the notes it stands level with, also when several notes are stored as one paragraph. A number whose line already opens with the same one SHALL stand alone. Neither the order of the numbers nor how many there are SHALL decide.
 
 #### Scenario: Three notes stored as one paragraph
 - **WHEN** the French column prints 1, 2 and 3 apart, level with lines 1, 6 and 11 of one paragraph of notes

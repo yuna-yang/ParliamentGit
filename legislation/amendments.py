@@ -484,7 +484,8 @@ def _numbered(marks: list, texts: list) -> tuple[dict, set]:
     ({anchor of the notes: their text}, the anchors of the numbers left alone). Several notes can be one paragraph, and one
     note several. The lines are taken to stand evenly apart, which white between two notes of a paragraph spoils: when one
     number is level with no line, or with the line another number stands at, the places of the others are in doubt too, and
-    every number of the group is left alone. A line that prints its number itself gets no second one."""
+    every number of the group is left alone. A number whose line opens with the same one stays alone too: the line may print it
+    a second time, or open with a date ("3 maart 2020")."""
     lines = []  # (top of the line, step to the next one, anchor, number of the line)
     for b in texts:
         count = b.text.count("\n") + 1
@@ -497,13 +498,12 @@ def _numbered(marks: list, texts: list) -> tuple[dict, set]:
             found.setdefault((anchor, i), []).append(mark)
     if len(found) < len(marks):
         return {b.anchor: b.text for b in texts}, {mark.anchor for mark in marks}
-    at = {place: level[0].text.strip() for place, level in found.items()}
-
-    def numbered(b, i: int, line: str) -> str:
-        number = at.get((b.anchor, i), "")
-        return f"{number} {line}" if number and line.split()[:1] != [number] else line
-
-    return {b.anchor: "\n".join(numbered(b, i, line) for i, line in enumerate(b.text.split("\n"))) for b in texts}, set()
+    line_at = {(b.anchor, i): line for b in texts for i, line in enumerate(b.text.split("\n"))}
+    alone = {level[0].anchor for place, level in found.items() if line_at[place].split()[:1] == [level[0].text.strip()]}
+    for place, (mark, *_) in found.items():
+        if mark.anchor not in alone:
+            line_at[place] = f"{mark.text.strip()} {line_at[place]}"
+    return {b.anchor: "\n".join(line_at[b.anchor, i] for i in range(b.text.count("\n") + 1)) for b in texts}, alone
 
 
 def _placed(blocks) -> dict:
@@ -549,6 +549,7 @@ def _placed(blocks) -> dict:
                 sides[1].append(b)
             else:
                 out[b.anchor] = "wide"
+        apart = set()  # the numbers of notes that stand apart, also those left alone
         for side, found in sides.items():
             cols = sorted({b.column for b in found})
             marks = [b for b in found if b.column == cols[0]] if len(cols) == 2 else []
@@ -557,6 +558,7 @@ def _placed(blocks) -> dict:
                 out[found[0].anchor] = (side, found[0].text, False)
             elif marks and all(_NOTE_MARK.match(b.text.strip()) for b in marks):  # the notes at the foot of the page
                 numbered, alone = _numbered(marks, texts)
+                apart |= {b.text.strip() for b in marks}
                 out.update({b.anchor: (side, b.text.strip(), True) if b.anchor in alone else "skip" for b in marks})
                 out.update({b.anchor: (side, numbered[b.anchor], True) for b in texts})
             elif len(marks) == 1 and len(texts) == 1 and _ENUMERATOR.match(marks[0].text.strip()):
@@ -564,7 +566,7 @@ def _placed(blocks) -> dict:
                 out[texts[0].anchor] = (side, f"{marks[0].text.strip()} {texts[0].text}", False)
             else:
                 out.update({b.anchor: "table" for b in found})
-        numbers = {place[1].split()[0] for b in members if isinstance(place := out.get(b.anchor), tuple) and place[2] and _NOTE_TEXT.match(place[1])}
+        numbers = apart | {place[1].split()[0] for b in members if isinstance(place := out.get(b.anchor), tuple) and place[2] and _NOTE_TEXT.match(place[1])}
         for b in members:  # the number stands apart in one column and in the line of the note in the other (56K1249002)
             if isinstance(place := out.get(b.anchor), tuple) and not place[2] and _small_letters(b) and _NOTE_TEXT.match(place[1]) and place[1].split()[0] in numbers:
                 out[b.anchor] = (place[0], place[1], True)
