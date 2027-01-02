@@ -96,6 +96,11 @@ class TargetTests(SimpleTestCase):
         for why, rows in (
             ("does not name the provision", (order, ("1° het eerste lid weglaten;", "1° supprimer l’alinéa 1er;"), ("2° verzoek 4 weglaten.", "2° supprimer la demande 4."))),
             ("no numbered change", (order, ("Verzoek 4 weglaten.", "Supprimer la demande 4."))),
+            ("does not name the provision", (order, ("1° de woorden “een” vervangen door “twee”;", "1° remplacer les mots “un” par “deux”;"))),
+            ("does not name the provision", (order, ("1° in het tweede lid de woorden “artikel 3” weglaten.", "1° dans l’alinéa 2, supprimer les mots “article 3”."))),
+            ("does not name the provision", (order, ("1° de woorden “de begroting” weglaten.", "1° supprimer les mots “le budget”."))),
+            ("does not name the provision", (order, ("1° verzoek 1 weglaten;", "1° supprimer la demande 1;"), ("Het eerste lid weglaten.", "Supprimer l’alinéa 1er."))),
+            ("same numbered changes", (order, ("1° verzoek 1 weglaten;", "1° supprimer la demande 1;"), ("2° verzoek 4 weglaten.", None))),
             ("only one column", ((order[0], "Dans l’article 5, supprimer l’alinéa 1er."), ("1° verzoek 4 weglaten.", "1° supprimer la demande 4."))),
         ):
             with self.subTest(why):
