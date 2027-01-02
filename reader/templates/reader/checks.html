@@ -51,11 +51,11 @@
   <h3><a href="{% url 'dossier' check.dossier.code %}">{{ check.dossier.code }}</a>{% if one %} · {{ check.get_kind_display }}{% endif %} · {{ check.what }} <span class="tag">{{ check.words }}</span></h3>
   {% if not one %}<p class="small" lang="nl">{{ check.dossier.title|truncatechars:160 }}</p>{% endif %}
   {% if check.summary %}<p>{{ check.summary }}</p>{% endif %}
-  {% if check.printed %}<table class="answers">
+  {% if check.printed %}<div class="wide" role="region" aria-label="What each source prints for {{ check.dossier.code }}, {{ check.what }}" tabindex="0"><table class="answers printed">
     <caption>The sources differ: what each source prints for {{ check.dossier.code }}, {{ check.what }}. Nothing is corrected; which value is right is for a person to say.</caption>
     <thead><tr><th scope="col">Source</th><th scope="col">It prints</th><th scope="col">Where</th><th scope="col">Read by</th></tr></thead>
     <tbody>{% for p in check.printed %}<tr><th scope="row">{{ p.source }}</th><td>{{ p.value }}</td><td>{{ p.place }}</td><td class="small">{{ p.readings }}</td></tr>{% endfor %}</tbody>
-  </table>{% endif %}
+  </table></div>{% endif %}
   {% if check.reason %}<p class="small">{% if check.one_source %}No rule could be tested{% else %}Not comparable{% endif %} because {{ check.reason.words }} (reason class {{ check.reason.key|default:"none stored" }}).</p>{% endif %}
   {% if check.one_source %}<p class="small">{{ check.note }}</p>{% endif %}
   <table class="answers">
