@@ -1199,6 +1199,7 @@ docker compose build && docker compose up -d --wait db                       # t
 docker compose run --rm import migrate                                       # the tables, and the volume of the archive
 sudo docs/deploy/restore.sh archive /var/lib/parliamentgit-restore/now       # adds the files; never overwrites
 sudo docs/deploy/restore.sh database /var/lib/parliamentgit-restore/now --replace-live-database
+docker compose run --rm import purge_reports                                 # erases the reports and addresses past their period
 docker compose run --rm import deploy_check                                  # read it before the next line
 docker compose up -d --wait                                                  # opens the site
 sh docs/deploy/smoke-test.sh https://wetten.example --legislature 56
