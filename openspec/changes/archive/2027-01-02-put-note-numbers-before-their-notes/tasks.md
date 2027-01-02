@@ -6,4 +6,4 @@
 ## 2. Measure
 - [x] 2.1 Every number that stands apart on the sheets of legislature 56 followed into its note
 - [x] 2.2 The reader before and after on all sheets, amendment by amendment; printed pages opened
-- [ ] 2.3 Full test suite, independent review
+- [x] 2.3 Full test suite, independent review
