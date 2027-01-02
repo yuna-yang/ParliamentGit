@@ -57,7 +57,7 @@ An amendment that is not read SHALL keep the signature lines read under it only 
 - **THEN** the amendment is not read and the two names are its signature lines
 
 ### Requirement: No name is kept while a line that was not read may change them
-An amendment that is not read SHALL keep no name when a line under its heading that was not read may itself be a name, a minister's title, or the beginning of another amendment or of an annex; when a place that was not read lies between two names; or when names stand behind a line in capitals that both columns print. An annex that begins on a page behind the last name, under its title or a line in capitals, SHALL NOT count, unless it holds the name of a member.
+An amendment that is not read SHALL keep no name when a line under its heading that was not read may itself be a name, a minister's title, or the beginning of another amendment or of an annex; when a place that was not read lies between two names; or when names stand behind a line in capitals that both columns print. An annex that begins on a page behind the last name SHALL NOT count; under a line in capitals that is no title of an annex, only when it holds no name of a member.
 
 #### Scenario: One column was not read and a name stands in it
 - **WHEN** the Dutch column was not read from a line in capitals on, and one name stands at the foot of each column

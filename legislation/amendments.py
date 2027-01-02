@@ -730,8 +730,8 @@ def _names_known(am, unread: list[tuple[str, str]], dropped: list, order_of: dic
     read and are not stored, as nothing half read is kept. No reason puts the names
     in doubt; none of those lines may be a name or begin something else; and no place that was not read lies between two
     names, nor a heading in capitals that both columns print before the last one, as it may open an annex. An annex that
-    begins on a page behind the last name, under its title or a line in capitals, says nothing about the names
-    (56K0963003 no. 6, 56K0714007 no. 5), unless it holds the name of a member, which may go on with them."""
+    begins on a page behind the last name says nothing about the names (56K0963003 no. 6, 56K0714007 no. 5); under a line in
+    capitals that is no title of an annex, only when it holds no name of a member, which may go on with them."""
     kinds = {i.key.split(f"-{am.number}")[0] for i in am.problems}
     if not am.signatures or not kinds <= _NAMES_KNOWN:
         return False
@@ -741,8 +741,9 @@ def _names_known(am, unread: list[tuple[str, str]], dropped: list, order_of: dic
     first, last = min(names), max(names)
     closed = next(places[anchor][0] for _, anchor in am.signatures if order_of[anchor] == last)
     behind = next(((anchor, line) for anchor, line in unread if order_of[anchor] > last), None)
-    if (behind and places[behind[0]][0] > closed and (_ANNEXED.match(behind[1]) or _capitals(behind[1])) and not _may_sign(behind[1], labels)
-            and not any(order_of[anchor] > last and (_names_a_party(line, labels) or not labels.isdisjoint(_misprinted(line))) for anchor, line in unread)):
+    titled = bool(behind and _ANNEXED.match(behind[1]) and not behind[1].endswith("."))
+    if (behind and places[behind[0]][0] > closed and (titled or _capitals(behind[1])) and not _may_sign(behind[1], labels)
+            and (titled or not any(order_of[anchor] > last and (_names_a_party(line, labels) or not labels.isdisjoint(_misprinted(line))) for anchor, line in unread))):
         lines = [(anchor, line) for anchor, line in lines if order_of[anchor] <= last]
     if any(_may_sign(line, labels) or _may_begin(line) for _, line in lines):
         return False

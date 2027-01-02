@@ -171,7 +171,7 @@ class SignatureLineTests(SimpleTestCase):
         rows = plain_rows()
         sheet = Sheet().rows(rows[0], ("Zonder artikel.", "Sans article."), *rows[2:]).single("Ann Tester (N-VA)", x=(200.0, 400.0))
         since = len(sheet.blocks)
-        sheet.rows(("ADVIES VAN DE RAAD VAN STATE", "AVIS DU CONSEIL D’ÉTAT"), ("Tekst.", "Texte.")).single("Jan Expert", x=(200.0, 400.0))
+        sheet.rows(("ADVIES VAN DE RAAD VAN STATE", "AVIS DU CONSEIL D’ÉTAT"), ("Tekst.", "Texte.")).single("Jan Expert (VRG)", x=(200.0, 400.0))
         for b in sheet.blocks[since:]:
             b.page = 2
         self.assertEqual(signed(read(sheet).amendments[0]), ["Ann Tester (N-VA)"])
@@ -180,7 +180,9 @@ class SignatureLineTests(SimpleTestCase):
         rows, wide = plain_rows(), (200.0, 400.0)
         lost = lambda: Sheet().rows(rows[0], ("Zonder artikel.", "Sans article."), *rows[2:])
         half = Sheet().rows(*rows[:-1], ("ALGEMENE OPMERKING", None), rows[-1]).row(None, "Ann Tester (N-VA)")
-        for name, sheet, later in (("a column goes on", half, ("TWEEDE OPMERKING", "Tekst.", "Bob Tester (N-VA)")), ("capitals", lost().single("Ann Tester (N-VA)", x=wide), ("BOB PROBE MR)", "Cor Probe MR)")),
+        for name, sheet, later in (("a column goes on", half, ("TWEEDE OPMERKING", "Tekst.", "Bob Tester (N-VA)")),
+                                   ("a sentence on an annex", Sheet().rows(rows[0], ("Zonder artikel.", "Sans article."), *rows[2:]).single("Ann Tester (N-VA)", x=wide), ("Bijlage III wordt aangepast.", "Bob Tester (N-VA)")),
+                                   ("capitals", lost().single("Ann Tester (N-VA)", x=wide), ("BOB PROBE MR)", "Cor Probe MR)")),
                                    ("ministers", lost().single("De minister van Justitie,\nAnn Example", x=wide), ("DE MINISTER VAN FINANCIËN,", "BOB EXAMPLE"))):
             with self.subTest(name):
                 since = len(sheet.blocks)
